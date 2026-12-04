@@ -1,11 +1,11 @@
 ---
 id: 2026-12-loop-rounds-carry-their-work
 title: "Each round of a review loop amends the previous round's work, and the review can check it against the owner's own brief"
-status: proposed
+status: accepted
 level: standard
 decisions: ["0181", "0186", "0192", "0193"]
 touches: [design/recipes.md, design/packets.md, design/runtime.md]
-manual: []
+manual: [recipe-sources/recipe-builder.md, recipes/recipe-builder.md]
 ---
 
 # Each round of a review loop amends the previous round's work, and the review can check it against the owner's own brief
@@ -28,7 +28,7 @@ Not in this change:
 
 ### Acceptance criteria
 
-1. **A round amends the previous round.** In iteration *n* > 1 of a `repeat_until` instance, a step that runs again and is not a reviewer (Q1) gets its own accepted result from iteration *n*−1 in its packet: `previous_round/output.json` and `previous_round/artifacts/<name>`, hashed like any packet file. `prior_feedback.previous_round` is `{iteration, attempt, output, artifacts}`, present on the round's first attempt too. `INSTRUCTIONS.md` says to start from that result, keep everything no finding, gate reason or owner answer asks to change, and keep the names findings refer to.
+1. **A round amends the previous round.** In iteration *n* > 1 of a `repeat_until` instance, a step that runs again, is a direct child of the loop group and is not a reviewer (Q1) gets its own accepted result from iteration *n*−1 in its packet: `previous_round/output.json` and `previous_round/artifacts/<name>`, hashed like any packet file. `prior_feedback.previous_round` is `{iteration, attempt, output, artifacts}`, present on the round's first attempt too. `INSTRUCTIONS.md` says to start from that result, keep everything no finding, gate reason or owner answer asks to change, and keep the names findings refer to.
 2. **No recipe edit, and old runs included.** It needs no recipe change. A run on `recipe-builder@7` gets it at its next packet build. A step with no accepted result in the previous round (it was skipped there, or it is not iterated) gets nothing, and the packet is otherwise unchanged.
 3. **Revision first.** When a step is being revised (§8.9) and is also in a later round, the revision's `previous/` wins and `previous_round` is left out, so the packet holds one base to amend, not two.
 4. **Other steps can ask for it (Q2).** The reference `group.previous_iteration.steps.<id>.output[.<path>]` / `group.previous_iteration.steps.<id>.artifacts.<name>` resolves inside a `repeat_until` group to that step's accepted result in the previous iteration. It is `not_applicable` in iteration 1 and when the step has no result there. The loader checks it as it checks `group.steps.<id>` (a sibling in the same group).
@@ -37,38 +37,60 @@ Not in this change:
 
 ### Open questions
 
-The owner's answers become decision [0193](../decisions/0193-loop-rounds-details.md).
-
-- **Q1. Which steps get their previous round automatically?** Suggested: every step that runs again in the round and is not a reviewer. Rationale: in a loop of `implement`, then `test`, then `review`, the implementer gains as much as a designer does. A reviewer's own previous output is its findings, which it already gets as `prior_findings`, so giving them again only adds noise. The alternative, only the `repeat_from` step, is narrower but leaves the other steps in the loop rebuilding.
-- **Q2. Add the explicit reference for other steps?** Suggested: yes. It extends the closed grammar (§5.2) by one form and adds no concept. Without it the audit can't compare rounds (problem point 2), and no automatic rule should push the designer's work into every reviewer.
-- **Q3. Should the audit get the designer's evidence?** Suggested: yes, in recipe-builder 12: `profile`, `research` and `context`. Rationale: an auditor can't judge "is this the owner's word" without the owner's words. The cost is a bigger audit packet, a few thousand tokens.
-- **Q4. A `stated` ledger status, with a quote the audit checks?** Suggested: yes. Rationale: it separates "the owner said it in his brief" from "I guessed", so the owner is never asked to confirm his own brief again. The quote makes it checkable rather than a label the reviewer has to take on trust. The alternative is to let the designer mark brief restatements `confirmed`. That blurs what `confirmed` means (an answer, with `owner_words`), and `check-guesses` relies on that meaning.
+Answered by the owner on 2026-12-03, all as suggested ("All as suggested."; Decision [0193](../decisions/0193-loop-rounds-details.md)): Q1, every step that runs again except reviewers; Q2, add the reference; Q3, the audit gets the designer's evidence; Q4, a `stated` status with a quote the audit checks.
 
 ## Design
 
-Draft, to be finished after Q1–Q4.
+**A later round's base.** `groups.View.previous_result(loc, step_id)` returns the accepted result (`step_passed` / `step_imported`) of `step_id` in the previous iteration of the innermost `repeat_until` frame enclosing `loc`, or `None` in iteration 1 or when there is none (the same lookup `previous_findings` uses: `child_path(frame.at(n-1), step_id)`). `packet.build_packet` asks for it when the step's own frame (`loc.frame`) is a `repeat_until` frame at iteration > 1, the step is in `groups.iterated_ids`, it is not a reviewer (`reviews.is_reviewer`, nor a `~review` path), and no revision is pending (`revision_of`). Steps of a nested group inside the loop are not covered: their instance ids are not tied across rounds. The result is written as `previous_round/output.json` (item ids added as for a revision) and `previous_round/artifacts/<name><suffix>`, and `prior_feedback.previous_round = {iteration, attempt, output, artifacts}` is set, creating `prior_feedback` at attempt 0 as `answers_earlier` does. `render_instructions` adds "## The previous round": the files, and "start from it; keep everything no finding, gate reason or owner answer asks you to change; keep the names and ids findings refer to; do not rebuild it". `task_digest` already covers `prior_feedback` and the files, so shadow attempts stay matched.
 
-`packet.build_packet` already handles `revision_of`. Next to it, for a step whose location has a `repeat_until` frame at iteration > 1, with the step in `groups.iterated_ids` and not `reviews.is_reviewer`, it looks up the previous iteration's accepted result: `view.accepted[child_path(frame.at(n-1), id)]`, the same lookup `previous_findings` uses. It writes `previous_round/…` and passes `previous_round` to `prior_feedback`, which turns it into a dict even at attempt 0, as `answers_earlier` does. `render_instructions` adds a "## The previous round" section beside "## Revision". The new reference adds a `previous_step_output` / `previous_step_artifact` pattern to `refs.py` (group-only), a check in `recipe.py` next to `ref.previous_iteration_outside_repeat`, and resolution in `packet._resolve` through a `View.previous_result(loc, step_id)` helper shared with criterion 1.
+**The reference.** `refs.py` adds `previous_step_output` (`group.previous_iteration.steps.<id>.output[.<path>]`) and `previous_step_artifact` (`….artifacts.<name>`), both group-only. `recipe.py` checks them where it checks `group.previous_iteration.findings` (`ref.previous_iteration_outside_repeat`), and as `group.steps.<id>` is checked (a sibling in the same group, with the artifact declared). `packet._resolve` resolves them through `previous_result`. Missing means `not_applicable`, so declare the input `required: false`.
+
+**recipe-builder 12.** Design step: the prompt says how to use `previous_round`. Audit: new inputs `previous_design` and `previous_document` (the reference, optional), and `profile`, `research` and `context` (as the design step has them). Ledger: `stated` with `source {input, quote}` (schema: `source` required when `stated`). Design prompt: record what the owner said in an input as `stated` with an exact quote, never `inferred`. Audit prompt: check each `stated` quote against its input, treat a match as the owner's word and a mismatch as a finding, and compare with the previous design before calling something new. `recipe_check.check_guesses` passes `stated` decisions. @11 is frozen in `tests/fixtures/recipes/recipe-builder-v11`.
 
 ### Doc edits
 
-- `design/recipes.md` §5.2: the new `group.previous_iteration.steps.<id>` reference. §5.4: a later round's steps start from their previous round. §5.7: recipe-builder 12.
+- `design/recipes.md` §5.2: the new `group.previous_iteration.steps.<id>` reference. §5.4: a later round's steps start from their previous round. §5.7: recipe-builder 12 (the audit's inputs and `stated`).
 - `design/packets.md` §7.1: `previous_round/` and `prior_feedback.previous_round`, and the revision-first rule.
-- `design/runtime.md` §8.5 (Iteration): what a later round carries. §8.6: the packet builder writes it.
+- `design/runtime.md` §8.5 (Iteration): what a later round carries.
 
 ### Manual edits
 
-- To be settled with the design. Probably `none`: no command, setting or owner-visible message changes. The recipe-builder recipe page changes only if it describes the loop's inputs.
+- `manual/recipe-sources/recipe-builder.md` (slice 3): each round of design and checking improves the last one rather than starting again, and the checker reads what you wrote in your brief, so you are not asked to confirm what you already said. `manual/recipes/recipe-builder.md` regenerated. Slices 1 and 2 change nothing an owner sees or an administrator configures.
 
 ### Decisions
 
 - [0192](../decisions/0192-loop-rounds-carry-the-previous-work.md) (new, accepted): automatic, built in, reaches runs in progress.
-- [0193](../decisions/0193-loop-rounds-details.md) (new, proposed): Q1–Q4.
+- [0193](../decisions/0193-loop-rounds-details.md) (new, accepted): which steps, the reference, the audit's evidence, `stated`.
 - [0181](../decisions/0181-first-use-feedback-routing-and-answers.md) item 2 (existing): `answers_earlier` keeps reaching later rounds alongside the previous round's work.
 - [0186](../decisions/0186-builder-asks-not-guesses.md) (existing): `check-guesses` and the new `stated` status.
 
 ## Plan
 
-To be written after Q1–Q4. Expected slices: (1) a later round gets its previous round, automatically (criteria 1–3); (2) the explicit reference (4); (3) recipe-builder 12 (5).
+### Slice 1: a later round starts from the previous round's work
+
+- **Outcome:** in a loop's later rounds, every step that runs again (reviewers excepted) gets its previous round's accepted result and is told to amend it. No recipe change, and runs in progress get it.
+- **Criteria:**
+  - A two-step loop (`design`, then a findings `audit`) whose audit fails round 1: the round 2 design packet holds `previous_round/output.json` and its artifact, byte for byte as accepted in round 1, `prior_feedback.previous_round` at attempt 1, and the INSTRUCTIONS section. The round 2 audit packet has none.
+  - Round 1, and a step not iterated (before `repeat_from`), get nothing. Packets of recipes without loops are unchanged.
+  - A revised step in a later round gets `previous/`, not `previous_round/`.
+  - The packet is deterministic (the same state gives the same hash).
+- **Effort:** M
+
+### Slice 2: other steps can ask for the previous round by reference
+
+- **Outcome:** `group.previous_iteration.steps.<id>.output[.<path>]` and `.artifacts.<name>` work inside a loop.
+- **Criteria:**
+  - The loader accepts it inside a `repeat_until` group for a sibling (and a declared artifact), and refuses it outside one, for an unknown step and for an undeclared artifact.
+  - It resolves to the previous round's accepted result. It is `not_applicable` in round 1.
+- **Effort:** S
+
+### Slice 3: recipe-builder 12, the audit sees the brief and the previous design
+
+- **Outcome:** the audit gets the designer's evidence and the previous design, and the ledger's `stated` entries carry checkable quotes.
+- **Criteria:**
+  - recipe-builder 12 loads and passes its own package checks. @11 is frozen as a fixture and still loads.
+  - `check-guesses` passes a `stated` decision with a source, and refuses `stated` without one (schema).
+  - The prompts carry the new rules (prompt tests). A slow run in miniature shows round 2's design packet with `previous_round` and the audit's packet with the brief and the previous design.
+- **Effort:** M
 
 ## Log

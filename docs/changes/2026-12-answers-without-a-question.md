@@ -1,7 +1,7 @@
 ---
 id: 2026-12-answers-without-a-question
 title: "The owner can give answers to a step that asked nothing, and they reach its next attempt and its review"
-status: proposed
+status: accepted
 level: standard
 decisions: ["0181", "0184", "0186", "0194"]
 touches: [design/director-interface.md, design/packets.md]
@@ -33,38 +33,49 @@ Decision [0184](../decisions/0184-answers-outside-a-blocked-step.md) lets answer
 
 ### Open questions
 
-The owner's answers become decision [0194](../decisions/0194-answers-to-a-step-that-asked-nothing.md).
-
-- **Q1. Which steps may take such answers?** Suggested: a step not yet started in its current attempt (ready, or waiting on dependencies or a binding), and a loop instance (meaning its next step). Refuse a step in flight or passed. Rationale: answers to a step in flight would miss the packet it is working from. For a passed step, the honest route is `revise` (§8.9), which then takes the answers with it.
-- **Q2. What must a free answer carry?** Suggested: `ask` (the question as the owner confirmed it), as well as `id`, `answer` and `owner_words`. Rationale: an answer without its question means nothing to the next worker or its reviewer. Requiring `ask` also stops a misspelt id from being recorded as a new answer. The alternative, a `--free` flag with no `ask`, is less to type but leaves the worker guessing what "yes, 1.2.1" answers.
-- **Q3. Should Baton also turn a passed design's guessed decisions into open questions?** Suggested: no. Rationale: since 0186, `recipe-builder@10` and later already refuse guessed decisions, and this change gives the owner a door whatever a recipe does. Turning guesses into questions automatically would make Baton read one recipe's ledger format.
-- **Q4. Should a review finding that only the owner can settle raise a pending decision?** Suggested: no, not now. Rationale: whether a finding is the owner's to settle is the reviewer's judgement, and the findings format has no field for it. The Director already relays such findings, and the owner can now answer them (criterion 1). Revisit if Directors keep missing them.
+Answered by the owner on 2026-12-03, all as suggested ("All as suggested."; Decision [0194](../decisions/0194-answers-to-a-step-that-asked-nothing.md)): Q1, a step not yet started or a loop instance, never one in flight or passed; Q2, an answer to an unasked question carries its `ask`; Q3, guesses are not turned into questions; Q4, findings raise no decision.
 
 ## Design
 
-Draft, to be finished after Q1–Q4.
+`engine._decide_open_answers` (the `answer` decision) no longer requires open questions. It takes the open questions asked at `ref` (as today, possibly none) and splits the owner's answers in two. Answers whose `id` one of those questions asks are checked and recorded as today (`_check_open_answers`, one record per asking attempt, `open: true`). Every other answer is a free answer: it must carry a non-empty `ask` besides `id`, `answer` and `owner_words` (`decide.answer_needs_ask` names the ids without one, and lists the open question ids, so a misspelt id is caught). Ids must be unique.
 
-In `engine.decide`, the `answer` branch goes to `_decide_open_answers`. That path today refuses a step with no open questions. It will now split the answers into those that match the step's open questions (checked and recorded as today) and free answers (each needs `ask`). The step must pass the Q1 check, via `log.state().step(ref)`. A loop instance path resolves to `groups.iterated_ids`' first step of the current frame that has not passed. Free answers are written as one `human_decision {kind: answers, decision: recorded, attempt: null}`, the shape d284 proved `answers_earlier` already carries. `render_instructions` shows `ask` when an answer has it.
+Free answers need a step that can still take them (`_free_answer_target`). A loop instance path (`groups.locate_instance`) means the first step of the instance's current iteration that has not passed, in recipe order, from `repeat_from` on in a later round. A step path must be in its instance's current iteration (`View.live_reason(path, dispatch=False)` is `None`) and be `blocked_on_deps` or `ready`. Anything else is refused with `decide.answers_not_now`, which gives the state and, for a passed step, points to `revise`. Everything is checked before anything is recorded. The free answers are then written as one `human_decision {kind: answers, decision: recorded, attempt: null, answers, note, decision_id}` on the target step: the shape d284 proved `answers_earlier` already carries to the step's later attempts, its later rounds and its reviewers. `packet.answers_earlier` keeps `attempt: null` entries for the step's own next attempt as well (today it skips only the previous attempt's answers, which are `prior_feedback.answers`). `render_instructions` shows each answer's `ask`, and says "given before your attempt" where `attempt` is `null` rather than "attempt None". The outcome is `recorded`, with the decision ids and the step the free answers went to. CLI and MCP pass the arguments through unchanged. Only their help text changes.
 
 ### Doc edits
 
-- `design/director-interface.md` §13.1 (`decide` row: `answer` without open questions, free answers, the ref forms). §13.3 (the skill's rule). §13.8 (free answers are confirmed back like any other).
-- `design/packets.md` §7.1: an `answers_earlier` entry may carry `ask`.
+- `design/director-interface.md` §13.1, the `decide` row: `answer` without open questions, free answers with `ask`, the ref forms and the refusals. §13.3, the skill: record answers to what no question asked with `decide <step> answer`, after confirm-back, before dispatch. §13.8: free answers are confirmed back like any other, with the question in the owner's terms.
+- `design/packets.md` §7.1: an `answers_earlier` answer may carry `ask`, and an entry's `attempt` may be `null` (given before the step's attempt).
 
 ### Manual edits
 
-- `manual/user/answer-questions-and-decide.md`, "Choices made on a best guess": you can give your answer even when nothing asked you, and it reaches the next round and its review.
-- `manual/reference/commands.md` (generated): `decide … answer` help.
+- `manual/user/answer-questions-and-decide.md`, "Choices made on a best guess": you can answer even when nothing asked you (for example, when the check says your choices are unconfirmed), and your answer reaches the next round and its check.
+- `manual/reference/commands.md` (generated): the `decide` help for `answer`.
 
 ### Decisions
 
-- [0194](../decisions/0194-answers-to-a-step-that-asked-nothing.md) (new, proposed): Q1–Q4.
+- [0194](../decisions/0194-answers-to-a-step-that-asked-nothing.md) (new, accepted): which steps, the answer's shape, no guesses turned into questions, no decision raised by findings.
 - [0184](../decisions/0184-answers-outside-a-blocked-step.md) (existing): extended from asked questions to any answer the owner gives a step.
 - [0181](../decisions/0181-first-use-feedback-routing-and-answers.md) item 2 (existing): `answers_earlier` is the carrier.
-- [0186](../decisions/0186-builder-asks-not-guesses.md) (existing): why Q3 is suggested no.
+- [0186](../decisions/0186-builder-asks-not-guesses.md) (existing): why guesses are not turned into questions.
 
 ## Plan
 
-To be written after Q1–Q4. Expected: one slice for the route and packets (criteria 1–4), one for the Director skill and the manual (5).
+### Slice 1: answers to a step that asked nothing
+
+- **Outcome:** `decide <run> <step|instance> answer --answers <file> --note` records the owner's answers for a step that asked nothing, and they reach its next attempt, its later rounds and its review.
+- **Criteria:**
+  - An `@7`-shaped loop below its limit, its next design ready, no open questions: free answers with `ask` are recorded on that step (`attempt: null`). The next design packet and the audit's packet list them with their `ask`.
+  - An instance path resolves to the round's next step.
+  - A free answer without `ask` is refused with the open question ids listed, and nothing is recorded. A mix of open-question answers and free answers records both.
+  - A step in flight, a passed step and a step outside the current round are refused (`decide.answers_not_now`), and nothing is recorded.
+- **Effort:** M
+
+### Slice 2: the Director knows the route, and the owner can read about it
+
+- **Outcome:** the skill and §13.3 say how to record answers to what no question asked. The manual tells the owner they can.
+- **Criteria:**
+  - A skill test checks the rule in the shipped skill (and §13.3 matches it).
+  - The manual topic and the generated command reference are current (`tests/test_manual.py`).
+- **Effort:** S
 
 ## Log
