@@ -330,3 +330,6 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0189 Self-improvement: contract checks before runs leave the change; it handles problems that got past every check](decisions/0189-contract-checks-out-of-self-improvement.md) | accepted |
 | [0190 Recipe contract checks: the prompt-against-schema check is a row of the package review as scoped; the no-instance warning is the loader's; vendor runs no model](decisions/0190-recipe-contract-checks-placement.md) | accepted |
 | [0191 A note given before the notes-file offer is answered is held in the local cache; a leading "note:" is not recorded; a note that reads as work is recorded, then the owner is asked once](decisions/0191-held-notes-and-note-label.md) | accepted |
+| [0192 In a review loop, a step that runs again receives its own previous round's accepted result, automatically, and amends it](decisions/0192-loop-rounds-carry-the-previous-work.md) | accepted |
+| [0193 Loop rounds: which steps receive their previous round, a reference for other steps, and the review seeing the designer's evidence](decisions/0193-loop-rounds-details.md) | proposed |
+| [0194 The owner's answers to a step that asked nothing: which steps, the answer's shape, and whether guesses become questions](decisions/0194-answers-to-a-step-that-asked-nothing.md) | proposed |

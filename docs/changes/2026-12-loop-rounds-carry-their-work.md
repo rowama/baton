@@ -1,0 +1,74 @@
+---
+id: 2026-12-loop-rounds-carry-their-work
+title: "Each round of a review loop amends the previous round's work, and the review can check it against the owner's own brief"
+status: proposed
+level: standard
+decisions: ["0181", "0186", "0192", "0193"]
+touches: [design/recipes.md, design/packets.md, design/runtime.md]
+manual: []
+---
+
+# Each round of a review loop amends the previous round's work, and the review can check it against the owner's own brief
+
+## Request
+
+### Problem
+
+In the owner's recipe-builder run `r_20261119_ee96` (`recipe-builder@7`, baton-recipes, 2026-12-03), round 5 of the shape loop (`shape/x5b12127/i5`) went backwards. The issue report is `issues/2026-12-03-design-rounds-do-not-receive-the-previous-design.md`. Information is missing at three points in a review loop:
+
+1. **The step that runs again doesn't get its own previous work.** The design step's inputs are `profile`, `research`, `context`, `open_findings` and `patterns`. The previous round's design isn't among them. The worker said so: "Earlier attempts' designs were not in this packet, so the stage graph was rebuilt from the profile, research, context and findings". The audit of that rebuilt design reopened four findings that had been marked fixed (F33, F35, F36, F43), and raised seven new ones (F45 to F51) in stages the previous round hadn't been faulted on. Findings name stages and sections that the worker can't see, so "fix these findings" turns into "write it again". Each round costs about 25 minutes. Baton already solves this for a revision (§8.9: `previous/output.json`, "Start from it and change only what the reason calls for"), but not for a loop.
+2. **The review can't compare rounds.** The audit gets the new design and the earlier findings with their dispositions (`prior_findings`), but not the design those findings were about. It can't tell a fix from a rewrite, or spot a settled part that regressed.
+3. **The review doesn't get the owner's brief.** The audit's inputs are `design`, `document`, `rubric` and `patterns`: no `profile`, `context` or `research`. So when the design says "questions come before plans" (the owner's own words in his eng-process evidence), the auditor can't tell whether that is the owner's word or the designer's guess. The design ledger can't say so either: a `decision` or `assumption` entry is `confirmed` (with `owner_words` from an answer), `researched`, `inferred`, `open` or `excluded`. Nothing records "the owner stated this in an input I was given". Five of the six points in finding F33, which the owner was asked to confirm, restate his own brief.
+
+Decision [0192](../decisions/0192-loop-rounds-carry-the-previous-work.md) (owner, 2026-12-03) settles point 1: built into Baton, automatic, reaching runs already in progress.
+
+Not in this change:
+- The owner's answers to a step that asked nothing: change [2026-12-answers-without-a-question](2026-12-answers-without-a-question.md).
+- The audit's note that disposition evidence citing the designer's `../result/` files points outside its packet: points 1 and 2 give it the files, and the evidence path mapping is left for a later change if it still bites.
+
+### Acceptance criteria
+
+1. **A round amends the previous round.** In iteration *n* > 1 of a `repeat_until` instance, a step that runs again and is not a reviewer (Q1) gets its own accepted result from iteration *n*−1 in its packet: `previous_round/output.json` and `previous_round/artifacts/<name>`, hashed like any packet file. `prior_feedback.previous_round` is `{iteration, attempt, output, artifacts}`, present on the round's first attempt too. `INSTRUCTIONS.md` says to start from that result, keep everything no finding, gate reason or owner answer asks to change, and keep the names findings refer to.
+2. **No recipe edit, and old runs included.** It needs no recipe change. A run on `recipe-builder@7` gets it at its next packet build. A step with no accepted result in the previous round (it was skipped there, or it is not iterated) gets nothing, and the packet is otherwise unchanged.
+3. **Revision first.** When a step is being revised (§8.9) and is also in a later round, the revision's `previous/` wins and `previous_round` is left out, so the packet holds one base to amend, not two.
+4. **Other steps can ask for it (Q2).** The reference `group.previous_iteration.steps.<id>.output[.<path>]` / `group.previous_iteration.steps.<id>.artifacts.<name>` resolves inside a `repeat_until` group to that step's accepted result in the previous iteration. It is `not_applicable` in iteration 1 and when the step has no result there. The loader checks it as it checks `group.steps.<id>` (a sibling in the same group).
+5. **recipe-builder 12 (Q3, Q4).** The design step's prompt says how to use `previous_round`. The audit receives the previous design (criterion 4), and the designer's evidence (`profile`, `research`, `context`). The ledger has a status `stated`: the owner said this in an input, with `source {input, quote}`. The audit checks each `stated` entry's quote against its input and treats a matching one as the owner's word. `check-guesses` (Decision [0186](../decisions/0186-builder-asks-not-guesses.md)) passes a `stated` decision as it passes a `confirmed` one.
+6. Tests show each criterion: packet tests for 1–3 (an `@7`-shaped recipe with no new inputs included), recipe and packet tests for 4, recipe-builder tests for 5.
+
+### Open questions
+
+The owner's answers become decision [0193](../decisions/0193-loop-rounds-details.md).
+
+- **Q1. Which steps get their previous round automatically?** Suggested: every step that runs again in the round and is not a reviewer. Rationale: in a loop of `implement`, then `test`, then `review`, the implementer gains as much as a designer does. A reviewer's own previous output is its findings, which it already gets as `prior_findings`, so giving them again only adds noise. The alternative, only the `repeat_from` step, is narrower but leaves the other steps in the loop rebuilding.
+- **Q2. Add the explicit reference for other steps?** Suggested: yes. It extends the closed grammar (§5.2) by one form and adds no concept. Without it the audit can't compare rounds (problem point 2), and no automatic rule should push the designer's work into every reviewer.
+- **Q3. Should the audit get the designer's evidence?** Suggested: yes, in recipe-builder 12: `profile`, `research` and `context`. Rationale: an auditor can't judge "is this the owner's word" without the owner's words. The cost is a bigger audit packet, a few thousand tokens.
+- **Q4. A `stated` ledger status, with a quote the audit checks?** Suggested: yes. Rationale: it separates "the owner said it in his brief" from "I guessed", so the owner is never asked to confirm his own brief again. The quote makes it checkable rather than a label the reviewer has to take on trust. The alternative is to let the designer mark brief restatements `confirmed`. That blurs what `confirmed` means (an answer, with `owner_words`), and `check-guesses` relies on that meaning.
+
+## Design
+
+Draft, to be finished after Q1–Q4.
+
+`packet.build_packet` already handles `revision_of`. Next to it, for a step whose location has a `repeat_until` frame at iteration > 1, with the step in `groups.iterated_ids` and not `reviews.is_reviewer`, it looks up the previous iteration's accepted result: `view.accepted[child_path(frame.at(n-1), id)]`, the same lookup `previous_findings` uses. It writes `previous_round/…` and passes `previous_round` to `prior_feedback`, which turns it into a dict even at attempt 0, as `answers_earlier` does. `render_instructions` adds a "## The previous round" section beside "## Revision". The new reference adds a `previous_step_output` / `previous_step_artifact` pattern to `refs.py` (group-only), a check in `recipe.py` next to `ref.previous_iteration_outside_repeat`, and resolution in `packet._resolve` through a `View.previous_result(loc, step_id)` helper shared with criterion 1.
+
+### Doc edits
+
+- `design/recipes.md` §5.2: the new `group.previous_iteration.steps.<id>` reference. §5.4: a later round's steps start from their previous round. §5.7: recipe-builder 12.
+- `design/packets.md` §7.1: `previous_round/` and `prior_feedback.previous_round`, and the revision-first rule.
+- `design/runtime.md` §8.5 (Iteration): what a later round carries. §8.6: the packet builder writes it.
+
+### Manual edits
+
+- To be settled with the design. Probably `none`: no command, setting or owner-visible message changes. The recipe-builder recipe page changes only if it describes the loop's inputs.
+
+### Decisions
+
+- [0192](../decisions/0192-loop-rounds-carry-the-previous-work.md) (new, accepted): automatic, built in, reaches runs in progress.
+- [0193](../decisions/0193-loop-rounds-details.md) (new, proposed): Q1–Q4.
+- [0181](../decisions/0181-first-use-feedback-routing-and-answers.md) item 2 (existing): `answers_earlier` keeps reaching later rounds alongside the previous round's work.
+- [0186](../decisions/0186-builder-asks-not-guesses.md) (existing): `check-guesses` and the new `stated` status.
+
+## Plan
+
+To be written after Q1–Q4. Expected slices: (1) a later round gets its previous round, automatically (criteria 1–3); (2) the explicit reference (4); (3) recipe-builder 12 (5).
+
+## Log
