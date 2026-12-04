@@ -23,6 +23,8 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("sibling_output", re.compile(rf"^group\.steps\.({_ID})\.output{_PATH}$")),
     ("sibling_artifact", re.compile(rf"^group\.steps\.({_ID})\.artifacts\.({_SEG})$")),
     ("previous_findings", re.compile(r"^group\.previous_iteration\.findings$")),
+    ("previous_step_output", re.compile(rf"^group\.previous_iteration\.steps\.({_ID})\.output{_PATH}$")),  # Decision 0193
+    ("previous_step_artifact", re.compile(rf"^group\.previous_iteration\.steps\.({_ID})\.artifacts\.({_SEG})$")),
     ("static", re.compile(r"^static\.(.+)$")),
     ("human", re.compile(rf"^human\.({_SEG})$")),
     ("human_revision", re.compile(rf"^human_revision\.({_ID})\.({_SEG})$")),
@@ -35,7 +37,7 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
 ]
 
 # Kinds that may only appear inside a group.
-GROUP_ONLY = {"item", "sibling_output", "sibling_artifact", "previous_findings"}
+GROUP_ONLY = {"item", "sibling_output", "sibling_artifact", "previous_findings", "previous_step_output", "previous_step_artifact"}
 
 
 @dataclass(frozen=True)
@@ -59,9 +61,9 @@ def parse(raw: str) -> Ref:
         g = m.groups()
         if kind == "run_input":
             return Ref(kind, raw, name=g[0])
-        if kind in ("step_output", "sibling_output"):
+        if kind in ("step_output", "sibling_output", "previous_step_output"):
             return Ref(kind, raw, step=g[0], path=_split(g[1]))
-        if kind in ("step_artifact", "sibling_artifact", "human_revision"):
+        if kind in ("step_artifact", "sibling_artifact", "human_revision", "previous_step_artifact"):
             return Ref(kind, raw, step=g[0], name=g[1])
         if kind == "group_outputs":
             return Ref(kind, raw, step=g[0])

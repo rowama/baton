@@ -307,6 +307,19 @@ def _resolve(
             raise _Unresolvable(str(e)) from e
         if value is None:
             raise _NotApplicable("this is the first iteration")
+    elif ref.kind in ("previous_step_output", "previous_step_artifact"):  # Decision 0193
+        assert view is not None and loc is not None
+        try:
+            prev = view.previous_result(loc, ref.step or "")
+        except LookupError as e:
+            raise _Unresolvable(str(e)) from e
+        if prev is None:
+            raise _NotApplicable(f"step {ref.step} has no accepted result in a previous iteration")
+        if ref.kind == "previous_step_artifact":
+            return _artifact(ctx, name, raw, prev.data, prev.step_path or "", ref.name)
+        if not prev.data.get("output_sha256"):
+            raise _NotApplicable(f"step {ref.step} returned no output in the previous iteration")
+        value = _walk(json.loads(cas.read(prev.data["output_sha256"])), ref.path, raw)
     elif ref.kind == "group_outputs":
         assert view is not None
         node = groups.locate(ctx.recipe, ref.step or "")

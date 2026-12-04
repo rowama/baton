@@ -579,6 +579,8 @@ class _Checker:
                 where,
                 f"{raw!r} needs an enclosing group with repeat_until",
             )
+        elif ref.kind in ("previous_step_output", "previous_step_artifact"):
+            self._check_previous_step_ref(ref, place, where)
         elif ref.kind in ("step_output", "step_artifact", "group_outputs", "human_revision"):
             self._check_steps_ref(ref, node, place, where)
         elif ref.kind in ("sibling_output", "sibling_artifact"):
@@ -628,6 +630,17 @@ class _Checker:
             return
         self._check_target(ref, place.scope.nodes[target_id], where)
 
+    def _check_previous_step_ref(self, ref: refs.Ref, place: _Place, where: str) -> None:
+        """``group.previous_iteration.steps.<id>``: a step of the enclosing ``repeat_until`` group (Decision 0193)."""
+        if not place.chain[-1].repeat_until:
+            self.error("ref.previous_iteration_outside_repeat", where, f"{ref.raw!r} needs its own group to have repeat_until")
+            return
+        target = place.scope.nodes.get(ref.step or "")
+        if target is None:
+            self.error("ref.unknown_step", where, f"{ref.raw!r}: no step {ref.step!r} in this group")
+            return
+        self._check_target(ref, target, where)
+
     def _check_target(self, ref: refs.Ref, target: Node, where: str) -> None:
         if ref.kind == "group_outputs":
             if not isinstance(target, Group):
@@ -636,7 +649,7 @@ class _Checker:
         if isinstance(target, Group):
             self.error("ref.group_has_no_output", where, f"{ref.raw!r}: {target.id!r} is a group; use steps.{target.id}.outputs")
             return
-        if ref.kind in ("step_artifact", "sibling_artifact", "human_revision"):
+        if ref.kind in ("step_artifact", "sibling_artifact", "human_revision", "previous_step_artifact"):
             art = next((a for a in target.artifacts if a.name == ref.name), None)
             if art is None:
                 self.error("ref.unknown_artifact", where, f"{ref.raw!r}: step {target.id!r} declares no artifact {ref.name!r}")

@@ -10,7 +10,10 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+import pytest
+
 from baton import engine
+from baton.recipe import RecipeError, load_recipe
 
 from runkit import write_result
 from test_groups import CLEAN, HIGH, begin, ids, run_step, start_run, store, write_recipe  # noqa: F401 (store is a fixture)
@@ -131,3 +134,79 @@ def test_packets_outside_loops_are_unchanged(store, tmp_path):
     ctx = start_run(store, root)
     p = begin(ctx, "one")
     assert p.manifest["prior_feedback"] is None and not (p.dir / "previous_round").exists()
+
+
+# -- slice 2: the reference group.previous_iteration.steps.<id> ------------------------------------
+
+
+def audit_reads_previous(root: Path, inputs: list[dict], *, repeat: bool = True) -> Path:
+    group = {
+        "id": "shape", "max_iterations": 3,
+        "steps": [
+            {"id": "design", "artifacts": [{"name": "design_doc", "required": True}]},
+            {"id": "audit", "depends_on": ["design"], "output_schema": "baton:findings", "inputs": inputs,
+             "gates": [{"type": "findings", "block_on": ["high"]}]},
+        ],
+    }
+    if repeat:
+        group["repeat_until"] = "group.steps.audit.gates.passed"
+    else:
+        group["foreach"] = "run.inputs.items"
+    return write_recipe(root, [group])
+
+
+PREVIOUS = [
+    {"name": "previous_design", "from": "group.previous_iteration.steps.design.output", "required": False},
+    {"name": "previous_document", "from": "group.previous_iteration.steps.design.artifacts.design_doc", "required": False},
+    {"name": "previous_stages", "from": "group.previous_iteration.steps.design.output.stages", "required": False},
+]
+
+
+def test_the_loader_accepts_the_reference_inside_a_loop(tmp_path):
+    load_recipe(audit_reads_previous(tmp_path / "r", PREVIOUS))
+
+
+@pytest.mark.parametrize(
+    "ref, code",
+    [
+        ("group.previous_iteration.steps.nope.output", "ref.unknown_step"),
+        ("group.previous_iteration.steps.design.artifacts.nope", "ref.unknown_artifact"),
+    ],
+)
+def test_the_loader_refuses_an_unknown_step_or_artifact(tmp_path, ref, code):
+    with pytest.raises(RecipeError) as e:
+        load_recipe(audit_reads_previous(tmp_path / "r", [{"name": "x", "from": ref, "required": False}]))
+    assert code in str(e.value)
+
+
+def test_the_loader_refuses_the_reference_outside_a_loop(tmp_path):
+    with pytest.raises(RecipeError) as e:
+        load_recipe(audit_reads_previous(tmp_path / "r", PREVIOUS[:1], repeat=False))
+    assert "ref.previous_iteration_outside_repeat" in str(e.value)
+    root = write_recipe(tmp_path / "top", [{"id": "one"}, {"id": "two", "depends_on": ["one"], "inputs": PREVIOUS[:1]}])
+    with pytest.raises(RecipeError) as e:
+        load_recipe(root)
+    assert "ref.group_outside_group" in str(e.value)
+
+
+def test_the_reference_resolves_to_the_previous_round_and_is_not_applicable_in_round_one(store, tmp_path):
+    ctx = start_run(store, audit_reads_previous(tmp_path / "r", PREVIOUS))
+    inst = ids(ctx, "shape")[0]
+    base = f"shape/{inst}"
+    p = begin(ctx, f"{base}/i1/design")
+    write_result(p, {"stages": ["S1"]}, artifacts={"design_doc": ("design.md", DOC1)})
+    engine.submit(ctx, f"{base}/i1/design")
+    pa = begin(ctx, f"{base}/i1/audit")
+    assert sorted(n["name"] for n in pa.manifest["not_applicable"]) == ["previous_design", "previous_document", "previous_stages"]
+    write_result(pa, HIGH)
+    engine.submit(ctx, f"{base}/i1/audit")
+
+    p = begin(ctx, f"{base}/i2/design")
+    write_result(p, {"stages": ["S1", "S2"]}, artifacts={"design_doc": ("design.md", b"# v2\n")})
+    engine.submit(ctx, f"{base}/i2/design")
+    pa = begin(ctx, f"{base}/i2/audit")
+    got = {i["name"]: (pa.dir / i["path"]).read_bytes() for i in pa.manifest["inputs"]}
+    assert json.loads(got["previous_design"]) == {"stages": ["S1"]}
+    assert json.loads(got["previous_stages"]) == ["S1"]
+    assert got["previous_document"] == DOC1
+    assert pa.manifest["not_applicable"] == []
