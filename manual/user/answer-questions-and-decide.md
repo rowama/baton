@@ -52,6 +52,8 @@ Sometimes a part of the work can go on without you, but has to make a choice you
 
 Answer only the ones you want to; the others stay open. What you say is kept like any other answer: every later try at that part follows it, and so do the checks of that part, so a check does not fault the work for following your choice. If a guess is one the work could not rest on until you decide, it stops and asks instead, as before.
 
+You can also give an answer when nothing asked you. If a check says choices in the work are unconfirmed, or you want to settle something it raised, tell your assistant. It confirms the question and your answer back to you, then records them before that part of the work runs again. The next try follows your answer, and so does its check.
+
 ## Answering in a file {#answer-file}
 
 Some things are easier to fill in than to talk through, such as matching twenty receipt lines to twenty items. Ask your assistant for an answer file. It is a plain text file with every question or field in it, a short note on each, and the best guess already filled in where there is one. Fill it in with any text editor, and add any files the work asks for (a photo, a signed page) by writing where they are on your computer. Then tell your assistant it is done. It checks what you wrote and tells you what will be recorded; nothing is recorded until then. If something does not fit (a choice that is not offered, a needed answer left empty), it says what, and you can fix the file.

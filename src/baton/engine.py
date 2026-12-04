@@ -2479,23 +2479,115 @@ def _record_open_answers(ctx: RunContext, checked: list[tuple[dict[str, Any], li
 
 def _decide_open_answers(ctx: RunContext, ref: str, note: str, actor: str, extra: dict[str, Any], answers: Any,
                          partial: bool) -> Outcome:
-    """``decide <run> <step> answer --answers <file>``: the owner's answers to one step's open questions (Decision 0184).
+    """``decide <run> <ref> answer --answers <file>``: the owner's answers (Decisions 0184, 0194).
 
-    Any time the run is active; changes no step's state. ``ref`` is the asking step's path as ``open_questions`` lists it."""
+    Answers whose id an open question at ``ref`` asks (``ref`` the asking step, or an instance: its steps) settle that
+    question, as before. Every other answer is a free answer to a question nobody asked: it carries ``ask`` (the
+    question in words the owner confirmed) and goes to the step ``ref`` names, or, for a loop instance, to the step
+    its current round runs next; that step must not have started its attempt. Any time the run is active; changes no
+    step's state. Everything is checked before anything is recorded."""
     if answers is None:
         raise EngineError("decide.bad_decision", "answer goes with --answers <file>")
     if not note.strip():
         raise EngineError("decide.note_required", "--note is required: the owner's words")
-    entries = [o for o in _open_in_scope(ctx, ref) if o["step_path"] == ref]
-    if not entries:
-        from .questions import open_questions
+    if not isinstance(answers, list):
+        raise EngineError("answers.invalid", "answers must be a JSON list of {id, answer, owner_words}, plus ask for a question nobody asked")
+    instance = groups.locate_instance(ctx.recipe, ref) is not None
+    entries = [o for o in _open_in_scope(ctx, ref) if instance or o["step_path"] == ref]
+    asked = {q["id"] for o in entries for q in o["questions"]}
+    to_open = [a for a in answers if isinstance(a, dict) and a.get("id") in asked]
+    free = [a for a in answers if not (isinstance(a, dict) and a.get("id") in asked)]
+    checked = _check_open_answers(entries, to_open, ref) if to_open else []
+    free_checked = _check_free_answers(free, asked) if free else []
+    target = _free_answer_target(ctx, ref) if free else None
+    ids = _record_open_answers(ctx, checked, note, actor, extra, "answer") if checked else []
+    reasons = []
+    if checked:
+        reasons.append(f"{sum(len(a) for _o, a in checked)} answer(s) recorded ({', '.join(ids)})")
+    if target is not None:
+        decision_id = f"d{ctx.log.state().last_seq + 1}"
+        ctx.log.append("human_decision", actor=actor, step_path=target, attempt=None,
+                       data={"ref": target, "kind": "answers", "decision": "recorded", "answers": free_checked, "note": note,
+                             "decision_id": decision_id, **extra})
+        ids.append(decision_id)
+        reasons.append(f"{len(free_checked)} answer(s) recorded for {target}, for its next attempt and its review ({decision_id})")
+    return Outcome(target or ref, entries[0]["attempt"] if checked else 0, "recorded", reasons)
 
-        listed = ", ".join(o["step_path"] for o in open_questions(ctx.recipe, ctx.log.events())) or "none"
-        raise EngineError("decide.nothing_pending", f"{ref} has no open questions (steps with open questions: {listed})")
-    checked = _check_open_answers(entries, answers, ref)
-    ids = _record_open_answers(ctx, checked, note, actor, extra, "answer")
-    n = sum(len(a) for _o, a in checked)
-    return Outcome(ref, entries[0]["attempt"], "recorded", [f"{n} answer(s) recorded ({', '.join(ids)})"])
+
+#: Step states that can still take free answers: the attempt has not started (Decision 0194, Q1).
+FREE_ANSWER_STATES = ("blocked_on_deps", "ready")
+
+
+def _free_answer_target(ctx: RunContext, ref: str) -> str:
+    """The step free answers go to: ``ref`` itself, or for a loop instance the first step of its current round that has
+    not passed; raises ``decide.answers_not_now`` when that step has started or passed, or is not in the current round."""
+    view = view_of(ctx)
+    hit = groups.locate_instance(ctx.recipe, ref)
+    if hit is not None:
+        loc, inst = hit
+        assert isinstance(loc.node, Group)
+        frame = view.frame(loc.node, loc.path, inst)
+        if frame is None:
+            raise EngineError("decide.answers_not_now", f"{ref} has not started; answer its first step once it is ready")
+        ids = groups.iterated_ids(loc.node) if frame.iteration > 1 else [c.id for c in loc.node.steps]
+        path = next((groups.child_path(frame, i) for i in ids
+                     if ctx.log.state().step(groups.child_path(frame, i)).state not in SATISFIES_DEPS), None)
+        if path is None:
+            raise EngineError("decide.answers_not_now", f"every step of {ref}'s current round has passed; revise the work to change it")
+        ref = path
+    loc = groups.locate(ctx.recipe, ref)
+    if loc is None or not isinstance(loc.node, Step):
+        raise EngineError("engine.unknown_step", f"{ref} is not a step of {ctx.recipe.recipe.ref}")
+    if loc.frames:
+        why = view.live_reason(ref, dispatch=False)
+        if why:
+            raise EngineError("decide.answers_not_now", f"{ref}: {why}")
+    st = ctx.log.state().step(ref).state
+    if st in ("passed", "imported"):
+        raise EngineError("decide.answers_not_now", f"{ref} has passed: answers can no longer reach it; revise it to change it (revise <run> {ref})")
+    if st not in FREE_ANSWER_STATES:
+        raise EngineError("decide.answers_not_now", f"{ref} is {st}: answers can only be given to a step whose attempt has not started")
+    return ref
+
+
+def _check_free_answers(free: list[Any], asked: set[str]) -> list[dict[str, Any]]:
+    """Answers to questions nobody asked, each ``{id, ask, answer, owner_words}``; raises ``EngineError`` (Decision 0194, Q2)."""
+    problems: list[str] = []
+    no_ask: list[str] = []
+    out: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    for n, a in enumerate(free, start=1):
+        if not isinstance(a, dict):
+            problems.append(f"answer {n} is not an object {{id, ask, answer, owner_words}}")
+            continue
+        extra_keys = sorted(set(a) - {"id", "ask", "answer", "owner_words"})
+        if extra_keys:
+            problems.append(f"answer {n}: unknown keys {', '.join(extra_keys)}")
+        qid = a.get("id")
+        if not isinstance(qid, str) or not qid.strip():
+            problems.append(f"answer {n}: id must be a non-empty string")
+            continue
+        if qid in seen:
+            problems.append(f"answer {n}: {qid} is answered more than once")
+            continue
+        seen.add(qid)
+        if not isinstance(a.get("ask"), str) or not a["ask"].strip():
+            no_ask.append(qid)
+        ans = a.get("answer")
+        if not ((isinstance(ans, str) and ans.strip()) or (isinstance(ans, list) and ans and all(isinstance(x, str) and x.strip() for x in ans))):
+            problems.append(f"answer {n} ({qid}): answer must be a non-empty string (or list of strings)")
+        words = a.get("owner_words")
+        if not isinstance(words, str) or not words.strip():
+            problems.append(f"answer {n} ({qid}): owner_words is required: quote what the owner said, including the confirmation")
+        out.append({"id": qid, "ask": a.get("ask"), "answer": ans, "owner_words": words})
+    if no_ask:
+        known = ", ".join(sorted(asked)) or "none"
+        raise EngineError("decide.answer_needs_ask",
+                          f"{', '.join(no_ask)}: not an open question here (open questions: {known}); an answer to a question nobody asked "
+                          "carries `ask`, the question as the owner confirmed it")
+    if problems:
+        raise EngineError("answers.invalid", "; ".join(problems))
+    return out
 
 
 def _decide_with_open_answers(ctx: RunContext, ref: str, decision: str, note: str, actor: str, recorded_by: str | None,

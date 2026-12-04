@@ -568,10 +568,11 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
                       "Confirmed with the owner in an earlier round or attempt; they still stand. Do not ask about them again. "
                       "Ask only about what they leave open, and if something has changed since, say what changed.", ""]
             for e in pf["answers_earlier"]:
-                where = f"`{e['step']}`, attempt {e['attempt']}"
+                where = f"`{e['step']}`, " + (f"attempt {e['attempt']}" if e.get("attempt") is not None else "given before its attempt")
                 for a in e["answers"]:
                     ans = a["answer"] if isinstance(a["answer"], str) else ", ".join(a["answer"])
-                    lines.append(f"- **{a['id']}** ({where}): {ans} (owner: \"{a['owner_words']}\")")
+                    asked = f" — asked: {a['ask']}" if a.get("ask") else ""  # an answer to a question nobody asked (Decision 0194)
+                    lines.append(f"- **{a['id']}** ({where}){asked}: {ans} (owner: \"{a['owner_words']}\")")
             lines.append("")
         if pf["reasons"] or pf.get("guidance"):
             lines += ["Address every point above in this attempt.", ""]

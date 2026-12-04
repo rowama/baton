@@ -1,7 +1,7 @@
 ---
 id: 2026-12-answers-without-a-question
 title: "The owner can give answers to a step that asked nothing, and they reach its next attempt and its review"
-status: accepted
+status: in-progress
 level: standard
 decisions: ["0181", "0184", "0186", "0194"]
 touches: [design/director-interface.md, design/packets.md]
@@ -79,3 +79,9 @@ Free answers need a step that can still take them (`_free_answer_target`). A loo
 - **Effort:** S
 
 ## Log
+
+### Slices 1 and 2: answers to a step that asked nothing, the Director's route and the manual
+
+- **Commit:** 2026-12-answers-without-a-question: Slices 1 and 2, answers to a step that asked nothing, the Director's route and the manual
+- **Summary:** The two planned slices are one commit, because both edit the same part of §13.1–§13.3 and the CLI help. `engine._decide_open_answers` splits the owner's answers. Those an open question at `ref` asks (the step, or for an instance its steps) are checked and recorded as before. Every other answer is free: `_check_free_answers` requires `{id, ask, answer, owner_words}`, unique ids, and `ask` (`decide.answer_needs_ask`, which lists the open questions). `_free_answer_target` resolves a loop instance to the first step of its current round that has not passed, and requires a step in the current round that is `blocked_on_deps` or `ready` (`decide.answers_not_now`, which points a passed step to `revise`). Everything is checked before anything is recorded. Free answers are one `human_decision {kind: answers, decision: recorded, attempt: null}` on that step, which `answers_earlier` already carries to its next attempt, its later rounds and its reviews. `INSTRUCTIONS.md` shows each answer's `ask` and says "given before its attempt" instead of "attempt None". CLI and MCP `decide` help updated; `manual/reference/commands.md` regenerated. Skill (`skills/baton-director/SKILL.md`, mirrored in §13.3): when the owner answers something no question asked, confirm back, record with `decide … answer`, before dispatch, never any other way. Manual: `user/answer-questions-and-decide.md` "Choices made on a best guess". Design: §13.1 (`decide` row), §13.3, §13.8, §7.1 (`answers_earlier`). Tests: `tests/test_answers_without_a_question.py` (the r_20261119_ee96 shape: free answers by step and by instance reach the next design, its audit and round 3; refused without `ask`, without `owner_words` and with a duplicate id, recording nothing; open-question answers and free answers in one call; a step in flight, a passed step and a step outside the round refused; a step waiting on its dependencies takes them; the skill names the route). `tests/test_open_questions.py`: two expectations changed by design. An unmatched id is now `decide.answer_needs_ask`, and a passed step that asked nothing is `decide.answers_not_now`, not `decide.nothing_pending`.
+- **Review:** self-review, clean.

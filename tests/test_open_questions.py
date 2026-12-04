@@ -127,7 +127,8 @@ def test_answering_a_steps_open_questions_records_them_and_they_last(store, tmp_
 @pytest.mark.parametrize(("answers", "note", "code", "says"), [
     (None, "words", "decide.bad_decision", "answer goes with --answers"),
     (CONFIRMED, "", "decide.note_required", "--note"),
-    ([{"id": "nope", "answer": "x", "owner_words": "x"}], "words", "answers.invalid", "not one of the open questions here (A-GAP-1, A-VER-1)"),
+    # An unmatched id is a free answer, which needs its question (Decision 0194): a misspelt id is caught.
+    ([{"id": "nope", "answer": "x", "owner_words": "x"}], "words", "decide.answer_needs_ask", "open questions: A-GAP-1, A-VER-1"),
     ([{"id": "A-VER-1", "answer": "x"}], "words", "answers.invalid", "owner_words is required"),
 ])
 def test_answers_to_open_questions_are_checked(store, tmp_path, answers, note, code, says):
@@ -139,11 +140,14 @@ def test_answers_to_open_questions_are_checked(store, tmp_path, answers, note, c
     assert len(ctx.log.events()) == before
 
 
-def test_a_step_without_open_questions_says_which_steps_have_them(store, tmp_path):
+def test_answers_to_a_passed_step_that_asked_nothing_are_refused(store, tmp_path):
+    """Free answers need a step whose attempt has not started (Decision 0194); a passed one is revised instead."""
     ctx, base = _round_one(store, tmp_path)
+    before = len(ctx.log.events())
     with pytest.raises(engine.EngineError) as e:
-        engine.decide(ctx, "plan", "answer", "words", answers=CONFIRMED)
-    assert e.value.code == "decide.nothing_pending" and f"{base}/i1/implement" in str(e.value)
+        engine.decide(ctx, "plan", "answer", "words", answers=[{**a, "ask": "Which?"} for a in CONFIRMED])
+    assert e.value.code == "decide.answers_not_now" and "revise" in str(e.value)
+    assert len(ctx.log.events()) == before
 
 
 def _at_the_limit(store, tmp_path, *, review_asks=None):
