@@ -368,7 +368,7 @@ def test_a_recommendation_cannot_stand_in_for_the_owners_choice(project_with):
     d.drive()
     evs = run_events(project, run)
     failed = [e for e in evs if e["type"] == "gate_failed" and e["step_path"] == "generate"]
-    assert len(failed) == 1 and "must be a confirmed `decision` carrying the owner's words" in json.dumps(failed[0]["data"])
+    assert len(failed) == 1 and "must be a `decision` the owner confirmed (with their words) or stated" in json.dumps(failed[0]["data"])
     assert_package_is_ready(cli, project)
 
 
@@ -1257,8 +1257,11 @@ def test_the_owners_procedures_reach_the_profile_the_research_and_the_design(pro
         manifest = json.loads((pd / "manifest.json").read_text(encoding="utf-8"))
         (ctx,) = [e for e in manifest["inputs"] if e["name"] == "context"]
         assert (pd / ctx["path"]).read_text(encoding="utf-8") == PROCEDURES, step
-    for step in ("audit", "generate"):  # only the three steps that learn from them are given them
-        assert not any(e["name"] == "context" for e in json.loads((packet_dir(project, run, step if step == "generate" else f"shape/{inst}/i1/audit", 1) / "manifest.json").read_text(encoding="utf-8"))["inputs"])
+    # The audit is given them too since @12, to check `stated` entries against the owner's words (Decision 0193); generate is not.
+    audit = packet_dir(project, run, f"shape/{inst}/i1/audit", 1)
+    (ctx,) = [e for e in json.loads((audit / "manifest.json").read_text(encoding="utf-8"))["inputs"] if e["name"] == "context"]
+    assert (audit / ctx["path"]).read_text(encoding="utf-8") == PROCEDURES
+    assert not any(e["name"] == "context" for e in json.loads((packet_dir(project, run, "generate", 1) / "manifest.json").read_text(encoding="utf-8"))["inputs"])
     assert_package_is_ready(cli, project)
 
 
