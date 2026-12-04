@@ -562,6 +562,15 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
             lines.append("")
         if pf["reasons"] or pf.get("guidance"):
             lines += ["Address every point above in this attempt.", ""]
+        pr = pf.get("previous_round")
+        if pr:
+            arts = pr["artifacts"]
+            lines += ["## The previous round", "",
+                      f"This is a later round of a review loop. Your accepted result from round {pr['iteration']} is in `{pr['output']}`" + (
+                          " (artifacts: " + ", ".join(f"`{a['path']}`" for a in arts) + ")" if arts else "") + ".",
+                      "Start from it and amend it: change what the open findings, the gate reasons and the owner's answers call for, "
+                      "and keep everything else as it is, with the names, ids and section numbers the findings refer to. "
+                      "Do not rebuild it from your inputs.", ""]
         rev = pf.get("revision")
         if rev:
             lines += ["## Revision", "", f"This step is being revised. The reason: {rev['reason']}", ""]
@@ -910,6 +919,19 @@ def answers_earlier(record: RunRecord, loc: groups.Located, step_path: str, atte
     return out
 
 
+def _previous_round_result(view: groups.View, loc: groups.Located, step_path: str) -> Event | None:
+    """This step's accepted result in the previous round of its loop, when it runs again there (Decisions 0192, 0193).
+
+    Only for a direct child of a ``repeat_until`` group, in an iteration after the first, that the round runs again
+    (``repeat_from`` on) and that is not a reviewer: a reviewer has its earlier findings as ``prior_findings``."""
+    frame = loc.frame
+    if frame is None or not frame.group.repeat_until or frame.iteration < 2:
+        return None
+    if reviews.split_review(step_path) is not None or reviews.is_reviewer(loc.node) or loc.node.id not in groups.iterated_ids(frame.group):
+        return None
+    return view.previous_result(loc, loc.node.id)
+
+
 def _blocked_output(ctx: RunContext, record: RunRecord, step_path: str, attempt: int) -> tuple[str, bytes] | None:
     """The output of attempt ``attempt`` when it was blocked and then answered: ``(sha256, bytes)`` (Decision 0181, item 3)."""
     if attempt < 1 or not any(ev.type == "human_decision" and ev.data.get("kind") == "answers" for ev in record.attempt_events(step_path, attempt)):
@@ -1023,7 +1045,23 @@ def build_packet(
         if len(fed) == 1 and fed[0][2]:
             revision["items"] = "output." + ".".join(fed[0][2])
 
+    previous_round = None
+    prev = _previous_round_result(view, loc, step_path) if revision is None and loc is not None else None
+    if prev is not None:
+        files["previous_round/output.json"] = _json_bytes(json.loads(ctx.log.cas.read(prev.data["output_sha256"])) if prev.data.get("output_sha256") else None)
+        arts = []
+        for aname, a in sorted((prev.data.get("artifacts") or {}).items()):
+            rel = f"previous_round/artifacts/{aname}{PurePosixPath(a.get('filename', '')).suffix}"
+            files[rel] = ctx.log.cas.read(a["sha256"])
+            arts.append({"name": aname, "path": rel})
+        frame = loc.frame
+        assert frame is not None
+        previous_round = {"iteration": frame.iteration - 1, "attempt": prev.attempt, "output": "previous_round/output.json", "artifacts": arts}
+
     feedback = prior_feedback(record, step_path, attempt - 1, guidance, revision)
+    if previous_round is not None:
+        feedback = feedback or {"attempt": attempt - 1, "reasons": []}
+        feedback["previous_round"] = previous_round
     earlier = answers_earlier(record, loc, step_path, attempt) if loc is not None else []
     blocked = _blocked_output(ctx, record, step_path, attempt - 1)
     if earlier or blocked:

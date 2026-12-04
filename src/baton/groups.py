@@ -551,6 +551,16 @@ class View:
             value["owner_note"] = started.data["note"]
         return value
 
+    def previous_result(self, loc: Located, step_id: str) -> Event | None:
+        """The accepted result of ``step_id`` (a child of the innermost ``repeat_until`` group enclosing ``loc``) in the
+        previous iteration; ``None`` in iteration 1 or when it has none (Decisions 0192, 0193)."""
+        f = next((fr for fr in reversed(loc.frames) if fr.group.repeat_until), None)
+        if f is None:
+            raise LookupError("no enclosing repeat_until group")
+        if f.iteration == 1:
+            return None
+        return self.accepted.get(child_path(f.at(f.iteration - 1), step_id))
+
     def group_outputs(self, group: Group, group_path: str) -> list[dict[str, Any]]:
         """``steps.<group>.outputs``: per live instance, in item order, its steps' final outputs."""
         out = []

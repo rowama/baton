@@ -249,7 +249,7 @@ A step with its own `steps:` is a group.
 
 A group without `foreach` has a single instance. Every instance, including that one and the `once` instance, gets a runtime-assigned id (§5.8).
 
-**Judges** (Decision: [0026](../decisions/0026-judges.md)). When a judge's declared blocking gate (findings, review, human or script) fails, the judge did its work and the iteration's work is not done: its result is kept (`step_passed` with `condition.gates_passed: false`), the steps after it in that iteration never start, and the next iteration starts at `repeat_from` carrying the open findings and gate reasons. Rejected results, schema failures, failed workers and timeouts still retry the judge as attempts.
+**Judges** (Decision: [0026](../decisions/0026-judges.md)). When a judge's declared blocking gate (findings, review, human or script) fails, the judge did its work and the iteration's work is not done: its result is kept (`step_passed` with `condition.gates_passed: false`), the steps after it in that iteration never start, and the next iteration starts at `repeat_from` carrying the open findings and gate reasons, and each step that runs again (reviewers excepted) receives its own result of the iteration before, to amend rather than rebuild (§7.1; Decision: [0192](../decisions/0192-loop-rounds-carry-the-previous-work.md)). Rejected results, schema failures, failed workers and timeouts still retry the judge as attempts.
 
 Groups nest at most one level (supported with the same rules). `foreach` and `repeat_until` may be combined (the loop runs per instance). Runtime semantics: §8.5.
 

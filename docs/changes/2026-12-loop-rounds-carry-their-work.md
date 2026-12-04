@@ -1,7 +1,7 @@
 ---
 id: 2026-12-loop-rounds-carry-their-work
 title: "Each round of a review loop amends the previous round's work, and the review can check it against the owner's own brief"
-status: accepted
+status: in-progress
 level: standard
 decisions: ["0181", "0186", "0192", "0193"]
 touches: [design/recipes.md, design/packets.md, design/runtime.md]
@@ -41,7 +41,7 @@ Answered by the owner on 2026-12-03, all as suggested ("All as suggested."; Deci
 
 ## Design
 
-**A later round's base.** `groups.View.previous_result(loc, step_id)` returns the accepted result (`step_passed` / `step_imported`) of `step_id` in the previous iteration of the innermost `repeat_until` frame enclosing `loc`, or `None` in iteration 1 or when there is none (the same lookup `previous_findings` uses: `child_path(frame.at(n-1), step_id)`). `packet.build_packet` asks for it when the step's own frame (`loc.frame`) is a `repeat_until` frame at iteration > 1, the step is in `groups.iterated_ids`, it is not a reviewer (`reviews.is_reviewer`, nor a `~review` path), and no revision is pending (`revision_of`). Steps of a nested group inside the loop are not covered: their instance ids are not tied across rounds. The result is written as `previous_round/output.json` (item ids added as for a revision) and `previous_round/artifacts/<name><suffix>`, and `prior_feedback.previous_round = {iteration, attempt, output, artifacts}` is set, creating `prior_feedback` at attempt 0 as `answers_earlier` does. `render_instructions` adds "## The previous round": the files, and "start from it; keep everything no finding, gate reason or owner answer asks you to change; keep the names and ids findings refer to; do not rebuild it". `task_digest` already covers `prior_feedback` and the files, so shadow attempts stay matched.
+**A later round's base.** `groups.View.previous_result(loc, step_id)` returns the accepted result (`step_passed` / `step_imported`) of `step_id` in the previous iteration of the innermost `repeat_until` frame enclosing `loc`, or `None` in iteration 1 or when there is none (the same lookup `previous_findings` uses: `child_path(frame.at(n-1), step_id)`). `packet.build_packet` asks for it when the step's own frame (`loc.frame`) is a `repeat_until` frame at iteration > 1, the step is in `groups.iterated_ids`, it is not a reviewer (`reviews.is_reviewer`, nor a `~review` path), and no revision is pending (`revision_of`). Steps of a nested group inside the loop are not covered: their instance ids are not tied across rounds. The result is written as `previous_round/output.json` and `previous_round/artifacts/<name><suffix>`, and `prior_feedback.previous_round = {iteration, attempt, output, artifacts}` is set, creating `prior_feedback` at attempt 0 as `answers_earlier` does. `render_instructions` adds "## The previous round": the files, and "start from it; keep everything no finding, gate reason or owner answer asks you to change; keep the names and ids findings refer to; do not rebuild it". `task_digest` already covers `prior_feedback` and the files, so shadow attempts stay matched.
 
 **The reference.** `refs.py` adds `previous_step_output` (`group.previous_iteration.steps.<id>.output[.<path>]`) and `previous_step_artifact` (`….artifacts.<name>`), both group-only. `recipe.py` checks them where it checks `group.previous_iteration.findings` (`ref.previous_iteration_outside_repeat`), and as `group.steps.<id>` is checked (a sibling in the same group, with the artifact declared). `packet._resolve` resolves them through `previous_result`. Missing means `not_applicable`, so declare the input `required: false`.
 
@@ -72,7 +72,7 @@ Answered by the owner on 2026-12-03, all as suggested ("All as suggested."; Deci
 - **Criteria:**
   - A two-step loop (`design`, then a findings `audit`) whose audit fails round 1: the round 2 design packet holds `previous_round/output.json` and its artifact, byte for byte as accepted in round 1, `prior_feedback.previous_round` at attempt 1, and the INSTRUCTIONS section. The round 2 audit packet has none.
   - Round 1, and a step not iterated (before `repeat_from`), get nothing. Packets of recipes without loops are unchanged.
-  - A revised step in a later round gets `previous/`, not `previous_round/`.
+  - A revised step would get `previous/`, not `previous_round/`. Steps inside groups cannot be revised today (`revise.inside_group`), so this is a guard in code, not a tested path.
   - The packet is deterministic (the same state gives the same hash).
 - **Effort:** M
 
@@ -94,3 +94,9 @@ Answered by the owner on 2026-12-03, all as suggested ("All as suggested."; Deci
 - **Effort:** M
 
 ## Log
+
+### Slice 1: a later round starts from the previous round's work
+
+- **Commit:** 2026-12-loop-rounds-carry-their-work: Slice 1, a later round starts from the previous round's work
+- **Summary:** `groups.View.previous_result(loc, step_id)` finds a step's accepted result in the previous iteration of the innermost `repeat_until` frame. In `packet.build_packet`, `_previous_round_result` uses it for a direct child of the loop group, in iteration 2 or later, that runs again and is not a reviewer, when no revision is pending. The packet gets `previous_round/output.json` and `previous_round/artifacts/<name><ext>`, and `prior_feedback.previous_round {iteration, attempt, output, artifacts}`, present at attempt 0 too. `INSTRUCTIONS.md` gets "## The previous round": amend, keep the names the findings use, don't rebuild. The worker skill (`skills/baton-worker/SKILL.md`) explains `previous_round`. Design: §7.1 (the field, the files, the guard, INSTRUCTIONS), §8.5 (Iteration), §5.4 (Judges). Item ids are not added to the previous round's output: they belong to the current round's expansion. Tests (`tests/test_loop_rounds.py`): a recipe-builder@7-shaped loop gets round 1's output and document byte for byte in round 2, on every attempt of the round. The audit gets none. Round 3 gets round 2's result. A loop without `repeat_from` works too. The packet is deterministic. Packets outside loops are unchanged.
+- **Review:** self-review. Criterion 3 (revision first) is a guard only, because `revise` refuses steps inside groups. The plan's criterion now says so.
