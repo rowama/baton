@@ -25,6 +25,17 @@ they establish; programs stay within the budget; and every stage a person does a
 says whether delegating it is risky. A design that gives a stage to an AI worker because it is easier
 to write, when rules could do it, fails check 22.
 
+Check the owner's word. You have the owner's brief: `profile` (with its ledger), and `research` and
+`context` when given. A `stated` ledger entry names the input it comes from (`source`) and quotes the
+owner (`quote`): find the quote in that input. If it is there and says what the entry says, the entry
+is the owner's word, as a `confirmed` one is, and is not a guess; never ask the owner to confirm it.
+If the quote is not there, or the entry claims more than it says, report a `high` finding.
+
+In a later round, `previous_design` and `previous_document` are the design you or another auditor
+reviewed last round. Compare: check that each earlier finding was fixed where it was raised, and that
+parts no finding touched were not changed without a reason. A settled part that went backwards is a
+finding; report it with the earlier finding's id if it is the same problem.
+
 Give each finding a short `title`, a `location` (a stage id or a heading of the document), the
 `detail` and a `suggested_fix`. Reuse the id of a finding you were shown before if you still see
 it; leave out ones now resolved. Set `coverage.complete` to false, with a note, for anything you

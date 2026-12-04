@@ -12,7 +12,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-STATUSES = ("confirmed", "researched", "inferred", "open", "excluded")
+STATUSES = ("confirmed", "stated", "researched", "inferred", "open", "excluded")  # stated: recipe-builder@12 (Decision 0193)
 SCOPES = ("class", "instance")
 #: An instance value shorter than this (after normalizing) is not searched for: it would match ordinary words.
 MIN_LEAK_CHARS = 8
@@ -35,7 +35,8 @@ def _norm(text: str) -> str:
 
 
 def ledger_problems(raw: Any) -> list[str]:
-    """Problems in a ledger: malformed entries, ``open`` entries, ``confirmed`` entries without the owner's words."""
+    """Problems in a ledger: malformed entries, ``open`` entries, ``confirmed`` entries without the owner's words,
+    ``stated`` entries without their input and quote."""
     entries = _entries(raw)
     if entries is None:
         return ["ledger: expected a list of entries, or an object with a `ledger` list"]
@@ -65,6 +66,8 @@ def ledger_problems(raw: Any) -> list[str]:
             out.append(f"{where}: is still open; resolve it, or have the owner exclude it, before generating")
         elif status == "confirmed" and not (isinstance(e.get("owner_words"), str) and e["owner_words"].strip()):
             out.append(f"{where}: is confirmed but carries no `owner_words`")
+        elif status == "stated" and not (_text(e.get("source")) and _text(e.get("quote"))):
+            out.append(f"{where}: is stated but does not name the input (`source`) and quote the owner's words in it (`quote`)")
     return out
 
 
@@ -188,8 +191,9 @@ def _decided_problems(where: str, r: dict[str, Any], ledger: dict[Any, Any]) -> 
     entry = ledger.get(d.get("ledger_id")) if isinstance(d, dict) else None
     if entry is None:
         out.append(f"{where}: `decision.ledger_id` names no ledger entry")
-    elif entry.get("kind") != "decision" or entry.get("status") != "confirmed" or not _text(entry.get("owner_words")):
-        out.append(f"{where}: the decision entry {entry.get('id')} must be a confirmed `decision` carrying the owner's words; a recommendation is not the owner's choice")
+    elif entry.get("kind") != "decision" or not _owners_word(entry):
+        out.append(f"{where}: the decision entry {entry.get('id')} must be a `decision` the owner confirmed (with their words) or stated "
+                   "in an input (with the input and a quote); a recommendation is not the owner's choice")
     return out
 
 
@@ -339,6 +343,14 @@ def budget_problems(package: Path) -> list[str]:
 GUESS_QUOTE_CHARS = 200
 
 
+def _owners_word(entry: dict[str, Any]) -> bool:
+    """A ledger entry that is the owner's word: ``confirmed`` with ``owner_words``, or ``stated`` with ``source`` and
+    ``quote`` (Decision 0193)."""
+    if entry.get("status") == "confirmed":
+        return bool(_text(entry.get("owner_words")))
+    return entry.get("status") == "stated" and bool(_text(entry.get("source")) and _text(entry.get("quote")))
+
+
 def guessed_choices(raw: Any) -> list[str]:
     """One problem per ``decision`` entry still ``inferred``: a choice that is the owner's, guessed
     (``baton recipe check-guesses``; Decision 0186). A guess of any other kind is not a problem here: the design
@@ -351,9 +363,14 @@ def guessed_choices(raw: Any) -> list[str]:
         if not isinstance(e, dict):
             out.append(f"ledger[{n}]: an entry must be an object")
             continue
-        if e.get("kind") != "decision" or e.get("status") != "inferred":
+        if e.get("kind") != "decision" or e.get("status") not in ("inferred", "stated"):
             continue
         eid = e.get("id") if isinstance(e.get("id"), str) and e["id"] else f"[{n}]"
+        if e["status"] == "stated":  # the owner's word only with the input and the quote (Decision 0193)
+            if not _owners_word(e):
+                out.append(f"ledger entry {eid}: is `stated` but does not name the input the owner said it in (`source`) "
+                           f"and quote their words there (`quote`); without them it is a guess")
+            continue
         statement = re.sub(r"\s+", " ", str(e.get("statement") or "")).strip()
         if len(statement) > GUESS_QUOTE_CHARS:
             statement = statement[: GUESS_QUOTE_CHARS - 1].rstrip() + "…"
@@ -361,7 +378,7 @@ def guessed_choices(raw: Any) -> list[str]:
             f"ledger entry {eid}: a choice that is the owner's is still a guess (`inferred`): \"{statement}\". "
             f"Do not design on it: return `blocked` with a question for it in `questions_for_human` "
             f"(id {eid}, ask, why, best_guess, options), or, when the owner has answered it, record it `confirmed` "
-            f"with their words")
+            f"with their words, or, when the owner said it in an input, record it `stated` with the input and a quote")
     return out
 
 

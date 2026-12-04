@@ -53,6 +53,7 @@
           "status": {
             "enum": [
               "confirmed",
+              "stated",
               "researched",
               "inferred",
               "open",
@@ -81,10 +82,48 @@
             "type": [
               "string",
               "null"
-            ]
+            ],
+            "description": "Where the entry comes from; for a stated entry, the name of the input the owner said it in (profile, context, research, a run input)"
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a stated entry: the owner's exact words in that input"
           }
         },
-        "additionalProperties": false
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "stated"
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "required": [
+                "source",
+                "quote"
+              ],
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        ]
       }
     },
     "discovery": {

@@ -202,6 +202,14 @@ def test_a_standard_run_researches_loops_on_the_owners_note_and_fails_a_bad_ledg
 
     i2 = packet_dir(project, run, f"shape/{inst}/i2/design", 1)
     assert "Add a soil test before planting." in (i2 / "inputs" / "open_findings.json").read_text(encoding="utf-8")
+    # Round 2 amends round 1's design, and its audit sees the brief and the design it last reviewed (@12; Decisions 0192, 0193).
+    assert "Survey then plant" in (i2 / "previous_round" / "output.json").read_text(encoding="utf-8")
+    assert "## The previous round" in (i2 / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+    a1 = json.loads((packet_dir(project, run, f"shape/{inst}/i1/audit", 1) / "manifest.json").read_text(encoding="utf-8"))
+    a2 = json.loads((packet_dir(project, run, f"shape/{inst}/i2/audit", 1) / "manifest.json").read_text(encoding="utf-8"))
+    assert {"previous_design", "previous_document"} <= {n["name"] for n in a1["not_applicable"]}
+    assert {"design", "document", "previous_design", "previous_document", "profile", "research"} <= {i["name"] for i in a2["inputs"]}
+    assert "Survey then plant" in (packet_dir(project, run, f"shape/{inst}/i2/audit", 1) / "inputs" / "previous_design.json").read_text(encoding="utf-8")
     # The open ledger entry stopped generate on attempt 1 and was fed back; attempt 2 passed.
     failed = [e for e in evs if e["type"] == "gate_failed" and e["step_path"] == "generate"]
     assert len(failed) == 1 and failed[0]["attempt"] == 1
@@ -228,10 +236,10 @@ def test_framing_can_propose_the_builder_and_starts_it_vendored_on_selection(tmp
     out = manual(cli, project, fr, "frame", {"goal": "Plant flower beds properly.", "parts": [part], "assumptions": []})
     assert out["outcome"] == "needs_human"
     sel = cli.run("decide", fr, "frame", "select", "--items", "process", "--note", "Yes, build that process.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@11")]
-    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@11"]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@12")]
+    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@12"]
     started = cli.run("status", sel["runs"][0]["run"])
-    assert started["recipe"] == "recipe-builder@11"
+    assert started["recipe"] == "recipe-builder@12"
 
 
 @pytest.mark.slow
@@ -1240,7 +1248,7 @@ def test_the_owners_procedures_reach_the_profile_the_research_and_the_design(pro
                   "--note", "Yes, learn from our manual.", expect=None)["run_id"]
     d = Director(cli, project, run, route=route, decisions={"audit": [("approve", "That is it.")]})
     st = d.drive()
-    assert st["recipe"] == "recipe-builder@11" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
+    assert st["recipe"] == "recipe-builder@12" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
     from projectkit import packet_dir
 
     inst = st["groups"]["shape"]["instances"][0]["id"]

@@ -30,7 +30,7 @@ You never need to know how Baton describes processes. Talk about your work. The 
 - At the end, after reading the walkthrough: **Use this process?**
 - On a quick run instead, after that first question: **Use this guide?** Nothing else is built.
 
-It works out what it can and says what it assumed, so you confirm rather than start from a blank page. It will not promote its own guess to something you said: it records only what you confirmed. When it designs the process and meets a choice that is yours, such as when a release waits for you, it stops and asks you, with its recommendation, before it designs around it; it is not allowed to go on with a guess. Smaller guesses, such as an assumption about how the work is done today, do not stop it: it goes on and asks you to confirm them, and you answer when you can (see [choices made on a best guess](user.answer-questions-and-decide#best-guesses)).
+It works out what it can and says what it assumed, so you confirm rather than start from a blank page. It will not promote its own guess to something you said: it records only what you confirmed. When it designs the process and meets a choice that is yours, such as when a release waits for you, it stops and asks you, with its recommendation, before it designs around it; it is not allowed to go on with a guess. Smaller guesses, such as an assumption about how the work is done today, do not stop it: it goes on and asks you to confirm them, and you answer when you can (see [choices made on a best guess](user.answer-questions-and-decide#best-guesses)). What you already said, in your description or in documents you gave it, is not a guess: it records your own words and where you said them, and the checker looks them up there, so you are not asked to confirm what you already told it.
 
 ## What you already have written down {#your-documents}
 
@@ -42,7 +42,7 @@ Recipe builder reads them as evidence of how you work: the steps, people, checks
 
 After checking whether a process you already have covers the work, recipe builder recommends one of two things, with what each costs and gives:
 
-- **A full process:** it looks up how the work is usually done where that matters, designs the process, has it checked by a second helper, and builds it. It takes longer, and you get a process you can use for every job like this one.
+- **A full process:** it looks up how the work is usually done where that matters, designs the process, has it checked by a second helper, and builds it. When the check finds problems, the next round fixes them in the same design rather than starting again, so what was already settled stays settled. It takes longer, and you get a process you can use for every job like this one.
 - **A quick run:** one document good enough to use, written in a few minutes by a helper following a guide, and judged by you alone. It suits a plan, a brief or a procedure you need once or rarely, where nothing is costly, irreversible or regulated.
 
 You choose; your first answer settles it. On a quick run, it adopts one of the guides that come with Baton, adapts one to your kind of work, or writes a new one, and shows it to you: **Use this guide?** The guide is kept in your project's `guides/` folder, and your assistant then offers the quick run that uses it. If one of Baton's guides already fits as it is, your assistant can copy it for you without recipe builder at all (`baton guides copy`).

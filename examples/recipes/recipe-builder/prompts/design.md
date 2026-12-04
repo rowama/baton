@@ -98,6 +98,11 @@ Return the `discovery` records, updated.
 `open_findings`, when given, are the audit's findings and the owner's note from the last attempt:
 fix each one, or say in the document why not. Return the updated `ledger`.
 
+In a later round, your previous round's design is in `previous_round/` (its output and its
+document). Amend it; do not design again from your inputs. Change what a finding, a gate reason or
+an owner's answer calls for, keep every other stage, check and section as it is, and keep the stage
+ids and headings the findings name, so the audit can see what changed and nothing settled is lost.
+
 Ask; do not guess. A choice that is the owner's (a `decision` entry) is never yours to guess:
 
 - When a `decision` entry is `inferred`, whichever step wrote it, or you meet a choice that is the
@@ -108,6 +113,11 @@ Ask; do not guess. A choice that is the owner's (a `decision` entry) is never yo
   that passes with an `inferred` `decision` entry fails its check and is sent back, so ask first.
 - When the owner has answered (their answers in this packet), record the entry `confirmed` with
   their words in `owner_words`. Otherwise you may not promote an `inferred` entry to `confirmed`.
+- When the owner already said it in an input you were given (the `profile` ledger's owner words,
+  their documents in `context`, a run input), it is not a guess: record the entry `stated`, with
+  `source` naming that input and `quote` holding the owner's exact words there. Quote, do not
+  paraphrase: the audit checks the quote against the input, and a quote it cannot find is a
+  finding. Something you concluded from what they said is `inferred`, not `stated`.
 - A smaller guess (an `inferred` assumption or requirement) need not stop the design. List the
   ones the owner should confirm in `questions_for_human` on your `completed` result, in the same
   shape; they hold nothing up, and the owner answers when they can.

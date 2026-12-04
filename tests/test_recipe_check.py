@@ -154,8 +154,8 @@ def test_a_recommendation_alone_is_not_the_owners_choice(tmp_path):
     pkg = package(tmp_path)
     for rec, ledger, text in (
         (decided(status="researched"), [owner_choice()], "is still `researched`"),
-        (decided(), [owner_choice(status="researched", owner_words=None)], "must be a confirmed `decision`"),
-        (decided(), [entry("E9", kind="requirement", owner_words="yes")], "must be a confirmed `decision`"),
+        (decided(), [owner_choice(status="researched", owner_words=None)], "must be a `decision` the owner confirmed"),
+        (decided(), [entry("E9", kind="requirement", owner_words="yes")], "must be a `decision` the owner confirmed"),
         (decided(decision={"ledger_id": "E404"}), [owner_choice()], "names no ledger entry"),
         (decided(decision=None), [owner_choice()], "names no ledger entry"),
     ):
@@ -305,3 +305,32 @@ def test_check_guesses_reads_the_steps_latest_submitted_result(tmp_path):
         (line,) = recipe_check.check_guesses_result(root, run, "design")
         assert line.startswith("ledger entry A-VER-1:")
         assert recipe_check.check_guesses_result(root, run, "notes") == [f"notes of run {run}: its result's output has no `ledger`"]
+
+
+# -- stated entries: the owner's word from an input (change 2026-12-loop-rounds-carry-their-work; Decision 0193) --
+
+STATED = entry("I-TESTS", kind="decision", status="stated", owner_words=None, source="context",
+               quote="someone other than the coder writes the tests first", statement="Tests are written first, by someone other than the coder")
+
+
+def test_a_stated_choice_with_its_input_and_quote_is_the_owners_word(tmp_path):
+    assert recipe_check.guessed_choices([STATED]) == []
+    assert recipe_check.ledger_problems([STATED]) == []
+    rec = decided(decision={"ledger_id": "I-TESTS"})
+    assert recipe_check.check(package(tmp_path), with_discovery(tmp_path, rec, ledger=[STATED]), require_discovery=True) == []
+
+
+@pytest.mark.parametrize("missing", [{"quote": None}, {"source": " "}, {"quote": ""}])
+def test_a_stated_choice_without_its_input_or_quote_is_a_guess(tmp_path, missing):
+    bad = {**STATED, **missing}
+    (line,) = recipe_check.guessed_choices([bad])
+    assert line.startswith("ledger entry I-TESTS: is `stated` but does not name the input") and "it is a guess" in line
+    (problem,) = recipe_check.ledger_problems([bad])
+    assert "is stated but does not name the input (`source`) and quote" in problem
+    problems = recipe_check.check(package(tmp_path), with_discovery(tmp_path, decided(decision={"ledger_id": "I-TESTS"}), ledger=[bad]))
+    assert any("must be a `decision` the owner confirmed (with their words) or stated" in p for p in problems)
+
+
+def test_a_guess_is_told_it_may_be_recorded_stated():
+    (line,) = recipe_check.guessed_choices([GUESS])
+    assert "record it `stated` with the input and a quote" in line

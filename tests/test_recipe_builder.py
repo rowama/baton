@@ -36,7 +36,7 @@ def loaded():
 
 def test_it_loads_cleanly_and_is_a_root_recipe_with_a_scope(loaded):
     r = loaded.recipe
-    assert r.ref == "recipe-builder@11" and r.provenance == "scratch"
+    assert r.ref == "recipe-builder@12" and r.provenance == "scratch"
     assert r.scope is not None and r.scope.covers and r.scope.not_for
     assert not loaded.warnings
 
@@ -284,7 +284,7 @@ def test_the_published_v3_still_loads_with_its_levels():
 
 
 def test_v8_loads_and_plans_at_every_pair_of_ratings(loaded):
-    assert loaded.recipe.ref == "recipe-builder@11" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@12" and not loaded.warnings
     for a in APPROACHES:
         for sw in SOFTWARE:
             plan = at(loaded, a, sw)
@@ -775,3 +775,52 @@ def test_the_published_v10_is_a_frozen_copy_without_the_contract_row():
     old = load_recipe(V10)
     assert old.recipe.ref == "recipe-builder@10" and not old.warnings
     assert CONTRACT_ROW not in (V10 / "prompts" / "package_review_rubric.md").read_text(encoding="utf-8")
+
+
+# -- loop rounds (change 2026-12-loop-rounds-carry-their-work, Slice 3; Decisions 0192, 0193) --
+
+V11 = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v11"
+
+
+def _audit(recipe):
+    shape = next(s for s in recipe.steps if s.id == "shape")
+    return next(s for s in shape.steps if s.id == "audit")
+
+
+def test_v12_audit_gets_the_owners_brief_and_the_previous_design(loaded):
+    inputs = {i.name: (i.from_, i.required) for i in _audit(loaded.recipe).inputs}
+    assert inputs["previous_design"] == ("group.previous_iteration.steps.design.output", False)
+    assert inputs["previous_document"] == ("group.previous_iteration.steps.design.artifacts.design_doc", False)
+    assert inputs["profile"] == ("steps.profile.output", True)
+    assert inputs["research"] == ("steps.research.output", False) and inputs["context"] == ("project.context", False)
+
+
+def test_v12_prompts_amend_the_previous_round_and_check_stated_quotes():
+    design = (BUILDER / "prompts" / "design.md").read_text(encoding="utf-8")
+    assert "your previous round's design is in `previous_round/`" in design and "Amend it; do not design again" in design
+    assert "record the entry `stated`, with\n  `source` naming that input and `quote`" in design
+    assert "Something you concluded from what they said is `inferred`, not `stated`." in design
+    audit = (BUILDER / "prompts" / "audit.md").read_text(encoding="utf-8")
+    assert "find the quote in that input" in audit and "never ask the owner to confirm it" in audit
+    assert "A settled part that went backwards is a\nfinding" in audit
+
+
+@pytest.mark.parametrize("name", ["design_out.json", "ledger.json", "ledger_file.json", "profile_out.json", "research_out.json"])
+def test_v12_ledger_schemas_take_stated_only_with_source_and_quote(name):
+    import jsonschema
+
+    schema = json.loads((BUILDER / "schemas" / name).read_text(encoding="utf-8"))
+    items = schema["items"] if name == "ledger.json" else schema["properties"]["ledger"]["items"]
+    ok = {"id": "I1", "statement": "Questions come before plans", "kind": "decision", "scope": "class", "status": "stated",
+          "basis": "the owner's eng-process", "source": "context", "quote": "questions before plans"}
+    jsonschema.validate(ok, items)
+    for missing in ({"quote": None}, {"source": ""}):
+        with pytest.raises(jsonschema.ValidationError):
+            jsonschema.validate({**ok, **missing}, items)
+
+
+def test_the_published_v11_is_a_frozen_copy_without_stated():
+    old = load_recipe(V11)
+    assert old.recipe.ref == "recipe-builder@11" and not old.warnings
+    assert "stated" not in (V11 / "schemas" / "ledger.json").read_text(encoding="utf-8")
+    assert "previous_design" not in (V11 / "recipe.yaml").read_text(encoding="utf-8")

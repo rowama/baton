@@ -1,5 +1,5 @@
 id: recipe-builder
-version: 11
+version: 12
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Turn a described process into a validated recipe the owner approves (a flower bed, a client onboarding, a product launch), or, when a full process is not worth it, into a guide for a quick run.
@@ -124,6 +124,11 @@ steps:
         inputs:
           - { name: design,   from: group.steps.design.output,            required: true }
           - { name: document, from: group.steps.design.artifacts.design_doc, required: true }
+          - { name: previous_design,   from: group.previous_iteration.steps.design.output,               required: false }   # what this round amended (Decision 0193)
+          - { name: previous_document, from: group.previous_iteration.steps.design.artifacts.design_doc, required: false }
+          - { name: profile,  from: steps.profile.output,                 required: true }    # the owner's brief, to check `stated` entries against
+          - { name: research, from: steps.research.output,                required: false }
+          - { name: context,  from: project.context,                      required: false }
           - { name: rubric,   from: static.readiness.md,                  required: true }
           - { name: patterns, from: static.patterns.md,                   required: true }
         output_schema: baton:findings
