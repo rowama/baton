@@ -1,7 +1,7 @@
 ---
 id: 2026-12-loop-rounds-carry-their-work
 title: "Each round of a review loop amends the previous round's work, and the review can check it against the owner's own brief"
-status: in-progress
+status: done
 level: standard
 decisions: ["0181", "0186", "0192", "0193"]
 touches: [design/recipes.md, design/packets.md, design/runtime.md]

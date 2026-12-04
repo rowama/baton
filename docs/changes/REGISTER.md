@@ -5,8 +5,6 @@ One row per change doc in this folder: the place to see every change's status wi
 | Change | Title | Status | Level | Note |
 |---|---|---|---|---|
 | [2026-11-software-recipe](2026-11-software-recipe.md) | Baton's one software recipe, software, is designed fresh by recipe-builder, with the owner's eng-process as evidence | in-progress | major | Owner working on it externally: the recipe-builder run in the run project |
-| [2026-12-answers-without-a-question](2026-12-answers-without-a-question.md) | The owner can give answers to a step that asked nothing, and they reach its next attempt and its review | in-progress | standard | |
-| [2026-12-loop-rounds-carry-their-work](2026-12-loop-rounds-carry-their-work.md) | Each round of a review loop amends the previous round's work, and the review can check it against the owner's own brief | in-progress | standard | |
 | [2026-11-ai-delegates](2026-11-ai-delegates.md) | An owner can have their own AI assistant act for them in a run, with warnings and a recorded waiver where that is risky | proposed | major | Awaiting the owner's answers to nine open questions, then approval of Request and Design |
 | [2026-11-browser-automation](2026-11-browser-automation.md) | Steps can operate a web app in a browser for the owner, with the owner's authorization | proposed | major | On hold: after 2026-11-step-tool-harness |
 | [2026-11-layered-questions](2026-11-layered-questions.md) | Every question the owner is asked has a short form and a full brief, and is held one at a time in the most interactive way the client allows | proposed | standard | |
@@ -59,5 +57,7 @@ One row per change doc in this folder: the place to see every change's status wi
 | [2026-11-windows-running-marker](2026-11-windows-running-marker.md) | A supervisor on Windows survives a Director reading its running marker | done | minor | |
 | [2026-11-windows-supervisor-console](2026-11-windows-supervisor-console.md) | A supervisor on Windows opens no console window | done | minor | |
 | [2026-11-worker-setup](2026-11-worker-setup.md) | Machine-wide worker resources are maintained separately from project setup | done | standard | |
+| [2026-12-answers-without-a-question](2026-12-answers-without-a-question.md) | The owner can give answers to a step that asked nothing, and they reach its next attempt and its review | done | standard | |
+| [2026-12-loop-rounds-carry-their-work](2026-12-loop-rounds-carry-their-work.md) | Each round of a review loop amends the previous round's work, and the review can check it against the owner's own brief | done | standard | |
 | [2026-11-eng-process-recipe](2026-11-eng-process-recipe.md) | An engineering recipe carries work from discovery through shipping and reflection using the eng-process workflow | abandoned | major | Superseded by 2026-11-software-recipe (Decision 0172) |
 | [2026-11-person-step-forms](2026-11-person-step-forms.md) | A person's step can show a form built from the step's data, when the Director's questions are not enough | abandoned | major | Superseded by 2026-11-interaction-requests (Decision 0169) |

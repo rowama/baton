@@ -1,7 +1,7 @@
 ---
 id: 2026-12-answers-without-a-question
 title: "The owner can give answers to a step that asked nothing, and they reach its next attempt and its review"
-status: in-progress
+status: done
 level: standard
 decisions: ["0181", "0184", "0186", "0194"]
 touches: [design/director-interface.md, design/packets.md]
