@@ -206,3 +206,4 @@ Each slice is one commit, as AGENTS.md sets out.
   - the published format.
 - **Docs:** `design/recipes.md` §5.1, §5.2, §5.3. Manual: `admin/recipes-and-vendoring.md#project-outputs`.
 
+- **Repair (full suite red on `ed7c854`, 1 failure):** `tests/test_continuity.py::test_records_golden`, a slow test the quick gate skips, replaced `recipe_listing` with a stand-in that did not take `with_outputs`. Its stand-in now takes it. No other stand-in is left without it.
