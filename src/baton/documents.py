@@ -28,7 +28,7 @@ from typing import Any
 
 from .packet import EngineError
 from .publish import PublishError, check_target, file_sha
-from .store import Store
+from .store import Store, StoreError
 
 
 @dataclass
@@ -255,6 +255,85 @@ def record_binding(ctx: Any, role: Any, entries: list[dict[str, Any]], note: str
     })
     ctx.log.append("project_input_bound", actor=actor, data={"role": role.role, "many": role.many, "documents": docs, "decision_id": decision_id})
     return {"role": role.role, "documents": docs, "decision_id": decision_id}
+
+
+def accepted_bytes(store: Store, v: Version) -> bytes | None:
+    """The bytes of an accepted version, from the CAS that holds them (a run's for a deliverable, the project's for an
+    attestation), else the living file when it still holds them."""
+    try:
+        if v.kind == "attested":
+            return store.project_cas.read(v.sha256)
+        rid = v.source.get("run")
+        if rid:
+            return store.run(rid).cas.read(v.sha256)
+    except (StoreError, OSError, KeyError):  # expected: a CAS without the blob (a pruned or copied run); the living file may still hold it
+        pass
+    living = store.root / v.path
+    if file_sha(living) == v.sha256:
+        return living.read_bytes()
+    return None
+
+
+def standing_path(recipe: Any, out: Any, variables: dict[str, Any], root: Path) -> str | None:
+    """Where a standing role lives: its artifact's ``publish.to`` or its workspace ``path``, rendered over ``paths.*``
+    and ``project.*`` (a standing path never uses ``run.*``, §5.3). ``None`` when it cannot be rendered."""
+    import jinja2
+
+    from .publish import check_target, with_defaults
+
+    template = out.path
+    if template is None:
+        sid, _, name = out.from_.removeprefix("steps.").partition(".artifacts.")
+        node = next((n for n in recipe.steps if n.id == sid), None)
+        art = next((a for a in getattr(node, "artifacts", []) if a.name == name), None)
+        template = art.publish.to if art is not None and art.publish is not None else None
+    if template is None:
+        return None
+    env = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False)
+    try:
+        text = env.from_string(template).render(paths=with_defaults((variables or {}).get("paths")),
+                                                project=(variables or {}).get("project") or {})
+        return check_target(root, text)
+    except (jinja2.TemplateError, PublishError):  # expected: an unmapped paths key; start's configuration check names it
+        return None
+
+
+def continuity_bindings(store: Store, recipe: Any, variables: dict[str, Any], owner_roles: set[str]) -> tuple[dict[str, Any], list[str]]:
+    """(standing role -> its document entry, standing roles to establish) for a continuing recipe's start (§8.6;
+    Decision 0196, Q1): each standing role the owner is not binding at start is bound to its latest accepted version;
+    one with no document at its path is to be established by this run."""
+    if recipe.continuity_kind != "continuing":
+        return {}, []
+    docs = collect(store)
+    bound_now: dict[str, Any] = {}
+    establish: list[str] = []
+    for out in recipe.standing_outputs():
+        if out.role in owner_roles:
+            continue
+        rel = standing_path(recipe, out, variables, store.root)
+        doc = docs.get(rel) if rel is not None else None
+        content = accepted_bytes(store, doc.latest) if doc is not None else None
+        if doc is None or content is None:
+            establish.append(out.role)
+            continue
+        info = describe(doc, store.root)
+        bound_now[out.role] = {"info": info, "content": content}
+    return bound_now, establish
+
+
+def record_continuity_binding(ctx: Any, role: Any, entry: dict[str, Any]) -> dict[str, Any]:
+    """``project_input_bound {bound_by: continuity}``: a continuing recipe's own standing record, bound without asking
+    (Decision 0196, Q1). The accepted version is bound, not the living file: no owner confirmed an edit since, and the
+    upstream-change report says when the living file differs (§10.4)."""
+    info, content = entry["info"], entry["content"]
+    sha = ctx.log.cas.put(content)
+    src = {k: v for k, v in info["source"].items() if k != "note"}
+    doc = {"path": info["path"], "sha256": sha, "accepted_sha256": info["accepted_sha256"], "version": info["version"],
+           "kind": info["kind"], "source": src, "edited_since_accepted": False,
+           **({"media_type": info["media_type"]} if info["media_type"] else {})}
+    ctx.log.append("project_input_bound", actor="runtime", data={"role": role.role, "many": role.many, "documents": [doc],
+                                                                 "bound_by": "continuity"})
+    return {"role": role.role, "documents": [doc], "bound_by": "continuity"}
 
 
 def bound(events: list[Any]) -> dict[str, Any]:

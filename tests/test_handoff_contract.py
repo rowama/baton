@@ -106,6 +106,7 @@ def test_absent_continuity_is_terminal_and_old_recipes_load_and_hash_as_before(t
     ([{**OUT, "path": "docs/c.md"}], {}, "project_outputs.path_with_artifact"),
     ([{**OUT, "from": "steps.code.workspace", "path": "{{ inputs.x }}/c.md"}], {}, "publish.bad_variable"),
     ([OUT], {"project_inputs": []}, "project_outputs.standing_not_read"),
+    ([OUT], {"project_inputs": [{**ROLE, "many": True}]}, "project_outputs.standing_many"),
     ([OUT, OUT], {}, "project_outputs.duplicate_role"),
     ([{**OUT, "standing": False, "concurrency": "append"}], {}, "project_outputs.concurrency_not_standing"),
     ([OUT], {"continuity": "terminal"}, "project_outputs.terminal"),
@@ -193,3 +194,219 @@ def test_the_published_format_takes_the_new_keys(tmp_path):
     assert not list(Draft202012Validator(schema).iter_errors(raw))
     raw["continuity"] = "sometimes"
     assert list(Draft202012Validator(schema).iter_errors(raw))
+
+
+# ---------------------------------------------------------------------------
+# Slice 2: start, binding and establishing (criteria 3, 4)
+# ---------------------------------------------------------------------------
+
+PROJECT = {"paths": {"docs": "docs/out"}}
+
+
+@pytest.fixture
+def store(tmp_path: Path):
+    from baton.store import Store
+    from runkit import Clock
+
+    with Store(tmp_path / "project", clock=Clock()) as s:
+        yield s
+REQUIRED_ROLE = {**ROLE, "required": True}  # even a required standing role does not stop the run that establishes it
+
+
+def _keeper(root: Path, **top) -> Path:
+    """survey (only when the record is missing) -> record (reads it, publishes it; a human check only when establishing)."""
+    steps = [
+        {"id": "survey", "output_schema": "schemas/out.json", "when_unbound": ["conventions"]},
+        {"id": "record", "output_schema": "schemas/out.json", "depends_on": ["survey"],
+         "inputs": [{"name": "conventions", "from": "project.conventions", "required": True}],
+         "artifacts": [{"name": "conventions", "media_type": "text/markdown", "publish": {"to": "{{ paths.docs }}/conventions.md"}}],
+         "gates": [{"type": "schema"}, {"type": "human", "prompt": "Is the new record right?", "when_unbound": ["conventions"]}]},
+    ]
+    top.setdefault("project_inputs", [REQUIRED_ROLE])
+    return _recipe(root, [OUT], steps=steps, **top)
+
+
+def _start(store, root: Path, **kw):
+    from baton import engine
+    from baton.recipe import load_recipe
+
+    return engine.start(store, load_recipe(root), {}, project=PROJECT, **kw)
+
+
+def _attest(store, text: str = "# Conventions v1\n", rel: str = "docs/out/conventions.md") -> dict:
+    from baton import documents
+
+    f = store.root / rel
+    f.parent.mkdir(parents=True, exist_ok=True)
+    f.write_text(text, encoding="utf-8")
+    return documents.attest(store, rel, "These are our conventions.")
+
+
+def _events(ctx, etype: str) -> list:
+    return [e for e in ctx.log.events() if e.type == etype]
+
+
+def _packet(ctx, step: str):
+    from baton import engine
+    from runkit import WRITER
+
+    return engine.begin_attempt(ctx, step, "owner", WRITER)
+
+
+@pytest.mark.not_slow("in-process run over a bare store")
+def test_a_first_run_establishes_its_missing_record(store, tmp_path):
+    from baton import engine
+    from runkit import write_result
+
+    ctx = _start(store, _keeper(tmp_path / "r"))
+    started = ctx.record().started
+    assert started["roles_unbound"] == ["conventions"] and started["roles_to_establish"] == ["conventions"]
+    assert _events(ctx, "project_input_bound") == []
+    assert ctx.log.state().step("survey").state == "ready"  # when_unbound: the record is missing
+    roles, waiting = engine.project_inputs_status(ctx, ["record"])
+    assert roles[0]["to_establish"] is True and roles[0]["bound"] is None and waiting == []
+
+    write_result(_packet(ctx, "survey"), {})
+    assert engine.submit(ctx, "survey").outcome == "passed"
+    p = _packet(ctx, "record")
+    man = json.loads((p.dir / "manifest.json").read_text(encoding="utf-8"))
+    assert man["roles_to_establish"] == ["conventions"]
+    assert man["not_applicable"] == [{"name": "conventions", "from": "project.conventions",
+                                      "reason": "role 'conventions' has no record yet: this run establishes it"}]
+    text = (p.dir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+    assert "## Records to establish" in text and "`conventions`" in text
+    assert any("Is the new record right?" in c for c in man["exit_criteria"])  # the establishing check applies
+    write_result(p, {}, artifacts={"conventions": ("conventions.md", b"# Conventions\n")})
+    assert engine.submit(ctx, "record").outcome != "passed"  # held at the owner's check
+    assert ctx.log.state().step("record").state == "awaiting_human"
+
+
+@pytest.mark.not_slow("in-process run over a bare store")
+def test_a_later_run_reads_its_own_record_without_asking(store, tmp_path):
+    from baton import engine
+    from runkit import write_result
+
+    doc = _attest(store)
+    ctx = _start(store, _keeper(tmp_path / "r"))
+    started = ctx.record().started
+    assert started["roles_unbound"] == [] and started["roles_to_establish"] == []
+    (bound,) = _events(ctx, "project_input_bound")
+    assert bound.actor == "runtime" and bound.data["bound_by"] == "continuity" and "decision_id" not in bound.data
+    (d,) = bound.data["documents"]
+    assert d["path"] == "docs/out/conventions.md" and d["sha256"] == doc["document"]["accepted_sha256"] and d["version"] == 1
+    assert not _events(ctx, "human_decision")  # nobody was asked (Decision 0196, Q1)
+    (skip,) = _events(ctx, "step_skipped")
+    assert skip.step_path == "survey" and skip.data == {"cause": "when_unbound", "roles": ["conventions"]}
+    roles, waiting = engine.project_inputs_status(ctx, ["record"])
+    assert roles[0]["bound_by"] == "continuity" and "to_establish" not in roles[0] and "decision_id" not in roles[0]
+
+    p = _packet(ctx, "record")
+    man = json.loads((p.dir / "manifest.json").read_text(encoding="utf-8"))
+    (inp,) = man["inputs"]
+    assert inp["source"]["bound_by"] == "continuity" and "roles_to_establish" not in man
+    assert (p.dir / inp["path"]).read_text(encoding="utf-8") == "# Conventions v1\n"
+    assert not any("Is the new record right?" in c for c in man["exit_criteria"])
+    assert "the record this process keeps" in (p.dir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+    write_result(p, {}, artifacts={"conventions": ("conventions.md", b"# Conventions v2\n")})
+    assert engine.submit(ctx, "record").outcome == "passed"  # the establishing check is skipped
+
+
+@pytest.mark.not_slow("in-process run over a bare store")
+def test_the_accepted_version_is_bound_not_an_unconfirmed_edit(store, tmp_path):
+    from baton import documents
+
+    doc = _attest(store)
+    (store.root / "docs/out/conventions.md").write_text("# Edited by hand\n", encoding="utf-8")
+    ctx = _start(store, _keeper(tmp_path / "r"))
+    (bound,) = _events(ctx, "project_input_bound")
+    (d,) = bound.data["documents"]
+    assert d["sha256"] == doc["document"]["accepted_sha256"] and d["edited_since_accepted"] is False
+    (change,) = documents.upstream_changes(store, ctx.run_id, ctx.log.events())
+    assert change["change"] == "edited"  # reported as for any binding (§10.4)
+
+
+@pytest.mark.not_slow("in-process run over a bare store")
+def test_the_owner_binding_at_start_takes_the_place_of_continuity(store, tmp_path):
+    from baton import documents
+    from baton.recipe import load_recipe
+
+    _attest(store)
+    _attest(store, "# Someone else's conventions\n", "elsewhere/conventions.md")
+    root = _keeper(tmp_path / "r")
+    role, entries = documents.check_binding(store, load_recipe(root).recipe, "conventions", ["elsewhere/conventions.md"])
+    ctx = _start(store, root, owner_roles={"conventions"})
+    assert _events(ctx, "project_input_bound") == []  # nothing bound by continuity
+    documents.record_binding(ctx, role, entries, "Use the other one.")
+    started = ctx.record().started
+    assert started["roles_unbound"] == [] and started["roles_to_establish"] == []
+    (bound,) = _events(ctx, "project_input_bound")
+    assert bound.data["documents"][0]["path"] == "elsewhere/conventions.md" and bound.data.get("decision_id")
+
+
+@pytest.mark.not_slow("in-process run over a bare store")
+def test_rebinding_a_record_carried_forward_works_as_today(store, tmp_path):
+    from baton import engine
+
+    _attest(store)
+    _attest(store, "# Other\n", "elsewhere/conventions.md")
+    ctx = _start(store, _keeper(tmp_path / "r"))
+    out = engine.bind(ctx, "conventions", ["elsewhere/conventions.md"], "Use the other one.")
+    assert out["rebound"] is True and out["stale"] == []
+    assert ctx.record().binding("conventions").data["decision_id"] == out["decision_id"]
+
+
+@pytest.mark.not_slow("in-process run over a bare store")
+def test_when_unbound_and_applies_to_must_both_hold(store, tmp_path):
+    from baton import engine
+    from runkit import write_result
+
+    triage = {"id": "triage", "output_schema": "schemas/triage.json"}
+    deep = {"id": "deep", "output_schema": "schemas/out.json", "depends_on": ["triage"], "applies_to": ["major"],
+            "when_unbound": ["conventions"]}
+    root = make_recipe(tmp_path / "r", [triage, deep],
+                       schemas={"out.json": OBJ, "triage.json": {"type": "object", "required": ["level"],
+                                                                  "properties": {"level": {"enum": ["minor", "major"]}}}},
+                       project_inputs=[ROLE], complexity={"levels": ["minor", "major"], "triage_step": "triage"})
+    for level, state in (("minor", "skipped"), ("major", "blocked_on_deps")):
+        ctx = _start(store, root, run_id=f"r_20261206_{'a1' if level == 'minor' else 'b2'}00")
+        assert ctx.record().started["roles_unbound"] == ["conventions"] and "roles_to_establish" not in ctx.record().started
+        write_result(_packet(ctx, "triage"), {"level": level})
+        engine.submit(ctx, "triage")
+        if level == "major":
+            engine.decide(ctx, "triage", "approve", "Major it is.")
+            state = "ready"
+        assert ctx.log.state().step("deep").state == state, level
+        if state == "skipped":
+            assert ctx.record().last("step_skipped", "deep").data["cause"] == "complexity"
+
+    _attest(store, "# Conventions\n", "conventions.md")  # not where this terminal recipe looks: still unbound
+    ctx = _start(store, root, run_id="r_20261206_c300", owner_roles=set())
+    assert ctx.log.state().step("deep").state == "blocked_on_deps"
+
+
+@pytest.mark.not_slow("in-process run over a bare store")
+def test_a_bound_role_skips_when_unbound_at_start_before_any_rating(store, tmp_path):
+    from baton import documents
+    from baton.recipe import load_recipe
+
+    triage = {"id": "triage", "output_schema": "schemas/triage.json"}
+    deep = {"id": "deep", "output_schema": "schemas/out.json", "depends_on": ["triage"], "applies_to": ["major"],
+            "when_unbound": ["conventions"]}
+    root = make_recipe(tmp_path / "r", [triage, deep],
+                       schemas={"out.json": OBJ, "triage.json": {"type": "object", "required": ["level"],
+                                                                  "properties": {"level": {"enum": ["minor", "major"]}}}},
+                       project_inputs=[ROLE], complexity={"levels": ["minor", "major"], "triage_step": "triage"})
+    _attest(store, "# Conventions\n", "conventions.md")
+    role, entries = documents.check_binding(store, load_recipe(root).recipe, "conventions", ["conventions.md"])
+    ctx = _start(store, root, owner_roles={"conventions"})
+    documents.record_binding(ctx, role, entries, "Use our conventions.")
+    assert ctx.record().started["roles_unbound"] == []
+    assert ctx.log.state().step("deep").state == "skipped"
+    assert ctx.record().last("step_skipped", "deep").data["cause"] == "when_unbound"
+
+
+@pytest.mark.not_slow("in-process run over a bare store")
+def test_a_recipe_without_the_contract_records_nothing_new(store, tmp_path):
+    ctx = _start(store, make_recipe(tmp_path / "r", [{"id": "a", "output_schema": "schemas/out.json"}], schemas={"out.json": OBJ}))
+    started = ctx.record().started
+    assert "roles_unbound" not in started and "roles_to_establish" not in started

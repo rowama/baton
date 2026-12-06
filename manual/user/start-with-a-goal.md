@@ -28,6 +28,8 @@ The breakdown is kept in the project as a plan you can read, in the folder your 
 
 What one piece of work settles, later pieces can use. Once your business plan is done and approved, for example, the marketing work can start from it instead of asking you everything again. When a piece of work could use a document your project already has, your assistant proposes it and asks you to confirm before the work starts: "For the marketing work I'll use your business plan, the version you approved last week. Right?" The work uses exactly the version you confirmed, and the record says which one.
 
+Some processes run again and again on the same work, such as one job after another on the same product. Such a process keeps records that each run updates, for example how the product's code is laid out. A run starts from the latest approved version of its own records without asking you, and its record says so ("carried forward"). The first time a record doesn't exist yet, that run sets it up: it may do extra work for that, and ask you to check the new record. You can still point a run at a different document, as for any other.
+
 A document can also be one you wrote yourself, such as a plan or a set of policies. Tell your assistant it is settled and it records that you vouch for it, with your words, so later work can use it. See [confirming a document](user.answer-questions-and-decide#documents).
 
 ## How much care a piece gets {#how-much-care}

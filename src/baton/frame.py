@@ -612,6 +612,7 @@ def start_part(api: Any, framing_run: str, plan: dict[str, Any], paths: list[Any
         api.project.store, loaded, inputs, title=plan["title"], project=api.project.variables(), actor=actor,
         work_item={"kind": inputs.get("kind"), "slug": api.project.render_slug(inputs, plan["title"]),
                    "branch": api.project.branch(), "framing": {"run": framing_run, "part": plan["part"]}},
+        owner_roles={role.role for role, _ in plan.get("bind") or []},
     )
     for role, entries in plan.get("bind") or []:  # checked when planned; the role is re-read from the recipe vendored now
         role = loaded.recipe.role(role.role) or role

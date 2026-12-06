@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0195", "0196", "0142", "0146", "0148", "0038", "0144"]
 touches: [design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/testing.md]
-manual: [admin/recipes-and-vendoring.md, anchors.yaml]
+manual: [admin/recipes-and-vendoring.md, anchors.yaml, user/start-with-a-goal.md]
 ---
 
 # A recipe declares what each run hands to the next, and Baton holds runs to it: continuity, produced roles, establishing a missing record, and no lost update
@@ -122,6 +122,7 @@ Decided 2026-12-06, all as suggested: Decision [0196](../decisions/0196-handoff-
 
 ### Manual edits
 
+- Slice 2: `user/start-with-a-goal.md#build-on`: a continuing process starts from its own records without asking ("carried forward"), and sets up a missing one the first time, perhaps with extra work and a check by the owner.
 - Slice 1: `admin/recipes-and-vendoring.md` gains "Records a recipe hands on" (`#project-outputs`, a new anchor in `anchors.yaml`): `continuity`, `project_outputs`, standing records, `concurrency`, `when_unbound`, and what `baton vendor` refuses.
 
 Still expected in later slices:
@@ -207,3 +208,40 @@ Each slice is one commit, as AGENTS.md sets out.
 - **Docs:** `design/recipes.md` §5.1, §5.2, §5.3. Manual: `admin/recipes-and-vendoring.md#project-outputs`.
 
 - **Repair (full suite red on `ed7c854`, 1 failure):** `tests/test_continuity.py::test_records_golden`, a slow test the quick gate skips, replaced `recipe_listing` with a stand-in that did not take `with_outputs`. Its stand-in now takes it. No other stand-in is left without it.
+
+### 2026-12-06: Slice 2, start, binding and establishing
+
+- **Continuity bindings** (`documents.py`):
+  - `continuity_bindings` finds, at start, each standing role's document at its fixed path (`standing_path` renders the artifact's `publish.to` or the workspace `path` over `paths.*` and `project.*`).
+  - `accepted_bytes` reads the latest accepted version from the CAS that holds it. The accepted version is bound, never an unconfirmed edit of the living file, and the upstream-change report shows the edit.
+  - `record_continuity_binding` writes `project_input_bound {bound_by: continuity}`, actor `runtime`, with no `decision_id` and no `human_decision`.
+- **Start** (`engine.py` `start`):
+  - It takes `owner_roles`, the roles bound at start by `--bind` or by a framing part, which take the place of continuity.
+  - `run_started` records `roles_unbound` (a recipe that is continuing or uses `when_unbound`) and `roles_to_establish` (continuing only). Other runs' `run_started` is unchanged.
+- **Skipping:**
+  - `_advance` skips a step or group whose `when_unbound` roles were all bound at start (`step_skipped {cause: when_unbound, roles}`), before any rating, so the AND with `applies_to` holds.
+  - `gate_included` takes the unbound roles at every call site in the engine and the packet. Adoption and assessment pass none, so a gate applies there.
+  - A re-triage's `included` honors `when_unbound`, so it never brings such a step back.
+- **Packets** (`packet.py`):
+  - A role to establish is `not_applicable` ("this run establishes it") even when required.
+  - `roles_to_establish` appears in the manifest, and a *Records to establish* section in `INSTRUCTIONS.md`, only when there are some.
+  - `source.bound_by: continuity`, and a carried-forward record is described as "the record this process keeps".
+- **Status and the run's record:**
+  - `project_inputs_status` shows `bound_by` and `to_establish`, and never lists a role to establish under `waiting_on_binding`.
+  - The run's record (`docs.py`) says "carried forward" and "to be established by this run".
+- **A new load error:** `project_outputs.standing_many`. A standing role is one living document, so its `project_inputs` role may not be `many`.
+- **Tests** (in `tests/test_handoff_contract.py`, in process over a bare store):
+  - a first run establishes: the survey runs, the input is not applicable, the manifest and instructions, and the establishing human check applies;
+  - a later run binds by continuity without asking: the survey is skipped, the packet holds the record, and the check is skipped;
+  - an edited living file: the accepted version is bound and the edit is reported;
+  - an owner binding at start replaces continuity;
+  - rebinding works as before;
+  - `when_unbound` AND `applies_to`;
+  - a role bound at start skips before any rating;
+  - a recipe without the contract records nothing new.
+- **Docs:**
+  - `design/recipes.md` §5.5;
+  - `design/runtime.md` §8.6 and the event table (`run_started`, `step_skipped`, `project_input_bound`);
+  - `design/packets.md` §7.1 (`roles_to_establish`, `source.bound_by`).
+  - Manual: `user/start-with-a-goal.md`.
+

@@ -118,6 +118,16 @@ class RunRecord:
         """The complexity level of a one-axis recipe, once set (§5.5)."""
         return (self.ratings() or {}).get(tailoring.LEVEL_AXIS)
 
+    def unbound_roles(self) -> set[str] | None:
+        """The project document roles that had no document at the run's start (§5.5, ``when_unbound``); ``None`` for a
+        run that did not record them (its recipe uses no ``when_unbound`` and is not continuing)."""
+        roles = self.started.get("roles_unbound")
+        return set(roles) if isinstance(roles, list) else None
+
+    def roles_to_establish(self) -> list[str]:
+        """A continuing run's standing roles that had no record at its start, which this run establishes (§8.6)."""
+        return list(self.started.get("roles_to_establish") or [])
+
     def ratings(self) -> dict[str, str] | None:
         """The run's ratings, once set: ``{"level": ...}`` for a one-axis recipe (§5.5)."""
         ratings = None
@@ -185,9 +195,17 @@ def revision_of(record: RunRecord, step_path: str) -> tuple[Event, Event] | None
     return None
 
 
-def gate_included(gate: Any, ratings: dict[str, str] | None) -> bool:
-    """A gate with ``applies_to`` runs only at those ratings (any listed axis matching); before triage sets them, it runs."""
-    return tailoring.applies(gate.applies_to, ratings)
+def gate_included(gate: Any, ratings: dict[str, str] | None, unbound: set[str] | None = None) -> bool:
+    """A gate with ``applies_to`` runs only at those ratings (any listed axis matching); before triage sets them, it runs.
+    One with ``when_unbound`` runs only when one of its roles had no document at the run's start (``unbound``), and
+    both must hold (§5.5; Decision 0196, Q2). Where the run's unbound roles are unknown (``None``), it runs."""
+    return when_unbound_applies(gate, unbound) and tailoring.applies(gate.applies_to, ratings)
+
+
+def when_unbound_applies(node: Any, unbound: set[str] | None) -> bool:
+    """Whether a step, group or gate's ``when_unbound`` lets it apply: absent, or one of its roles unbound at start."""
+    roles = getattr(node, "when_unbound", None)
+    return roles is None or unbound is None or bool(set(roles) & unbound)
 
 
 def runner_tools_for(profile: WorkerProfile, node: Any) -> list[str]:
@@ -421,6 +439,8 @@ def _project_input(ctx: RunContext, record: RunRecord, name: str, raw: str, role
     role = ctx.recipe.recipe.role(role_name)
     ev = record.binding(role_name)
     if ev is None:
+        if role_name in record.roles_to_establish():  # a continuing run's record that does not exist yet (§8.6)
+            raise _NotApplicable(f"role {role_name!r} has no record yet: this run establishes it")
         if role is not None and not role.required:
             raise _NotApplicable(f"no project document is bound to role {role_name!r}")
         raise _Unresolvable(f"role {role_name!r} is not bound to a project document (the owner confirms one with `bind`)")
@@ -430,7 +450,7 @@ def _project_input(ctx: RunContext, record: RunRecord, name: str, raw: str, role
     for i, d in enumerate(docs, 1):
         suffix = PurePosixPath(d["path"]).suffix
         src = {"kind": d.get("kind"), "path": d["path"], "version": d.get("version"), **{k: v for k, v in (d.get("source") or {}).items() if k != "kind"},
-               "bound_by": ev.data.get("decision_id")}
+               "bound_by": ev.data.get("bound_by") or ev.data.get("decision_id")}
         if d.get("edited_since_accepted"):
             src["edited_since_accepted"] = True
         filename = f"{name}/{i}{suffix}" if many else f"{name}{suffix}"
@@ -472,7 +492,7 @@ def resolve_inputs(
 # ---------------------------------------------------------------------------
 
 
-def exit_criteria(step: Step, level: dict[str, str] | None) -> list[str]:
+def exit_criteria(step: Step, level: dict[str, str] | None, unbound: set[str] | None = None) -> list[str]:
     """What "done" means for this step, rendered from its output contract and gates."""
     out = ["Write result/result.json (status, output, artifacts), echoing packet_sha256 from manifest.json."]
     if step.output_schema:
@@ -482,7 +502,7 @@ def exit_criteria(step: Step, level: dict[str, str] | None) -> list[str]:
             mt = f" ({a.media_type})" if a.media_type else ""
             out.append(f"Artifact `{a.name}`{mt} is written under result/artifacts/ and listed in `artifacts`.")
     for g in step.gates:
-        if not gate_included(g, level):
+        if not gate_included(g, level, unbound):
             continue
         adv = " (advisory)" if g.advisory else ""
         if isinstance(g, ScriptGate):
@@ -514,6 +534,10 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
                   "This work was rated " + tailoring.describe(manifest["ratings"]) + " (the recipe's complexity axes, in manifest.json "
                   "`ratings`). Size your work to them. If a rating looks wrong for what you find, say so in the result's "
                   "`rating_signal` (`{axis, suggested, reason}`); it does not stop your work.", ""]
+    if manifest.get("roles_to_establish"):
+        lines += ["## Records to establish", "",
+                  "This process keeps standing records that each run updates. These have no record yet, so this run establishes "
+                  "them (manifest.json `roles_to_establish`): " + ", ".join(f"`{x}`" for x in manifest["roles_to_establish"]) + ".", ""]
     lines += ["## Inputs", ""]
     if not inputs and not manifest["not_applicable"]:
         lines += ["This step has no inputs.", ""]
@@ -528,8 +552,12 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
         if r.source is not None:
             how = "a file the owner attested" if r.source.get("kind") == "attested" else "a document an earlier process in this project published"
             edited = " The owner confirmed it as it is now, edited since it was accepted." if r.source.get("edited_since_accepted") else ""
-            lines += [f"This is the project document `{r.source['path']}` (version {r.source.get('version')}): {how}, "
-                      f"confirmed by the owner for this work.{edited}", ""]
+            if r.source.get("bound_by") == "continuity":  # a continuing process's own record, carried forward (§8.6)
+                lines += [f"This is the project document `{r.source['path']}` (version {r.source.get('version')}): the record this "
+                          "process keeps, as its last accepted version left it. Build on it, and keep it current.", ""]
+            else:
+                lines += [f"This is the project document `{r.source['path']}` (version {r.source.get('version')}): {how}, "
+                          f"confirmed by the owner for this work.{edited}", ""]
         if r.kind == "json" and len(r.content) <= INLINE_LIMIT:
             lines += ["```json", r.content.decode("utf-8").rstrip("\n"), "```", ""]
         elif r.kind == "json":
@@ -1100,8 +1128,9 @@ def build_packet(
         "effort": effort or node.effort,
         "deadline": deadline,
         "workspace": node.workspace,
-        "exit_criteria": exit_criteria(node, level),
+        "exit_criteria": exit_criteria(node, level, record.unbound_roles()),
         **({"ratings": level} if tailoring.is_multi(loaded.recipe.complexity) else {}),  # one axis: unchanged packets
+        **({"roles_to_establish": record.roles_to_establish()} if record.roles_to_establish() else {}),  # only then (§7.1)
         "protected_paths": node.protect_paths(),
         "worker_profile": profile_name,
         "worker_profile_sha256": profile_sha256(profile),

@@ -1241,6 +1241,9 @@ class _Checker:
             if standing and r.role(o.role) is None:
                 self.error("project_outputs.standing_not_read", f"{where}.role",
                            f"standing role {o.role!r} must also be a project_inputs role, so each run reads what the last left")
+            elif standing and r.role(o.role).many:
+                self.error("project_outputs.standing_many", f"{where}.role",
+                           f"standing role {o.role!r} is one living document; its project_inputs role may not be many")
             if o.concurrency is not None and not standing:
                 self.error("project_outputs.concurrency_not_standing", f"{where}.concurrency",
                            "concurrency applies only to a standing role")

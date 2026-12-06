@@ -404,14 +404,17 @@ def _project_document_lines(ctx: RunContext, events: list[Event]) -> list[str]:
     decisions = {e.data.get("decision_id"): e for e in events if e.type == "human_decision" and e.data.get("kind") == "bind"}
     for r in roles:
         binds = [e for e in events if e.type == "project_input_bound" and e.data.get("role") == r.role]
-        lines.append(f"- `{r.role}` ({r.description}): " + ("not bound" if not binds else f"bound {len(binds)} time{'s' if len(binds) != 1 else ''}"))
+        establish = r.role in (events[0].data.get("roles_to_establish") or []) if events else False
+        unbound = "to be established by this run" if establish else "not bound"
+        lines.append(f"- `{r.role}` ({r.description}): " + (unbound if not binds else f"bound {len(binds)} time{'s' if len(binds) != 1 else ''}"))
         for e in binds:
             dec = decisions.get(e.data.get("decision_id"))
             note = f' — "{dec.data.get("note")}"' if dec is not None and dec.data.get("note") else ""
             for d in e.data.get("documents") or []:
                 src = {"kind": d.get("kind"), "path": d.get("path"), "version": d.get("version"), **(d.get("source") or {}),
                        **({"edited_since_accepted": True} if d.get("edited_since_accepted") else {})}
-                lines.append(f"  - {e.ts}: {_document_text(src)}, `{d.get('sha256')}` ({e.data.get('decision_id')}){note}")
+                by = "carried forward: this process's own record" if e.data.get("bound_by") == "continuity" else e.data.get("decision_id")
+                lines.append(f"  - {e.ts}: {_document_text(src)}, `{d.get('sha256')}` ({by}){note}")
     return lines
 
 

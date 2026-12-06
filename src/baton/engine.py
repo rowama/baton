@@ -42,6 +42,7 @@ from .packet import (
     RunContext,
     build_packet,
     gate_included,
+    when_unbound_applies,
     node_for,
     remove_tree,
     revision_of,
@@ -96,11 +97,17 @@ def start(
     project: dict[str, Any] | None = None,
     actor: str = "director",
     work_item: dict[str, Any] | None = None,
+    owner_roles: set[str] | frozenset[str] = frozenset(),
 ) -> RunContext:
     """Validate run inputs, open a run pinned to this recipe, and ready its first steps.
 
     ``work_item`` adds the project-level facts of ``run_started`` (§8.9):
-    ``kind``, ``slug``, ``branch``.
+    ``kind``, ``slug``, ``branch``. ``owner_roles``: the roles the owner binds
+    as the run starts (recorded by the caller just after), which count as bound.
+
+    A continuing recipe's standing roles are bound here, without asking, to their latest accepted version
+    (``bound_by: continuity``); those with no record are ``roles_to_establish``. A recipe that is continuing or uses
+    ``when_unbound`` records ``roles_unbound``, the roles with no document at the start (§5.5, §8.6; Decision 0196).
     """
     if not isinstance(inputs, dict):
         raise EngineError("run.inputs_invalid", "run inputs must be a JSON object")
@@ -128,11 +135,39 @@ def start(
     policy_sha = policy.pin(store)  # the policy this run is under (§13.7; Decision 0143)
     if policy_sha is not None:
         data["policy_sha256"] = policy_sha
+    from . import documents
+
+    r = recipe.recipe
+    auto, establish = documents.continuity_bindings(store, r, project or {}, set(owner_roles))
+    if r.continuity_kind == "continuing" or uses_when_unbound(r):
+        data["roles_unbound"] = sorted({p.role for p in r.project_inputs} - set(owner_roles) - set(auto))
+    if r.continuity_kind == "continuing":
+        data["roles_to_establish"] = establish
     log = store.start_run(data, actor=actor, run_id=run_id)
     log.cas.put(blob)  # the run directory exists only once the run has started
     ctx = RunContext(store, log.run_id, recipe, project or {})
+    for role_name, entry in auto.items():
+        role = r.role(role_name)
+        assert role is not None  # a standing role is a project_inputs role (§5.3)
+        documents.record_continuity_binding(ctx, role, entry)
     refresh(ctx)
     return ctx
+
+
+def uses_when_unbound(recipe: Any) -> bool:
+    """Whether any step, group or gate of the recipe declares ``when_unbound`` (§5.5)."""
+    def walk(nodes: list[Any]) -> bool:
+        for n in nodes:
+            if n.when_unbound is not None:
+                return True
+            if isinstance(n, Group):
+                if walk(n.steps):
+                    return True
+            elif any(g.when_unbound is not None for g in n.gates):
+                return True
+        return False
+
+    return walk(recipe.steps)
 
 
 def open_run(store: Store, run_id: str, recipe: LoadedRecipe, project: dict[str, Any] | None = None) -> RunContext:
@@ -248,8 +283,14 @@ def _advance(
     ctx: RunContext, view: groups.View, nodes: list[Any], frame: groups.Frame | None, readied: list[str], importer: Importer | None = None,
 ) -> bool:
     """Append the next event this scope calls for; ``True`` if one was appended."""
+    unbound = ctx.record().unbound_roles() if any(n.when_unbound is not None for n in nodes) else None
     for node in nodes:
         path = groups.child_path(frame, node.id)
+        if not when_unbound_applies(node, unbound):  # decided by the run's start, before any rating (§5.5)
+            if view.rs.step(path).state == "blocked_on_deps" and (isinstance(node, Step) or view.expansion(path) is None):
+                ctx.log.append("step_skipped", step_path=path, data={"cause": "when_unbound", "roles": list(node.when_unbound)})
+                return True
+            continue
         if node.applies_to is not None:
             if view.ratings is None:
                 continue  # waits for triage (§5.5)
@@ -503,8 +544,10 @@ def _apply_retriage(ctx: RunContext, level: dict[str, str], req: Any, decision_s
     unskip: list[str] = []
     pre: list[str] = []
 
+    unbound = ctx.record().unbound_roles()
+
     def included(node: Any, lv: dict[str, str] | None) -> bool:
-        return tailoring.applies(node.applies_to, lv)
+        return when_unbound_applies(node, unbound) and tailoring.applies(node.applies_to, lv)
 
     def walk(nodes: list[Any], frame: groups.Frame | None) -> None:
         for node in nodes:
@@ -523,7 +566,7 @@ def _apply_retriage(ctx: RunContext, level: dict[str, str], req: Any, decision_s
                 if not new_in and _not_started(st):
                     skip.append(path)
                 elif st.state in ("passed", "imported"):
-                    differs = any(gate_included(g, old) != gate_included(g, level) for g in node.gates)
+                    differs = any(gate_included(g, old, unbound) != gate_included(g, level, unbound) for g in node.gates)
                     if not new_in or differs:
                         pre.append(path)
                 continue
@@ -1035,9 +1078,10 @@ def _gate_result(ctx: RunContext, step_path: str, n: int, gate: int | str, passe
 
 def _run_gates(ctx: RunContext, step: Step, step_path: str, n: int, start: int) -> Outcome:
     log = ctx.log
-    level = ctx.record().ratings()
+    record = ctx.record()
+    level, unbound = record.ratings(), record.unbound_roles()
     for i, gate in enumerate(step.gates):
-        if i < start or not gate_included(gate, level):
+        if i < start or not gate_included(gate, level, unbound):
             continue
         base = {"gate": i, "type": gate.type, "advisory": gate.advisory}
         if isinstance(gate, SchemaGate):
@@ -2205,7 +2249,8 @@ def waive(ctx: RunContext, step_path: str, gate: str, reason: str, *, actor: str
             lim = view_of(ctx).pending_limit(f.group, f.group_path, f.instance)
         if lim is not None and lim.data.get("judged") == step_path:
             level = record.ratings()
-            later = [i for i, x in enumerate(step.gates) if isinstance(g, int) and i > g and gate_included(x, level) and not x.advisory and not isinstance(x, SchemaGate)]
+            later = [i for i, x in enumerate(step.gates) if isinstance(g, int) and i > g and gate_included(x, level, record.unbound_roles())
+                     and not x.advisory and not isinstance(x, SchemaGate)]
             if later:
                 raise EngineError("waive.later_gates", f"gates {later} of {step_path} never ran after gate {g} failed; decide {f.instance_path} retry instead")
             held = "judge"
@@ -2839,8 +2884,11 @@ def _rebind_stale(ctx: RunContext, role: str) -> list[str]:
 
 
 def project_inputs_status(ctx: RunContext, ready: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """(each declared role with its binding, ready steps waiting on an unbound required role), for ``status``."""
+    """(each declared role with its binding, ready steps waiting on an unbound required role), for ``status``.
+    A continuing run's own standing record says ``bound_by: continuity``; one it establishes, ``to_establish: true``
+    (§8.6), and no step waits on it."""
     record = ctx.record()
+    establish = set(record.roles_to_establish())
     roles = []
     for r in ctx.recipe.recipe.project_inputs:
         ev = record.binding(r.role)
@@ -2848,7 +2896,9 @@ def project_inputs_status(ctx: RunContext, ready: list[str]) -> tuple[list[dict[
                       **({"media_type": r.media_type} if r.media_type else {}),
                       "bound": ([{k: d.get(k) for k in ("path", "sha256", "version", "kind", "edited_since_accepted")} for d in ev.data.get("documents") or []]
                                 if ev else None),
-                      **({"decision_id": ev.data.get("decision_id")} if ev else {})})
+                      **({"decision_id": ev.data.get("decision_id")} if ev and ev.data.get("decision_id") else {}),
+                      **({"bound_by": ev.data["bound_by"]} if ev and ev.data.get("bound_by") else {}),
+                      **({"to_establish": True} if ev is None and r.role in establish else {})})
     waiting = []
     for p in ready:
         node = node_for(ctx.recipe, p)
@@ -2859,7 +2909,7 @@ def project_inputs_status(ctx: RunContext, ready: list[str]) -> tuple[list[dict[
             if ref.kind != "project" or not inp.required:
                 continue
             role = ctx.recipe.recipe.role(ref.name or "")
-            if role is not None and role.required and record.binding(role.role) is None:
+            if role is not None and role.required and record.binding(role.role) is None and role.role not in establish:
                 waiting.append({"step_path": p, "role": role.role, "description": role.description})
     return roles, waiting
 
@@ -3270,7 +3320,7 @@ class Api:
         }
         ctx = start(
             self.project.store, loaded, inputs, title=title, run_id=run_id, project=self.project.variables(),
-            actor=self.director.actor, work_item=work_item,
+            actor=self.director.actor, work_item=work_item, owner_roles={r.role for r, _ in checked},
         )
         leases = self._leases(ctx)
         leases.ensure()
@@ -3811,10 +3861,11 @@ class Api:
             problems.append(f"it reported failure: {sub.notes}" if sub.notes else "it reported failure")
         gates = [{"gate": "schema", "passed": not sub.problems}]
         if not problems:
-            level = ctx.record().ratings()
+            record = ctx.record()
+            level, unbound = record.ratings(), record.unbound_roles()
             scratch = sdir / "gates"
             for i, g in enumerate(node.gates):
-                if not isinstance(g, ScriptGate) or g.advisory or not gate_included(g, level):
+                if not isinstance(g, ScriptGate) or g.advisory or not gate_included(g, level, unbound):
                     continue
                 if not scratch.exists():
                     scratch_copy(self.project.root, scratch)
