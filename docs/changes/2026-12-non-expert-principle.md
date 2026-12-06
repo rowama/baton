@@ -35,6 +35,10 @@ The principles assume the owner may be a layperson (Principle 5) but do not stat
 
 - [0197](../decisions/0197-comfortable-for-non-experts.md): the principle.
 
+## Plan
+
+One slice: the principle in `principles.md` and decision 0197, a docs-only change.
+
 ## Log
 
 ### The principle
