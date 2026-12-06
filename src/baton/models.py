@@ -87,6 +87,7 @@ class Protect(_Strict):
 class _GateBase(_Strict):
     advisory: bool = False
     applies_to: AppliesTo | None = None
+    when_unbound: list[str] | None = Field(default=None, min_length=1)  # roles; applies only if one had no document (§5.5)
 
 
 class SchemaGate(_GateBase):
@@ -172,6 +173,9 @@ class Step(_Strict):
     title: str | None = None
     depends_on: list[str] = Field(default_factory=list)
     applies_to: AppliesTo | None = None
+    #: Project document roles: the node applies only when one of them had no document at the run's start, ANDed with
+    #: ``applies_to`` (§5.5; Decision 0196, Q2). How a continuing recipe establishes a missing record.
+    when_unbound: list[str] | None = Field(default=None, min_length=1)
     requires: Requires | None = None
     prompt: str | None = None
     program: str | None = Field(default=None, pattern=STEP_ID)  # programs/<id>/ in the package (§5.9)
@@ -245,6 +249,9 @@ class Group(_Strict):
     title: str | None = None
     depends_on: list[str] = Field(default_factory=list)
     applies_to: AppliesTo | None = None
+    #: Project document roles: the node applies only when one of them had no document at the run's start, ANDed with
+    #: ``applies_to`` (§5.5; Decision 0196, Q2). How a continuing recipe establishes a missing record.
+    when_unbound: list[str] | None = Field(default=None, min_length=1)
     foreach: str | None = None
     foreach_if_source_skipped: Literal["once", "skip"] | None = None
     concurrency: int = Field(default=1, ge=1)
@@ -349,6 +356,28 @@ class ProjectInput(_Strict):
     many: bool = False
 
 
+#: A process's continuity (§5.1; Decision 0195): its output is used and done, feeds other processes, or is a standing
+#: body of work each run builds on. Absent means ``terminal``.
+Continuity = Literal["terminal", "feeder", "continuing"]
+
+
+class ProjectOutput(_Strict):
+    """A record the recipe hands on, by role (§5.1; Decisions 0195, 0196).
+
+    ``from`` is ``steps.<id>.artifacts.<name>`` (a top-level step's published artifact) or ``steps.<id>.workspace``
+    (a file a top-level workspace step commits, at ``path``). A *standing* role is one living document at a fixed
+    path that every run updates; it is the default in a continuing recipe, and must also be read as a project input.
+    """
+
+    role: str = Field(pattern=STEP_ID)
+    description: str = Field(min_length=1)
+    media_type: str | None = None
+    from_: str = Field(alias="from")
+    path: str | None = None  # a workspace source's file, a template over paths.* and project.*
+    standing: bool | None = None  # absent: true in a continuing recipe, else false
+    concurrency: Literal["reconcile", "serialize", "append"] | None = None  # a standing role only; absent: reconcile
+
+
 class Recipe(_Strict):
     id: str = Field(pattern=RECIPE_ID)
     version: int = Field(ge=1)
@@ -363,10 +392,26 @@ class Recipe(_Strict):
     complexity: Complexity | None = None
     sme: SmeRequirements | None = None
     project_inputs: list[ProjectInput] = Field(default_factory=list)
+    continuity: Continuity | None = None  # absent: terminal (§5.1; Decision 0195)
+    project_outputs: list[ProjectOutput] = Field(default_factory=list)
     steps: list[AnyStep] = Field(min_length=1)
 
     def role(self, name: str) -> ProjectInput | None:
         return next((r for r in self.project_inputs if r.role == name), None)
+
+    @property
+    def continuity_kind(self) -> Continuity:
+        return self.continuity or "terminal"
+
+    def is_standing(self, out: ProjectOutput) -> bool:
+        """Whether a produced role is standing: as declared, else true exactly in a continuing recipe (Decision 0196, Q5)."""
+        return out.standing if out.standing is not None else self.continuity_kind == "continuing"
+
+    def standing_outputs(self) -> list[ProjectOutput]:
+        return [o for o in self.project_outputs if self.is_standing(o)]
+
+    def output_concurrency(self, out: ProjectOutput) -> str:
+        return out.concurrency or "reconcile"
 
     @property
     def ref(self) -> str:

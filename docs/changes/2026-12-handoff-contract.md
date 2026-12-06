@@ -1,11 +1,11 @@
 ---
 id: 2026-12-handoff-contract
 title: "A recipe declares what each run hands to the next, and Baton holds runs to it: continuity, produced roles, establishing a missing record, and no lost update"
-status: proposed
+status: in-progress
 level: major
 decisions: ["0195", "0196", "0142", "0146", "0148", "0038", "0144"]
 touches: [design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/testing.md]
-manual: []
+manual: [admin/recipes-and-vendoring.md, anchors.yaml]
 ---
 
 # A recipe declares what each run hands to the next, and Baton holds runs to it: continuity, produced roles, establishing a missing record, and no lost update
@@ -29,8 +29,8 @@ Evidence and gaps:
 ### Acceptance criteria
 
 1. **Continuity is declared.** A recipe may declare `continuity: terminal | feeder | continuing`. Absent, it is `terminal` and the recipe loads, runs and hashes exactly as before (additive in `baton-recipe/1`).
-2. **Produced roles are declared.** A recipe may declare `project_outputs`, the records it hands on, each `{role, description, media_type?, from, standing?, concurrency?}`:
-   - `from` names a top-level step's published artifact (`steps.<id>.artifacts.<name>`), or a file a top-level workspace step commits (`steps.<id>.workspace: <path>`, Q8).
+2. **Produced roles are declared.** A recipe may declare `project_outputs`, the records it hands on, each `{role, description, media_type?, from, path?, standing?, concurrency?}`:
+   - `from` names a top-level step's published artifact (`steps.<id>.artifacts.<name>`), or a file a top-level `workspace: write` step commits (`from: steps.<id>.workspace` with `path`, Q8).
    - `standing: true` (the default in a continuing recipe; a feeder's roles are standing only when it says so, Q5) means one living document at a fixed path, updated by every run. Its publish target (or workspace path) may not use `run.*` (load error `project_outputs.standing_path_varies`).
    - The loader checks that the step publishes that artifact (or is a workspace step), that role names are unique, and that a standing role is also declared in `project_inputs` under the same name, so a run reads what the last run left (`project_outputs.standing_not_read`).
 3. **Its own records are bound without asking.** At start, each standing role of a continuing recipe is bound to that role's latest accepted version, recorded as `project_input_bound` with `bound_by: continuity` and no `decision_id` (there is no owner decision to name; packets' `source.bound_by` says `continuity`). The owner can still rebind (§8.9). Other roles bind as today.
@@ -69,7 +69,7 @@ Decided 2026-12-06, all as suggested: Decision [0196](../decisions/0196-handoff-
 ### Shape
 
 - **Format (§5.1, §5.3, §5.5).** `continuity`, `project_outputs` and `when_unbound`, with load checks:
-  - `from` is `steps.<id>.artifacts.<name>` (the step publishes that artifact) or `steps.<id>.workspace: <path>` (a workspace step), always a top-level step (`project_outputs.from_unknown`, `project_outputs.from_in_group`).
+  - `from` is `steps.<id>.artifacts.<name>` (the step publishes that artifact) or `steps.<id>.workspace` with `path` (a `workspace: write` step), always a top-level step (`project_outputs.from_unknown`, `project_outputs.from_in_group`).
   - A standing role's target is fixed (`project_outputs.standing_path_varies`) and the role is also a `project_inputs` role of the same name (`project_outputs.standing_not_read`). Role names are unique (`project_outputs.duplicate_role`).
   - `concurrency` only on a standing role, defaulting to `reconcile` (`project_outputs.concurrency_not_standing`).
   - `when_unbound` names declared `project_inputs` roles (`when_unbound.unknown_role`). It is ANDed with `applies_to`, and evaluated once at start, with skipping as for ratings.
@@ -100,7 +100,7 @@ Decided 2026-12-06, all as suggested: Decision [0196](../decisions/0196-handoff-
 - `design/recipes.md`:
   - §5.1: `continuity`, `project_outputs` (both `from` forms) and `when_unbound`, with an example of a continuing recipe.
   - §5.3: the new load errors.
-  - §5.2: `catalog.summaries` fields.
+  - §5.2: `catalog.summaries` fields; framing's listing leaves them out (`baton-frame@2`'s published listing schema has `additionalProperties: false`).
   - §5.5: `when_unbound` beside `applies_to`, ANDed.
 - `design/runtime.md`:
   - §8.6: auto-binding and `roles_to_establish`.
@@ -122,7 +122,9 @@ Decided 2026-12-06, all as suggested: Decision [0196](../decisions/0196-handoff-
 
 ### Manual edits
 
-Listed per slice when written. Expected:
+- Slice 1: `admin/recipes-and-vendoring.md` gains "Records a recipe hands on" (`#project-outputs`, a new anchor in `anchors.yaml`): `continuity`, `project_outputs`, standing records, `concurrency`, `when_unbound`, and what `baton vendor` refuses.
+
+Still expected in later slices:
 
 - `recipe-sources/` (writing a continuing recipe)
 - `user/` (what a handoff record is, why a run asks to merge, what "unchanged" means, releasing a lease)
@@ -146,14 +148,14 @@ Each slice is one commit, as AGENTS.md sets out.
 
 - **Outcome:** `continuity`, `project_outputs` and `when_unbound` load, and are checked and hashed. Catalog summaries carry them. Recipes without them are unchanged.
 - **Criteria:** 1, 2; and from 10, the catalog fields. Every load error has a test. Every shipped recipe and fixture keeps its hash.
-- **Docs:** §5.1, §5.2, §5.3, §5.5. Manual: `recipe-sources/`, `reference/files.md`.
+- **Docs:** §5.1, §5.2, §5.3. Manual: `admin/recipes-and-vendoring.md`. §5.5's `when_unbound` rule moves to Slice 2, with its behavior.
 - **Effort:** M
 
 ### Slice 2: start, binding and establishing
 
 - **Outcome:** a continuing run binds its own records, and runs its establish steps when a record is missing.
 - **Criteria:** 3, 4. Auto-binding recorded with `bound_by: continuity`. Skipping by `when_unbound` ANDed with `applies_to`. `roles_to_establish` in packets. Rebinding unchanged.
-- **Docs:** §8.6, §7.1, the event table. Manual: `user/`.
+- **Docs:** §5.5, §8.6, §7.1, the event table. Manual: `user/`.
 - **Effort:** M
 
 ### Slice 3: publishing and close
@@ -178,3 +180,29 @@ Each slice is one commit, as AGENTS.md sets out.
 - **Effort:** M
 
 ## Log
+
+### 2026-12-06: Request and Design approved; Slice 1, the format and the catalog
+
+- The owner answered Q1 to Q11 "all as suggested" (Decision [0196](../decisions/0196-handoff-contract-details.md)) and approved the Request and Design. Status `in-progress`.
+- **The workspace source's syntax** is `from: steps.<id>.workspace` with a separate `path`, the precise form of 0196 Q8's `steps.<id>.workspace: <path>`.
+- **Models** (`models.py`):
+  - `Recipe.continuity`, absent meaning terminal (`continuity_kind`).
+  - `Recipe.project_outputs` (`ProjectOutput {role, description, media_type?, from, path?, standing?, concurrency?}`), with `is_standing` (default true exactly in a continuing recipe), `standing_outputs` and `output_concurrency` (default `reconcile`).
+  - `when_unbound` on steps, groups and gates.
+- **Loader** (`recipe.py`):
+  - `_check_project_outputs`: the load errors in §5.3, and the warning `continuity.no_standing_role`.
+  - `_check_when_unbound`: `when_unbound.unknown_role` and `when_unbound.on_triage`.
+  - Two load rules beyond the criteria, both following from 0195's definitions: a terminal recipe may not declare `project_outputs` (`project_outputs.terminal`), and a continuing recipe with no standing role is warned.
+  - Hashes are unchanged: a recipe's hash is its package bytes.
+- **Catalog** (`frame.py`, `packet.py`): `catalog.summaries` carries `continuity` and `project_outputs {role, description, media_type?, standing}`. Framing's listing does not: `baton-frame@2`'s published listing schema forbids extra fields, so in Slice 5 framing's producer hints come from Baton's own listing.
+- **Not yet acted on:** `when_unbound` is accepted and checked, but nothing skips by it until Slice 2.
+- **Published format:** `formats/baton-recipe-1.schema.json` regenerated.
+- **Tests:** `tests/test_handoff_contract.py` covers:
+  - declaring standing, feeder and workspace roles, and their defaults;
+  - absent continuity is terminal, and no shipped recipe changes;
+  - every load error;
+  - `when_unbound` on steps, groups and gates, and refused on triage;
+  - the catalog fields, and that framing's listing still validates against `baton-frame@2`'s schema;
+  - the published format.
+- **Docs:** `design/recipes.md` §5.1, §5.2, §5.3. Manual: `admin/recipes-and-vendoring.md#project-outputs`.
+

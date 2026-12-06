@@ -170,6 +170,8 @@ class _Checker:
         self._check_graph()
         self._check_run_inputs()
         self._check_project_inputs()
+        self._check_project_outputs()
+        self._check_when_unbound()
         if self.recipe.retired is not None and self.recipe.retired.replaced_by == self.recipe.id:
             self.error("recipe.retired_by_itself", "retired.replaced_by", "a recipe cannot be replaced by itself")
         for node, place in self._walk():
@@ -1211,6 +1213,107 @@ class _Checker:
                         f"{where}.{field_}",
                         f"{text!r} names {hit}; a role says what document it needs, never which recipe or step made it",
                     )
+
+    def _check_project_outputs(self) -> None:
+        """The records a recipe hands on (§5.1, §5.3; Decisions 0195, 0196): each comes from a top-level step, and a
+        standing one lives at a fixed path and is read back as a project input, so the next run starts from it."""
+        r = self.recipe
+        outs = r.project_outputs
+        _dupes(self, [o.role for o in outs], "project_outputs.duplicate_role", "project_outputs", "role")
+        if outs and r.continuity_kind == "terminal":
+            self.error("project_outputs.terminal", "project_outputs",
+                       "a terminal recipe hands nothing on; declare continuity: feeder or continuing (§5.1)")
+        others = sorted(known_recipe_ids() - {r.id}, key=len, reverse=True) if outs else []
+        for i, o in enumerate(outs):
+            where = f"project_outputs[{i}]"
+            if o.role in ("policy", "summary"):
+                self.error("project_inputs.reserved_role", f"{where}.role", f"the role name {o.role!r} is reserved")
+            for field_, text in (("role", o.role), ("description", o.description)):
+                hit = _names_recipe(text, others)
+                if hit:
+                    self.error("neutrality.role_names_recipe", f"{where}.{field_}",
+                               f"{text!r} names {hit}; a role says what document it holds, never which recipe made it")
+            standing = r.is_standing(o)
+            target = self._output_target(o, f"{where}")
+            if standing and target is not None and "run" in target[1]:
+                self.error("project_outputs.standing_path_varies", target[0],
+                           f"standing role {o.role!r} is one living document, so its path may not use run.* (§10.4)")
+            if standing and r.role(o.role) is None:
+                self.error("project_outputs.standing_not_read", f"{where}.role",
+                           f"standing role {o.role!r} must also be a project_inputs role, so each run reads what the last left")
+            if o.concurrency is not None and not standing:
+                self.error("project_outputs.concurrency_not_standing", f"{where}.concurrency",
+                           "concurrency applies only to a standing role")
+        if r.continuity_kind == "continuing" and not r.standing_outputs():
+            self.warn("continuity.no_standing_role", "continuity",
+                         "a continuing recipe hands on no standing record; declare one in project_outputs")
+
+    def _output_target(self, o: Any, where: str) -> tuple[str, set[str]] | None:
+        """Check a produced role's ``from``; the target's location and template variables, or None when unchecked."""
+        m = re.fullmatch(r"steps\.([a-z][a-z0-9_]*)\.(?:artifacts\.([A-Za-z][A-Za-z0-9_-]*)|(workspace))", o.from_)
+        if m is None:
+            self.error("project_outputs.bad_from", f"{where}.from",
+                       f"{o.from_!r}: expected steps.<id>.artifacts.<name> or steps.<id>.workspace")
+            return None
+        sid, art_name, ws = m.groups()
+        node = self.top.nodes.get(sid)
+        if node is None:
+            nested = sid in self.places
+            self.error("project_outputs.from_in_group" if nested else "project_outputs.from_unknown", f"{where}.from",
+                       f"{o.from_!r}: " + ("a record comes from a top-level step, not one inside a group" if nested
+                                           else f"no step {sid!r}"))
+            return None
+        if isinstance(node, Group):
+            self.error("project_outputs.from_unknown", f"{where}.from", f"{o.from_!r}: {sid!r} is a group, not a step")
+            return None
+        if ws:
+            if node.workspace != "write":
+                self.error("project_outputs.not_workspace", f"{where}.from",
+                           f"{o.from_!r}: step {sid!r} does not write the workspace (workspace: write)")
+            if o.path is None:
+                self.error("project_outputs.path_required", f"{where}.path", "a workspace source names the file's path")
+                return None
+            return f"{where}.path", self._template_vars(o.path, f"{where}.path")
+        if o.path is not None:
+            self.error("project_outputs.path_with_artifact", f"{where}.path",
+                       "an artifact's path is its publish.to; path is only for a workspace source")
+        art = next((a for a in node.artifacts if a.name == art_name), None)
+        if art is None or art.publish is None:
+            self.error("project_outputs.not_published", f"{where}.from",
+                       f"{o.from_!r}: step {sid!r} " + ("has no such artifact" if art is None else "does not publish it"))
+            return None
+        loc = f"{self.where(node)}.artifacts.{art.name}.publish.to"
+        return loc, self._template_vars(art.publish.to, loc, report=False)
+
+    def _template_vars(self, template: str, where: str, report: bool = True) -> set[str]:
+        try:
+            names = set(jinja_meta.find_undeclared_variables(_jinja.parse(template)))
+        except jinja2.TemplateSyntaxError as e:
+            if report:
+                self.error("publish.bad_template", where, f"template syntax error: {e.message}")
+            return set()
+        bad = sorted(names - PUBLISH_VARIABLES)
+        if bad and report:
+            self.error("publish.bad_variable", where, f"a path may use only {sorted(PUBLISH_VARIABLES)} variables; found {bad}")
+        return names
+
+    def _check_when_unbound(self) -> None:
+        """``when_unbound`` names declared project_inputs roles (§5.5); the triage step always runs."""
+        declared = {p.role for p in self.recipe.project_inputs}
+        triage = self.recipe.complexity.triage_step if self.recipe.complexity else None
+        for node, _place in self._walk():
+            uses = [(self.where(node), node.when_unbound)]
+            if not isinstance(node, Group):
+                uses += [(f"{self.where(node)}.gates[{i}]", g.when_unbound) for i, g in enumerate(node.gates)]
+            for where, roles in uses:
+                if roles is None:
+                    continue
+                for role in roles:
+                    if role not in declared:
+                        self.error("when_unbound.unknown_role", f"{where}.when_unbound",
+                                   f"{role!r} is not a project_inputs role (declared: {', '.join(sorted(declared)) or 'none'})")
+            if node.id == triage and node.when_unbound is not None:
+                self.error("when_unbound.on_triage", f"{node.id}.when_unbound", "the triage step must always run")
 
     def _check_sme(self) -> None:
         if self.recipe.sme is None:

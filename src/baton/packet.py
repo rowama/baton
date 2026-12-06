@@ -372,7 +372,8 @@ def _resolve(
         from .project import Project
 
         try:
-            value = recipe_listing(Project.over_store(ctx.store), with_scope=True, governing=_pinned_governing(ctx, record))
+            value = recipe_listing(Project.over_store(ctx.store), with_scope=True, governing=_pinned_governing(ctx, record),
+                                   with_outputs=True)
         except EngineError as e:  # a recipe that will not load must not stop an unrelated step; an optional input is left out
             from . import diag
 

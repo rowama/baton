@@ -194,6 +194,22 @@
           "const": "findings",
           "title": "Type",
           "type": "string"
+        },
+        "when_unbound": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When Unbound"
         }
       },
       "required": [
@@ -338,6 +354,22 @@
           ],
           "default": null,
           "title": "Title"
+        },
+        "when_unbound": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When Unbound"
         }
       },
       "required": [
@@ -428,6 +460,22 @@
           "const": "human",
           "title": "Type",
           "type": "string"
+        },
+        "when_unbound": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When Unbound"
         }
       },
       "required": [
@@ -602,6 +650,86 @@
       "title": "ProjectInput",
       "type": "object"
     },
+    "ProjectOutput": {
+      "additionalProperties": false,
+      "description": "A record the recipe hands on, by role (\u00a75.1; Decisions 0195, 0196).\n\n``from`` is ``steps.<id>.artifacts.<name>`` (a top-level step's published artifact) or ``steps.<id>.workspace``\n(a file a top-level workspace step commits, at ``path``). A *standing* role is one living document at a fixed\npath that every run updates; it is the default in a continuing recipe, and must also be read as a project input.",
+      "properties": {
+        "concurrency": {
+          "anyOf": [
+            {
+              "enum": [
+                "reconcile",
+                "serialize",
+                "append"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Concurrency"
+        },
+        "description": {
+          "minLength": 1,
+          "title": "Description",
+          "type": "string"
+        },
+        "from": {
+          "title": "From",
+          "type": "string"
+        },
+        "media_type": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Media Type"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Path"
+        },
+        "role": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Role",
+          "type": "string"
+        },
+        "standing": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Standing"
+        }
+      },
+      "required": [
+        "role",
+        "description",
+        "from"
+      ],
+      "title": "ProjectOutput",
+      "type": "object"
+    },
     "Protect": {
       "additionalProperties": false,
       "properties": {
@@ -773,6 +901,22 @@
           "const": "review",
           "title": "Type",
           "type": "string"
+        },
+        "when_unbound": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When Unbound"
         }
       },
       "required": [
@@ -833,6 +977,22 @@
           "const": "schema",
           "title": "Type",
           "type": "string"
+        },
+        "when_unbound": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When Unbound"
         }
       },
       "required": [
@@ -969,6 +1129,22 @@
           "const": "script",
           "title": "Type",
           "type": "string"
+        },
+        "when_unbound": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When Unbound"
         }
       },
       "required": [
@@ -1310,6 +1486,22 @@
           ],
           "default": null
         },
+        "when_unbound": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When Unbound"
+        },
         "workspace": {
           "default": "none",
           "enum": [
@@ -1382,6 +1574,23 @@
       ],
       "default": null
     },
+    "continuity": {
+      "anyOf": [
+        {
+          "enum": [
+            "terminal",
+            "feeder",
+            "continuing"
+          ],
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Continuity"
+    },
     "defaults": {
       "$ref": "#/$defs/Defaults"
     },
@@ -1422,6 +1631,13 @@
         "$ref": "#/$defs/ProjectInput"
       },
       "title": "Project Inputs",
+      "type": "array"
+    },
+    "project_outputs": {
+      "items": {
+        "$ref": "#/$defs/ProjectOutput"
+      },
+      "title": "Project Outputs",
       "type": "array"
     },
     "retired": {

@@ -86,7 +86,8 @@ def proposal_errors(out: Any) -> list[str]:
 # ---------------------------------------------------------------------------
 
 
-def _summary(loaded: Any, vendored: bool, with_scope: bool = False, with_axes: bool = True, mark_retired: bool = False) -> dict[str, Any]:
+def _summary(loaded: Any, vendored: bool, with_scope: bool = False, with_axes: bool = True, mark_retired: bool = False,
+             with_outputs: bool = False) -> dict[str, Any]:
     r = loaded.recipe
     schema = loaded.schemas[r.run_inputs.schema_] if r.run_inputs is not None else None
     out = {
@@ -103,11 +104,18 @@ def _summary(loaded: Any, vendored: bool, with_scope: bool = False, with_axes: b
             out["retired"] = {"replaced_by": r.retired.replaced_by, "note": f"Retired: propose {r.retired.replaced_by} instead."}
         if r.project_inputs:  # and the project documents it can build on, by role (Decisions 0142, 0148)
             out["project_inputs"] = [p.model_dump(mode="json", exclude_none=True) for p in r.project_inputs]
+        if with_outputs and r.continuity is not None:  # what it hands on (§5.2; Decision 0195)
+            out["continuity"] = r.continuity
+        if with_outputs and r.project_outputs:
+            out["project_outputs"] = [
+                {"role": o.role, "description": o.description, **({"media_type": o.media_type} if o.media_type else {}),
+                 "standing": r.is_standing(o)} for o in r.project_outputs
+            ]
     return out
 
 
 def recipe_listing(project: Any, with_scope: bool = False, governing: list[dict[str, str]] | None = None,
-                   with_axes: bool = True, retired: str = "mark") -> list[dict[str, Any]]:
+                   with_axes: bool = True, retired: str = "mark", with_outputs: bool = False) -> list[dict[str, Any]]:
     """Every recipe a part may propose: each vendored recipe (its newest version), then each shipped one not vendored.
 
     Also the ``catalog.summaries`` input of an ordinary step (§5.2; Decision 0106), which adds each recipe's ``scope``,
@@ -115,6 +123,8 @@ def recipe_listing(project: Any, with_scope: bool = False, governing: list[dict[
     ``with_axes=False`` leaves out a recipe's ``axes``, for ``baton-frame@1``, whose published schema predates them.
     ``retired``: ``omit`` leaves retired recipes out (framing's listing, whose published schemas have no place for the
     mark, and which must not propose them); ``mark`` keeps them with ``retired {replaced_by, note}`` (``catalog.summaries``).
+    ``with_outputs`` adds ``continuity`` and ``project_outputs`` (``catalog.summaries`` only: ``baton-frame@2``'s published
+    listing schema has no place for them; Decision 0196).
     """
     from .project import catalog
 
@@ -131,11 +141,11 @@ def recipe_listing(project: Any, with_scope: bool = False, governing: list[dict[
         loaded = project.recipe(ref)
         prev = out.get(loaded.recipe.id)
         if prev is None or loaded.recipe.version > prev["version"]:
-            out[loaded.recipe.id] = _summary(loaded, True, with_scope, with_axes, retired == "mark")
+            out[loaded.recipe.id] = _summary(loaded, True, with_scope, with_axes, retired == "mark", with_outputs)
     shipped = catalog()
     for rid, loaded in shipped.items():
         if rid not in out:
-            out[rid] = _summary(loaded, False, with_scope, with_axes, retired == "mark")
+            out[rid] = _summary(loaded, False, with_scope, with_axes, retired == "mark", with_outputs)
     from .project import retirement
 
     for rid in list(out):

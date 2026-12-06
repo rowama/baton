@@ -125,6 +125,37 @@ project_inputs:
 
 When a run starts, or when a part first needs a document, the assistant proposes one from the project's documents (`baton documents`) and the owner confirms it. Each step receives the version the owner confirmed. A role describes the document it needs, never the recipe or step that made it: `baton vendor` refuses a role that names another recipe (`software_feature_design`, `fit-check@4`) or a step (`steps.setup`), so the recipe stays shareable. A recipe without `project_inputs` works as before. The role name `policy` is reserved: a step that declares the input `project.policy` receives the [project policy](admin.project-settings#policy) its run started under (its floors, governing recipes and permissions, with its hash), for example a release step that must state its authority. Nothing else puts the policy in a packet.
 
+## Records a recipe hands on {#project-outputs}
+
+Some processes run again and again on the same work: one software job after another on the same product, or revisions of a website. Others feed their results to another process, the way a business plan feeds a marketing plan. A recipe says which kind it is with `continuity`, and lists what each run hands on with `project_outputs`:
+
+```yaml
+continuity: continuing    # terminal (the default), feeder or continuing
+project_inputs:
+  - { role: conventions, description: "How this product's code is laid out and named", required: false }
+project_outputs:
+  - role: conventions
+    description: "How this product's code is laid out and named"
+    from: steps.record.artifacts.conventions    # a published artifact of a top-level step
+  - role: architecture
+    description: "The product's architecture as built"
+    from: steps.code.workspace                  # or a file a coding step commits
+    path: "{{ paths.docs }}/architecture.md"
+```
+
+- **Standing records.** In a continuing recipe, each record is *standing* by default: one living document at a fixed path, which every run updates. Its path can't depend on the run (no `run.*`), and the recipe must also list it in `project_inputs` under the same name, so each run reads what the last one left. Set `standing: false` for a record that each run writes afresh. A feeder's records are of that kind unless it says otherwise.
+- **Two runs at once.** `concurrency` says what happens when two runs update a standing record at the same time: `reconcile` (the default), `serialize` or `append`.
+- **A missing record.** `when_unbound: [conventions]` on a step, group or check means it applies only when that record didn't exist yet when the run started. That's how a recipe sets up a record the first time.
+- **What Baton checks.** Baton checks the handoff's shape. Whether a record's content is true is up to the recipe's own checks.
+
+`baton vendor` refuses these if they don't fit:
+
+- a record that names no top-level step, names an artifact the step doesn't publish, or names a coding step that doesn't write the workspace;
+- a standing record whose path changes per run, or that the recipe doesn't also read;
+- `project_outputs` in a recipe that isn't a feeder or continuing.
+
+A recipe without these keys works as before.
+
 ## Rating work on several axes {#axes}
 
 A recipe usually sizes work on one scale (`levels`, such as minor, standard and major). When concerns vary independently, for example how much is unknown and how much verification a change needs, a recipe can rate the work on a few **axes** instead, and each part or check applies by the axis it serves:
