@@ -66,6 +66,7 @@ class Submission:
     process_feedback: list[Any] = field(default_factory=list)
     dispositions: list[Any] = field(default_factory=list)
     rating_signal: dict[str, str] | None = None
+    unchanged: list[dict[str, str]] = field(default_factory=list)  # standing records declared unchanged (§7.2)
     problems: list[str] = field(default_factory=list)
     #: ``passed`` / ``failed`` when the step's output schema was checked; ``None`` when not (0087).
     output_schema: str | None = None
@@ -73,7 +74,8 @@ class Submission:
     def registered(self) -> dict[str, Any]:
         """The hashes downstream steps may consume once the step passes."""
         return {"output_sha256": self.output_sha256, "artifacts": self.artifacts,
-                **({"blocked_output_sha256": self.blocked_output_sha256} if self.blocked_output_sha256 else {})}
+                **({"blocked_output_sha256": self.blocked_output_sha256} if self.blocked_output_sha256 else {}),
+                **({"unchanged": self.unchanged} if self.unchanged else {})}
 
 
 def _schema_errors(schema: dict[str, Any], value: Any) -> list[str]:
@@ -128,6 +130,7 @@ def read_result(ctx: RunContext, step: Step, result_dir: Path, packet_dir: Path,
     sub.questions = list(result.questions_for_human)
     sub.process_feedback = list(result.process_feedback)
     sub.dispositions = list(result.dispositions)
+    sub.unchanged = [u.model_dump() for u in result.unchanged]
     if result.rating_signal is not None:
         sub.rating_signal = result.rating_signal.model_dump()
         sub.problems += rating_signal_problems(ctx, sub.rating_signal)
@@ -183,7 +186,11 @@ def _ingest_artifacts(ctx: RunContext, step: Step, result: Result, result_dir: P
         if declared[item.name].media_type:
             entry["media_type"] = declared[item.name].media_type
         sub.artifacts[item.name] = entry
+    from .handoff import standing_role_for
+
     for name, a in declared.items():
+        if standing_role_for(ctx.recipe.recipe, step.id, name) is not None:
+            continue  # a standing record: returned or declared unchanged, which the handoff check enforces (§8.7)
         if a.required and name not in sub.artifacts and not any(i.name == name for i in result.artifacts):
             sub.problems.append(f"required artifact {name!r} is missing")
 

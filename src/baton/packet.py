@@ -492,6 +492,15 @@ def resolve_inputs(
 # ---------------------------------------------------------------------------
 
 
+def _handoff_exit(ctx: RunContext, step: Step, step_path: str) -> list[str]:
+    """The handoff's exit criteria, only for a step that produces a standing record (§7.1, §8.7)."""
+    if not ctx.recipe.recipe.project_outputs:
+        return []
+    from .handoff import exit_lines
+
+    return exit_lines(ctx, step, step_path)
+
+
 def exit_criteria(step: Step, level: dict[str, str] | None, unbound: set[str] | None = None) -> list[str]:
     """What "done" means for this step, rendered from its output contract and gates."""
     out = ["Write result/result.json (status, output, artifacts), echoing packet_sha256 from manifest.json."]
@@ -1128,7 +1137,7 @@ def build_packet(
         "effort": effort or node.effort,
         "deadline": deadline,
         "workspace": node.workspace,
-        "exit_criteria": exit_criteria(node, level, record.unbound_roles()),
+        "exit_criteria": exit_criteria(node, level, record.unbound_roles()) + _handoff_exit(ctx, node, step_path),
         **({"ratings": level} if tailoring.is_multi(loaded.recipe.complexity) else {}),  # one axis: unchanged packets
         **({"roles_to_establish": record.roles_to_establish()} if record.roles_to_establish() else {}),  # only then (§7.1)
         "protected_paths": node.protect_paths(),

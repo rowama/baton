@@ -225,6 +225,9 @@ def refresh(ctx: RunContext, importer: Importer | None = None) -> list[str]:
     from . import publish
 
     publish.publish_due(ctx)  # step_passed → publish, before dependents move on (§8.10)
+    from . import handoff
+
+    handoff.record_due(ctx)  # what accepted or skipped producing steps hand on (§8.7)
     readied: list[str] = []
     events = log.events()
     if importer is None:
@@ -242,7 +245,9 @@ def refresh(ctx: RunContext, importer: Importer | None = None) -> list[str]:
         return readied
     view = view_of(ctx)
     if all(view.node_state(n, n.id, None) in SATISFIES_DEPS for n in ctx.recipe.recipe.steps) and not publish.outstanding(ctx):
-        log.append("run_completed")  # a pending publish conflict or drift holds completion (§10.4, §10.5)
+        handoff.record_due(ctx)  # a step skipped in this pass hands its records on unchanged
+        if not handoff.missing(ctx):  # a continuing run hands each standing record on (§8.7)
+            log.append("run_completed")  # a pending publish conflict or drift holds completion (§10.4, §10.5)
     return readied
 
 
@@ -829,6 +834,9 @@ def submit(
         loc = groups.locate(ctx.recipe, step_path)
         assert loc is not None
         sub.problems += view_of(ctx).foreach_id_problems(loc, sub.output)
+        from . import handoff
+
+        sub.problems += handoff.intake_problems(ctx, step, step_path, sub.artifacts, sub.unchanged)  # §7.2, §8.7
         if sub.dispositions:
             claims, dropped = _worker_dispositions(ctx, loc, sub.dispositions)
 
@@ -3434,6 +3442,9 @@ class Api:
                 **({"waiting": [{k: w.get(k) for k in ("step_path", "waits_for", "deadline", "last_checked", "failed_checks")} for w in st["waiting"]]}
                    if st.get("waiting") else {}),
                 **({"waiting_on_binding": st["waiting_on_binding"]} if st.get("waiting_on_binding") else {}),
+                # a standing record whose producer is done but handed nothing on holds completion (§8.7)
+                **({"handoff_missing": stuck} if (stuck := [m for m in st.get("handoff_missing") or []
+                                                            if m["state"] in ("passed", "imported", "skipped")]) else {}),
                 **({"open_questions": st["open_questions"]} if st.get("open_questions") else {}),
                 **({"upstream_changes": st["upstream_changes"]} if st.get("upstream_changes") else {}),
                 **({"policy_outdated": True} if st.get("policy_outdated") else {}),
@@ -3543,6 +3554,10 @@ class Api:
             roles, waiting = project_inputs_status(ctx, ready)
             project_inputs = {"project_inputs": roles, "waiting_on_binding": waiting,
                               "upstream_changes": documents.upstream_changes(self.project.store, run_id, events)}
+            if ctx.recipe.recipe.continuity_kind == "continuing":  # what the run still owes the next (§8.7)
+                from . import handoff
+
+                project_inputs["handoff_missing"] = handoff.missing(ctx) if ctx.log.state().state == "active" else []
         from . import file_locks
 
         lock_rows = file_locks.status(events, self.project.root)

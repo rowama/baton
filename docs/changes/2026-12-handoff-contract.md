@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0195", "0196", "0142", "0146", "0148", "0038", "0144"]
 touches: [design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/testing.md]
-manual: [admin/recipes-and-vendoring.md, anchors.yaml, user/start-with-a-goal.md]
+manual: [admin/recipes-and-vendoring.md, anchors.yaml, user/start-with-a-goal.md, user/check-on-your-work.md]
 ---
 
 # A recipe declares what each run hands to the next, and Baton holds runs to it: continuity, produced roles, establishing a missing record, and no lost update
@@ -122,6 +122,7 @@ Decided 2026-12-06, all as suggested: Decision [0196](../decisions/0196-handoff-
 
 ### Manual edits
 
+- Slice 3: `user/check-on-your-work.md#documents`: each run updates each standing record or says why not, the summary's *Handed on*, "Records left unchanged" at the step's check, and that Baton checks only that a record was handed on.
 - Slice 2: `user/start-with-a-goal.md#build-on`: a continuing process starts from its own records without asking ("carried forward"), and sets up a missing one the first time, perhaps with extra work and a check by the owner.
 - Slice 1: `admin/recipes-and-vendoring.md` gains "Records a recipe hands on" (`#project-outputs`, a new anchor in `anchors.yaml`): `continuity`, `project_outputs`, standing records, `concurrency`, `when_unbound`, and what `baton vendor` refuses.
 
@@ -244,4 +245,40 @@ Each slice is one commit, as AGENTS.md sets out.
   - `design/runtime.md` §8.6 and the event table (`run_started`, `step_skipped`, `project_input_bound`);
   - `design/packets.md` §7.1 (`roles_to_establish`, `source.bound_by`).
   - Manual: `user/start-with-a-goal.md`.
+
+### 2026-12-06: Slice 3, publishing and close
+
+- **`handoff.py`** (new) holds the contract's publishing and close:
+  - `standing_current`: the silent-update rule.
+  - `intake_problems`: update or declare unchanged, never both. No "unchanged" for a record being established or for a role the step doesn't hand on.
+  - `record_due`: on acceptance, `output_unchanged` from a result's declaration (actor `worker`), or by itself for a skipped or imported producer (actor `runtime`), and a workspace record's `artifact_published {source: workspace, role, commit_sha?}`.
+  - `missing`: the close check.
+  - `exit_lines`: the packet's exit criteria.
+  - `summary`.
+- **Publishing** (`publish.py`):
+  - `due` passes the standing role to `conflict_reason`, which writes silently when this run bound the latest version, or established it, and the living file still holds it.
+  - An edit by the owner outside Baton still raises the ordinary conflict.
+  - A workspace record is not tracked for drift.
+- **Intake** (`models.py`, `intake.py`, `engine.py` `submit`):
+  - `Result.unchanged [{role, reason}]`, kept in `result_submitted`.
+  - A standing record's artifact is exempt from the "required artifact" rule, since the handoff check enforces it.
+- **Close** (`engine.py` `refresh`): completion waits on `handoff.missing`. `status` shows `handoff_missing`, and `board` shows those whose producer is done.
+- **Events:** `output_unchanged` joins the deliverables events.
+- **Showing it:**
+  - A human gate's request shows "Records left unchanged" (`interactions.py`).
+  - The step record and the run summary's *Handed on* section say what was updated, kept or left unchanged (`docs.py`).
+- **A choice made here:** a publication the owner chose to `keep` counts as handed on, since the owner decided the record stays as it is.
+- **A newer version since this run bound the record** still raises §10.4's ordinary conflict. Slice 4 turns that into the hold and its strategies.
+- **Tests** (in-process):
+  - three runs on one record: establish with the owner's check, update silently, then unchanged with a reason, plus the summary;
+  - each intake refusal: missing, both, unknown role, empty reason, unchanged while establishing;
+  - an owner edit still conflicts;
+  - `handoff.missing` before and after;
+  - a skipped producer is unchanged and the run completes;
+  - a coding step's record: established, recorded as a version with its commit, bound by the next run, refused when neither changed nor declared, or changed but declared unchanged, then accepted when changed.
+- **Docs:**
+  - `design/packets.md` §7.1 (exit criteria), §7.2 (`unchanged`);
+  - `design/runtime.md` §8.7 (handing on) and the event table;
+  - `design/persistence.md` §10.4 (the silent update; a record a workspace step commits).
+  - Manual: `user/check-on-your-work.md`.
 

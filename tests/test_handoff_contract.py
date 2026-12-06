@@ -250,7 +250,8 @@ def _packet(ctx, step: str):
     from baton import engine
     from runkit import WRITER
 
-    return engine.begin_attempt(ctx, step, "owner", WRITER)
+    coder = WRITER.model_copy(update={"capabilities": [*WRITER.capabilities, "repo_workspace"]})
+    return engine.begin_attempt(ctx, step, "owner", coder)
 
 
 @pytest.mark.not_slow("in-process run over a bare store")
@@ -276,6 +277,7 @@ def test_a_first_run_establishes_its_missing_record(store, tmp_path):
     text = (p.dir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
     assert "## Records to establish" in text and "`conventions`" in text
     assert any("Is the new record right?" in c for c in man["exit_criteria"])  # the establishing check applies
+    assert "Standing record `conventions` has no version yet: return artifact `conventions` to establish it." in man["exit_criteria"]
     write_result(p, {}, artifacts={"conventions": ("conventions.md", b"# Conventions\n")})
     assert engine.submit(ctx, "record").outcome != "passed"  # held at the owner's check
     assert ctx.log.state().step("record").state == "awaiting_human"
@@ -306,6 +308,8 @@ def test_a_later_run_reads_its_own_record_without_asking(store, tmp_path):
     assert inp["source"]["bound_by"] == "continuity" and "roles_to_establish" not in man
     assert (p.dir / inp["path"]).read_text(encoding="utf-8") == "# Conventions v1\n"
     assert not any("Is the new record right?" in c for c in man["exit_criteria"])
+    assert any(c.startswith("Standing record `conventions` is handed to the next run: return artifact `conventions`") and "`unchanged`" in c
+               for c in man["exit_criteria"])
     assert "the record this process keeps" in (p.dir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
     write_result(p, {}, artifacts={"conventions": ("conventions.md", b"# Conventions v2\n")})
     assert engine.submit(ctx, "record").outcome == "passed"  # the establishing check is skipped
@@ -410,3 +414,179 @@ def test_a_recipe_without_the_contract_records_nothing_new(store, tmp_path):
     ctx = _start(store, make_recipe(tmp_path / "r", [{"id": "a", "output_schema": "schemas/out.json"}], schemas={"out.json": OBJ}))
     started = ctx.record().started
     assert "roles_unbound" not in started and "roles_to_establish" not in started
+
+
+# ---------------------------------------------------------------------------
+# Slice 3: publishing and close (criteria 5, 7, 8; the workspace source of 2)
+# ---------------------------------------------------------------------------
+
+RECORD = "docs/out/conventions.md"
+
+from baton import publish  # noqa: E402
+
+
+def _run(store, root: Path, n: int, **kw):
+    return _start(store, root, run_id=f"r_20261206_{n:02d}00", **kw)
+
+
+def _submit(ctx, step: str, artifacts: dict | None = None, unchanged: list | None = None):
+    from baton import engine
+    from runkit import write_result
+
+    p = _packet(ctx, step)
+    extra = {"unchanged": unchanged} if unchanged is not None else {}
+    write_result(p, {}, artifacts=artifacts, **extra)
+    return engine.submit(ctx, step)
+
+
+def _record_text(store) -> str:
+    return (store.root / RECORD).read_text(encoding="utf-8")
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_three_runs_update_one_standing_record_without_a_publish_conflict(store, tmp_path):
+    from baton import documents, engine
+
+    root = _keeper(tmp_path / "r")
+    # Run 1 establishes the record.
+    one = _run(store, root, 1)
+    _submit(one, "survey")
+    _submit(one, "record", {"conventions": ("conventions.md", b"# Conventions v1\n")})
+    engine.decide(one, "record", "approve", "Yes, that's how we work.")
+    assert _record_text(store) == "# Conventions v1\n" and one.log.state().state == "completed"
+
+    # Run 2 reads it without asking and updates it: silent, though another run published the file last (§10.4).
+    two = _run(store, root, 2)
+    assert _submit(two, "record", {"conventions": ("conventions.md", b"# Conventions v2\n")}).outcome == "passed"
+    assert publish.pending(two) == [] and _record_text(store) == "# Conventions v2\n"
+    assert two.log.state().state == "completed"
+
+    # Run 3 leaves it as it was, with a reason.
+    three = _run(store, root, 3)
+    assert _submit(three, "record", unchanged=[{"role": "conventions", "reason": "This job touched no naming."}]).outcome == "passed"
+    (same,) = _events(three, "output_unchanged")
+    assert same.actor == "worker" and same.data["role"] == "conventions" and same.data["reason"] == "This job touched no naming."
+    assert _events(three, "artifact_published") == [] and three.log.state().state == "completed"
+    doc = documents.collect(store)[RECORD]
+    assert len(doc.versions) == 2 and _record_text(store) == "# Conventions v2\n"
+    summary = engine_summary(three)
+    assert "## Handed on" in summary and "`conventions`: left unchanged (This job touched no naming.)" in summary
+
+
+def engine_summary(ctx) -> str:
+    from baton.docs import summary
+
+    return summary(ctx)
+
+
+@pytest.mark.parametrize("artifacts, unchanged, why", [
+    (None, None, "return artifact 'conventions' or declare it unchanged"),
+    ({"conventions": ("c.md", b"# v2\n")}, [{"role": "conventions", "reason": "r"}], "both returned"),
+    (None, [{"role": "roadmap", "reason": "r"}], "does not hand on"),
+    (None, [{"role": "conventions", "reason": ""}], "unchanged.0.reason"),
+])
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_a_producing_step_must_update_or_declare_unchanged(store, tmp_path, artifacts, unchanged, why):
+    _attest(store)
+    ctx = _run(store, _keeper(tmp_path / "r"), 1)
+    assert _submit(ctx, "record", artifacts, unchanged).outcome == "retry"
+    (rej,) = _events(ctx, "result_rejected")
+    assert any(why in r for r in rej.data["reasons"]), rej.data["reasons"]
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_a_record_being_established_cannot_be_unchanged(store, tmp_path):
+    ctx = _run(store, _keeper(tmp_path / "r"), 1)
+    _submit(ctx, "survey")
+    assert _submit(ctx, "record", unchanged=[{"role": "conventions", "reason": "Nothing to say."}]).outcome == "retry"
+    (rej,) = _events(ctx, "result_rejected")
+    assert any("this run establishes it" in r for r in rej.data["reasons"])
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_an_owner_edit_outside_baton_still_asks(store, tmp_path):
+    from baton import engine
+
+    _attest(store)
+    ctx = _run(store, _keeper(tmp_path / "r"), 1)
+    (store.root / RECORD).write_text("# The owner's own edit\n", encoding="utf-8")
+    _submit(ctx, "record", {"conventions": ("conventions.md", b"# Conventions v2\n")})
+    (conflict,) = publish.pending(ctx)
+    assert conflict["kind"] == "publish_conflict" and _record_text(store) == "# The owner's own edit\n"
+    assert ctx.log.state().state == "active"
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_status_lists_what_the_run_still_owes(store, tmp_path):
+    from baton import handoff
+
+    _attest(store)
+    ctx = _run(store, _keeper(tmp_path / "r"), 1)
+    assert handoff.missing(ctx) == [{"role": "conventions", "step": "record", "state": "ready"}]
+    _submit(ctx, "record", unchanged=[{"role": "conventions", "reason": "No change."}])
+    assert handoff.missing(ctx) == []
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_a_skipped_producer_counts_as_unchanged(store, tmp_path):
+    from baton import engine
+    from runkit import write_result
+
+    triage = {"id": "triage", "output_schema": "schemas/triage.json"}
+    record = {"id": "record", "output_schema": "schemas/out.json", "depends_on": ["triage"], "applies_to": ["major"],
+              "artifacts": [{"name": "conventions", "publish": {"to": "{{ paths.docs }}/conventions.md"}}]}
+    root = make_recipe(tmp_path / "r", [triage, record],
+                       schemas={"out.json": OBJ, "triage.json": {"type": "object", "required": ["level"],
+                                                                  "properties": {"level": {"enum": ["minor", "major"]}}}},
+                       continuity="continuing", project_inputs=[ROLE], project_outputs=[OUT],
+                       complexity={"levels": ["minor", "major"], "triage_step": "triage"})
+    _attest(store)
+    ctx = _run(store, root, 1)
+    write_result(_packet(ctx, "triage"), {"level": "minor"})
+    engine.submit(ctx, "triage")
+    (same,) = _events(ctx, "output_unchanged")
+    assert same.data["reason"] == "skipped" and same.data["step"] == "record" and same.actor == "runtime"
+    assert ctx.log.state().state == "completed"
+
+
+def _coder(root: Path) -> Path:
+    """code (workspace: write) hands on the architecture notes it keeps in the tree."""
+    out = {"role": "architecture", "description": "The product's architecture as built", "from": "steps.code.workspace",
+           "path": "{{ paths.docs }}/architecture.md"}
+    role = {"role": "architecture", "description": "The product's architecture as built", "required": False}
+    return make_recipe(root, [{"id": "code", "output_schema": "schemas/out.json", "workspace": "write",
+                               "inputs": [{"name": "architecture", "from": "project.architecture", "required": False}]}],
+                       schemas={"out.json": OBJ}, continuity="continuing", project_inputs=[role], project_outputs=[out])
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_a_coding_step_hands_on_the_record_it_commits(store, tmp_path):
+    from baton import documents
+    from runkit import write_result
+
+    root = _coder(tmp_path / "r")
+    arch = store.root / "docs/out/architecture.md"
+    one = _run(store, root, 1)
+    assert one.record().roles_to_establish() == ["architecture"]
+    p = _packet(one, "code")
+    arch.parent.mkdir(parents=True, exist_ok=True)
+    arch.write_text("# Architecture v1\n", encoding="utf-8")  # the coder writes it in place
+    write_result(p, {"commit_sha": "abc123"})
+    from baton import engine
+
+    assert engine.submit(one, "code").outcome == "passed"
+    (pub,) = _events(one, "artifact_published")
+    assert pub.data["source"] == "workspace" and pub.data["role"] == "architecture" and pub.data["commit_sha"] == "abc123"
+    assert pub.data["path"] == "docs/out/architecture.md" and one.log.state().state == "completed"
+    assert len(documents.collect(store)["docs/out/architecture.md"].versions) == 1
+    assert publish.pending(one) == []  # no drift: the tree is the workspace's
+
+    two = _run(store, root, 2)
+    assert two.record().binding("architecture").data["bound_by"] == "continuity"
+    assert _submit(two, "code").outcome == "retry"  # neither changed nor declared unchanged
+    assert any("update docs/out/architecture.md or declare it unchanged" in r
+               for r in _events(two, "result_rejected")[0].data["reasons"])
+    arch.write_text("# Architecture v2\n", encoding="utf-8")
+    assert _submit(two, "code", unchanged=[{"role": "architecture", "reason": "r"}]).outcome == "retry"  # changed, said unchanged
+    assert _submit(two, "code").outcome == "passed"
+    assert len(documents.collect(store)["docs/out/architecture.md"].versions) == 2 and two.log.state().state == "completed"

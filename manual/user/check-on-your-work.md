@@ -48,4 +48,6 @@ When a piece of work builds on a document your project already has, such as a bu
 baton documents
 ```
 
+A process that runs again and again on the same work keeps standing records, such as notes on how your product is built. Each run either updates each record or says it needs no change and why; a run doesn't finish until it has done one or the other. The run's summary lists them under *Handed on*. When a step says a record is unchanged, its check shows you that too, under "Records left unchanged", so you can disagree before you approve. Baton checks only that each record was handed on; whether its content is right is up to the process's own checks, and to you.
+
 If a document changes after a piece of work started using it, for example you edit the plan or a later piece produces a new version, nothing changes for the work under way. It keeps using the version you confirmed, and `baton status` and `baton board` tell you a newer one exists. Whether to switch to it is your choice; see [changing your mind about a document](user.answer-questions-and-decide#documents).

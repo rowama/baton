@@ -33,7 +33,7 @@
 ```
 
 - `step_path` is `<step>` or, inside a group, `<group>/<instance>/<iteration>/<step>`, where `<instance>` is the runtime-assigned instance id (§5.8).
-- `exit_criteria` tells the worker what "done" means (its own DoD); `deadline` bounds its internal iteration.
+- `exit_criteria` tells the worker what "done" means (its own DoD); `deadline` bounds its internal iteration. For a step that produces a standing record (§5.1), it also says, per record, to return it (or update its file in the workspace) brought up to date, or list it in the result's `unchanged` with a reason (§7.2), and for a record this run establishes, to establish it.
 - `worker_profile_sha256` covers non-secret profile fields only.
 - `packet_sha256`: SHA-256 of `"baton-packet/1\n"`, then the canonical manifest JSON (sorted keys, no whitespace, `packet_sha256: null`) and `"\n"`, then `"<path>\0<sha256>\n"` for every other packet file (inputs, `INSTRUCTIONS.md`, `output_schema.json`) sorted by POSIX path. Documented in `packet.py` and tested. The manifest holds no clock reading except `deadline`, which the caller supplies.
 - `roles_to_establish` (only in a continuing run that has some, §8.6): the standing roles with no record at the run's start, which this run establishes; `INSTRUCTIONS.md` names them in a *Records to establish* section. Other packets have no such field.
@@ -70,6 +70,8 @@ attempt-<n>/result/  result.json  artifacts/<name>.<ext>
 ```
 
 `rating_signal` (optional; Decisions: [0144](../decisions/0144-tailoring-axes.md), [0147](../decisions/0147-tailoring-axes-details.md)): `{axis, suggested, reason}`, a worker's signal that one of the run's ratings looks wrong for what it found (in a one-axis recipe the axis is `level`). It changes nothing by itself: intake checks it (§8.10) and it becomes a pending owner decision (§5.5). A packet of a recipe with axes says so in its *Ratings* section.
+
+`unchanged` (optional; Decision: [0196](../decisions/0196-handoff-contract-details.md), Q3): `[{role, reason}]`, the standing records (§5.1) this step hands on that it left as they were, each with a reason. A completed result of a step that produces a standing record must either return it (the artifact, or for a workspace source the file changed in the tree) or list it here, never both. A record the run establishes (§8.6) can't be listed, and a role the step doesn't hand on is refused. Intake rejects any of these like a schema failure, so the step retries. A standing record's artifact is therefore not "required" in the usual sense: intake leaves it to this rule. The packet's exit criteria say what each standing record needs (§7.1). The declaration is recorded on acceptance as `output_unchanged` (§8.7), and the step's human gate shows it under "Records left unchanged".
 
 `dispositions` (optional): `[{step, finding, disposition, evidence}]`, a worker's `fixed` or `rejected` claims about findings it was shown (its own gates' findings, or the judges' findings of an enclosing loop; `step` is the recording step's id or path). Intake checks the evidence (§9.2); an entry that fails its check is dropped and recorded with its reasons, and the result is otherwise judged as usual (Decision: [0183](../decisions/0183-disposition-evidence-in-the-tree.md)). `accepted-risk` is not allowed here.
 

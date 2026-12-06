@@ -203,6 +203,8 @@ def tracked(events: Iterable[Any]) -> dict[tuple[str, str], Tracked]:
         key = (e.step_path or d.get("step_path"), d.get("artifact"))
         if key[0] is None or key[1] is None:
             continue
+        if e.type == "artifact_published" and d.get("source") == "workspace":
+            continue  # a record a workspace step committed: the tree is the workspace's, not a published copy (§10.4)
         t = out.setdefault(key, Tracked(key[0], key[1]))
         if e.type == "artifact_published":
             if d.get("kept"):
@@ -283,7 +285,10 @@ def due(ctx: RunContext) -> list[Due]:
         except PublishError as e:
             out.append(Due(sid, art.name, ev, reg["sha256"], None, str(e), True))
             continue
-        out.append(Due(sid, art.name, ev, reg["sha256"], target, conflict_reason(ctx, sid, target, reg["sha256"])))
+        from .handoff import standing_role_for
+
+        role = standing_role_for(ctx.recipe.recipe, sid, art.name)
+        out.append(Due(sid, art.name, ev, reg["sha256"], target, conflict_reason(ctx, sid, target, reg["sha256"], role.role if role else None)))
     from .frame import plan_due, plan_due_started
 
     # A framing run's process plan, rendered by the runtime (§11.6); re-published for a part started later,
@@ -291,8 +296,9 @@ def due(ctx: RunContext) -> list[Due]:
     return out + plan_due(ctx, events, done) + plan_due_started(ctx, events)
 
 
-def conflict_reason(ctx: RunContext, step_path: str, target: str, sha: str) -> str | None:
-    """``None`` when ``target`` may be written silently, else why not (§10.4)."""
+def conflict_reason(ctx: RunContext, step_path: str, target: str, sha: str, standing_role: str | None = None) -> str | None:
+    """``None`` when ``target`` may be written silently, else why not (§10.4). A standing role's record is updated
+    silently when this run bound its latest version or established it, and it was not edited since (Decision 0196)."""
     now = file_sha(project_root(ctx) / target)
     if now != sha:
         from . import file_locks
@@ -307,6 +313,11 @@ def conflict_reason(ctx: RunContext, step_path: str, target: str, sha: str) -> s
         return f"{target} exists and is not a file"
     if now == sha:
         return None
+    if standing_role is not None:
+        from .handoff import standing_current
+
+        if standing_current(ctx, standing_role, target, now):
+            return None
     last = last_written(ctx.store, target)
     if last is None:
         return f"{target} already exists and was not written by Baton"

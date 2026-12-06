@@ -559,6 +559,13 @@ class RatingSignal(_Strict):
     reason: str = Field(min_length=1)
 
 
+class UnchangedRecord(_Strict):
+    """A producing step's declaration that it left a standing record as it was (§7.2; Decision 0196, Q3)."""
+
+    role: str = Field(min_length=1)
+    reason: str = Field(min_length=1)
+
+
 class Result(_Strict):
     protocol: str
     packet_sha256: str
@@ -570,6 +577,7 @@ class Result(_Strict):
     process_feedback: list[Any] = Field(default_factory=list)
     dispositions: list[ResultDisposition] = Field(default_factory=list)
     rating_signal: RatingSignal | None = None
+    unchanged: list[UnchangedRecord] = Field(default_factory=list)  # standing records left as they were (§7.2)
 
     @field_validator("questions_for_human", mode="before")
     @classmethod
@@ -896,7 +904,7 @@ EVENT_TYPES_BY_AREA: dict[str, tuple[str, ...]] = {
                 "files_locked", "locked_path_modified"),
     "human": ("human_decision", "human_revision_ingested"),
     "project_documents": ("project_input_bound",),
-    "deliverables": ("artifact_published", "drift_detected"),
+    "deliverables": ("artifact_published", "drift_detected", "output_unchanged"),
     "assessment": ("trial_failed", "model_standing_changed", "shadow_dispatched", "shadow_result"),
     "adoption": ("situation_detected", "research_recorded", "step_imported", "baseline_established"),
     "framing": ("framing_selected", "framing_started_later"),

@@ -699,6 +699,10 @@ def gate_context(ctx: Any, p: dict[str, Any]) -> tuple[list[dict[str, Any]], dic
             if isinstance(a, dict) and isinstance(a.get("name"), str) and isinstance(a.get("path"), str):
                 img = a["path"].lower().endswith((".png", ".jpg", ".jpeg", ".gif", ".webp"))
                 items.append({"id": f"file:{a['name']}", "kind": "image" if img else "document", "label": a["name"], "ref": f"result/{a['path']}"})
+        unchanged = [u for u in res.get("unchanged") or [] if isinstance(u, dict) and u.get("role")]
+        if unchanged:  # the standing records this step says it left as they were, and why (§8.7; Decision 0196, Q3)
+            items.append({"id": "unchanged", "kind": "text", "label": "Records left unchanged",
+                          "text": "\n".join(f"{u['role']}: {u.get('reason', '')}" for u in unchanged)})
     return items, _hints_of(ctx, g.interaction) if isinstance(g, HumanGate) else {}
 
 

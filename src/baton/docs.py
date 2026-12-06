@@ -152,6 +152,9 @@ def _deliverable_lines(step_path: str, mine: list[Event], events: list[Event]) -
                 how = f" (alternate name, {d.get('decision_id')})" if d.get("alternate") else how
                 how = f" (revision {d.get('revision')})" if d.get("revision") else how
                 out.append(f"- {e.ts} `{d.get('artifact')}` published to `{d.get('path')}`{how}: `{d.get('sha256')}`")
+        elif e.type == "output_unchanged":
+            why = "the step was skipped" if d.get("reason") == "skipped" else "the step was imported" if d.get("reason") == "imported" else f"\"{d.get('reason')}\""
+            out.append(f"- {e.ts} standing record `{d.get('role')}` left unchanged: {why}")
         elif e.type == "drift_detected":
             what = "deleted" if d.get("current_sha256") is None else f"edited (now `{d.get('current_sha256')}`)"
             out.append(f"- {e.ts} drift: `{d.get('path')}` {what}")
@@ -480,6 +483,7 @@ def summary(ctx: RunContext, events: list[Event] | None = None) -> str:
     if group_lines:
         lines += ["", "## Groups", ""] + group_lines
     lines += _project_document_lines(ctx, events)
+    lines += _handoff_lines(ctx, events)
     lines += ["", "## Timeline", ""]
     for ev in events:
         if ev.type not in _TIMELINE or (ev.type == "gate_failed" and ev.data.get("advisory")):
@@ -494,6 +498,30 @@ def summary(ctx: RunContext, events: list[Event] | None = None) -> str:
     lines += [f"- {e.ts} {_lease_text(e)}" for e in lease_events] or ["None."]
     lines.append("")
     return "\n".join(lines)
+
+
+def _handoff_lines(ctx: RunContext, events: list[Event]) -> list[str]:
+    """What a continuing run handed to the next (§8.7): each standing record updated or left unchanged, and why."""
+    r = ctx.recipe.recipe
+    if r.continuity_kind != "continuing" or not r.standing_outputs():
+        return []
+    from .handoff import is_workspace
+
+    lines = ["", "## Handed on", ""]
+    for o in r.standing_outputs():
+        sid = o.from_.removeprefix("steps.").split(".", 1)[0]
+        art = o.role if is_workspace(o) else o.from_.partition(".artifacts.")[2]
+        pub = [e for e in events if e.type == "artifact_published" and e.step_path == sid and e.data.get("artifact") == art]
+        same = [e for e in events if e.type == "output_unchanged" and e.data.get("role") == o.role]
+        if pub:
+            d = pub[-1].data
+            how = "kept as it was, by the owner's decision" if d.get("kept") else f"updated at `{d.get('path')}`"
+            lines.append(f"- `{o.role}`: {how}")
+        elif same:
+            lines.append(f"- `{o.role}`: left unchanged ({same[-1].data.get('reason')})")
+        else:
+            lines.append(f"- `{o.role}`: not yet handed on")
+    return lines
 
 
 def _timeline_text(ev: Event, order: list[str] | None = None) -> str:
