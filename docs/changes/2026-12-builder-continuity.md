@@ -44,10 +44,13 @@ Decision [0195](../decisions/0195-continuity-and-handoff.md) splits the work of 
 
 Each has a suggested answer, assumed until the owner decides.
 
-1. **Ask about continuity always, or only when unclear?** *Suggested:* always as a `decision`, with the builder's recommendation, which makes it one quick yes for the obvious cases. *Rationale:* the guess gate refuses an inferred `decision` anyway. A wrong answer changes the whole shape of the process, so it is worth one question.
-2. **Where truth checks run.** *Suggested:* as gates on the step that produces the record (a review gate, or a script gate running a program), so Baton's existing gate machinery reports them. *Rationale:* no new mechanism, and the check sits next to the update it judges.
-3. **The software recipe now in progress (`r_20261205_c5e1`, on `recipe-builder@12`).** *Suggested:* it carries on. The owner's light-A answer is designed with today's pieces (standing records as optional `project_inputs` roles and fixed publish targets). When both changes land, the software recipe is brought onto the contract by a follow-up builder run or a reviewed edit logged in `2026-11-software-recipe`. *Rationale:* pausing the run waits on two major changes. The light-A design maps onto the contract almost one to one. Until the contract lands, a second job updating a fixed-path record will raise §10.4's publish-conflict decision, which the owner can answer with `overwrite`.
-4. **Order of work.** *Suggested:* after `2026-12-handoff-contract` slices 1 to 3 (format, binding and establishing, publishing and close), since `generate` writes those keys. Truth and concurrency design can start in parallel. *Rationale:* the builder can't generate keys the loader does not know.
+1. **Ask about continuity always, or only when unclear?** *Suggested:* always, as a `decision` with the builder's recommendation, folded into the one approval `profile` already asks for (the goal and the ratings), as one more line there, not a separate question. A quick guided run (`approach: quick`) is not asked: it writes one document and designs nothing. If the owner's words signal that the work carries on from job to job, that is a reason to recommend the full process. *Rationale:* the guess gate refuses an inferred `decision` anyway. A wrong answer changes the whole shape of the process, so it is worth one line in an approval the owner already gives.
+2. **Where truth checks run.** *Suggested:* as gates on the step that produces the record (a review gate, or a script gate running a program), so Baton's existing gate machinery reports them. A `program` truth check is a program like any other, so it is held to the run's `software` rating: at `software: none` the builder uses `review` instead and raises the usual `rating_signal`. *Rationale:* no new mechanism, the check sits next to the update it judges, and the software ceiling means what it says.
+3. **The software recipe now in progress (`r_20261205_c5e1`, on `recipe-builder@12`).** *Suggested:* it carries on. The owner's light-A answer is designed with today's pieces (standing records as optional `project_inputs` roles and fixed publish targets). Once this change lands, the software recipe is brought onto the contract by a follow-up builder run or a reviewed edit logged in `2026-11-software-recipe`. *Rationale:* the light-A design maps onto the contract almost one to one, and pausing the run would wait on a major change. The handoff contract has landed, so a hand-edit to `continuity: continuing` and `project_outputs` is small.
+4. **Feeders and `related_parts`.** `profile` already splits an idea into related parts and writes what each hands to the next into the `process_plan`. *Suggested:* when the owner picks separate processes, a part whose output another part uses is a feeder. Each hand-over in the plan gets a role name, and a later build of either part uses that name, so feeder and consumer meet by name (Decision 0195, item 6) with no binding to confirm. *Rationale:* the plan is already the record a later run reads. Naming the roles there is the cheapest way to make roles meet across recipes.
+5. **Recipe-builder's own continuity.** *Suggested:* `recipe-builder@13` declares nothing new about itself. Its plans and guides keep their per-run paths. *Rationale:* each builder run makes a new recipe. The plan file is already found by path. Making the builder continuing would bind a standing record into every run for no gain.
+
+Question 4 of the first draft (order of work) is settled: `2026-12-handoff-contract` is done, so `generate` can write every key the loader knows.
 
 ## Design
 
@@ -78,7 +81,7 @@ To be listed when the Request and Design are approved. Expected: `recipe-sources
 
 ## Plan
 
-Proposed slices, refined once the Request and Design are approved. Starts after `2026-12-handoff-contract` slice 3.
+Proposed slices, refined once the Request and Design are approved.
 
 ### Slice 1: continuity in the profile and the patterns
 
