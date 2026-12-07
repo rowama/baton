@@ -922,6 +922,18 @@ def abandon(
     _done(out, as_json, f"Run {run} abandoned.")
 
 
+@app.command("release-lease")
+def release_lease(
+    run: Annotated[str, typer.Argument(help="The run that holds the lease.")],
+    role: Annotated[str, typer.Argument(help="The standing record's role.")],
+    note: Annotated[str, typer.Option("--note", help="The owner's words: why the lease is released.")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Release a run's lease on a standing record, so another run can update it; the holder merges before it publishes."""
+    out = _call(as_json, lambda: _api().release_lease(run, role, note))
+    _done(out, as_json, f"Run {run} no longer holds the lease on {role}; it merges the newer version before it publishes.")
+
+
 # ---------------------------------------------------------------------------
 # Continuity
 # ---------------------------------------------------------------------------

@@ -68,6 +68,7 @@ An owner talks to an assistant, and the assistant runs these commands (or the sa
 | `documents` | The project's documents: files a finished part published, and files the owner vouched for, each with when it was accepted and whether it was edited or deleted since |
 | `attest <path> --note "<words>"` | Record that the owner vouches for a file in the project, with their words, so later work can build on it; again on the same file records a newer version |
 | `bind <run> <role> <path>… --note "<words>"` | Give a run the project document the owner confirmed for one of its recipe's roles; at start, `start <recipe> --bind <role>=<path> --note "<words>"` does the same |
+| `release-lease <run> <role> --note "<words>"` | Release a run's hold on a standing record whose recipe updates it one run at a time (`concurrency: serialize`), when the owner wants another run to go first; `status` shows `role_leases` and `waiting_on_lease`. If the other run updates the record first, the released run merges its update into the newer version before it publishes |
 | `guides` | The guides a quick run can follow: the project's own, in `guides/`, and the ones that come with Baton, each with what it produces; files in `guides/` that are not valid guides are named |
 | `guides copy <id> --note "<words>"` | Copy a guide that comes with Baton into the project's `guides/` and record that the owner vouches for it, with their words, so a quick run can use it; never replaces a file already there |
 

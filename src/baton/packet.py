@@ -547,6 +547,15 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
         lines += ["## Records to establish", "",
                   "This process keeps standing records that each run updates. These have no record yet, so this run establishes "
                   "them (manifest.json `roles_to_establish`): " + ", ".join(f"`{x}`" for x in manifest["roles_to_establish"]) + ".", ""]
+    if manifest.get("reconcile"):
+        lines += ["## Merge required", "",
+                  "Another run updated a record this step hands on after this run started. Start from its newer version, not the "
+                  "one you were first given, and bring this run's changes into it, keeping what the other run added "
+                  "(manifest.json `reconcile`):", ""]
+        lines += [f"- `{x['role']}`: version {x['current_version']} is input `{x['input']}` (this run started from "
+                  + (f"version {x['bound_version']})." if x["bound_version"] else "no version: it was to establish it).")
+                  for x in manifest["reconcile"]]
+        lines.append("")
     lines += ["## Inputs", ""]
     if not inputs and not manifest["not_applicable"]:
         lines += ["This step has no inputs.", ""]
@@ -561,7 +570,10 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
         if r.source is not None:
             how = "a file the owner attested" if r.source.get("kind") == "attested" else "a document an earlier process in this project published"
             edited = " The owner confirmed it as it is now, edited since it was accepted." if r.source.get("edited_since_accepted") else ""
-            if r.source.get("bound_by") == "continuity":  # a continuing process's own record, carried forward (§8.6)
+            if r.source.get("kind") == "latest":  # another run's newer version of a standing record (§8.9)
+                lines += [f"This is the newest version of `{r.source['path']}` (version {r.source.get('version')}), written by another "
+                          "run after this one started. Merge your update into it (see \"Merge required\").", ""]
+            elif r.source.get("bound_by") == "continuity":  # a continuing process's own record, carried forward (§8.6)
                 lines += [f"This is the project document `{r.source['path']}` (version {r.source.get('version')}): the record this "
                           "process keeps, as its last accepted version left it. Build on it, and keep it current.", ""]
             else:
@@ -1056,6 +1068,16 @@ def build_packet(
     target = reviews.review_target(node)
     if target is not None:
         inputs += _reviewed_result(ctx, record, step_path)
+    reconcile = []
+    if loaded.recipe.project_outputs:  # a standing record that moved on since this run bound it: merge into it (§7.1, §8.9)
+        from .handoff import latest_inputs
+
+        for lt in latest_inputs(ctx, node, step_path):
+            name = f"{lt['role']}.latest"
+            inputs.append(_Resolved(name, f"project.{lt['role']}.latest", "file", f"{name}{PurePosixPath(lt['path'] or '').suffix}",
+                                    ctx.log.cas.read(lt["sha256"]), None,
+                                    source={"kind": "latest", "path": lt["path"], "version": lt["version"]}))
+            reconcile.append({"role": lt["role"], "input": name, "bound_version": lt["bound_version"], "current_version": lt["version"]})
     attempt = current.attempt + 1
     level = tailoring.ordered(loaded.recipe.complexity, record.ratings())
     schema = output_schema_for(loaded, node)
@@ -1140,6 +1162,7 @@ def build_packet(
         "exit_criteria": exit_criteria(node, level, record.unbound_roles()) + _handoff_exit(ctx, node, step_path),
         **({"ratings": level} if tailoring.is_multi(loaded.recipe.complexity) else {}),  # one axis: unchanged packets
         **({"roles_to_establish": record.roles_to_establish()} if record.roles_to_establish() else {}),  # only then (§7.1)
+        **({"reconcile": reconcile} if reconcile else {}),  # only then (§7.1)
         "protected_paths": node.protect_paths(),
         "worker_profile": profile_name,
         "worker_profile_sha256": profile_sha256(profile),

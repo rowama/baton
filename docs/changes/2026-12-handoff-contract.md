@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0195", "0196", "0142", "0146", "0148", "0038", "0144"]
 touches: [design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/testing.md]
-manual: [admin/recipes-and-vendoring.md, anchors.yaml, user/start-with-a-goal.md, user/check-on-your-work.md]
+manual: [admin/recipes-and-vendoring.md, admin/director-commands.md, anchors.yaml, context.yaml, reference/commands.md, user/start-with-a-goal.md, user/check-on-your-work.md]
 ---
 
 # A recipe declares what each run hands to the next, and Baton holds runs to it: continuity, produced roles, establishing a missing record, and no lost update
@@ -122,6 +122,7 @@ Decided 2026-12-06, all as suggested: Decision [0196](../decisions/0196-handoff-
 
 ### Manual edits
 
+- Slice 4: `user/check-on-your-work.md#documents`: no update is lost, what a merge looks like, append-only records, waiting for another run and `release-lease`. `admin/recipes-and-vendoring.md#project-outputs`: what each `concurrency` does. `admin/director-commands.md#documents` and `context.yaml`: `release-lease`. `reference/commands.md` regenerated; `anchors.yaml` gains `baton-release-lease`.
 - Slice 3: `user/check-on-your-work.md#documents`: each run updates each standing record or says why not, the summary's *Handed on*, "Records left unchanged" at the step's check, and that Baton checks only that a record was handed on.
 - Slice 2: `user/start-with-a-goal.md#build-on`: a continuing process starts from its own records without asking ("carried forward"), and sets up a missing one the first time, perhaps with extra work and a check by the owner.
 - Slice 1: `admin/recipes-and-vendoring.md` gains "Records a recipe hands on" (`#project-outputs`, a new anchor in `anchors.yaml`): `continuity`, `project_outputs`, standing records, `concurrency`, `when_unbound`, and what `baton vendor` refuses.
@@ -129,9 +130,7 @@ Decided 2026-12-06, all as suggested: Decision [0196](../decisions/0196-handoff-
 Still expected in later slices:
 
 - `recipe-sources/` (writing a continuing recipe)
-- `user/` (what a handoff record is, why a run asks to merge, what "unchanged" means, releasing a lease)
-- `admin/recipes-and-vendoring.md`
-- `reference/commands.md` (`release-lease`)
+- `user/` (what a handoff record is, and the rest of what the owner sees in Slice 5)
 - `reference/files.md`
 
 ### Decisions
@@ -281,4 +280,29 @@ Each slice is one commit, as AGENTS.md sets out.
   - `design/runtime.md` §8.7 (handing on) and the event table;
   - `design/persistence.md` §10.4 (the silent update; a record a workspace step commits).
   - Manual: `user/check-on-your-work.md`.
+
+### 2026-12-06: Slice 4, concurrent runs
+
+- **What a run has seen** (`handoff.seen`): the version it bound (none when it establishes the record), raised by each newer version Baton gives it later, from an `output_held` or a `role_lease_acquired`. The silent update (§10.4) now asks whether the record's latest version is one the run saw, or its own.
+- **The hold** (`engine._output_held`, before `step_passed` in `_run_gates`, so after every gate): an attempt that updates a standing record that moved on records `output_held {role, path, bound_version, current_version, current_sha256, current_run?, step, strategy}` and readies the step with `not_counted: true` (the trial mechanism's budget rule). Every acceptance of a top-level step passes there, so a human gate approved days later is checked too. `unchanged` is never held.
+- **The merge attempt** (`packet.build_packet`): input `<role>.latest` (`from: project.<role>.latest`, `source {kind: latest}`), `manifest.reconcile`, and an INSTRUCTIONS section "Merge required". It stays on later attempts of the step.
+- **`append`** (`handoff.append_problems`, at intake): the new bytes must begin with the seen version's bytes, else `output.append_rewrote`, a counted retry. After a hold the prefix is the newer version.
+- **`serialize`**: a role lease is a fact in the run's log (`role_lease_acquired`, `role_lease_released`), not a lock file, so a closed run never holds one. `Api._dispatch` takes it under the project lock before starting a producing step. Behind another run's lease it records `waiting_on_lease` once per holder and returns `waiting_on_lease` without starting. A run that takes the lease after the record moved on records the newer version on the lease, so its first attempt merges and is never held. Leases are released at `run_completed` and `run_abandoned`, or by the owner (`release-lease`, `handoff.release_by_owner`). Baton has no "failed" run state, so there is no release on failure.
+- **One departure from the Design:** a step behind a lease is not queued to start by itself, as a workspace-queue entry is. It stays `ready`, `status` shows `waiting_on_lease` (with `waiting_since`) and the holder's `role_leases`, and the Director dispatches it again. A queue would mean a second auto-starting queue beside the workspace one, for a wait that usually lasts a whole run. Raised with the owner in the slice report.
+- **Workspace source:** another run's committed version in the tree is not this run's change (`_workspace_changed` and `_record_workspace` compare with the latest accepted version too). The hold and the `append` check use the file as committed.
+- **Two runs establishing one record:** the second is held (`bound_version: 0`) and merges into the first's version.
+- **Surface:** `baton release-lease <run> <role> --note` and MCP `release_lease`; `status` gains `waiting_on_lease` and `role_leases` (continuing runs only), and `board` shows `waiting_on_lease`. Event types `output_held`, `role_lease_acquired`, `role_lease_released`, `waiting_on_lease` (deliverables area).
+- **Tests** (in-process):
+  - reconcile: held, not published and no conflict; the merge packet; checked again and published silently;
+  - an attested newer version holds too; `unchanged` is never held; two runs establishing one record;
+  - append: a rewrite refused, a stale append held, then refused until it begins with the newer version;
+  - serialize: the second run waits, recorded once; the lease goes at completion; the second run's first attempt merges with no hold;
+  - the owner's release (note required, only the holder), after which the holder is held and merges; abandoning releases;
+  - a coding step: another run's commit is not its change; held, merged and recorded as version 3.
+- **Docs:**
+  - `design/runtime.md` §8.9 (no lost update, the strategies, role leases) and the event table;
+  - `design/persistence.md` §10.4 (the silent update by what the run saw; the workspace source);
+  - `design/packets.md` §7.1 (`reconcile`, `<role>.latest`);
+  - `design/director-interface.md` §13.1 (`release_lease`).
+  - Manual: see Manual edits.
 

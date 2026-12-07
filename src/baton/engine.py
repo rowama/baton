@@ -247,6 +247,7 @@ def refresh(ctx: RunContext, importer: Importer | None = None) -> list[str]:
     if all(view.node_state(n, n.id, None) in SATISFIES_DEPS for n in ctx.recipe.recipe.steps) and not publish.outstanding(ctx):
         handoff.record_due(ctx)  # a step skipped in this pass hands its records on unchanged
         if not handoff.missing(ctx):  # a continuing run hands each standing record on (§8.7)
+            handoff.release_all(ctx, "completed")  # its role leases go with it (§8.9)
             log.append("run_completed")  # a pending publish conflict or drift holds completion (§10.4, §10.5)
     return readied
 
@@ -1144,6 +1145,9 @@ def _run_gates(ctx: RunContext, step: Step, step_path: str, n: int, start: int) 
     if held is not None:
         return held
     data = _registered(ctx, step_path, n)
+    held = _output_held(ctx, step_path, n, data.get("artifacts") or {})
+    if held is not None:
+        return held
     changed = _committed_files(ctx, step, step_path, n)
     if changed:
         data["changed_files"] = changed
@@ -1432,6 +1436,24 @@ def _repeated_failure(ctx: RunContext, step_path: str, n: int) -> Outcome | None
             "step_path": step_path, "attempt": n, "qualified": sme.qualified(ctx.recipe.recipe.ref, step_path),
             "source": "detector:repeated_failure", "evidence": [str(last.seq), str(esc.seq)]})
     return Outcome(step_path, n, "escalated", [message, *reasons])
+
+
+def _output_held(ctx: RunContext, step_path: str, n: int, artifacts: dict[str, Any]) -> Outcome | None:
+    """No lost update (§8.9; criterion 6): a standing record this attempt updates moved on past what the run saw, so
+    its acceptance is held and the step gets a merge attempt with the newer version, not counted against its budget."""
+    if not ctx.recipe.recipe.project_outputs:
+        return None
+    from . import handoff
+
+    found = handoff.holds(ctx, step_path, artifacts)
+    if not found:
+        return None
+    for h in found:
+        ctx.log.append("output_held", step_path=step_path, attempt=n, data=h)
+    reasons = [handoff.hold_message(h) for h in found]
+    ctx.log.append("step_ready", step_path=step_path, data={"retry_of": n, "not_counted": True, "after": "output_held",
+                                                            "roles": [h["role"] for h in found]})
+    return Outcome(step_path, n, "retry", reasons)
 
 
 def _failed(ctx: RunContext, step_path: str, n: int, reasons: list[str]) -> Outcome:
@@ -2926,6 +2948,9 @@ def abandon_run(ctx: RunContext, reason: str, *, actor: str = "director") -> Non
     """End the run without completing it (§13.1 ``abandon``)."""
     if not reason.strip():
         raise EngineError("abandon.reason_required", "abandoning a run needs a reason")
+    from . import handoff
+
+    handoff.release_all(ctx, "abandoned")
     ctx.log.append("run_abandoned", actor=actor, data={"reason": reason})
 
 
@@ -3442,6 +3467,7 @@ class Api:
                 **({"waiting": [{k: w.get(k) for k in ("step_path", "waits_for", "deadline", "last_checked", "failed_checks")} for w in st["waiting"]]}
                    if st.get("waiting") else {}),
                 **({"waiting_on_binding": st["waiting_on_binding"]} if st.get("waiting_on_binding") else {}),
+                **({"waiting_on_lease": st["waiting_on_lease"]} if st.get("waiting_on_lease") else {}),
                 # a standing record whose producer is done but handed nothing on holds completion (§8.7)
                 **({"handoff_missing": stuck} if (stuck := [m for m in st.get("handoff_missing") or []
                                                             if m["state"] in ("passed", "imported", "skipped")]) else {}),
@@ -3557,7 +3583,12 @@ class Api:
             if ctx.recipe.recipe.continuity_kind == "continuing":  # what the run still owes the next (§8.7)
                 from . import handoff
 
-                project_inputs["handoff_missing"] = handoff.missing(ctx) if ctx.log.state().state == "active" else []
+                active = ctx.log.state().state == "active"
+                project_inputs["handoff_missing"] = handoff.missing(ctx) if active else []
+                if active and (w := handoff.waiting(ctx)):  # a producing step behind another run's role lease (§8.9)
+                    project_inputs["waiting_on_lease"] = w
+                if active and (held := handoff.held_leases(events)):
+                    project_inputs["role_leases"] = [{"role": r, "step": e.step_path, "since": e.ts} for r, e in sorted(held.items())]
         from . import file_locks
 
         lock_rows = file_locks.status(events, self.project.root)
@@ -4118,6 +4149,9 @@ class Api:
             n_next = ctx.log.state().step(step_path).attempt + 1
             node = node_for(ctx.recipe, step_path)
             mode = getattr(node, "workspace", "none")
+            waiting = self._role_leases(ctx, step_path)
+            if waiting:
+                return waiting
             if mode != "write":
                 return _start(ctx, dispatch_id, n_next, node, mode, False)
             st = ctx.log.state().step(step_path)
@@ -4319,6 +4353,34 @@ class Api:
             "runtime": program.spec.runtime.model_dump(exclude_none=True), **env.describe(),
             "reach": program.spec.reach.model_dump(),
         }
+
+    # -- role leases (§8.9; serialize) ---------------------------------------
+
+    def _role_leases(self, ctx: RunContext, step_path: str) -> dict[str, Any] | None:
+        """Take the role leases a producing step needs; ``None`` to go on, else the answer for a step that waits."""
+        from . import handoff, locks
+
+        if not ctx.recipe.recipe.project_outputs or not handoff.lease_roles(ctx.recipe.recipe, step_path):
+            return None
+        if ctx.log.state().step(step_path).state not in ("ready", "stale"):
+            return None  # building the packet says why it cannot start
+        with locks.project_lock(self.project.baton):
+            blocked = handoff.acquire(ctx, step_path)
+        if not blocked:
+            return None
+        text = "; ".join(f"run {b['run']} holds the lease on {b['role']!r} (step {b['step']})" for b in blocked)
+        return {"run_id": ctx.run_id, "step_path": step_path, "waiting_on_lease": blocked,
+                "warnings": [f"{step_path} waits: {text}. Dispatch it again when that run finishes, or the owner releases the lease "
+                             f"(`baton release-lease <run> <role> --note ...`)."]}
+
+    def release_lease(self, run_id: str, role: str, note: str) -> dict[str, Any]:
+        """The owner releases a run's role lease (§8.9; Decision 0196, Q11). That run reconciles before it publishes."""
+        from . import handoff
+
+        def body(ctx: RunContext) -> dict[str, Any]:
+            return handoff.release_by_owner(ctx, role, note, recorded_by=self.director.actor)
+
+        return self._mutate(run_id, body)
 
     # -- the workspace queue (§8.9) -----------------------------------------
 

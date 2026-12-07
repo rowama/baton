@@ -144,7 +144,7 @@ project_outputs:
 ```
 
 - **Standing records.** In a continuing recipe, each record is *standing* by default: one living document at a fixed path, which every run updates. Its path can't depend on the run (no `run.*`), and the recipe must also list it in `project_inputs` under the same name, so each run reads what the last one left. Set `standing: false` for a record that each run writes afresh. A feeder's records are of that kind unless it says otherwise.
-- **Two runs at once.** `concurrency` says what happens when two runs update a standing record at the same time: `reconcile` (the default), `serialize` or `append`.
+- **Two runs at once.** No update is lost: a step whose record another run updated after this run started is held and asked to merge into the newer version, then checked again. `concurrency` adds to that: `reconcile` (the default) is the merge alone; `append` also sends back a new version that does not begin with the one the run saw, for a record that only grows; `serialize` lets one run at a time reach the step that updates the record, the others waiting until it finishes or the owner releases it (`baton release-lease`).
 - **A missing record.** `when_unbound: [conventions]` on a step, group or check means it applies only when that record didn't exist yet when the run started. That's how a recipe sets up a record the first time.
 - **What Baton checks.** Baton checks the handoff's shape. Whether a record's content is true is up to the recipe's own checks.
 

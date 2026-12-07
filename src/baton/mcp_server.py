@@ -303,6 +303,11 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         """Abandon a run."""
         return t.call(lambda api: api.abandon(run, reason))
 
+    @tool
+    def release_lease(run: str, role: str, note: str) -> dict[str, Any]:
+        """Release a run's lease on a standing record (serialize); note is the owner's words."""
+        return t.call(lambda api: api.release_lease(run, role, note))
+
     # -- continuity and records -------------------------------------------------
 
     @tool

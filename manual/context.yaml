@@ -51,6 +51,7 @@ commands:
   platform-incident: admin.director-commands
   promote-sme: admin.director-commands
   record: admin.director-commands
+  release-lease: admin.director-commands
   retriage: admin.director-commands
   retry: admin.director-commands
   revise: admin.director-commands

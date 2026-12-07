@@ -307,6 +307,7 @@ published:
 - reference.commands#baton-recipe-check-guesses
 - reference.commands#baton-recipes
 - reference.commands#baton-record
+- reference.commands#baton-release-lease
 - reference.commands#baton-report
 - reference.commands#baton-resume
 - reference.commands#baton-retriage

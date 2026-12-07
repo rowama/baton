@@ -590,3 +590,240 @@ def test_a_coding_step_hands_on_the_record_it_commits(store, tmp_path):
     assert _submit(two, "code", unchanged=[{"role": "architecture", "reason": "r"}]).outcome == "retry"  # changed, said unchanged
     assert _submit(two, "code").outcome == "passed"
     assert len(documents.collect(store)["docs/out/architecture.md"].versions) == 2 and two.log.state().state == "completed"
+
+
+# Slice 4: concurrent runs (criteria 6, 9)
+# ---------------------------------------------------------------------------
+
+
+def _strategy(root: Path, concurrency: str) -> Path:
+    root = _keeper(root)
+    doc = yaml.safe_load((root / "recipe.yaml").read_text(encoding="utf-8"))
+    doc["project_outputs"][0]["concurrency"] = concurrency
+    (root / "recipe.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    return root
+
+
+def _manifest(ctx, step: str) -> tuple[dict, str]:
+    st = ctx.log.state().step(step)
+    pdir = ctx.attempt_dir(step, st.attempt) / "packet"
+    return json.loads((pdir / "manifest.json").read_text(encoding="utf-8")), (pdir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_reconcile_holds_a_stale_update_then_merges_it(store, tmp_path):
+    from baton import documents
+    from runkit import write_result
+
+    _attest(store, "# Conventions\n- tabs\n")
+    root = _keeper(tmp_path / "r")
+    a, b = _run(store, root, 1), _run(store, root, 2)  # both start from version 1
+    assert _submit(a, "record", {"conventions": ("c.md", b"# Conventions\n- tabs\n- snake_case\n")}).outcome == "passed"
+
+    # b's update was made against version 1: held, not published, and not a publish conflict.
+    out = _submit(b, "record", {"conventions": ("c.md", b"# Conventions\n- tabs\n- short names\n")})
+    assert out.outcome == "retry" and "moved on" in out.reasons[0]
+    (held,) = _events(b, "output_held")
+    assert held.data["role"] == "conventions" and held.data["bound_version"] == 1 and held.data["current_version"] == 2
+    assert held.data["strategy"] == "reconcile" and held.data["current_run"] == a.run_id
+    assert _events(b, "artifact_published") == [] and publish.pending(b) == []
+    assert _record_text(store) == "# Conventions\n- tabs\n- snake_case\n"
+    ready = [e for e in b.log.events() if e.type == "step_ready" and e.data.get("after") == "output_held"]
+    assert ready and ready[0].data["not_counted"] is True
+
+    # The merge attempt gets the newer version beside the one it started from, and is checked again.
+    p = _packet(b, "record")
+    manifest, text = _manifest(b, "record")
+    assert manifest["reconcile"] == [{"role": "conventions", "input": "conventions.latest", "bound_version": 1, "current_version": 2}]
+    latest = next(i for i in manifest["inputs"] if i["name"] == "conventions.latest")
+    assert latest["from"] == "project.conventions.latest" and latest["source"]["version"] == 2
+    assert (p.dir / latest["path"]).read_text(encoding="utf-8") == "# Conventions\n- tabs\n- snake_case\n"
+    assert "## Merge required" in text
+    write_result(p, {}, artifacts={"conventions": ("c.md", b"# Conventions\n- tabs\n- snake_case\n- short names\n")})
+    from baton import engine
+
+    assert engine.submit(b, "record").outcome == "passed"
+    assert publish.pending(b) == [] and b.log.state().state == "completed"
+    assert _record_text(store) == "# Conventions\n- tabs\n- snake_case\n- short names\n"
+    assert len(documents.collect(store)[RECORD].versions) == 3
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_an_attested_version_also_holds_a_run_that_did_not_see_it(store, tmp_path):
+    _attest(store)
+    ctx = _run(store, _keeper(tmp_path / "r"), 1)
+    _attest(store, "# Conventions, as the owner now has them\n")
+    assert _submit(ctx, "record", {"conventions": ("c.md", b"# Conventions v2\n")}).outcome == "retry"
+    assert _events(ctx, "output_held")[0].data["current_version"] == 2
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_unchanged_is_never_held(store, tmp_path):
+    _attest(store)
+    root = _keeper(tmp_path / "r")
+    a, b = _run(store, root, 1), _run(store, root, 2)
+    _submit(a, "record", {"conventions": ("c.md", b"# Conventions v2\n")})
+    assert _submit(b, "record", unchanged=[{"role": "conventions", "reason": "Nothing new."}]).outcome == "passed"
+    assert _events(b, "output_held") == [] and b.log.state().state == "completed"
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_two_runs_establishing_one_record_merge_rather_than_overwrite(store, tmp_path):
+    root = _keeper(tmp_path / "r")
+    a, b = _run(store, root, 1), _run(store, root, 2)
+    for ctx in (a, b):
+        _submit(ctx, "survey")
+    from baton import engine
+
+    _submit(a, "record", {"conventions": ("c.md", b"# From run 1\n")})
+    engine.decide(a, "record", "approve", "Good.")
+    _submit(b, "record", {"conventions": ("c.md", b"# From run 2\n")})
+    engine.decide(b, "record", "approve", "Good.")
+    (held,) = _events(b, "output_held")
+    assert held.data["bound_version"] == 0 and held.data["current_version"] == 1
+    assert _record_text(store) == "# From run 1\n"
+    _packet(b, "record")
+    _, text = _manifest(b, "record")
+    assert "no version: it was to establish it" in text
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_append_refuses_a_rewrite_and_holds_a_stale_append(store, tmp_path):
+    _attest(store, "# Decisions\n- one\n")
+    root = _strategy(tmp_path / "r", "append")
+    a, b = _run(store, root, 1), _run(store, root, 2)
+    out = _submit(a, "record", {"conventions": ("c.md", b"# Decisions (tidied)\n- one\n- two\n")})
+    assert out.outcome == "retry" and any("output.append_rewrote" in r for r in out.reasons)
+    assert _submit(a, "record", {"conventions": ("c.md", b"# Decisions\n- one\n- two\n")}).outcome == "passed"
+
+    # b appends to version 1: the prefix holds, but the record moved on, so b merges.
+    assert _submit(b, "record", {"conventions": ("c.md", b"# Decisions\n- one\n- three\n")}).outcome == "retry"
+    assert _events(b, "output_held")[0].data["strategy"] == "append"
+    # Its merge must now begin with version 2.
+    out = _submit(b, "record", {"conventions": ("c.md", b"# Decisions\n- one\n- three\n")})
+    assert out.outcome == "retry" and any("output.append_rewrote" in r for r in out.reasons)
+    assert _submit(b, "record", {"conventions": ("c.md", b"# Decisions\n- one\n- two\n- three\n")}).outcome == "passed"
+    assert _record_text(store) == "# Decisions\n- one\n- two\n- three\n" and b.log.state().state == "completed"
+
+
+def _dispatch_leases(store, ctx, step: str = "record"):
+    """What `Api._dispatch` asks before it starts a producing step (the project lock taken)."""
+    from types import SimpleNamespace
+
+    from baton.engine import Api
+
+    return Api._role_leases(SimpleNamespace(project=SimpleNamespace(baton=store.baton)), ctx, step)
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_serialize_queues_the_second_run_until_the_first_closes(store, tmp_path):
+    from baton import engine, handoff
+
+    _attest(store)
+    root = _strategy(tmp_path / "r", "serialize")
+    a, b = _run(store, root, 1), _run(store, root, 2)
+    assert _dispatch_leases(store, a) is None
+    (lease,) = _events(a, "role_lease_acquired")
+    assert lease.data == {"role": "conventions", "path": RECORD}
+
+    # b's producing step waits, recorded once, with no conflict to resolve.
+    waits = _dispatch_leases(store, b)
+    assert waits["waiting_on_lease"] == [{"role": "conventions", "run": a.run_id, "step": "record", "since": lease.ts}]
+    assert "release-lease" in waits["warnings"][0]
+    _dispatch_leases(store, b)
+    assert len(_events(b, "waiting_on_lease")) == 1 and _events(b, "role_lease_acquired") == []
+    assert [(w["step_path"], w["role"], w["holder"]) for w in handoff.waiting(b)] == [("record", "conventions", a.run_id)]
+
+    # a publishes and completes: its lease goes with it.
+    assert _submit(a, "record", {"conventions": ("c.md", b"# Conventions v2\n")}).outcome == "passed"
+    assert a.log.state().state == "completed"
+    assert _events(a, "role_lease_released")[0].data == {"role": "conventions", "cause": "completed"}
+    assert handoff.waiting(b) == []
+
+    # b now takes the lease from version 2: its first attempt merges, and nothing is held.
+    assert _dispatch_leases(store, b) is None
+    (lease_b,) = _events(b, "role_lease_acquired")
+    assert lease_b.data["current_version"] == 2
+    p = _packet(b, "record")
+    manifest, _ = _manifest(b, "record")
+    assert manifest["reconcile"][0]["current_version"] == 2
+    from runkit import write_result
+
+    write_result(p, {}, artifacts={"conventions": ("c.md", b"# Conventions v3\n")})
+    assert engine.submit(b, "record").outcome == "passed"
+    assert _events(b, "output_held") == [] and publish.pending(b) == [] and _record_text(store) == "# Conventions v3\n"
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_the_owner_releases_a_stuck_lease_and_the_holder_merges(store, tmp_path):
+    from baton import engine, handoff
+    from baton.packet import EngineError
+
+    _attest(store)
+    root = _strategy(tmp_path / "r", "serialize")
+    a, b = _run(store, root, 1), _run(store, root, 2)
+    _dispatch_leases(store, a)
+    assert _dispatch_leases(store, b)["waiting_on_lease"]
+    with pytest.raises(EngineError, match="--note"):
+        handoff.release_by_owner(a, "conventions", " ")
+    with pytest.raises(EngineError, match="holds no lease"):
+        handoff.release_by_owner(b, "conventions", "Let it go.")
+    out = handoff.release_by_owner(a, "conventions", "Run 1 is parked; let run 2 go.", recorded_by="director")
+    (dec,) = [e for e in _events(a, "human_decision") if e.data.get("kind") == "release_lease"]
+    assert dec.data["note"] == "Run 1 is parked; let run 2 go." and dec.data["decision_id"] == out["decision_id"]
+    assert _events(a, "role_lease_released")[0].data["cause"] == "owner"
+
+    assert _dispatch_leases(store, b) is None
+    _submit(b, "record", {"conventions": ("c.md", b"# Conventions from run 2\n")})
+    assert b.log.state().state == "completed"
+    # a, whose lease was released, merges before it publishes.
+    assert _submit(a, "record", {"conventions": ("c.md", b"# Conventions from run 1\n")}).outcome == "retry"
+    assert _events(a, "output_held")[0].data["current_run"] == b.run_id
+    assert _record_text(store) == "# Conventions from run 2\n"
+    engine.abandon_run(a, "Parked for good.")
+    assert _events(a, "role_lease_released")[-1].data["cause"] == "owner"  # nothing more to release
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_abandoning_a_run_releases_its_leases(store, tmp_path):
+    from baton import engine
+
+    _attest(store)
+    root = _strategy(tmp_path / "r", "serialize")
+    a, b = _run(store, root, 1), _run(store, root, 2)
+    _dispatch_leases(store, a)
+    engine.abandon_run(a, "Not needed.")
+    assert _events(a, "role_lease_released")[0].data["cause"] == "abandoned"
+    assert _dispatch_leases(store, b) is None
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_a_coding_step_merges_when_its_record_moved_on(store, tmp_path):
+    from baton import documents, engine
+    from runkit import write_result
+
+    root = _coder(tmp_path / "r")
+    arch = store.root / "docs/out/architecture.md"
+    arch.parent.mkdir(parents=True, exist_ok=True)
+    arch.write_text("# Architecture v1\n", encoding="utf-8")
+    documents.attest(store, "docs/out/architecture.md", "Our notes.")
+    a, b = _run(store, root, 1), _run(store, root, 2)
+    p = _packet(a, "code")
+    arch.write_text("# Architecture v2 (run 1)\n", encoding="utf-8")
+    write_result(p, {})
+    assert engine.submit(a, "code").outcome == "passed"
+
+    # b's coder left the file as run 1 committed it: not b's change, so b says unchanged or updates it.
+    assert _submit(b, "code").outcome == "retry"
+    assert _events(b, "output_held") == []
+    arch.write_text("# Architecture v2 (run 1)\n# plus run 2\n", encoding="utf-8")
+    # b changed it, but b saw version 1 only: held, then merged against the committed version 2.
+    assert _submit(b, "code").outcome == "retry"
+    (held,) = _events(b, "output_held")
+    assert held.data["current_version"] == 2 and held.data["path"] == "docs/out/architecture.md"
+    p = _packet(b, "code")
+    manifest, _ = _manifest(b, "code")
+    assert manifest["reconcile"][0]["input"] == "architecture.latest"
+    write_result(p, {})
+    assert engine.submit(b, "code").outcome == "passed"
+    assert len(documents.collect(store)["docs/out/architecture.md"].versions) == 3 and b.log.state().state == "completed"

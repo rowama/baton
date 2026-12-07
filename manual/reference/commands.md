@@ -673,6 +673,19 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 | `step <str>` | Step path. |
 | `--json` | Machine-readable output. |
 
+## baton release-lease {#baton-release-lease}
+
+Release a run's lease on a standing record, so another run can update it; the holder merges before it publishes.
+
+Explained in the manual: [The commands an assistant uses](admin.director-commands#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `run <str>` | The run that holds the lease. |
+| `role <str>` | The standing record's role. |
+| `--note <str>` | The owner's words: why the lease is released. |
+| `--json` | Machine-readable output. |
+
 ## baton report {#baton-report}
 
 Write a repro bundle for a Baton problem under .baton/reports/: a report to complete and the redacted evidence.
