@@ -109,3 +109,43 @@ def test_the_list_is_newest_first_and_keeps_the_given_order_otherwise():
 def test_a_required_file_not_chosen_is_named():
     files = [{"name": "photo", "required": True}, {"name": "extra", "required": False}, {"name": "signed", "required": True}]
     assert run(["missingFiles", files, {"photo": {"name": "p.png"}}], ["missingFiles", [], {}]) == [["signed"], []]
+
+
+# -- a set of questions (change 2026-11-layered-questions, Slice 4; Decision 0198, item 10) --
+
+Q_SCHEMA = {"type": "object", "required": ["site"], "additionalProperties": False, "properties": {
+    "site": {"type": "string", "minLength": 1, "title": "One machine or several?", "description": "Sets the equipment",
+             "examples": ["One machine", "Several"]},
+    "hours": {"type": "array", "minItems": 1, "title": "Which hours?", "items": {"type": "string", "minLength": 1, "examples": ["Days", "Nights"]}},
+    "permits": {"type": "string", "minLength": 1, "title": "Who handles permits?"}}}
+Q_HINTS = {"fields": {
+    "site": {"detail": "Decides how much to buy.", "recommended": "One machine",
+             "options": [{"id": "one", "label": "One machine", "means": "Buy one per site."}, {"id": "several", "label": "Several"}]},
+    "hours": {"detail": "Decides the visits."},
+    "permits": {"detail": None}}}
+
+
+def test_a_question_set_has_each_questions_ask_brief_options_meanings_and_recommendation():
+    (qs,) = run(["questionSet", Q_SCHEMA, Q_HINTS])
+    assert [q["name"] for q in qs] == ["site", "hours", "permits"]
+    site, hours, permits = qs
+    assert site == {"name": "site", "ask": "One machine or several?", "why": "Sets the equipment", "detail": "Decides how much to buy.",
+                    "options": [{"label": "One machine", "means": "Buy one per site."}, {"label": "Several", "means": ""}],
+                    "recommended": "One machine", "required": True, "multi": False}
+    assert hours["multi"] is True and [o["label"] for o in hours["options"]] == ["Days", "Nights"]  # from the suggestions
+    assert permits["detail"] is None and permits["options"] == [] and permits["required"] is False
+
+
+def test_fields_that_are_not_questions_are_not_a_question_set():
+    plain, partly = run(["questionSet", SCHEMA, HINTS],
+                        ["questionSet", Q_SCHEMA, {"fields": {"site": {"detail": "x"}}}])
+    assert plain is None and partly is None
+
+
+def test_progress_counts_the_answered_and_names_the_open_required_first():
+    (qs,) = run(["questionSet", Q_SCHEMA, Q_HINTS])
+    none, some, all_ = run(["progress", qs, {}], ["progress", qs, {"hours": ["Days"], "site": ""}],
+                           ["progress", qs, {"site": "Several", "hours": ["Days"], "permits": "Me"}])
+    assert none == {"answered": 0, "total": 3, "open": ["site", "hours", "permits"], "openRequired": ["site"]}
+    assert some == {"answered": 1, "total": 3, "open": ["site", "permits"], "openRequired": ["site"]}
+    assert all_["answered"] == 3 and all_["open"] == []

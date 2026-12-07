@@ -297,3 +297,38 @@ def test_the_list_says_when_each_request_was_opened(served):
     (r,) = json.loads(page.req("GET", f"/api/p/{name}/interactions")[1])["requests"]
     opened = next(e for e in events(project, run) if e["type"] == "human_gate_opened")["ts"]
     assert r["opened"] == opened
+
+
+# --------------------------------------------------------------------------
+# A set of questions: the draft is saved as the owner goes (Decision 0198, items 4 and 10)
+# --------------------------------------------------------------------------
+
+
+def test_the_page_saves_a_question_sets_answers_as_a_draft_and_records_them_on_confirm(tmp_path):
+    from projectkit import FIT_INPUTS
+    from test_conversation import QUESTIONS, manual
+
+    cli, project = fresh(tmp_path)
+    run = cli.run("start", "fit-check", "--inputs", json.dumps(FIT_INPUTS))["run_id"]
+    manual(cli, project, run, "describe", None, status="blocked", questions_for_human=QUESTIONS)
+    rid = status(cli, run)["pending_decisions"][0]["request_id"]
+    name = ui.register_project(cli.home, project)
+    page = Page(cli.home)
+    try:
+        before = len(events(project, run))
+        r, raw = page.post(f"/api/p/{name}/interactions/{rid}/draft", {"choice": "retry", "values": {"site": "One machine", "hours": "Days"}})
+        assert r.status == 200, raw
+        r, raw = page.post(f"/api/p/{name}/interactions/{rid}/draft", {"choice": "retry", "clear": ["hours"]})
+        assert json.loads(raw)["draft"]["values"] == {"site": "One machine"}
+        r, raw = page.post(f"/api/p/{name}/interactions/{rid}/draft", {"note": "x"})
+        assert r.status == 400 and json.loads(raw)["error"] == "ui.body"
+        req = json.loads(page.req("GET", f"/api/p/{name}/interactions/{rid}")[1])
+        assert req["draft"]["values"] == {"site": "One machine"} and req["draft"]["via"] == "local_page"
+        assert req["hints"]["fields"]["site"]["detail"].startswith("Decides how much equipment")
+        assert len(events(project, run)) == before  # a draft records nothing
+        r, raw = page.post(f"/api/p/{name}/interactions/{rid}/answer",
+                           {"choice": "retry", "values": {"site": "One machine"}, "partial": True})
+        assert r.status == 200, raw
+        assert not list((project / ".baton" / "runs" / run / "drafts").glob("*.json"))
+    finally:
+        page.close()

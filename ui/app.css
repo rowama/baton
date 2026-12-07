@@ -196,3 +196,15 @@ pre.cmd { background: var(--code-bg); color: var(--code-fg); padding: .7rem .9re
 .muted.small { font-size: .8rem; margin-top: .2rem; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 @media (max-width: 640px) { #view-requests main { padding: 1rem .75rem 3rem; } dl.summary { grid-template-columns: 1fr; } }
+/* A set of questions, one at a time (Decision 0198) */
+.q-set { display: grid; grid-template-columns: minmax(10rem, 16rem) 1fr; gap: 1rem; align-items: start; }
+.q-list ol { list-style: none; margin: 0; padding: 0; }
+.q-list button { text-align: left; width: 100%; }
+.q-list button.current { font-weight: 600; border-color: var(--line); }
+.q-progress { font-weight: 600; margin: 0 0 .5rem; }
+.question .option { display: grid; grid-template-columns: auto 1fr; column-gap: .5rem; margin: .4rem 0; }
+.question .option .choice-effect, .question .option .badge { grid-column: 2; font-size: .9rem; opacity: .85; }
+.question .badge { font-weight: 600; }
+.q-detail { margin: .5rem 0 1rem; }
+.q-detail .text { white-space: pre-wrap; margin-top: .4rem; }
+@media (max-width: 640px) { .q-set { grid-template-columns: 1fr; } }

@@ -166,8 +166,34 @@
     return (files || []).filter((f) => f.required && !(chosen || {})[f.name]).map((f) => f.name);
   }
 
+  /** A set of workers' questions (Decision 0198): every field hinted with a ``detail`` (the brief, or null when the worker
+   * gave none). [{name, ask, why, detail, options [{label, means}], recommended, required, multi}], or null when the
+   * fields are not questions and the ordinary form shows them. */
+  function questionSet(schema, hints) {
+    const props = (schema && schema.properties) || {}, fh = (hints || {}).fields || {}, names = Object.keys(props);
+    if (!names.length || !names.every((n) => fh[n] && Object.prototype.hasOwnProperty.call(fh[n], "detail"))) return null;
+    const required = new Set((schema && schema.required) || []);
+    return fieldsOf(schema, hints, "").map((f) => {
+      const h = fh[f.name], multi = f.schema.type === "array";
+      const labels = (multi ? (f.schema.items || {}).examples : f.schema.examples) || [];
+      const options = (h.options && h.options.length ? h.options : labels.map((l) => ({ label: l })))
+        .map((o) => ({ label: String(o.label), means: o.means ? String(o.means) : "" }));
+      return { name: f.name, ask: f.schema.title || f.label, why: f.schema.description || "", detail: h.detail == null ? null : String(h.detail),
+               options, recommended: h.recommended != null ? String(h.recommended) : null, required: required.has(f.name), multi };
+    });
+  }
+
+  /** Where the owner stands in a question set: how many are answered, and which are still open (required ones first). */
+  function progress(questions, values) {
+    const answered = questions.filter((q) => !isEmpty((values || {})[q.name])).map((q) => q.name);
+    const open = questions.filter((q) => !answered.includes(q.name));
+    return { answered: answered.length, total: questions.length, open: open.map((q) => q.name),
+             openRequired: open.filter((q) => q.required).map((q) => q.name) };
+  }
+
   const MAX_UPLOAD = 100 * 1024 * 1024;
-  const pure = { choicesOf, kindOf, fieldsOf, layout, clean, validate, display, summaryRows, tableRows, newestFirst, missingFiles };
+  const pure = { choicesOf, kindOf, fieldsOf, layout, clean, validate, display, summaryRows, tableRows, newestFirst, missingFiles,
+                 questionSet, progress };
 
   // ---- the page ---------------------------------------------------------------------------------------------------
 
@@ -399,12 +425,13 @@
         [h("dt", {}, humanize(n)), h("dd", {}, file.name)])) : null,
       h("label", { for: "req-note", class: "label" }, "Anything to add? (recorded with your answer)"), note,
       h("div", { class: "actions" }, confirm, back)));
-    back.addEventListener("click", () => showRequest(req, choice, values));
+    back.addEventListener("click", () => { req._partial = false; showRequest(req, choice, values); });
     confirm.addEventListener("click", async () => {
       confirm.disabled = back.disabled = true;
       const body = { note: note.value.trim() };
       if (choice) body.choice = choice.decision;
       if (schema) body.values = clean(values);
+      if (req._partial) body.partial = true;  // a blocked step's questions, some left open by the owner's choice
       try {
         if (!choice && req._chosen && Object.keys(req._chosen).length) {
           body.files = {};
@@ -458,9 +485,98 @@
     }));
   }
 
+  // -- a set of questions, one at a time (Decision 0198, item 10) -----------------------------------------------------
+
+  /** Every question in a list with answered marks and "n of m answered"; one at a time, free to move; its ask, its options
+   * with what each means, the recommendation marked, and a Details toggle for its brief. Saved as a draft as the owner
+   * goes, so closing the page loses nothing; Review names what is unanswered. */
+  function questionView(req, choice, spec, questions, values) {
+    const box = $("req-step");
+    const vals = { ...(values || (req.draft && req.draft.values) || {}) };
+    let at = Math.max(0, questions.findIndex((q) => isEmpty(vals[q.name])));
+    let saving = Promise.resolve(), timer = null, dirty = new Set();
+    const status = h("p", { class: "muted small", role: "status" });
+    function save() {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        const body = { values: {}, clear: [] };
+        if (choice) body.choice = choice.decision;
+        for (const n of dirty) { if (isEmpty(vals[n])) body.clear.push(n); else body.values[n] = vals[n]; }
+        dirty = new Set();
+        saving = saving.then(() => call("POST", api(req.id) + "/draft", body))
+          .then(() => { status.textContent = "Your answers so far are kept."; })
+          .catch((e) => { status.textContent = e.status === 409 ? "This question changed while it was open; reload the page." : "Not kept: " + e.message; });
+      }, 400);
+    }
+    function set(name, v) { vals[name] = v; dirty.add(name); save(); render(); }
+    function list() {
+      const p = progress(questions, vals);
+      return h("nav", { class: "q-list", "aria-label": "Questions" },
+        h("p", { class: "q-progress" }, p.answered + " of " + p.total + " answered"),
+        h("ol", {}, questions.map((q, i) => h("li", {}, h("button", { type: "button", class: "quiet small" + (i === at ? " current" : ""),
+          "aria-current": i === at ? "step" : null, onclick: () => { at = i; render(); } },
+          isEmpty(vals[q.name]) ? "○ " : "✓ ", q.ask)))));
+    }
+    function one(q) {
+      const id = nextId(), v = vals[q.name];
+      const picked = (label) => (q.multi ? Array.isArray(v) && v.includes(label) : v === label);
+      const opts = q.options.map((o) => {
+        const inp = h("input", { type: q.multi ? "checkbox" : "radio", name: id });
+        inp.checked = picked(o.label);
+        inp.addEventListener("change", () => {
+          if (q.multi) { const cur = new Set(Array.isArray(vals[q.name]) ? vals[q.name] : []); if (inp.checked) cur.add(o.label); else cur.delete(o.label); set(q.name, [...cur]); }
+          else set(q.name, o.label);
+        });
+        return h("label", { class: "check option" }, inp, " ", h("span", { class: "choice-label" }, o.label),
+          q.recommended === o.label ? h("span", { class: "badge" }, " Recommended") : null,
+          o.means ? h("span", { class: "choice-effect" }, o.means) : null);
+      });
+      const own = h("input", { type: "text", id: id + "-own", "aria-label": "Your own answer" });
+      const ownValue = q.multi ? "" : (typeof v === "string" && !q.options.some((o) => o.label === v) ? v : "");
+      own.value = ownValue;
+      own.addEventListener("change", () => { if (own.value.trim() || !q.multi) set(q.name, q.multi ? [...(Array.isArray(vals[q.name]) ? vals[q.name] : []), own.value.trim()].filter(Boolean) : own.value.trim()); });
+      const details = h("details", { class: "q-detail" }, h("summary", {}, "Details"),
+        q.detail != null ? h("div", { class: "text" }, q.detail) : h("p", { class: "muted" }, "No fuller explanation came with this question. Ask your assistant: it will get one from an expert."));
+      if (q.detail != null && (values === undefined)) details.open = true;
+      return h("div", { class: "card question" },
+        h("p", { class: "muted small" }, "Question " + (at + 1) + " of " + questions.length + (q.required ? "" : " (optional)")),
+        h("h2", {}, q.ask), q.why ? h("p", { class: "muted" }, q.why) : null, details,
+        q.options.length ? h("div", { class: "choices", role: q.multi ? "group" : "radiogroup", "aria-label": q.ask }, opts) : null,
+        q.recommended && !q.options.some((o) => o.label === q.recommended) ? h("p", {}, "Recommended: " + q.recommended + " ",
+          h("button", { type: "button", class: "quiet small", onclick: () => set(q.name, q.multi ? [q.recommended] : q.recommended) }, "Use it")) : null,
+        h("label", { for: id + "-own", class: "label" }, q.options.length ? "Or in your own words" : "Your answer"), own,
+        h("div", { class: "actions" },
+          h("button", { type: "button", class: "quiet", disabled: at === 0 || null, onclick: () => { at -= 1; render(); } }, "Back"),
+          !isEmpty(v) ? h("button", { type: "button", class: "quiet", onclick: () => set(q.name, undefined) }, "Clear") : null,
+          at < questions.length - 1 ? h("button", { type: "button", onclick: () => { at += 1; render(); } }, "Next") : null,
+          h("button", { type: "button", onclick: review }, "Review")));
+    }
+    function review() {
+      const p = progress(questions, vals);
+      const answered = clean(Object.fromEntries(questions.map((q) => [q.name, vals[q.name]])));
+      if (!p.open.length) { confirmView(req, choice, answered, spec.schema); return; }
+      const askOf = (n) => questions.find((q) => q.name === n).ask;
+      const partialOk = p.openRequired.length === 0 || req.kind === "blocked";
+      fill(box, h("div", { class: "card confirm" },
+        h("h2", {}, p.answered + " of " + p.total + " answered"),
+        h("p", {}, "Not answered yet:"), h("ul", {}, p.open.map((n) => h("li", {}, askOf(n)))),
+        h("p", {}, "Your answers so far are kept: you can close this page and come back, here or with your assistant."),
+        h("div", { class: "actions" },
+          h("button", { type: "button", onclick: () => { at = questions.findIndex((q) => q.name === p.open[0]); render(); } }, "Answer the rest"),
+          p.answered && partialOk ? h("button", { type: "button", class: "quiet", onclick: () => {
+            req._partial = req.kind === "blocked" && p.openRequired.length > 0;
+            confirmView(req, choice, answered, spec.schema);
+          } }, req.kind === "blocked" && p.openRequired.length ? "Send these now; the work goes on without the rest" : "Record these now; leave the rest open") : null)));
+    }
+    function render() { fill(box, h("div", { class: "q-set" }, list(), one(questions[at]), status)); }
+    render();
+  }
+
   function answerForm(req, choice, spec, values) {
     const box = $("req-step");
     if (!spec.renderable) { box.replaceChildren(fallback(req)); return; }
+    const questions = questionSet(spec.schema, req.hints);
+    if (questions) { questionView(req, choice, spec, questions, values); return; }
     const f = form(spec.schema, req.hints || {}, values !== undefined ? values : spec.prefill || {});
     const files = choice ? [] : req.files || [];
     req._chosen = req._chosen || {};

@@ -530,6 +530,19 @@ def _answer(home: Path, body: dict[str, Any], args: dict[str, str]) -> Any:
         UPLOADS.drop(args["name"], args["id"])
 
 
+def _draft(home: Path, body: dict[str, Any], args: dict[str, str]) -> Any:
+    """``baton answer <id> --draft --via local_page``: the answers so far, saved as the owner goes, deciding nothing;
+    ``clear`` names fields the owner emptied (Decision 0198, item 4)."""
+    extra = sorted(set(body) - {"choice", "values", "clear"})
+    if extra:
+        raise UiError(HTTPStatus.BAD_REQUEST, "ui.body", f"unexpected fields: {', '.join(extra)}")
+    clear = body.get("clear") or []
+    if not isinstance(clear, list) or not all(isinstance(x, str) for x in clear):
+        raise UiError(HTTPStatus.BAD_REQUEST, "ui.body", "clear is a list of field names")
+    answer = {k: body[k] for k in ("choice", "values") if body.get(k) is not None}
+    return _engine_call(home, args["name"], lambda api: api.draft(args["id"], answer, "", via=VIA, clear=clear))
+
+
 @dataclass
 class Raw:
     """A route's answer that is not JSON: bytes with a fixed content type."""
@@ -666,6 +679,7 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("GET", "/api/p/<name>/interactions/<id>/context/<item>/raw"): _context_raw,
     ("POST", UPLOAD_ROUTE): _upload,
     ("POST", "/api/p/<name>/interactions/<id>/answer"): _answer,
+    ("POST", "/api/p/<name>/interactions/<id>/draft"): _draft,
 }
 
 
