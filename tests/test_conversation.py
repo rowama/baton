@@ -100,7 +100,7 @@ def test_blocked_step_lists_structured_questions_and_labelled_options(tmp_path):
     assert len(pd) == 1 and pd[0]["kind"] == "escalation" and pd[0]["reason"] == "blocked"
     qs = pd[0]["questions"]
     assert [q["id"] for q in qs] == ["site", "permits", "hours"]
-    assert qs[0]["best_guess"] == "One machine per site at first" and qs[0]["options"][1] == {"id": "several", "label": "Several"}
+    assert qs[0]["best_guess"] == "One machine per site at first" and qs[0]["options"][1] == {"id": "several", "label": "Several", "means": "Plan for several machines per site from the start."}
     assert [q["priority"] for q in qs] == ["needed", "needed", "helpful"]
     assert pd[0]["options"] == [
         {"decision": "retry", "label": "Try again with your answers", "effect": labels.defaults()["blocked"]["retry"]["effect"]},
