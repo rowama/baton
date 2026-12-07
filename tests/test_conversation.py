@@ -688,10 +688,12 @@ def test_communication_defaults(tmp_path):
     oper = (ROOT / "defaults" / "communication-operator.md").read_text(encoding="utf-8")
     for phrase in ("project manager", "confirm back", "best guess", "One topic at a time"):
         assert phrase.lower() in conv.lower(), phrase
-    # The operator style is the earlier default, byte for byte: its shape is unchanged (§13.6).
+    # The operator style is the earlier default, byte for byte, apart from its Questions section (Decision 0198,
+    # item 3): its shape is unchanged (§13.6).
     import hashlib
 
-    assert hashlib.sha256(oper.encode("utf-8")).hexdigest() == "2fe218c361f204757c260c369af4254b39ccc07f601c9f8fadb2389402c4bd65"
+    rest = oper[:oper.index("## Questions\n")] + oper[oper.index("## Rules\n"):]
+    assert hashlib.sha256(rest.encode("utf-8")).hexdigest() == "2fe218c361f204757c260c369af4254b39ccc07f601c9f8fadb2389402c4bd65"
     for phrase in ("## Shape of every message", "PASTE_TOKEN_HERE", "**First mention**", "**Manual verification**", "Before → After", "No action needed."):
         assert phrase in oper, phrase
     cli, project = fresh(tmp_path)
