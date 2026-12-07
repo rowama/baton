@@ -628,6 +628,8 @@ def records(store: Any) -> dict[str, dict[str, Any]]:
         for key, e in last.items():
             if e.type == "waiting_on_lease":
                 queued.setdefault(key, []).append({"run": rid, "waiting_since": first[key]})
+    if not found:
+        return {}
     docs = collect(store)
     out = {}
     for path, info in sorted(found.items()):

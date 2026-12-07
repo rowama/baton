@@ -161,9 +161,13 @@ def check(root: Path, *, strict: bool = False, home: Path | None = None) -> list
                         Issue(code="run.recipe_not_vendored", where=str(RunLog(store, rid).path), message=f"pinned recipe {ref} ({sha}) is not vendored with that hash")
                     )
         from .handoff import check_warnings
+        from .store import StoreError
 
-        for code, where, message in check_warnings(store):  # standing records (§8.9): a merge owed, a run waiting on a lease
-            issues.append(Issue(code=code, where=where, severity="warning", message=message))
+        try:
+            for code, where, message in check_warnings(store):  # standing records (§8.9): a merge owed, a run waiting on a lease
+                issues.append(Issue(code=code, where=where, severity="warning", message=message))
+        except StoreError:  # expected: an unreadable run log is already reported above, by run_integrity
+            pass
     finally:
         store.close()
 

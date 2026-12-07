@@ -338,3 +338,4 @@ Each slice is one commit, as AGENTS.md sets out.
   - Manual: see Manual edits.
 - **Criteria:** 1–13 are demonstrated by `tests/test_handoff_contract.py` (criterion 13 by `test_docs` and `test_manual`). Status `done`. 2026-12-builder-continuity is ready to start; its open questions are asked then.
 
+- **Repair** (the full suite on `e8473cf` was red: `test_check::test_tampered_event` and two `test_versioning` tests): `check` crashed on a run log it can't read. `handoff.records` collected the project's documents, which reads every run log, even when there was no standing record. It now returns early when there is none, and `check` treats a `StoreError` from the handoff warnings as already reported by its integrity pass.
