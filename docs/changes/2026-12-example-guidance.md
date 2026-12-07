@@ -3,14 +3,14 @@ id: 2026-12-example-guidance
 title: "The owner understands what a program's examples are for, and can have a spec-by-example expert guide them to examples they sign off with confidence"
 status: proposed
 level: major
-decisions: ["0164", "0197"]
+decisions: ["0164", "0197", "0198", "0200"]
 touches: [principles.md, design/recipes.md, design/experts.md, design/director-interface.md]
-manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md]
+manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md, user/get-help-with-examples-and-tests.md, anchors.yaml]
 ---
 
 # The owner understands what a program's examples are for, and can have a spec-by-example expert guide them to examples they sign off with confidence
 
-> **Proposed, 2026-12-06,** from the owner's first engineered-rated recipe-builder run (`r_20261205_c5e1` in `baton-recipes/sw-dev`, building the software recipe). **Revised the same day** at the owner's direction: guidance is a full option given by a spec-by-example expert, offered both as a shipped role any recipe can use (primary) and as an expert subject to consult (optional). It applies Principle 6, *Comfortable for non-experts* (Decision [0197](../decisions/0197-comfortable-for-non-experts.md)). The owner will restart the sw-dev run once this lands, so the software recipe can use the role. Open questions below are unanswered; as a `major` change, the owner approves Request and Design before the Plan is worked.
+> **Proposed, 2026-12-06,** from the owner's first engineered-rated recipe-builder run (`r_20261205_c5e1` in `baton-recipes/sw-dev`, building the software recipe). **Revised the same day** at the owner's direction: guidance is a full option given by a spec-by-example expert, offered both as a shipped role any recipe can use (primary) and as an expert subject to consult (optional). It applies Principle 6, *Comfortable for non-experts* (Decision [0197](../decisions/0197-comfortable-for-non-experts.md)). The owner will restart the sw-dev run once this lands, so the software recipe can use the role. **Open questions answered 2026-12-07** (Decision [0200](../decisions/0200-example-guidance.md)); as a `major` change, the owner approves Request and Design before the Plan is worked.
 
 ## Request
 
@@ -78,77 +78,148 @@ Owner examples exist so a program does what the owner means, and so the AI that 
 
 ### Open questions
 
-1. **Where the role lives.** Recipes are self-contained and the recipe tree is on hold. (a) A kit shipped with the runtime that recipe builder **copies** into a recipe that needs it, versioned and hashed with that recipe like any of its prompts; (b) a runtime-provided step kind recipes reference by name; (c) a shared library recipes import. Suggested: (a). It adds no runtime concept and no import mechanism, keeps recipes portable, and a later builder run can update the copy.
-2. **Is the role a step, or part of `examples`?** In recipe builder, (a) the guided path runs inside the existing `examples` step with the role's prompt, or (b) as its own step (`guided_examples`) before `examples`, which then copies its files like the owner's. Suggested: (b). It keeps `examples`'s job unchanged (place files, write no code) and makes the guided work separately recorded and reviewable.
-3. **How the walk-through and confirmation happen.** The walk-through needs conversation; workers do not talk to the owner. Suggested: the role's result carries the walk-through per example (the rule, the input, the result, in the owner's terms) as an interaction request; the Director presents it, the owner confirms or corrects in their own words, and a correction sends the step back with their note. A second-tier, richer interaction is the on-hold Director/human interaction proposal's business, not this change's.
-4. **Can one guided session cover several programs?** Suggested: yes, rulings are asked per program but in one batch, using the layered question format (`2026-11-layered-questions`) when it has landed.
-5. **Decision 0164's amendment.** Suggested: item 2 gains a third path, guided, presented evenly, with no warning; the minimum of three and the awkward requirement are unchanged; drafted keeps its warning.
-6. **The `spec` subject's references and requirements.** Suggested: the references of the `project` subject plus `recipe` (to read a program's contract) and `step:` for the run's examples; `sme_defaults` asks for a strong reasoning model, no workspace write.
-7. **Concept budget.** Suggested: the role adds no concept (it is a recipe's prompt and schema, copied in); `source: guided` is a field value; the `spec` subject extends the SME row of §2 ("by subject: project, platform, process or spec").
-8. **The worked example in the manual.** Suggested: matching a bank export to invoices, since the manual already names it as the engineered case.
-9. **Sequencing with the sw-dev run.** Suggested: the owner restarts the software-recipe run after this change's slices for the role and the guided path have landed, so its design can place the role in the software recipe instead of inventing its own spec step.
+All ten answered by the owner on 2026-12-07 ("Accept all"), recorded as Decision [0200](../decisions/0200-example-guidance.md). Questions 3 and 4 were revised before they were asked, to use the layered questions and the answers between rounds that now exist, and question 10 was raised while checking the others against the design:
+
+1. Where the role lives: a kit shipped with the runtime that recipe builder **copies** into a recipe (item 1).
+2. The guided work is its own step, `guided_examples`, before `examples` (item 2).
+3. Rulings are the step's blocked questions; the walk-through is a human gate whose approval records the owner's confirmation in their own words (item 3).
+4. One guided session covers every guided program; rulings come in one batch, grouped by program (item 4).
+5. Decision 0164 item 2 gains the guided path, presented evenly and with no warning (item 5).
+6. The `spec` subject reads what `project` reads, plus `recipe`; a strong reasoning model, no workspace write (item 6).
+7. No new concept; §2's SME row names the subject (item 7).
+8. The worked example: matching a bank export to invoices (item 8).
+9. The sw-dev run restarts after Slices 1 to 3 (item 9).
+10. `independence.from_step` may name several steps (item 10).
 
 ## Design
 
+### Where the examples are explained
+
+- **At `profile`.** At `software: engineered`, the rating's reason names the steps it thinks would be programs. It says, in the owner's terms, that a program is a step of the process being built that runs every time the process runs, and that its examples are what goes into that step and what should come out: not samples of the process's work. The Director's relay says the same (the Director skill, §13.3).
+- **At the design's approval.** Each engineered program in the design carries `in_out`, one line on what goes in and what comes out, in the owner's terms. The approval's summary lists them, so the owner sees the examples' shape while it is still cheap to make a program `simple`. The audit checks that each engineered program has one (a new readiness check).
+- **At `example_plan`.** The step's packet carries `static/examples_guide.md`. This is the owner-facing half of the kit's guide: what an example folder holds, small and real and showing one rule each, what awkward means (a case where the owner's rule has an exception, standing for a class of such cases, with the rule in one sentence), and where real inputs come from. The Director reads it out for each program before asking, together with what the program does during a run (its `in_out` and `does`).
+- **Earlier notes reach `example_plan`.** A new input reference, `steps.<id>.approvals`, resolves to the owner's recorded words on that step's human-gate decisions, `[{gate, decision, owner_words, at}]`, oldest first. It is `not_applicable` when there are none (§5.2). `example_plan` takes `steps.profile.approvals` and `steps.design.approvals`. When one of them asks for help with the examples, the Director offers the guided path first. The Director judges this from the words, and the packet only carries them. The reference is general: any step can take the owner's approval notes on an earlier step.
+
+### The three paths
+
+`example_plan`'s output becomes, per program, `{program, supplied, guided, drafted, warned?, owner_words}`. The Director presents the three paths evenly, each with what it asks of the owner:
+
+- **Supply:** their own files, as today.
+- **Guided:** a spec expert asks them the rulings, writes examples from their answers, and walks them through each one before they sign off.
+- **Drafted:** examples are drafted for their approval. Decision 0164's warning applies to this path only.
+
+The schema requires `supplied + guided + drafted >= 3` and `warned: true` with `owner_words` when `drafted > 0`. A program may mix paths, for example two supplied and one guided for the awkward case.
+
+### The spec-by-example kit (§5.9)
+
+- **Where it lives.** It ships at `examples/kits/spec-by-example/`, next to the catalog: `prompt.md`, `guide.md` (for the expert: what an example is, how small, what awkward means, how a ruling is asked as a question with a short form and a brief, how a walk-through reads), `examples_guide.md` (the owner-facing half), `result.schema.json`, `review_rubric.md` and `kit.json` (`{id: spec-by-example, version, files: {path: sha256}}`).
+- **In a recipe.** A recipe that uses it carries a byte-identical copy at `static/spec-by-example/`. Its step's `prompt` and `output_schema` point into that copy.
+- **The check.** `baton recipe check` checks each `static/<kit>/kit.json` it finds: every listed file is present and matches its hash (`kit.modified`, naming the file). A recipe may not edit its copy. A refresh replaces it whole with a newer shipped version.
+- **The result schema.** `examples [{program, name, awkward, inputs {file: content | from_artifact}, expected, rulings [answer ids], walk_through {given, rule, result}}]`, `rulings_asked [{id, program, ask}]` and `artifacts_requested [{program, what, why}]`.
+- **The safety line, enforced in code.** Every expected result lists at least one ruling id. Every id must be an answer the owner confirmed to this step (`prior_feedback.answers` or `answers_earlier`). A check rejects an example whose expected result cites no ruling, or an id with no confirmed answer, so the step retries.
+- **Real artifacts.** When an input's format matters, the first attempt asks for a real one (a question whose answer is a file the owner attests and binds to `examples`). The expert builds the variations from it. A file copied from one carries it in `from`.
+- **The rubric** (for the step's review): each expected result follows from the rulings it cites and from nothing else; one rule per example; the awkward case stands for a class; the walk-through is in the owner's terms.
+
+### Recipe builder's guided step (§5.7)
+
+`guided_examples` runs at `software: engineered` only, after `example_plan` and before `examples`, and only for programs with `guided > 0`. A step with nothing to do passes empty. It requires `long_form_writing` and `technical_reasoning` at tier `strong`, with no workspace write. Its inputs are the design's programs (`contract`, `examples_needed`, `in_out`), `example_plan`'s output and the bound `examples` documents (for real artifacts). Its prompt and schema are recipe builder's own copy of the kit.
+
+1. **First attempt.** It returns `blocked` with the rulings for every guided program in one batch, as layered questions grouped by program (each question's id names its program), plus any request for a real artifact.
+2. **Answers.** The owner answers through the blocked step's `retry` request. Their confirmed answers come back with ids.
+3. **Next attempt.** It writes the examples (as artifacts, with the inputs and the expected results), each citing its rulings, with a walk-through per example. If an answer raises a new ruling, it blocks again. Every attempt is bounded by the step's usual attempt limits.
+4. **Gates.** Schema; the rulings check (above, as `baton programs examples --guided-result`); a findings review against the kit's rubric, by a vendor other than the step's; and a human gate, "Do these examples say what you mean?". Its request shows each example's walk-through. Approving records the owner's confirmation in their own words (a note is required). Rejecting with a note sends the step back.
+
+`examples` then copies the guided examples into `programs/<id>/examples/<name>/` as it copies the owner's, writing `about.json` with `source: guided`, `rulings` (the answer ids), and `confirmed` (the approval's request id and the owner's words). `implement` gets `independence: {from_step: [examples, guided_examples], level: different_vendor}`.
+
+### `about.json` and `baton programs examples` (§5.9, §13.1)
+
+`source` takes `owner | guided | drafted`. A guided example requires `rulings` (non-empty) and `confirmed`, and a malformed one is `program.bad_example`. `programs examples --run` checks each guided example's rulings against the run's recorded answers to `guided_examples` and its `confirmed` against the run's approval of that gate. It lists guided examples for the "Build the programs to these examples?" gate, as it lists drafted ones, marked as already confirmed. Guided examples count toward three without the warning.
+
+### `independence` takes a list (§5.3, §8.4)
+
+`independence.from_step` is a step id or a non-empty list of them, each meeting today's rule. Eligibility removes every profile that fails the level against any named step's accepted worker. Recipes with one id are unchanged. This is additive in `baton-recipe/1`.
+
+### Recipe builder places the kit in recipes it designs
+
+The design may give a stage `role: spec-by-example` when the stage turns the owner's intent into tests (the software recipe's acceptance criteria into tests is the first expected use). `generate` copies recipe builder's own copy of the kit into the draft's `static/spec-by-example/` and writes the step to the kit's pattern: blocked rulings, then examples, a rubric review and a human walk-through gate. The package review's readiness checks require the copy to pass `recipe check`'s kit check and the step to have that gate. A later builder run replaces an older copy with the shipped version and says so in its changes. All of this is a new recipe-builder version (the next free one when the slice lands; `2026-12-builder-continuity` also takes one). The previous version is kept as a test fixture.
+
+### The `spec` subject (§12.1)
+
+The `spec` subject is an expert on turning intent into examples and tests. Its references are those of `project` plus `recipe` / `recipe:<id>@<version>`. The vocabulary's `sme_defaults` gains `spec: {capabilities: [long_form_writing, technical_reasoning], tier: strong}` (a new vocabulary version if adding a key needs one; checked at build). Its packet's guidance includes the kit's `guide.md`, so it advises as the guided step works. It is advice: it never produces examples a gate accepts, and its answers reach step work only through promotion (§12.2).
+
 ### Doc edits
 
-- `principles.md` §2: the SME row names the `spec` subject.
-- `design/recipes.md` §5.7 (recipe builder): the `software` rating's reason gives the step-not-sample framing; the design approval shows each engineered program's in-and-out line; `example_plan` offers the three paths and takes the earlier approval notes; the guided step and its gates; `about.json` `source: guided`; the check's rule that a guided expected result cites a ruling. §5.9: the shipped spec-by-example kit and how a recipe declares it.
-- `design/experts.md` §12.1: the `spec` subject, its references and defaults.
-- `design/director-interface.md` (examples for a program the builder builds): framing before asking; the three paths; presenting the walk-through and recording the owner's confirmation.
+- `principles.md` §2: the SME row names `spec`.
+- `design/recipes.md`: §5.2, `steps.<id>.approvals`. §5.3, `independence` as a list, and the kit check in `recipe check`. §5.6, `sme_defaults.spec`. §5.7, recipe builder's profile framing, `in_out` and its readiness check, `example_plan`'s three paths and guide, `guided_examples`, `examples` copying guided examples, `implement`'s independence, and placing the kit in designed recipes. §5.9, the kit, `about.json` `source: guided`, and `programs examples`.
+- `design/experts.md` §12.1: the `spec` subject.
+- `design/director-interface.md`: §13.1, `programs examples` and guided examples. §13.3 (*Examples for a program the builder builds*), the framing, the three paths, offering guided first after a note asking for help, and presenting the walk-through and recording the owner's confirmation. *Questions*, `ask_sme spec`.
 
 ### Manual edits
 
-- `manual/recipes/recipe-builder.md` (and its source): "What the examples are for, and how to choose them", with the worked program and the three paths; the profile bullet says a program is a step of the process.
-- A topic on the spec-by-example expert (file to be named at design time, likely under `manual/user/`).
+- `manual/recipes/recipe-builder.md` (and `manual/recipe-sources/recipe-builder.md`): a new section, "What the examples are for, and how to choose them". It covers a program as a step of the process, one fully worked program (matching a bank export to invoices: its three folders, the awkward one explained) and the three paths. The profile bullet says a program is a step of the process. It links from `#engineered-programs`.
+- `manual/user/get-help-with-examples-and-tests.md` (new): the spec expert in the owner's terms, both as a guided step in a recipe and as an expert to ask.
+- `manual/anchors.yaml`: the new anchors.
 
 ### Decisions
 
-- Amends [0164](../decisions/0164-builder-engineered-tools-details.md) item 2 (a third path, guided).
-- Applies [0197](../decisions/0197-comfortable-for-non-experts.md).
-- New decision (number on acceptance) for the answers to the open questions.
+- [0200](../decisions/0200-example-guidance.md): the answers to the open questions.
+- Amends [0164](../decisions/0164-builder-engineered-tools-details.md) items 2 and 4 (the guided path and its step).
+- Applies [0197](../decisions/0197-comfortable-for-non-experts.md) and builds on [0198](../decisions/0198-layered-questions.md) (rulings as layered questions).
 
 ## Plan
 
-Provisional, pending the owner's approval of Request and Design.
+Pending the owner's approval of Request and Design. Slices 1 to 3 are what the sw-dev run waits for (0200 item 9).
 
-### Framing at the rating, the design and the ask
+### Slice 1: framing, the three paths' plumbing, and earlier notes
 
-- **Outcome:** the owner reads at `profile`, at the design's approval and at `example_plan` what a program is and what its examples are for.
+- **Outcome:** the owner reads, at `profile`, at the design's approval and at `example_plan`, what a program is and what its examples are for, and a note asking for help reaches `example_plan`.
 - **Criteria:**
-  - `profile`'s `software: engineered` reason names the candidate steps and the step-not-sample framing.
-  - The design approval lists each engineered program's in-and-out line.
-  - `example_plan` shows the examples guide per program before asking, and the earlier approval notes reach it.
-- **Effort:** S
+  - `steps.<id>.approvals` resolves, and is `not_applicable` with none.
+  - `independence.from_step` accepts a list, and eligibility honors every named step.
+  - `about.json` accepts `source: guided` with `rulings` and `confirmed`.
+  - `example_plan`'s schema takes the three paths.
+  - The design's `in_out` and its readiness check are in place.
+  - The Director skill's framing is updated.
+- **Effort:** M
 
-### The spec-by-example kit and the guided path
+### Slice 2: the spec-by-example kit and the guided step
 
 - **Outcome:** an owner who chooses guided makes the rulings, confirms the walk-through, and gets examples the program is built to.
 - **Criteria:**
-  - The kit ships and recipe builder copies it into its guided step.
-  - Rulings are recorded as owner decisions; every guided expected result cites one, and the check fails one that does not.
-  - `source: guided` is accepted and reported at the approval gate; guided examples count toward three without the warning.
+  - The kit ships, and `recipe check` refuses a modified copy.
+  - `guided_examples` blocks with the rulings, then writes cited examples.
+  - The rulings check rejects an uncited result or an unknown id.
+  - The walk-through gate records the owner's words.
+  - `examples` copies guided examples with `source: guided`.
+  - `programs examples` checks and reports them.
+  - An end-to-end run with scripted workers covers it.
 - **Effort:** L
 
-### Recipe builder places the role in recipes it designs
+### Slice 3: recipe builder places the kit in recipes it designs
 
-- **Outcome:** a designed recipe with a step that turns intent into tests carries the kit.
+- **Outcome:** a designed recipe with a step that turns intent into tests carries the kit and the step's pattern.
 - **Criteria:**
-  - The design can name the role for a step; `generate` copies the kit; the package review checks it is unchanged.
+  - The design can give a stage the role.
+  - `generate` copies the kit.
+  - The readiness checks require the kit check and the walk-through gate.
+  - The previous recipe-builder version is kept as a fixture.
 - **Effort:** M
 
-### The `spec` expert subject
+### Slice 4: the `spec` expert subject
 
 - **Outcome:** `ask_sme spec` answers questions about examples and tests, as advice.
 - **Criteria:**
-  - Routing, allowed references and refusals are tested; promotion works as for any subject.
+  - Routing, allowed references and refusals are tested.
+  - Promotion works as for any subject.
 - **Effort:** S
 
-### Manual
+### Slice 5: manual
 
 - **Outcome:** the manual explains purpose, choice and the three paths, with one worked program, and the spec expert.
 - **Criteria:**
-  - The new sections and their anchors exist and are linked from `#engineered-programs`.
+  - The new sections and topic exist, their anchors are published, and they are linked from `#engineered-programs`.
 - **Effort:** S
+
+Earlier slices edit the manual wherever they change what the owner sees; this slice holds the worked example and the new topic.
 
 ## Log
