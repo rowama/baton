@@ -3,12 +3,14 @@ id: 2026-11-layered-questions
 title: "Every question the owner is asked has a short form and a full brief, and is held one at a time in the most interactive way the client allows"
 status: proposed
 level: standard
-decisions: ["0049", "0169", "0170", "0171", "0184"]
+decisions: ["0049", "0169", "0170", "0171", "0184", "0194", "0197", "0198"]
 touches: [design/packets.md, design/workers.md, design/director-interface.md, design/recipes.md, design/testing.md]
 manual: [user/answer-questions-and-decide.md, user/how-you-want-to-be-told.md, reference/commands.md]
 ---
 
 # Every question the owner is asked has a short form and a full brief, and is held one at a time in the most interactive way the client allows
+
+> **Proposed 2026-11-23. Refreshed 2026-12-06,** when the owner paused `2026-12-builder-continuity` to do this change first. Since it was written: Principle 6, *Comfortable for non-experts* (Decision [0197](../decisions/0197-comfortable-for-non-experts.md)), makes this change one of its main tools: a brief is how a question "says what it is for at that moment, in their terms". `2026-12-example-guidance` relies on it (its expert raises each ruling "as an owner decision with a short form and a full brief"). Answers now have more doors than a blocked step's `retry`: open questions with any retrying decision (Decision [0184](../decisions/0184-answers-outside-a-blocked-step.md)) and answers to a step that asked nothing (Decision [0194](../decisions/0194-answers-to-a-step-that-asked-nothing.md)); the criteria below cover all of them. Three shipped prompts restate today's question shape and must change with it (Slice 1). The open questions were refreshed, four of them new (7 to 10), and the owner answered all ten as suggested the same day (Decision 0198).
 
 ## Request
 
@@ -43,24 +45,31 @@ The owner's direction (2026-11-23): Baton must force his opinionated question UX
 
 ### Open questions
 
-1. **Brief on every question, or only `needed`?** *Suggested:* every question, required by the result schema; guidance of about 60 to 150 words. *Rationale:* `helpful` questions are where the owner most needs the stakes to decide whether to bother; a schema rule holds on any model, where guidance alone does not.
-2. **A question with no brief: what does the Director do?** *Suggested:* as criterion 9, the expert writes it; the runtime marks such a field `detail: null` in its hints so the Director knows it is missing rather than empty. *Rationale:* sending it back to the worker costs a retry of the whole step; an expert consultation is cheaper and keeps the Director out of the subject.
+Answered by the owner on 2026-12-06, all as suggested ("All as suggested."; Decision [0198](../decisions/0198-layered-questions.md)). The questions and their rationale are kept below for the record.
+
+1. **Brief on every question, or only `needed`?** *Suggested:* every question, required by the result schema, with guidance of about 60 to 150 words in plain text (short paragraphs, no headings). *Rationale:* `helpful` questions are where the owner most needs the stakes to decide whether to bother; a schema rule holds on any model, where guidance alone does not.
+2. **A worker's question with no brief: what does the Director do?** *Suggested:* as criterion 9, the expert who owns the material writes it; the runtime marks such a field `detail: null` in its hints so the Director knows it is missing rather than empty. *Rationale:* sending it back to the worker costs a retry of the whole step; an expert consultation is cheaper and keeps the Director out of the subject.
 3. **Default detail level.** *Suggested:* `full` for the conversational style, `terse` for the operator style (criterion 5). *Rationale:* matches what each style already promises; one line in each default file.
-4. **Drafts in the runtime (criterion 8), or only in the conversation?** *Suggested:* in the runtime: `answer --draft` writes `.baton/runs/<run>/drafts/<request>.json`, records no decision and no event, and carries over by question id. *Rationale:* a Director's conversation can end or change harness mid-set (as happened when Codex gave way to Grok Bot); the local page needs it to be forgiving.
+4. **Drafts in the runtime (criterion 8), or only in the conversation?** *Suggested:* in the runtime: `answer --draft` writes `.baton/runs/<run>/drafts/<request>.json`, records no decision and no event, and carries over by question id and unchanged `ask`. *Rationale:* a Director's conversation can end or change harness mid-set (as happened when Codex gave way to Grok Bot); the local page needs it to be forgiving.
 5. **The local page: offer, or open automatically?** *Suggested:* offer in one line when there are two or more questions (criterion 4); never open it unasked. *Rationale:* it is the richest view, but leaving the chat is the owner's call.
-6. **Review findings shown to the owner.** A finding the owner must decide on (`accept-risk`) is a Director-raised decision, not a worker's question. *Suggested:* out of scope for the schema; criterion 9 covers it (the process expert writes the brief). Revisit if findings reach the owner often.
+6. **Review findings shown to the owner.** A finding the owner must decide on (`accept-risk`), or one only they can settle (now answered through Decision 0194's door), is not a worker's question. *Suggested:* out of scope for the schema; criterion 9 covers it (the process expert writes the brief). Revisit if findings reach the owner often. *Rationale:* findings have their own schema and reviewers; adding briefs there is a separate change.
+7. **Attempts already dispatched when the change lands.** A packet built before the upgrade asked for questions without briefs; its result would fail a schema that now requires them. *Suggested:* the packet records which question format it asked for, and intake requires `brief` and `means` only for packets that asked for them. An older result's questions get `detail: null` and question 2's path. The protocol stays `baton-packet/1`. *Rationale:* evolve by trial (Principle 4): an upgrade must not fail work already in flight, and bumping the protocol would touch every adapter for one optional-then-required field.
+8. **Requests Baton itself builds** (an escalation, a gate's approval, an iteration limit). Their choices already carry `effect` and `next`, and their message says what is asked. *Suggested:* these count as their brief and means; they get no `detail: null` and no expert call. Where the Director needs more, it explains from the manual (`help`), as it does today. Criterion 9 applies to worker questions without a brief and to questions the Director raises about the subject. *Rationale:* asking the process expert for a brief on every Baton-built request would add a consultation to routine decisions (Principle 2) for text Baton already ships.
+9. **Shipped recipes.** `fit-check`, `quick-run` and `recipe-builder` prompts spell out today's question shape (`{id, ask, why, best_guess?, options?: [{id, label}], ...}`), which would contradict the packet instructions. *Suggested:* new versions of those three (`fit-check@6`, `quick-run@2`, `recipe-builder@13`), each prompt pointing to the packet's question rules instead of restating them; the old versions kept as test fixtures. `project-review` and `software-feature` only mention `questions_for_human` and need nothing. `2026-12-builder-continuity` then takes the next builder version. *Rationale:* one place states the format, so later changes to it touch no recipe; recipe-builder's `design` is where the incident happened, so it should get the change first.
+10. **Level.** *Suggested:* stays `standard`: the owner's direction already fixes the Request, and the design follows it closely, so a separate Request-and-Design approval adds a round trip for little. *Alternative:* `major`, if the owner wants to approve the Design before the Plan, since it changes the worker protocol for every recipe.
 
 ## Design
 
 ### Doc edits
 
-- `design/packets.md` and `design/workers.md` (worker result): a question gains required `brief`; an option gains `means`; the packet instructions say what a brief holds and that it is in the owner's terms.
-- `design/director-interface.md` §13.1 (requests): questions map to `title`, `description` and `hints.fields.<id>.{detail, options, recommended}`; `answer --draft` and the draft in `interaction`.
+- `design/packets.md` and `design/workers.md` (worker result): a question gains required `brief`; an option gains `means`; the packet instructions say what a brief holds and that it is in the owner's terms. The packet records the question format it asked for, and intake holds a result to `brief` and `means` only when its packet asked (0198 item 7); the protocol stays `baton-packet/1`.
+- `design/director-interface.md` §13.1 (requests): questions map to `title`, `description` and `hints.fields.<id>.{detail, options, recommended}`, with `detail: null` for a worker question that has no brief; requests Baton builds itself carry their detail in the message and each choice's `effect` and `next` (0198 item 8); `answer --draft` and the draft in `interaction`.
 - `design/director-interface.md` §13.6: both styles gain the question rules (one at a time, position, detail beside its question, never a wall of briefs then a card) and the `questions: full | terse` setting.
 - `design/director-interface.md` §13.8: the conversation layer's question flow (criteria 3, 4, 6, 7, 9), and drafts under the confirm-back seam (a draft is confirmed answers not yet decided).
 - `design/director-interface.md` §13.9: the page's question-set view (criterion 10).
 - `design/recipes.md` (interaction hints): `detail` joins `help` and `label` as a field hint.
 - `design/testing.md` §17: the transcript checks of criterion 11.
+- Shipped recipes (0198 item 9): `fit-check@6`, `quick-run@2` and `recipe-builder@13` refer to the packet's question rules instead of restating the shape; `fit-check@5`, `quick-run@1` and `recipe-builder@12` become test fixtures. Their `manual/recipe-sources/` pages are regenerated if the build changes them.
 
 ### Manual edits
 
@@ -70,7 +79,7 @@ The owner's direction (2026-11-23): Baton must force his opinionated question UX
 
 ### Decisions
 
-- New decision (next number) records the open questions' answers once the owner gives them. It amends 0049 (communication styles gain the question setting) and 0170 (a new field hint, and drafts); 0169's renderer neutrality stands: Baton supplies both levels, each renderer decides how to show them.
+- [0198](../decisions/0198-layered-questions.md) records the owner's answers to the open questions. It amends 0049 (communication styles gain the question setting) and 0170 (a new field hint, and drafts); 0169's renderer neutrality stands: Baton supplies both levels, each renderer decides how to show them.
 
 ## Plan
 
@@ -80,7 +89,8 @@ The owner's direction (2026-11-23): Baton must force his opinionated question UX
 - **Criteria:**
   - A result whose question has no `brief` fails the schema (test).
   - `questions_schema` puts the brief, the options' `means` and the recommended option in `hints.fields` (test).
-  - recipe-builder's `design` prompt and the packet instructions ask for briefs in the owner's terms.
+  - The packet instructions (both the file packet and the API worker's prompt) ask for briefs in the owner's terms; a packet built before the change is not held to them (open question 7, test).
+  - New versions of `fit-check`, `quick-run` and `recipe-builder` point to the packet's question rules instead of restating them (open question 9); the old versions are kept as fixtures.
 - **Effort:** S
 
 ### Slice 2: the Director holds questions the owner's way
