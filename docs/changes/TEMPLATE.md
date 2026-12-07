@@ -1,11 +1,11 @@
 ---
 id: YYYY-MM-<slug>          # the file name without .md
 title: "<one line, in plain words>"   # quoted: titles often contain colons
-status: proposed            # proposed | accepted | in-progress | done | abandoned
+status: proposed            # proposed | accepted | in-progress | user-testing | done | abandoned
 level: standard             # minor | standard | major (the software-feature triage scale, §5.5)
 decisions: []               # decision records this change relies on or adds, e.g. ["0053"]
 touches: []                 # design docs this change reads and edits, e.g. [design/runtime.md]
-manual: []                  # manual files this change edits, e.g. [user/connect-an-account.md]; or a string "none: <reason>" (checked once in-progress or done)
+manual: []                  # manual files this change edits, e.g. [user/connect-an-account.md]; or a string "none: <reason>" (checked once in-progress, user-testing or done)
 ---
 
 <!--

@@ -337,3 +337,4 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0196 Handoff contract details: a continuing recipe reads its own standing records without asking, reconcile is the default, a coding step's commit can update a record, a skipped producer counts as unchanged, and feeder roles are only proposed](decisions/0196-handoff-contract-details.md) | accepted |
 | [0197 Baton, recipe-builder and every recipe run are as comfortable and intuitive as possible for non-expert owners: a principle](decisions/0197-comfortable-for-non-experts.md) | accepted |
 | [0198 Layered questions: briefs, the detail setting, drafts and rollout](decisions/0198-layered-questions.md) | accepted |
+| [0199 A change doc whose slices are built and green, but which the owner has not yet tried, has status user-testing](decisions/0199-user-testing-status.md) | accepted |

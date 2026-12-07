@@ -1,9 +1,9 @@
 ---
 id: 2026-11-layered-questions
 title: "Every question the owner is asked has a short form and a full brief, and is held one at a time in the most interactive way the client allows"
-status: in-progress
+status: user-testing
 level: standard
-decisions: ["0049", "0169", "0170", "0171", "0184", "0194", "0197", "0198"]
+decisions: ["0049", "0169", "0170", "0171", "0184", "0194", "0197", "0198", "0199"]
 touches: [design/packets.md, design/workers.md, design/director-interface.md, design/recipes.md, design/testing.md]
 manual: [user/answer-questions-and-decide.md, user/how-you-want-to-be-told.md, reference/commands.md, admin/recipes-and-vendoring.md, admin/director-commands.md]
 ---
@@ -148,3 +148,7 @@ Answered by the owner on 2026-12-06, all as suggested ("All as suggested."; Deci
 - **Summary:** `ui/requests.js` shows a choice whose fields are all workers' questions (every field hinted with `detail`) as a question set: a list with answered marks and "n of m answered", one question at a time reached in any order, its ask, why, a *Details* toggle with the brief (or a line for `detail: null`), options with their meanings and the recommendation marked, the owner's own words as an alternative; it starts from `draft`, never preselects a guess, and saves each change through the new route `POST /api/p/<name>/interactions/<id>/draft` (`ui.py`, `_draft`: `answer --draft` with `via: local_page`). *Review* lists open questions and offers to answer them, keep the answers, or, where allowed, record what is answered (`partial` for a blocked step). Pure helpers `questionSet` and `progress`; styles in `ui/app.css`. Design: §13.9 (*A set of questions*). Manual: `user/answer-questions-and-decide.md` (*Answering on a page*). Tests: `tests/test_ui_requests_js.py` (a question set's asks, briefs, meanings and recommendation; fields that are not questions; progress), `tests/test_ui_requests.py` (the draft route saves, clears, refuses other fields, records nothing; the confirm records the partial answer and the draft leaves).
 - **Review:** clean. Not yet looked at in a browser by the owner.
 - **Accepted:** pending: the owner tries the page
+
+### User testing
+
+- **2026-12-07:** all four slices built and the full suite green on `5f2dfac`. Status set to `user-testing` (Decision [0199](../decisions/0199-user-testing-status.md)) until the owner has tried a question set in conversation and the page's question view, which has not yet been seen in a browser.

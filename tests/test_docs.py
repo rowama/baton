@@ -24,7 +24,7 @@ INDEX_ROW = re.compile(r"^\| §(\d+(?:\.\d+)?)(?: #(\d+))? \| \[[^\]]*\]\(([^)#]
 HEADING = re.compile(r"^(?:## (\d+)\. |### (\d+\.\d+) )")
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 STATUSES = {"proposed", "accepted", "deferred", "superseded"}
-CHANGE_STATUSES = {"proposed", "accepted", "in-progress", "done", "abandoned"}
+CHANGE_STATUSES = {"proposed", "accepted", "in-progress", "user-testing", "done", "abandoned"}
 NOT_CHANGE_DOCS = {"TEMPLATE.md", "REGISTER.md"}
 REGISTER_ROW = re.compile(r"^\| \[([^\]]+)\]\(([^)]+)\) \| (.*?) \| (\S+) \| (\S+) \| .*\|$")
 
@@ -211,7 +211,7 @@ def test_changes_in_progress_or_done_name_their_manual_edits():
         if path.name in NOT_CHANGE_DOCS or path.stem in MANUAL_NOT_REQUIRED:
             continue
         meta = _front_matter(path)
-        if meta["status"] not in {"in-progress", "done"}:
+        if meta["status"] not in {"in-progress", "user-testing", "done"}:
             continue
         value = meta.get("manual")
         if value is None:

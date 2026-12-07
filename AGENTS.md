@@ -18,7 +18,7 @@ The docs for builders are in `docs/`; the documentation for owners and administr
 
 - Whenever you create a change doc, or change its `status`, `title` or `level`, update its row in the same commit.
 - Whenever you touch the register, reconcile all of it: add a row for every change doc that has none (the owner may drop new files in without registering them), fix any row whose status, title or level no longer matches its front matter, and remove rows whose file is gone.
-- Rows are ordered by status (in-progress, accepted, proposed, done, abandoned), then by id. The note says why a change is waiting (for example "On hold: after 2026-11-step-tool-harness", from the `# ON HOLD` comment on its status) or is empty.
+- Rows are ordered by status (in-progress, user-testing, accepted, proposed, done, abandoned), then by id. The note says why a change is waiting (for example "On hold: after 2026-11-step-tool-harness", from the `# ON HOLD` comment on its status) or is empty.
 - `tests/test_docs.py` checks that every change doc has exactly one row and that its status, title and level match.
 
 ## Starting a change
@@ -46,6 +46,7 @@ The docs for builders are in `docs/`; the documentation for owners and administr
 
 ## Finishing a change
 
+- When every slice is built and the full suite is green, but the owner has not yet tried the change, set `status: user-testing` (and its register row). It stays there until the owner has tried it and accepts it; then finish it as below. Decision: [0199](docs/decisions/0199-user-testing-status.md).
 - All acceptance criteria demonstrated by tests; the change doc's `status: done`, and its register row too.
 - The full suite is green on the finish commit's exact SHA: after committing `status: done`, run `.venv/bin/python tools/testrun.py start`, then `.venv/bin/python tools/testrun.py require-green HEAD --wait` must pass. If it fails, fix and commit again (the check then applies to the new `HEAD`). Never deselect tests to get there.
 - Commit subjects name the change: `<change id>: <slice title>`. The body lists modules, design docs touched, decisions recorded, and what the tests cover. The change doc and its Log are the handoff to the next session: keep them complete.
