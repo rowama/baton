@@ -1,5 +1,5 @@
 id: fit-check
-version: 5
+version: 6
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Decide in minutes whether the work an owner asks for suits Baton, before investing in it.

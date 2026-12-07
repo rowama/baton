@@ -3,7 +3,7 @@
 - Work item: Contract review
 - Slug: `contract-review`
 - Branch: `–`
-- Recipe: `fit-check@5` (`5f38ccc215888883e642e798c2c5ba2515e6ee8b9047155c7e6f47c05e52dd6c`)
+- Recipe: `fit-check@6` (`b2b593e825543418d8180459df0434f18f3c7543cb3ecc5c7572bc45b3b33553`)
 - Formats: events `baton-events/1`, packet `baton-packet/1`, recipe `baton-recipe/1`
 - Max attempts per step: 3
 - State: **completed**

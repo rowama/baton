@@ -30,8 +30,8 @@ NEG = {**VERDICT, "verdict": "not_recommended", "alternative": "Ask an assistant
 NEG.pop("recipe", None)
 
 
-def test_version_five_and_pinned_version_four_both_load():
-    assert load_recipe(FIT_CHECK).recipe.version == 5
+def test_the_current_version_and_pinned_version_four_both_load():
+    assert load_recipe(FIT_CHECK).recipe.version == 6  # 6: questions in two levels (Decision 0198); 5 kept as a fixture
     assert load_recipe(V4).recipe.version == 4
 
 

@@ -163,16 +163,18 @@ def test_attempts_exhausted_escalates(store):
     assert ctx.record().last("step_escalated", "describe").data["reason"] == "attempts_exhausted"
 
 
+ASKED = {"id": "q1", "ask": "How often does it happen?", "brief": "Decides how much of the work repeats; more often favours a process."}
+
+
 @pytest.mark.not_slow("measured under 1 s")
 @pytest.mark.parametrize("output", [None, {}, {"discovery": [{"status": "researched"}]}])
 def test_blocked_escalates_with_questions(store, output):
     ctx = start(store, FIT_CHECK)
-    _, out = attempt(ctx, "describe", output, status="blocked", questions_for_human=["How often does it happen?"])
+    _, out = attempt(ctx, "describe", output, status="blocked", questions_for_human=[ASKED])
     assert out.outcome == "escalated"
     esc = ctx.record().last("step_escalated", "describe")
     assert esc.data["reason"] == "blocked"
-    assert esc.data["questions"] == [{"id": "q1", "ask": "How often does it happen?", "why": "", "options": [],
-                                      "multi_select": False, "priority": "needed"}]
+    assert esc.data["questions"] == [{**ASKED, "why": "", "options": [], "multi_select": False, "priority": "needed"}]
     submitted = ctx.record().last("result_submitted", "describe").data
     assert submitted["output_sha256"] is None and not submitted["artifacts"]
 

@@ -173,7 +173,7 @@ def test_too_few_samples_or_within_the_factor_opens_nothing(tmp_path) -> None:
 # Re-asked, at intake
 # ---------------------------------------------------------------------------
 
-QUESTIONS = [{"id": "venue", "ask": "Indoors or outdoors?", "why": "Sets the venue list"}]
+QUESTIONS = [{"id": "venue", "ask": "Indoors or outdoors?", "why": "Sets the venue list", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation."}]
 
 
 @pytest.mark.not_slow("in-process engine calls, under 1 s")
@@ -184,7 +184,7 @@ def test_a_question_asked_again_after_its_answer_opens_a_reasked_case(store, tmp
     assert not cases(store, "reasked")
     engine.decide(ctx, "work", "retry", "Outdoors.", answers=[{"id": "venue", "answer": "outdoors", "owner_words": "Outdoors."}])
     answer = [e for e in ctx.log.events() if e.type == "human_decision"][-1].seq
-    attempt(ctx, "work", {}, status="blocked", questions_for_human=[*QUESTIONS, {"id": "date", "ask": "When?", "why": "x"}])
+    attempt(ctx, "work", {}, status="blocked", questions_for_human=[*QUESTIONS, {"id": "date", "ask": "When?", "why": "x", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation."}])
     [c] = cases(store, "reasked")
     asked = ctx.record().last("step_escalated", "work").seq
     assert c["source"] == "detector:reasked" and c["question"] == "venue" and c["attempt"] == 2 and c["qualified"] == "toy@1/work"

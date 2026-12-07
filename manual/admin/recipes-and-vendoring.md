@@ -200,11 +200,12 @@ steps:
 order: [checked, matches]
 groups: [{title: "The receipt", fields: [matches]}]
 fields:
-  matches: {widget: table, help: "One row per receipt line", label: "Receipt lines"}
+  matches: {widget: table, help: "One row per receipt line", label: "Receipt lines",
+            detail: "Each line of the receipt is paired with the item it paid for, so the books show what was bought."}
 summary: [matches]            # what to show before the owner confirms
 ```
 
-The hints are `order`, `groups`, `fields` (each with `widget`: `radio`, `dropdown`, `checkboxes`, `textarea`, `table` or `slider`; `help`; `label`) and `summary`. They are advice: a client that ignores them still produces a valid answer. A field inside a group or a table row is named with a dot (`matches.item`). `baton vendor` refuses a hints file that names a field the step's output schema does not have, an unknown hint or widget, or a step without `output_schema` (`interaction.bad_hints`, `interaction.needs_output_schema`). A recipe ships no script for showing anything.
+The hints are `order`, `groups`, `fields` (each with `widget`: `radio`, `dropdown`, `checkboxes`, `textarea`, `table` or `slider`; `help`; `label`; `detail`, a longer explanation of what the field is for, in the owner's words, shown with it or one step away) and `summary`. They are advice: a client that ignores them still produces a valid answer. A field inside a group or a table row is named with a dot (`matches.item`). `baton vendor` refuses a hints file that names a field the step's output schema does not have, an unknown hint or widget, or a step without `output_schema` (`interaction.bad_hints`, `interaction.needs_output_schema`). A recipe ships no script for showing anything.
 
 A form can hold: named fields; text (with choices, suggestions, a date); numbers with bounds; yes or no; several choices; a table of rows; a group of fields. An output schema that needs more (a `$ref`, conditions, a field of two types) still works: its request is marked `renderable: false`, and the person writes the values by hand in the answer file.
 

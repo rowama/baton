@@ -5,7 +5,7 @@ status: proposed
 level: standard
 decisions: ["0049", "0169", "0170", "0171", "0184", "0194", "0197", "0198"]
 touches: [design/packets.md, design/workers.md, design/director-interface.md, design/recipes.md, design/testing.md]
-manual: [user/answer-questions-and-decide.md, user/how-you-want-to-be-told.md, reference/commands.md]
+manual: [user/answer-questions-and-decide.md, user/how-you-want-to-be-told.md, reference/commands.md, admin/recipes-and-vendoring.md, admin/director-commands.md]
 ---
 
 # Every question the owner is asked has a short form and a full brief, and is held one at a time in the most interactive way the client allows
@@ -76,6 +76,8 @@ Answered by the owner on 2026-12-06, all as suggested ("All as suggested."; Deci
 - `manual/user/answer-questions-and-decide.md`: how questions come (short and full), what to reply (*more*, *skip*, *back*, *list*, *done*), stopping part way, the page's question view.
 - `manual/user/how-you-want-to-be-told.md`: the `full` / `terse` setting and switching mid-set.
 - `manual/reference/commands.md`: `answer --draft`.
+- `manual/admin/recipes-and-vendoring.md`: a recipe's hints file may give a field `detail` (Slice 1).
+- `manual/admin/director-commands.md`: the answer file shows a question's fuller explanation, its options' meanings and the recommendation (Slice 1).
 
 ### Decisions
 
@@ -116,3 +118,10 @@ Answered by the owner on 2026-12-06, all as suggested ("All as suggested."; Deci
 - **Effort:** M
 
 ## Log
+
+### Slice 1: two levels in the data
+
+- **Commit:** `2026-11-layered-questions: Slice 1, two levels in the data`
+- **Summary:** A question gains `brief` and an option `means` (`models.py`; `layered_problems`). Every packet with instructions carries `questions: layered` in its manifest and says in its result rules what a brief holds (`packet.py`, `QUESTION_RULES`); intake refuses a question without a brief, or an option without `means`, only for such a packet, so attempts dispatched before keep working (`intake.py`; Decision 0198, item 7). The API runner's prompts and reply schema require both (`worker_runner.py`). Requests built from questions (a blocked step's `retry`, open questions, the open-question fields of a `retry` or `reject`) carry `hints.fields.<id>.{detail, options, recommended}`, `detail: null` when a worker gave no brief; requests Baton builds get none (`interactions.py`, `question_hints`, `merge_hints`); a recipe's hints file may give `detail`; the answer file shows the brief, the meanings and the recommendation. `fit-check@6`, `quick-run@2` and `recipe-builder@13` point to the result rules instead of restating the question shape; `fit-check@5`, `quick-run@1` and `recipe-builder@12` are frozen as fixtures. Design: §7.1, §7.2 (`packets.md`), §6.3 (`workers.md`), §13.1 (`director-interface.md`), §5.3 and §5.7 (`recipes.md`). Manual: `admin/recipes-and-vendoring.md` (the `detail` hint), `admin/director-commands.md` (the answer file). Tests: `tests/test_layered_questions.py` (manifest and instructions, intake refusal and acceptance, an older packet's questions, request hints and `detail: null`, Baton-built requests, the `detail` hint, the answer file, the API runner, the three recipes and their fixtures); existing suites' sample questions carry briefs, references moved to the new versions, goldens regenerated; bare-string questions are refused by a layered packet (`test_conversation.py`).
+- **Review:** clean
+- **Accepted:** pending: the owner sees it in Slice 2's conversation

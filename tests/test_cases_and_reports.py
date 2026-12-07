@@ -54,7 +54,7 @@ def test_a_case_with_every_field_round_trips_and_stats_counts_it(tmp_path: Path)
     assert fb[-2]["data"]["clarified"] == {"before": "Which parts to start on?", "after": "Which parts to include at all?", "owner_reply": "yes, clearer"}
     assert "fix_in" not in fb[-1]["data"] and "clarified" not in fb[-1]["data"]
     stats = sme.stats(_store(project))
-    c = stats["cases"]["fit-check@5/describe"]
+    c = stats["cases"]["fit-check@6/describe"]
     assert c["total"] == 2 and c["kinds"] == {"baton_problem": 1, "confusing": 1}
     assert c["fix_in"] == {"upstream": 1, "unclassified": 1}
     assert stats["cases"]["-"] == {"total": 1, "kinds": {"friction": 1}, "fix_in": {"unclassified": 1}}
@@ -108,7 +108,7 @@ def test_report_writes_a_redacted_bundle_and_records_nothing(tmp_path: Path, mon
     root = project / out["path"]
     assert out["path"].startswith(".baton/reports/") and out["path"].endswith("-describe-loops")
     text = (root / "report.md").read_text(encoding="utf-8")
-    assert "recipe `fit-check@5`" in text and f"`{run}`, step `describe`" in text and f"Case: seq {case}, kind `baton_problem`" in text
+    assert "recipe `fit-check@6`" in text and f"`{run}`, step `describe`" in text and f"Case: seq {case}, kind `baton_problem`" in text
     assert "The owner's words: write it up" in text and "| 1 | owner | manual |" in text and "result_rejected" in text
     for section in ("## What happened", "## Root cause", "## Expected", "## Suggested fixes", "## Evidence"):
         assert section in text

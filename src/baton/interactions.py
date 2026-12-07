@@ -173,6 +173,32 @@ def _context(p: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
+def question_hints(questions: list[dict[str, Any]]) -> dict[str, Any]:
+    """The hints of the fields built from workers' questions (§13.1; Decision 0198, items 1 and 2): per field, its
+    ``detail`` (the brief, or ``None`` when the worker gave none, for the expert to write), its ``options`` with what
+    each ``means``, and the ``recommended`` answer (the worker's best guess). Empty for no questions."""
+    fields: dict[str, Any] = {}
+    for q in questions:
+        h: dict[str, Any] = {"detail": str(q["brief"]) if str(q.get("brief") or "").strip() else None}
+        if q.get("options"):
+            h["options"] = [{"id": o.get("id"), "label": o.get("label"), **({"means": o["means"]} if o.get("means") else {})}
+                            for o in q["options"]]
+        if q.get("best_guess"):
+            h["recommended"] = q["best_guess"]
+        fields[q["id"]] = h
+    return {"fields": fields} if fields else {}
+
+
+def merge_hints(base: dict[str, Any], extra: dict[str, Any]) -> dict[str, Any]:
+    """``base`` with ``extra``'s field hints added; a field ``base`` already hints keeps its own keys."""
+    if not extra.get("fields"):
+        return base
+    fields = dict(base.get("fields") or {})
+    for name, h in extra["fields"].items():
+        fields[name] = {**h, **(fields.get(name) or {})}
+    return {**base, "fields": fields}
+
+
 def questions_schema(questions: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]]:
     """A blocked step's questions as an answer schema and its prefill (best guesses).
 
@@ -197,12 +223,17 @@ def questions_schema(questions: list[dict[str, Any]]) -> tuple[dict[str, Any], d
     return {"type": "object", "properties": props, "required": required, "additionalProperties": False}, prefill
 
 
+def _single_questions(entries: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The open questions of ``entries`` whose id no other asking step also asks: those are answered on their own step's request."""
+    ids = [q["id"] for o in entries for q in o["questions"]]
+    return [q for o in entries for q in o["questions"] if ids.count(q["id"]) == 1]
+
+
 def open_questions_schema(entries: list[dict[str, Any]]) -> tuple[dict[str, Any], dict[str, Any]] | None:
     """Open questions (Decision 0184) as an answer schema with nothing required, and its prefill; ``None`` when there are none.
 
     A question id that two asking steps both ask is left out: it is answered on its own step's request."""
-    ids = [q["id"] for o in entries for q in o["questions"]]
-    qs = [q for o in entries for q in o["questions"] if ids.count(q["id"]) == 1]
+    qs = _single_questions(entries)
     if not qs:
         return None
     schema, prefill = questions_schema(qs)
@@ -235,7 +266,7 @@ def build_open_questions(ctx: Any, entry: dict[str, Any]) -> dict[str, Any]:
         "message": OPEN_QUESTIONS_MESSAGE,
         "context": [],
         "choices": [{**labels.option("open_questions", "answer"), "answer": {"schema": schema, "prefill": prefill, "renderable": True}}],
-        "hints": {},
+        "hints": question_hints(_single_questions([entry])),
         "extensions": {},
         "needs_confirmation": True,
     }
@@ -249,7 +280,7 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
     """The fields a choice needs besides itself, as ``{schema, prefill, renderable}``, or ``None``."""
     if kind == "blocked" and decision == "retry" and p.get("questions"):
         schema, prefill = questions_schema(p["questions"])
-        return {"schema": schema, "prefill": prefill, "renderable": True}
+        return {"schema": schema, "prefill": prefill, "renderable": True, "hints": question_hints(p["questions"])}
     if (kind, decision) in _WITH_OPEN_ANSWERS and p.get("ref"):
         from .questions import open_questions
 
@@ -257,7 +288,7 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
         entries = [o for o in open_questions(ctx.recipe, ctx.log.events()) if o["step_path"] == ref or o["step_path"].startswith(ref + "/")]
         built = open_questions_schema(entries)
         if built is not None:
-            return {"schema": built[0], "prefill": built[1], "renderable": True}
+            return {"schema": built[0], "prefill": built[1], "renderable": True, "hints": question_hints(_single_questions(entries))}
     if kind == "frame" and decision == "select":
         from .frame import frame_output
 
@@ -285,6 +316,7 @@ def build(api: Any, ctx: Any, p: dict[str, Any]) -> dict[str, Any]:
         c = {k: o[k] for k in ("decision", "label", "effect", "next") if k in o}
         ans = _choice_answer(api, ctx, p, kind, o["decision"])
         if ans is not None:
+            hints = merge_hints(hints, ans.pop("hints", {}))  # field hints live on the request (Decision 0170, item 3)
             c["answer"] = ans
         choices.append(c)
     return {
@@ -533,7 +565,7 @@ def renderable(schema: Any) -> bool:
 
 WIDGETS = ("radio", "dropdown", "checkboxes", "textarea", "table", "slider")
 HINT_KEYS = {"order", "groups", "fields", "summary"}
-FIELD_HINT_KEYS = {"widget", "help", "label"}
+FIELD_HINT_KEYS = {"widget", "help", "label", "detail"}  # detail: Decision 0198
 
 
 def _field_names(schema: Any, prefix: str = "") -> set[str]:
@@ -580,17 +612,17 @@ def hint_problems(hints: Any, schema: dict[str, Any] | None) -> list[str]:
                 known(n, f"groups[{i}]")
     if "fields" in hints:
         if not isinstance(hints["fields"], dict):
-            out.append("fields must map a field name to {widget, help, label}")
+            out.append("fields must map a field name to {widget, help, label, detail}")
         else:
             for n, h in hints["fields"].items():
                 known(n, f"fields.{n}")
                 if not isinstance(h, dict):
-                    out.append(f"fields.{n} must be {{widget, help, label}}")
+                    out.append(f"fields.{n} must be {{widget, help, label, detail}}")
                     continue
                 out += [f"fields.{n}: unknown hint {k!r}" for k in sorted(set(h) - FIELD_HINT_KEYS)]
                 if "widget" in h and h["widget"] not in WIDGETS:
                     out.append(f"fields.{n}.widget must be one of {', '.join(WIDGETS)}, got {h['widget']!r}")
-                for k in ("help", "label"):
+                for k in ("help", "label", "detail"):
                     if k in h and not (isinstance(h[k], str) and h[k].strip()):
                         out.append(f"fields.{n}.{k} must be text")
     return out
@@ -788,6 +820,11 @@ def _field_lines(schema: dict[str, Any], prefill: dict[str, Any], hints: dict[st
             about.append(str(f["description"]))
         if h.get("help"):
             about.append(str(h["help"]))
+        if h.get("detail"):
+            about.append(str(h["detail"]))  # the brief (Decision 0198)
+        about += [f"- {o.get('label')}: {o['means']}" for o in h.get("options") or [] if o.get("means")]
+        if h.get("recommended"):
+            about.append(f"Recommended: {h['recommended']}")
         choices = f.get("enum") or [o.get("const") for o in f.get("oneOf") or []]
         items = f.get("items") if isinstance(f.get("items"), dict) else {}
         choices = choices or items.get("enum") or [o.get("const") for o in items.get("oneOf") or []]

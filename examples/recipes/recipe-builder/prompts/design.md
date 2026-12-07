@@ -107,9 +107,11 @@ Ask; do not guess. A choice that is the owner's (a `decision` entry) is never yo
 
 - When a `decision` entry is `inferred`, whichever step wrote it, or you meet a choice that is the
   owner's and nobody has asked, return `blocked`, with one question in `questions_for_human` for
-  each: `id` (the ledger entry's id), `ask` (one question in the owner's terms), `why` (what it
-  changes in the process), `best_guess` (your recommendation and its reason) and `options` (the
-  real alternatives, each `{id, label}`, when there are a few). Ask them all at once. A design
+  each, written as your instructions' result rules say: `id` is the ledger entry's id, `ask` one
+  question in the owner's terms, `best_guess` your recommendation, `options` the real alternatives
+  when there are a few, and the `brief` explains the choice to an owner who knows neither Baton nor
+  how processes are designed: what it changes in the process they will run, each option with an
+  example from their work, what each costs, and why you recommend one. Ask them all at once. A design
   that passes with an `inferred` `decision` entry fails its check and is sent back, so ask first.
 - When the owner has answered (their answers in this packet), record the entry `confirmed` with
   their words in `owner_words`. Otherwise you may not promote an `inferred` entry to `confirmed`.

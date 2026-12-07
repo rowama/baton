@@ -25,9 +25,13 @@ WORDS = "I want to start a pure-water vending business: a few self-serve machine
 
 QUESTIONS = [
     {"id": "site", "ask": "Will each site be one machine, or several?", "why": "Sets how much equipment planning is needed",
-     "best_guess": "One machine per site at first", "options": [{"id": "one", "label": "One machine"}, {"id": "several", "label": "Several"}]},
-    {"id": "permits", "ask": "Will you handle the permits yourself?", "why": "Decides who is involved in opening a site"},
-    {"id": "hours", "ask": "Should machines run around the clock?", "why": "Affects how often someone visits", "priority": "helpful"},
+     "brief": "Decides how much equipment to plan for each site. One machine is cheaper to start and easy to add to later; several cover busy sites but cost more up front. Recommended: one machine per site at first.",
+     "best_guess": "One machine per site at first", "options": [{"id": "one", "label": "One machine", "means": "Plan and buy for one machine per site."},
+                                                              {"id": "several", "label": "Several", "means": "Plan for several machines per site from the start."}]},
+    {"id": "permits", "ask": "Will you handle the permits yourself?", "why": "Decides who is involved in opening a site",
+     "brief": "Decides whether permits are part of the plan's work or yours. Handling them yourself saves cost; handing them over saves your time."},
+    {"id": "hours", "ask": "Should machines run around the clock?", "why": "Affects how often someone visits", "priority": "helpful",
+     "brief": "Decides how often someone must visit to restock and check the machines. Around the clock earns more but needs more visits."},
 ]
 ASSUMPTIONS = [{"field": "work.frequency", "value": "a few site openings a year", "basis": "you said a few machines around town"}]
 
@@ -178,17 +182,12 @@ def test_answers_only_for_a_blocked_step(tmp_path):
 
 
 @pytest.mark.slow
-def test_bare_string_questions_still_work(tmp_path):
+def test_bare_string_questions_are_refused_by_a_packet_that_asks_for_briefs(tmp_path):
+    """A bare string has no brief, so a packet asking for layered questions refuses it (Decision 0198, item 1)."""
     cli, project = fresh(tmp_path)
     run = cli.run("start", "fit-check", "--inputs", json.dumps(FIT_INPUTS))["run_id"]
-    manual(cli, project, run, "describe", None, status="blocked", questions_for_human=["How often does it happen?", "Who signs off?"])
-    qs = status(cli, run)["pending_decisions"][0]["questions"]
-    assert [(q["id"], q["ask"], q["why"]) for q in qs] == [("q1", "How often does it happen?", ""), ("q2", "Who signs off?", "")]
-    # The older path (a note, no answers file) still retries; so do confirmed answers keyed q1/q2.
-    out = cli.run("decide", run, "describe", "retry", "--answers", _answers(tmp_path, [
-        {"id": "q1", "answer": "A few times a month", "owner_words": "A few a month, yes."},
-        {"id": "q2", "answer": "The owner", "owner_words": "Me. Right."}]), "--note", "A few a month; me.")
-    assert out["outcome"] == "retry"
+    out = manual(cli, project, run, "describe", None, status="blocked", questions_for_human=["How often does it happen?"])
+    assert out["outcome"] == "retry" and any("q1: `brief` is required" in r for r in out["reasons"])
 
 
 @pytest.mark.slow
@@ -311,7 +310,7 @@ def test_water_vending_framing_selects_two_parts_and_reports_a_gap(tmp_path):
     note = "Let's do the business setup, the first site and the signs. Yes, those three."
     sel = cli.run("decide", fr, "frame", "select", "--items", "setup,kiosk,signage", "--note", note)
     assert sel["selected"] == ["setup", "kiosk", "signage"]
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("setup", "fit-check@5"), ("kiosk", "backyard-project@1")]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("setup", "fit-check@6"), ("kiosk", "backyard-project@1")]
     assert [g["part"] for g in sel["gaps"]] == ["signage"] and "description" in sel["gaps"][0]["reason"]
     assert sel["vendored"] == ["backyard-project@1"] and sel["state"] == "completed"
 
@@ -354,7 +353,7 @@ def test_every_frame_option_says_what_choosing_it_triggers(tmp_path):
         assert nxt["signage"]["next"].startswith("can't start yet: ") and "description" in nxt["signage"]["next"]
     # Reading next changes nothing: the selection still starts exactly the proposals.
     sel = cli.run("decide", fr, "frame", "select", "--items", "setup,kiosk", "--note", "Those two. Yes.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("setup", "fit-check@5"), ("kiosk", "backyard-project@1")]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("setup", "fit-check@6"), ("kiosk", "backyard-project@1")]
 
 
 PLAN = "docs/pure-water-vending-business-self-serve-process-plan.md"
@@ -366,7 +365,7 @@ def test_selection_publishes_the_process_plan_with_every_part(tmp_path):
     fr = _frame(cli, project)
     manual(cli, project, fr, "frame", frame_output())
     sel = cli.run("decide", fr, "frame", "select", "--items", "setup,kiosk", "--note", "The setup and the first site. Yes.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("setup", "fit-check@5"), ("kiosk", "backyard-project@1")]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("setup", "fit-check@6"), ("kiosk", "backyard-project@1")]
     assert sel["plan"] == PLAN and sel["state"] == "completed"
     text = (project / PLAN).read_text(encoding="utf-8")
     sections = text.split("\n## ")[1:]
@@ -538,7 +537,7 @@ def test_a_bare_project_vendors_fit_check_on_selection(tmp_path):
     fr = _frame(cli, project)
     manual(cli, project, fr, "frame", frame_output())
     sel = cli.run("decide", fr, "frame", "select", "--items", "running", "--note", "Just the day-to-day question. Yes.")
-    assert sel["vendored"] == ["fit-check@5"] and sel["runs"][0]["recipe"] == "fit-check@5"
+    assert sel["vendored"] == ["fit-check@6"] and sel["runs"][0]["recipe"] == "fit-check@6"
 
 
 @pytest.mark.slow

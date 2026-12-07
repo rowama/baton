@@ -150,7 +150,7 @@ def test_a_proposing_step_gets_selection_starts_gaps_the_plan_and_start_from_pla
     manual(cli, project, run, "recommend", proposals())
     assert cli.run("decide", run, "look", "select", "--items", "permit", "--note", "x", expect=1)["error"] == "decide.bad_decision"
     sel = cli.run("decide", run, "recommend", "select", "--items", "permit,stand,app", "--note", "Permit and stand; try the app. Yes.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("permit", "fit-check@5"), ("stand", "backyard-project@1")]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("permit", "fit-check@6"), ("stand", "backyard-project@1")]
     assert [g["part"] for g in sel["gaps"]] == ["app"] and sel["vendored"] == ["backyard-project@1"]
     assert sel["step_path"] == "recommend" and sel["plan"] == PLAN_PATH and sel["state"] == "completed"
     for r in sel["runs"]:

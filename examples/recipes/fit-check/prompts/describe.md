@@ -53,8 +53,8 @@ still cannot pin down under `unknowns`. A clear request needs no question.
 ## Ask only what you cannot infer
 
 If something you need cannot be inferred, set `status` to `blocked` and ask through
-`questions_for_human`. Each question is an object:
-`{id, ask, why, best_guess?, options?: [{id, label}], multi_select?, priority?}`.
+`questions_for_human`, each question written as your instructions' result rules say: a one-line
+`ask`, a `why`, a `brief` that lets the owner decide with confidence, and a `means` for each option.
 
 - **Use the owner's terms, never these.** "Scope", "profile", "dependent reasoning", "record
   value", "bulk processing", "latency" and "integration" are this recipe's words, not the owner's.

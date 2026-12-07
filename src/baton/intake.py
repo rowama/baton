@@ -36,7 +36,7 @@ from pydantic import ValidationError
 
 from . import tailoring
 from .data import read_text
-from .models import Result, ScriptGate, Step
+from .models import LAYERED, Result, ScriptGate, Step, layered_problems
 from .packet import PROTOCOL, RunContext, output_schema_for, verify_packet
 from .redact import redact_bytes
 from .store import canonical_json
@@ -100,6 +100,15 @@ def rating_signal_problems(ctx: RunContext, signal: dict[str, str]) -> list[str]
     return []
 
 
+def _packet_question_format(packet_dir: Path) -> str | None:
+    """The question format the packet asked for (manifest ``questions``, §7.1); ``None`` for a packet from before it."""
+    try:
+        manifest = json.loads(read_text(packet_dir / "manifest.json"))
+    except (OSError, ValueError):  # expected: verify_packet has already reported a missing or unreadable manifest
+        return None
+    return manifest.get("questions") if isinstance(manifest, dict) else None
+
+
 def read_result(ctx: RunContext, step: Step, result_dir: Path, packet_dir: Path, expected_packet_sha256: str) -> Submission:
     sub = Submission()
     recorded, problems = verify_packet(packet_dir)
@@ -128,6 +137,8 @@ def read_result(ctx: RunContext, step: Step, result_dir: Path, packet_dir: Path,
     sub.status = result.status
     sub.notes = result.notes
     sub.questions = list(result.questions_for_human)
+    if sub.questions and _packet_question_format(packet_dir) == LAYERED:
+        sub.problems += layered_problems(sub.questions)  # a packet from before asked for none (Decision 0198, item 7)
     sub.process_feedback = list(result.process_feedback)
     sub.dispositions = list(result.dispositions)
     sub.unchanged = [u.model_dump() for u in result.unchanged]

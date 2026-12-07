@@ -135,9 +135,14 @@ File: `inputs/recipes.json` (application/json)
 - The output schema and required artifacts apply only to `completed` results. For `blocked` or `failed`,
   return partial `output` or `{}` and list no artifacts. The result envelope, protocol and packet hash
   must still be valid. An unanswered owner choice is `blocked`; never invent a decision to satisfy the schema.
-- Each question is `{"id", "ask", "why", "best_guess"?, "options"?: [{"id", "label"}], "multi_select"?,
-  "priority"?: "needed" | "helpful"}`, written in the owner's terms (never this process's vocabulary).
-  Infer what you reasonably can and offer it as `best_guess`; ask only what you cannot infer.
+- Each question is `{"id", "ask", "why", "brief", "best_guess"?, "options"?: [{"id", "label", "means"}],
+  "multi_select"?, "priority"?: "needed" | "helpful"}`, written in the owner's terms (never this process's
+  vocabulary). Infer what you reasonably can and offer it as `best_guess`; ask only what you cannot infer.
+- `ask` is the question in one line; `why` is one line on what the answer changes.
+- `brief` is required on every question: an executive summary of about 60 to 150 words, in plain text, that
+  lets an owner who is not an expert decide with confidence: what the answer decides, what each option means in
+  practice with a concrete example, what each costs or gives up, and which you recommend and why.
+- Each option's `means` says in one or two sentences what choosing it leads to.
 - Report friction with the process itself in `process_feedback`.
 
 ## Output schema

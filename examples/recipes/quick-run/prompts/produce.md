@@ -16,9 +16,9 @@ produce and what good looks like. Follow it closely; it is the standard the owne
 
 The guide's **What to ask the owner** lists what usually has to come from them. Look for each
 answer first in `request` and `context`. Ask only what is still missing and would change the
-document: set `status` to `blocked` and ask through `questions_for_human`, each question an object
-`{id, ask, why, best_guess?, options?: [{id, label}], multi_select?, priority?}`, in the owner's
-words, a few at most. Where a reasonable guess will do, guess, and record it in `assumptions`
+document: set `status` to `blocked` and ask through `questions_for_human`, each question written as
+your instructions' result rules say (with its `brief`, and a `means` for each option), in the
+owner's words, a few at most. Where a reasonable guess will do, guess, and record it in `assumptions`
 instead of asking.
 
 ## What to return

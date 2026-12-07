@@ -236,10 +236,10 @@ def test_framing_can_propose_the_builder_and_starts_it_vendored_on_selection(tmp
     out = manual(cli, project, fr, "frame", {"goal": "Plant flower beds properly.", "parts": [part], "assumptions": []})
     assert out["outcome"] == "needs_human"
     sel = cli.run("decide", fr, "frame", "select", "--items", "process", "--note", "Yes, build that process.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@12")]
-    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@12"]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@13")]
+    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@13"]
     started = cli.run("status", sel["runs"][0]["run"])
-    assert started["recipe"] == "recipe-builder@12"
+    assert started["recipe"] == "recipe-builder@13"
 
 
 @pytest.mark.slow
@@ -277,8 +277,9 @@ CHOSEN = {**BEFORE, "status": "decided", "decision": {"ledger_id": "E9"},
                                       "tradeoffs": "no reminders", "sources": [{"title": "A gardening handbook", "read_on": "2026-11-13"}]},
                                      {"name": "A mobile app", "kind": "existing_product", "requires_of_development": "build, test and a release stage",
                                       "tradeoffs": "reminders, but upkeep", "sources": [{"title": "An app vendor's page", "url": "https://example.test/app", "read_on": "2026-11-13"}]}]}}
-QUESTION = {"id": "q1", "ask": "Should the plan be a printed guide or an app?", "why": "They need different things made", "best_guess": "A printed guide",
-            "options": [{"id": "guide", "label": "A printed guide"}, {"id": "app", "label": "An app"}], "priority": "needed"}
+QUESTION = {"id": "q1", "ask": "Should the plan be a printed guide or an app?", "why": "They need different things made", "best_guess": "A printed guide", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation.",
+            "options": [{"id": "guide", "label": "A printed guide", "means": "A document to print and follow."},
+                        {"id": "app", "label": "An app", "means": "Software to install and use."}], "priority": "needed"}
 ANSWER = [{"id": "q1", "answer": "A printed guide", "owner_words": "A printed guide, please. Yes, that is right."}]
 
 
@@ -893,7 +894,7 @@ def test_end_to_end_the_builders_quick_path_then_a_quick_run_whose_plan_a_later_
     assert Director(cli, project, builder, route=quick_route).drive()["state"] == "completed"
     guide_path = f"guides/{WATER_SLUG}.md"
 
-    assert cli.run("vendor", "quick-run", "--note", "Yes, do the quick run.")["recipe"] == "quick-run@1"
+    assert cli.run("vendor", "quick-run", "--note", "Yes, do the quick run.")["recipe"] == "quick-run@2"
     request = {"title": "Business plan", "request": "A business plan for the water stand, good enough to start"}
     run = cli.run("start", "quick-run", "--inputs", json.dumps(request), "--bind", f"guide={guide_path}",
                   "--note", "Use the guide we just made.", expect=None)["run_id"]
@@ -1248,7 +1249,7 @@ def test_the_owners_procedures_reach_the_profile_the_research_and_the_design(pro
                   "--note", "Yes, learn from our manual.", expect=None)["run_id"]
     d = Director(cli, project, run, route=route, decisions={"audit": [("approve", "That is it.")]})
     st = d.drive()
-    assert st["recipe"] == "recipe-builder@12" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
+    assert st["recipe"] == "recipe-builder@13" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
     from projectkit import packet_dir
 
     inst = st["groups"]["shape"]["instances"][0]["id"]
@@ -1287,10 +1288,11 @@ VER_WORDS = "Ask me before the first number goes up; the others may go up on the
 VER_CONFIRMED = {**GUESSED, "status": "confirmed", "owner_words": VER_WORDS}
 SMALL = {"id": "A-WATER-1", "statement": "The bed is watered by hand", "kind": "assumption", "scope": "class", "status": "inferred",
          "basis": "nobody mentioned a hose"}
-VER_QUESTION = {"id": "A-VER-1", "ask": "May the first version number go up without asking you?", "why": "It sets when a release waits for you",
+VER_QUESTION = {"id": "A-VER-1", "ask": "May the first version number go up without asking you?", "why": "It sets when a release waits for you", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation.",
                 "best_guess": "Ask before the first number; the others go up on their own",
-                "options": [{"id": "ask", "label": "Ask me first"}, {"id": "auto", "label": "Go ahead"}]}
-SMALL_QUESTION = {"id": "A-WATER-1", "ask": "Is the bed watered by hand?", "why": "It decides whether a hose check is needed",
+                "options": [{"id": "ask", "label": "Ask me first", "means": "A release waits for you."},
+                            {"id": "auto", "label": "Go ahead", "means": "A release goes out without asking."}]}
+SMALL_QUESTION = {"id": "A-WATER-1", "ask": "Is the bed watered by hand?", "why": "It decides whether a hose check is needed", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation.",
                   "best_guess": "By hand", "priority": "helpful"}
 
 

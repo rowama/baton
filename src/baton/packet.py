@@ -39,7 +39,7 @@ from typing import Any
 
 from . import groups, refs, reviews, tailoring, versions
 from .data import read_text
-from .models import Event, FindingsGate, Group, HumanGate, ReviewGate, ScriptGate, Step, WorkerProfile, recorded_questions
+from .models import LAYERED, Event, FindingsGate, Group, HumanGate, ReviewGate, ScriptGate, Step, WorkerProfile, recorded_questions
 from .recipe import LoadedRecipe
 from .routing import requirement_gaps
 from .runner_tools import DEFAULT_TOOL_CALLS
@@ -734,9 +734,7 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
         "- The output schema and required artifacts apply only to `completed` results. For `blocked` or `failed`,",
         "  return partial `output` or `{}` and list no artifacts. The result envelope, protocol and packet hash",
         "  must still be valid. An unanswered owner choice is `blocked`; never invent a decision to satisfy the schema.",
-        "- Each question is `{\"id\", \"ask\", \"why\", \"best_guess\"?, \"options\"?: [{\"id\", \"label\"}], \"multi_select\"?,",
-        "  \"priority\"?: \"needed\" | \"helpful\"}`, written in the owner's terms (never this process's vocabulary).",
-        "  Infer what you reasonably can and offer it as `best_guess`; ask only what you cannot infer.",
+        *QUESTION_RULES,
         "- Report friction with the process itself in `process_feedback`.",
         "",
     ]
@@ -755,6 +753,19 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
 # ---------------------------------------------------------------------------
 # Hashing and the packet directory
 # ---------------------------------------------------------------------------
+
+
+#: How a worker writes a question for the owner (§7.2; Decision 0198); the API runner's prompt says the same.
+QUESTION_RULES = [
+    "- Each question is `{\"id\", \"ask\", \"why\", \"brief\", \"best_guess\"?, \"options\"?: [{\"id\", \"label\", \"means\"}],",
+    "  \"multi_select\"?, \"priority\"?: \"needed\" | \"helpful\"}`, written in the owner's terms (never this process's",
+    "  vocabulary). Infer what you reasonably can and offer it as `best_guess`; ask only what you cannot infer.",
+    "- `ask` is the question in one line; `why` is one line on what the answer changes.",
+    "- `brief` is required on every question: an executive summary of about 60 to 150 words, in plain text, that",
+    "  lets an owner who is not an expert decide with confidence: what the answer decides, what each option means in",
+    "  practice with a concrete example, what each costs or gives up, and which you recommend and why.",
+    "- Each option's `means` says in one or two sentences what choosing it leads to.",
+]
 
 
 def packet_digest(manifest: dict[str, Any], files: dict[str, str]) -> str:
@@ -1192,6 +1203,7 @@ def build_packet(
         program = loaded.programs[node.program]
         manifest["program"] = {"id": program.id, "sha256": program.sha256, "lock_sha256": program.lock_sha256}
     else:
+        manifest["questions"] = LAYERED  # questions carry a brief and option meanings (§7.1; Decision 0198, item 7)
         files["INSTRUCTIONS.md"] = render_instructions(node, prompt or "", manifest, inputs, schema).encode("utf-8")
     manifest["packet_sha256"] = packet_digest(manifest, {k: hashlib.sha256(v).hexdigest() for k, v in files.items()})
 

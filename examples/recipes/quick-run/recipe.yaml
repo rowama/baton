@@ -1,5 +1,5 @@
 id: quick-run
-version: 1
+version: 2
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Produce one document good enough to use, quickly, by following a guide (a lean business plan, a procedure, a charter), instead of running a full process.

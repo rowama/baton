@@ -18,9 +18,9 @@ from test_groups import HIGH, begin, ids, run_step, slice_recipe, start_run, sto
 
 pytestmark = pytest.mark.not_slow("in-process engine calls, under 1 s each")
 
-GUESSES = [{"id": "A-VER-1", "ask": "May the first version number go up without asking you?", "why": "Sets when a release waits for you",
+GUESSES = [{"id": "A-VER-1", "ask": "May the first version number go up without asking you?", "why": "Sets when a release waits for you", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation.",
             "best_guess": "Ask before the first number; the others go up on their own"},
-           {"id": "A-GAP-1", "ask": "What may happen to a check nobody ran?", "why": "Sets how unchecked work is handled",
+           {"id": "A-GAP-1", "ask": "What may happen to a check nobody ran?", "why": "Sets how unchecked work is handled", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation.",
             "best_guess": "You check it, push it to a named later piece, or accept the risk", "priority": "helpful"}]
 
 

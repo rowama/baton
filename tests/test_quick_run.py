@@ -35,7 +35,7 @@ def test_quick_run_ships_with_one_step_and_its_roles():
     assert {i.name: (i.from_, i.required) for i in step.inputs} == {
         "title": ("run.inputs.title", True), "request": ("run.inputs.request", True),
         "guide": ("project.guide", True), "context": ("project.context", False)}
-    assert load_recipe(QUICK).recipe.ref == "quick-run@1"
+    assert load_recipe(QUICK).recipe.ref == "quick-run@2"
     assert r.defaults.max_attempts == 3  # attempts bounded as for any step
 
 

@@ -201,7 +201,7 @@
         "runs": [
           {
             "part": "setup",
-            "recipe": "fit-check@5",
+            "recipe": "fit-check@6",
             "run": "<run1>"
           },
           {
@@ -344,7 +344,7 @@
     "runs": [
       {
         "part": "setup",
-        "recipe": "fit-check@5",
+        "recipe": "fit-check@6",
         "run": "<run1>"
       },
       {

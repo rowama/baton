@@ -69,23 +69,27 @@ Every input is included below. Reply with ONE JSON object and nothing else:
  "output": <an object matching the output schema>,
  "artifacts": {"<declared artifact name>": "<full text of the artifact>"},
  "notes": "<short notes for the record>",
- "questions_for_human": [<{"id", "ask", "why", "best_guess"?, "options"?: [{"id", "label"}], "multi_select"?, "priority"?: "needed" | "helpful"}>]}
+ "questions_for_human": [<{"id", "ask", "why", "brief", "best_guess"?, "options"?: [{"id", "label", "means"}], "multi_select"?, "priority"?: "needed" | "helpful"}>]}
 Use "blocked" with questions_for_human when only the owner can answer something you cannot go on
 without, "failed" when you cannot do the step. A "completed" result may also list questions_for_human
 for choices you made on a reasonable guess that the owner should confirm, your guess as best_guess.
-Ask in the owner's terms; offer a best guess for anything you can infer.
+Ask in the owner's terms; offer a best guess for anything you can infer. Every question has a "brief"
+(what the answer decides, what each option means with an example, what each costs, and which you recommend
+and why, in 60 to 150 words) and every option a "means" (what choosing it leads to), as the instructions say.
 Never guess around a mismatch: report it."""
 
 
 QUESTION_SCHEMA = {
     "type": "object",
     "properties": {
-        "id": {"type": "string"}, "ask": {"type": "string"}, "why": {"type": "string"}, "best_guess": {"type": "string"},
-        "options": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"}},
-                                               "required": ["id", "label"], "additionalProperties": False}},
+        "id": {"type": "string"}, "ask": {"type": "string"}, "why": {"type": "string"}, "brief": {"type": "string"},
+        "best_guess": {"type": "string"},
+        "options": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"},
+                                                                               "means": {"type": "string"}},
+                                               "required": ["id", "label", "means"], "additionalProperties": False}},
         "multi_select": {"type": "boolean"}, "priority": {"type": "string", "enum": ["needed", "helpful"]},
     },
-    "required": ["id", "ask", "why"],
+    "required": ["id", "ask", "why", "brief"],  # Decision 0198, item 1
     "additionalProperties": False,
 }
 
@@ -100,11 +104,13 @@ When you are done, call the tool `finish` exactly once. Its arguments are your r
  "output": <an object matching the output schema>,
  "artifacts": {"<declared artifact name>": "<full text of the artifact>"},
  "notes": "<short notes for the record>",
- "questions_for_human": [<{"id", "ask", "why", "best_guess"?, "options"?: [{"id", "label"}], "multi_select"?, "priority"?: "needed" | "helpful"}>]}
+ "questions_for_human": [<{"id", "ask", "why", "brief", "best_guess"?, "options"?: [{"id", "label", "means"}], "multi_select"?, "priority"?: "needed" | "helpful"}>]}
 Use "blocked" with questions_for_human when only the owner can answer something you cannot go on
 without, "failed" when you cannot do the step. A "completed" result may also list questions_for_human
 for choices you made on a reasonable guess that the owner should confirm, your guess as best_guess.
-Ask in the owner's terms; offer a best guess for anything you can infer.
+Ask in the owner's terms; offer a best guess for anything you can infer. Every question has a "brief"
+(what the answer decides, what each option means with an example, what each costs, and which you recommend
+and why, in 60 to 150 words) and every option a "means" (what choosing it leads to), as the instructions say.
 Never guess around a mismatch: report it."""
 
 #: Replies without a tool call the loop answers with a reminder to call ``finish`` before it gives up.

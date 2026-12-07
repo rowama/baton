@@ -96,7 +96,7 @@ def test_answers_to_open_questions_and_free_answers_are_both_recorded(store, tmp
     base = f"shape/{inst}"
     run_step(ctx, f"{base}/i1/outline", {"o": 1})
     p = begin(ctx, f"{base}/i1/design")
-    asks = [{"id": "A-VER-1", "ask": "Ask before a major version?", "why": "who decides majors", "best_guess": "yes"}]
+    asks = [{"id": "A-VER-1", "ask": "Ask before a major version?", "why": "who decides majors", "best_guess": "yes", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation."}]
     write_result(p, {"stages": ["S1"]}, artifacts={"design_doc": ("design.md", DOC1)}, questions_for_human=asks)
     engine.submit(ctx, f"{base}/i1/design")
     run_step(ctx, f"{base}/i1/audit", HIGH)

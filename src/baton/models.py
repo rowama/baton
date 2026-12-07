@@ -498,6 +498,7 @@ class ResultDisposition(_Strict):
 class QuestionOption(_Strict):
     id: str = Field(min_length=1)
     label: str = Field(min_length=1)
+    means: str | None = None  # what choosing it leads to, in the owner's terms (Decision 0198, item 1)
 
 
 class Question(_Strict):
@@ -506,6 +507,7 @@ class Question(_Strict):
     id: str = Field(min_length=1)
     ask: str = Field(min_length=1)
     why: str = ""
+    brief: str | None = None  # the executive summary in the owner's terms (Decision 0198, item 1)
     best_guess: str | None = None
     options: list[QuestionOption] = Field(default_factory=list)
     multi_select: bool = False
@@ -540,6 +542,23 @@ def normalize_questions(raw: Any) -> list[dict[str, Any]]:
         opt_ids = [o["id"] for o in q.get("options", [])]
         if len(set(opt_ids)) != len(opt_ids):
             raise ValueError(f"question {q['id']}: option ids are not unique")
+    return out
+
+
+#: The question format a packet asks for in its manifest's ``questions`` field (§7.1; Decision 0198, item 7).
+LAYERED = "layered"
+
+
+def layered_problems(questions: list[dict[str, Any]]) -> list[str]:
+    """Where normalized questions miss what a ``layered`` packet asks for: a ``brief`` on each, ``means`` on each option."""
+    out = []
+    for q in questions:
+        if not str(q.get("brief") or "").strip():
+            out.append(f"questions_for_human {q['id']}: `brief` is required: what the answer decides, what each option "
+                       "means in practice, what each costs, and which you recommend and why, in the owner's terms")
+        missing = [o["id"] for o in q.get("options") or [] if not str(o.get("means") or "").strip()]
+        if missing:
+            out.append(f"questions_for_human {q['id']}: options {', '.join(missing)} need `means`: what choosing it leads to")
     return out
 
 
