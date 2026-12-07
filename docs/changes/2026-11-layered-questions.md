@@ -1,7 +1,7 @@
 ---
 id: 2026-11-layered-questions
 title: "Every question the owner is asked has a short form and a full brief, and is held one at a time in the most interactive way the client allows"
-status: proposed
+status: in-progress
 level: standard
 decisions: ["0049", "0169", "0170", "0171", "0184", "0194", "0197", "0198"]
 touches: [design/packets.md, design/workers.md, design/director-interface.md, design/recipes.md, design/testing.md]
@@ -126,3 +126,10 @@ Answered by the owner on 2026-12-06, all as suggested ("All as suggested."; Deci
 - **Review:** clean
 - **Accepted:** pending: the owner sees it in Slice 2's conversation
 - **Repair:** the full suite on the slice commit was red in two tests. `test_conversation.py::test_blocked_step_lists_structured_questions_and_labelled_options` still expected an option without its `means`; fixed in `2026-11-layered-questions: repair Slice 1, a test expects option meanings`. `test_harness_tools.py::test_absent_on_every_profile_escalates_at_once` passed alone three times: it ran while the quick gate loaded the machine, a timing flake not caused by this slice.
+
+### Slice 2: the Director holds questions the owner's way
+
+- **Commit:** `2026-11-layered-questions: Slice 2, the Director holds questions the owner's way`
+- **Summary:** The Director skill (and its text in §13.3) gains *Holding questions*: one at a time with its place, the brief beside it or one word away per `questions:`, the client's native widget or one question per chat message with *more*, *skip*, *back*, *list*, *done*, the page offered once, side discussions that keep the place, stopping part way without losing answers or recording guesses, and `detail: null` sent to the expert who owns the material; *Answering requests* points to the hints, and *Before you ask* gains **Depth**. Both communication defaults carry a `questions:` line (`full`, `terse`) and the rules; §13.6 says so, and §13.8 gains *Questions held one at a time* and the review's question failures; §17 lists them; the live test's scripted questions carry briefs and its docstring the checks. Keeping a mid-set switch is done by telling the owner the line to change: the skill's hard rule keeps the Director out of `.baton/`, so it never edits `communication.md` itself. Manual: `user/answer-questions-and-decide.md` (*How questions come*: the two forms, the replies, side discussions, stopping part way), `user/how-you-want-to-be-told.md` (*How much explanation comes with a question*), anchors added. Tests: `tests/test_layered_questions.py` (the skill's rules and **Depth**, the defaults' settings); the skill-equals-design test covers the copy.
+- **Review:** clean
+- **Accepted:** pending: the owner's next conversation with questions

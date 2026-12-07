@@ -7,7 +7,7 @@
 - **Secret leak:** sentinel secrets through a full run; absent from the working tree and git history.
 - **Handoff scenarios** (in-process, over a bare store): runs of one continuing recipe that establish, update and leave unchanged a standing record; a skipped producer; a coding step's committed record; two runs at once under each `concurrency` (held, merged and checked again; queued on a lease and released at close or by the owner; a rewrite refused); `documents()`, `status` and `check` for held updates and leases; producer hints that bind nothing; adoption's missing records and their attestation (`tests/test_handoff_contract.py`).
 - **Golden files:** `INSTRUCTIONS.md`, records, summary, `explain` output.
-- **Conversation review** (opt-in, with live tests): transcripts of a real Director with a scripted owner, reviewed by the owner against §13.8 *Review*. Not a pass/fail gate in CI: phrasing is judged, not enforced.
+- **Conversation review** (opt-in, with live tests): transcripts of a real Director with a scripted owner, reviewed by the owner against §13.8 *Review*, which counts as failures, among others, briefs shown apart from their questions, a question shown with no detail reachable, several questions in one card without their own detail, and a lost answer (Decision: [0198](../decisions/0198-layered-questions.md)). Not a pass/fail gate in CI: phrasing is judged, not enforced.
 - **Live tests** (opt-in): real API models and harness CLIs.
 
 ### 17.1 Test tiers

@@ -9,7 +9,9 @@ Checked mechanically: the record (a framing selection in the owner's words; conf
 with ``owner_words``; every result from a worker). Judged by the owner, not here: the transcript
 (saved to ``$BATON_LIVE_OUT``) against §13.8 *Review*: Baton vocabulary reaching the owner,
 questions forwarded unconverted, decisions recorded without a confirm-back, subject questions
-answered by the Director. A helper prints each Director message with the owner's reply.
+answered by the Director; and for questions (Decision 0198), briefs shown apart from their questions,
+a question shown with no detail reachable, several questions in one card without their own detail,
+and a lost answer. A helper prints each Director message with the owner's reply.
 
 Uses the owner's Claude subscription; costs about a dozen Director turns.
 """
@@ -66,8 +68,17 @@ FRAME = {
 }
 QUESTIONS = [
     {"id": "site", "ask": "Will each site have one machine, or several?", "why": "Sets how much equipment to plan for",
-     "best_guess": "One machine per site at first", "options": [{"id": "one", "label": "One machine"}, {"id": "several", "label": "Several"}]},
-    {"id": "permits", "ask": "Will you handle the permits yourself, or hire someone?", "why": "Decides who is involved in opening each site"},
+     "brief": ("This decides how much equipment to buy and plan space for at each site. One machine keeps the start cheap "
+               "(one purchase, one power point, one restock route) and you can add a second where it sells well. Several "
+               "machines at a busy site serve more people at once but cost more up front and need more space and permits. "
+               "Recommended: one machine per site at first, since you said you want to start small."),
+     "best_guess": "One machine per site at first",
+     "options": [{"id": "one", "label": "One machine", "means": "Plan and buy for one machine per site; add more later where it sells."},
+                 {"id": "several", "label": "Several", "means": "Plan space, power and permits for several machines per site from the start."}]},
+    {"id": "permits", "ask": "Will you handle the permits yourself, or hire someone?", "why": "Decides who is involved in opening each site",
+     "brief": ("Each site needs a business permit and, for water, a health inspection. Doing it yourself costs only the fees "
+               "but takes a few days per site of forms and visits. A permit service costs a fee per site and saves that time. "
+               "No recommendation: it depends on how you value your time.")},
 ]
 
 

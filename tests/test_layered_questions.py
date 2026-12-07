@@ -166,3 +166,25 @@ def test_shipped_recipes_point_to_the_question_rules(name, prompt, new, old):
     assert "your instructions' result rules" in text and "`brief`" in text
     frozen = load_recipe(FIXTURES / old)
     assert frozen.recipe.ref == f"{name}@{int(new.rsplit('@', 1)[1]) - 1}"
+
+
+# -- Slice 2: the Director holds questions the owner's way ----------------------
+
+
+def test_the_director_skill_holds_questions_one_at_a_time_with_their_detail():
+    skill = (ROOT / "skills" / "baton-director" / "SKILL.md").read_text(encoding="utf-8")
+    hold = skill[skill.index("## Holding questions"):skill.index("## Two perspectives")]
+    for rule in ('its place ("3 of 7")', "Never write several briefs and then ask their questions together",
+                 "never put several questions in one card unless each carries its own detail",
+                 "*Explain more*, *Skip for now* and *Back*", "*more*, *skip*, *back*, *list*, *done*",
+                 "offer the page once, in one line", "Never open it unasked", '"Back to question 4 of 7"',
+                 "no guess is recorded as theirs", "`detail: null` means the worker gave no brief",
+                 "Never write a brief yourself", "`questions: full`", "`questions: terse`"):
+        assert rule in hold, rule
+    assert "- **Depth:** can the owner get the whole picture of this question without leaving it" in skill
+
+
+@pytest.mark.parametrize("name, setting", [("communication.md", "full"), ("communication-operator.md", "terse")])
+def test_each_communication_default_says_how_questions_come(name, setting):
+    text = (ROOT / "defaults" / name).read_text(encoding="utf-8")
+    assert f"\nquestions: {setting}\n" in text and "## Questions" in text

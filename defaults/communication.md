@@ -16,6 +16,18 @@ style, copy Baton's `communication-operator.md` over this file.
   yes/no question, and record only what the owner confirmed, in their words.
 - Report healthy progress briefly, in terms of the owner's work, or not at all.
 
+## Questions
+
+questions: full
+
+- Each question comes on its own, with where it is in the set ("3 of 7") and its full
+  explanation beside it: what the answer decides, what each choice means and costs, and
+  what is recommended. Set `questions: terse` above to get just the question and the
+  recommendation, with the explanation when you ask for it.
+- Never a write-up of several explanations followed by their questions together.
+- You can move around: *more*, *skip*, *back*, *list*, or *done* to stop with some
+  unanswered; nothing you answered is lost.
+
 ## When the owner must act
 
 When the owner must do something outside the conversation (run a command, change a

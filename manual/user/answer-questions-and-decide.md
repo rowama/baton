@@ -11,7 +11,26 @@ related: [user.what-is-baton, user.how-you-want-to-be-told, user.check-on-your-w
 
 When work needs you, your assistant asks in plain words. Answer in your own words. It then says back what it understood, and records it only when you confirm. You can take as long as you like: the work waits.
 
-A question usually comes with the reason it matters and a best guess, so often all you need to say is "yes" or "not quite, because...".
+A question usually comes with the reason it matters and a best guess, so often all you need to say is "yes" or "not quite, because...". Every question also has a fuller explanation: see [how questions come](#how-questions-come).
+
+## How questions come {#how-questions-come}
+
+Your assistant asks one question at a time and says where you are ("question 3 of 7"). Each question has two forms: the short question, and a fuller explanation written by whoever asked it: what your answer decides, what each choice means for your work (with an example), what each costs or gives up, and which one is recommended and why. By default you see the explanation with each question; in the terse style you see the short question and the recommendation, and the explanation when you ask (see [how you want to be told](user.how-you-want-to-be-told#questions)). You are never handed a pile of explanations first and the questions afterwards.
+
+Where your assistant's app has buttons or cards for questions, each question gets its own, with **Explain more**, **Skip for now** and **Back**. In plain chat you can reply:
+
+| Reply | What happens |
+|---|---|
+| a number, or your own words | That is your answer to this question. |
+| *more* | The full explanation of this question. |
+| *skip* | Leave it for now and go to the next one. |
+| *back* | Go back to the previous question. |
+| *list* | Every question in the set, with the ones you have answered marked. |
+| *done* | Stop here. Your assistant reads back what you answered and lists what is left. |
+
+If you want to talk a question through, do: your assistant answers or asks an expert, then picks up where you were ("Back to question 4 of 7"), with your earlier answers kept. With two or more questions, it may offer a page where you can move freely between them; you can stay in the chat.
+
+If you stop with questions unanswered, nothing you answered is lost. Answers to [best guesses](#best-guesses) are recorded as they are. Where the work cannot go on without the rest, it stays paused on them; your assistant can offer the recommended answers for the rest, and records them only if you say yes, or, if you want the work to go on without them, records what you answered.
 
 ## The choices you may be offered {#the-choices}
 

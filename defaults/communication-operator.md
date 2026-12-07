@@ -12,6 +12,15 @@ the project: edit it to suit how you want to be told things.
 
 With nothing for the owner to do, write one line: "No action needed."
 
+## Questions
+
+questions: terse
+
+- One question at a time, with its place ("3 of 7"), the question and the
+  recommendation; the full explanation on *more*. Set `questions: full` to see it
+  with every question.
+- Never several explanations followed by their questions together.
+
 ## Rules
 
 - **Placeholders** are never valid shell syntax: write `PASTE_TOKEN_HERE`, never `$TOKEN`.
