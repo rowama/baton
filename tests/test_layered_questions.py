@@ -188,3 +188,88 @@ def test_the_director_skill_holds_questions_one_at_a_time_with_their_detail():
 def test_each_communication_default_says_how_questions_come(name, setting):
     text = (ROOT / "defaults" / name).read_text(encoding="utf-8")
     assert f"\nquestions: {setting}\n" in text and "## Questions" in text
+
+
+# -- Slice 3: drafts (Decision 0198, item 4) -----------------------------------
+
+
+def _answer_file(tmp_path: Path, name: str, doc: dict) -> str:
+    f = tmp_path / name
+    f.write_text(json.dumps(doc), encoding="utf-8")
+    return str(f)
+
+
+def _events(project: Path, run: str) -> list[dict]:
+    return [json.loads(x) for x in (project / ".baton" / "runs" / run / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+
+
+@pytest.mark.slow
+def test_a_draft_keeps_confirmed_answers_without_deciding(tmp_path):
+    from test_conversation import QUESTIONS, fresh, manual, status
+    from projectkit import FIT_INPUTS
+
+    cli, project = fresh(tmp_path)
+    run = cli.run("start", "fit-check", "--inputs", json.dumps(FIT_INPUTS))["run_id"]
+    manual(cli, project, run, "describe", None, status="blocked", questions_for_human=QUESTIONS)
+    rid = status(cli, run)["pending_decisions"][0]["request_id"]
+    before = len(_events(project, run))
+    site = _answer_file(tmp_path, "a.json", {"values": {"site": "One machine per site at first"}})
+    assert cli.run("answer", rid, "--draft", "--file", site, expect=1)["error"] == "answer.note_required"
+    out = cli.run("answer", rid, "--draft", "--file", site, "--note", "One machine to start, yes.")
+    assert out["draft"]["values"] == {"site": "One machine per site at first"} and out["draft"]["choice"] == "retry"
+    hours = _answer_file(tmp_path, "b.json", {"values": {"hours": "Daytime only"}, "words": {"hours": "Days only."}})
+    cli.run("answer", rid, "--draft", "--file", hours, "--note", "Days only. Right.")
+    draft = cli.run("interaction", rid)["draft"]
+    assert draft["values"] == {"site": "One machine per site at first", "hours": "Daytime only"}
+    assert draft["words"] == {"site": "One machine to start, yes.", "hours": "Days only."}
+    assert draft["asks"]["site"] == QUESTIONS[0]["ask"]
+    assert len(_events(project, run)) == before  # no decision, no event
+    assert status(cli, run)["pending_decisions"][0]["request_id"] == rid  # still open, same request
+    bad = _answer_file(tmp_path, "c.json", {"values": {"nope": "x"}})
+    assert cli.run("answer", rid, "--draft", "--file", bad, "--note", "x", expect=1)["error"] == "answer.invalid"
+    out = cli.run("answer", rid, "--draft", "--clear", "hours", "--note", "Leave the hours for now.")
+    assert out["draft"]["values"] == {"site": "One machine per site at first"}
+
+
+@pytest.mark.slow
+def test_a_draft_carries_over_to_a_changed_request_and_answered_fields_leave_it(tmp_path):
+    from test_conversation import GOOD_PROFILE, QUESTIONS, fresh, manual
+    from projectkit import FIT_INPUTS
+
+    cli, project = fresh(tmp_path)
+    run = cli.run("start", "fit-check", "--inputs", json.dumps(FIT_INPUTS))["run_id"]
+    manual(cli, project, run, "describe", GOOD_PROFILE, questions_for_human=QUESTIONS[:2])
+    (r1,) = [r for r in cli.run("interactions", "--run", run)["requests"] if r["kind"] == "open_questions"]
+    permits = _answer_file(tmp_path, "p.json", {"values": {"permits": "I will handle them"}})
+    cli.run("answer", r1["id"], "--draft", "--file", permits, "--note", "I'll do the permits myself. Yes.")
+    site = _answer_file(tmp_path, "s.json", {"choice": "answer", "values": {"site": "One machine per site at first"}})
+    cli.run("answer", r1["id"], "--file", site, "--note", "One machine to start, yes.")
+    (r2,) = [r for r in cli.run("interactions", "--run", run)["requests"] if r["kind"] == "open_questions"]
+    assert r2["id"] != r1["id"]  # what is still asked changed
+    draft = cli.run("interaction", r2["id"])["draft"]
+    assert draft["values"] == {"permits": "I will handle them"} and draft["carried_from"] == r1["id"]
+    assert draft["words"] == {"permits": "I'll do the permits myself. Yes."}
+    cli.run("answer", r2["id"], "--file", _answer_file(tmp_path, "q.json", {"choice": "answer", "values": draft["values"]}),
+            "--note", "I'll do the permits myself. Yes.")
+    assert not list((project / ".baton" / "runs" / run / "drafts").glob("*.json"))  # answered: nothing left to carry
+
+
+def test_carry_over_needs_the_same_question(tmp_path):
+    req = {"id": "ir_new", "ref": "describe", "kind": "blocked", "choices": [{"decision": "retry", "label": "x", "effect": "e", "answer": {
+        "schema": {"type": "object", "properties": {"site": {"type": "string", "title": "How many machines per site?"},
+                                                    "hours": {"type": "string", "title": "Should machines run around the clock?"}}},
+        "prefill": {}, "renderable": True}}]}
+    old = {"request": "ir_old", "ref": "describe", "kind": "blocked", "choice": "retry", "saved": "2026-12-07T10:00:00Z",
+           "values": {"site": "One", "hours": "Days"}, "words": {"site": "w1", "hours": "w2"},
+           "asks": {"site": "Will each site be one machine, or several?", "hours": "Should machines run around the clock?"}}
+    (tmp_path / "drafts").mkdir()
+    (tmp_path / "drafts" / "ir_old.json").write_text(json.dumps(old), encoding="utf-8")
+    carried = interactions.draft_for(tmp_path, req)
+    assert carried["values"] == {"hours": "Days"} and carried["carried_from"] == "ir_old"  # site's question changed
+
+
+def test_the_director_keeps_answers_as_a_draft_and_starts_from_one():
+    skill = (ROOT / "skills" / "baton-director" / "SKILL.md").read_text(encoding="utf-8")
+    hold = skill[skill.index("## Holding questions"):skill.index("## Two perspectives")]
+    assert 'answer <id> --draft --file <file> --note "<owner\'s words>"' in hold
+    assert "start from `draft` in `interaction <id>`" in hold and "never ask again what it holds" in hold

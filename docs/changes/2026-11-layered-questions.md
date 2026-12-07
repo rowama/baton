@@ -134,3 +134,10 @@ Answered by the owner on 2026-12-06, all as suggested ("All as suggested."; Deci
 - **Review:** clean
 - **Accepted:** pending: the owner's next conversation with questions
 - **Repair:** the full suite on the slice commit was red in `test_conversation.py::test_communication_defaults`, which pins the operator style byte for byte; it now pins everything but the Questions section Decision 0198 adds (`2026-11-layered-questions: repair Slice 2, the operator style pin allows its Questions section`).
+
+### Slice 3: drafts
+
+- **Commit:** `2026-11-layered-questions: Slice 3, drafts`
+- **Summary:** `answer <id> --draft` (MCP `answer(..., draft)`, `--clear <field>`) keeps the owner's confirmed values on an open request without deciding it, in `.baton/runs/<run>/drafts/<request>.json`, merged, checked with nothing required, with the owner's words; no decision, no event (`engine.Api.draft`; `interactions.save_draft`). `interaction <id>` returns `draft`; a changed request (same ref, new id) carries over the newest draft's values whose field keeps the same title (`carried_from`). An answer takes the answered fields out of the ref's drafts and removes empty ones, so only what is still unanswered carries over (`clear_drafts`). The interaction format gains `draft` (`formats/baton-interaction-1.schema.json`). Skill and §13.3: keep each confirmed answer as a draft, start from one; §13.1 (drafts), §13.8 (drafts on the owner's side of the confirm-back seam; stopping part way). Manual: `reference/commands.md` (regenerated: `--draft`, `--clear`), `admin/director-commands.md` (the draft row), `user/answer-questions-and-decide.md` (nothing answered is lost). Tests: `tests/test_layered_questions.py` (a draft needs the owner's words, merges, is returned, records no event, refuses a value that does not fit, clears a field; carries over to a changed open-questions request and leaves with the answer; carry-over needs the same question; the skill's draft rules).
+- **Review:** clean
+- **Accepted:** pending: the owner's next conversation with questions

@@ -30,7 +30,7 @@ Where your assistant's app has buttons or cards for questions, each question get
 
 If you want to talk a question through, do: your assistant answers or asks an expert, then picks up where you were ("Back to question 4 of 7"), with your earlier answers kept. With two or more questions, it may offer a page where you can move freely between them; you can stay in the chat.
 
-If you stop with questions unanswered, nothing you answered is lost. Answers to [best guesses](#best-guesses) are recorded as they are. Where the work cannot go on without the rest, it stays paused on them; your assistant can offer the recommended answers for the rest, and records them only if you say yes, or, if you want the work to go on without them, records what you answered.
+If you stop with questions unanswered, nothing you answered is lost: your assistant keeps what you confirmed as a draft, so whoever picks the conversation up later, or the page, starts from your answers, even if the work asks again. Answers to [best guesses](#best-guesses) are recorded as they are. Where the work cannot go on without the rest, it stays paused on them; your assistant can offer the recommended answers for the rest, and records them only if you say yes, or, if you want the work to go on without them, records what you answered.
 
 ## The choices you may be offered {#the-choices}
 

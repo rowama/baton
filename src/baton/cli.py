@@ -812,6 +812,8 @@ def answer(
     attach: Annotated[Optional[list[str]], typer.Option("--attach", help="A person's step: a file it asks for, as <name>=<path> (repeat).")] = None,
     template: Annotated[bool, typer.Option("--template", help="Write an answer file to fill in (answer-<id>.yaml, or --out) and record nothing.")] = False,
     out_path: Annotated[Optional[Path], typer.Option("--out", help="With --template: where to write the answer file.")] = None,
+    draft: Annotated[bool, typer.Option("--draft", help="Keep the confirmed answers on the request without deciding it; interaction shows them.")] = False,
+    clear: Annotated[Optional[list[str]], typer.Option("--clear", help="With --draft: a field to take out of the draft (repeat).")] = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Answer an open request: checked against it, then recorded as decide or submit would record it."""
@@ -837,6 +839,13 @@ def answer(
             _fail(as_json, EXIT_USAGE, "answer.invalid", f"--attach takes <name>=<path>, got {a!r}")
         ans = {**ans, "artifacts": {**(ans.get("artifacts") or {}), name: fpath}}
 
+    if draft:
+        if attach:
+            _fail(as_json, EXIT_USAGE, "answer.invalid", "--draft keeps values only; attach the files with the answer itself")
+        got = _call(as_json, lambda: _api().draft(request, ans, note, via=via, clear=clear))
+        kept = got["draft"].get("values") or {}
+        _done(got, as_json, f"Draft kept for {request}: {', '.join(kept) or 'nothing (cleared)'}. Nothing is recorded until the answer.", EXIT_OK)
+        return
     out = _call(as_json, lambda: _api().answer(request, ans, note, via=via))
     if out.get("outcome") == "selected":
         _done(out, as_json, f"Framing {out['framing']}: selected {', '.join(out['selected']) or 'nothing'} ({out['decision_id']}); {out['state']}")

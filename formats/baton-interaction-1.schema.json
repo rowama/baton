@@ -124,6 +124,10 @@
       },
       "type": "array"
     },
+    "draft": {
+      "description": "Answers the owner confirmed but has not decided yet (answer --draft): {request, ref, kind, choice?, values, words, asks, via, saved, carried_from?}; a renderer starts from them",
+      "type": "object"
+    },
     "extensions": {
       "description": "extensions.<renderer kind>: ignored by every other renderer",
       "type": "object"

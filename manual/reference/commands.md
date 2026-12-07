@@ -53,6 +53,8 @@ Explained in the manual: [Answer questions and decide](user.answer-questions-and
 | `--attach <str>` | A person's step: a file it asks for, as `<name>`=`<path>` (repeat). |
 | `--template` | Write an answer file to fill in (answer-`<id>`.yaml, or --out) and record nothing. |
 | `--out <path>` | With --template: where to write the answer file. |
+| `--draft` | Keep the confirmed answers on the request without deciding it; interaction shows them. |
+| `--clear <str>` | With --draft: a field to take out of the draft (repeat). |
 | `--json` | Machine-readable output. |
 
 ## baton ask-sme {#baton-ask-sme}

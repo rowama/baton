@@ -5508,7 +5508,26 @@ class Api:
         rid, req, _ = self._find_request(request_id, run_id)
         if item is not None:
             return ia.fetch(self._ctx(rid), req, item)
-        return req
+        draft = ia.draft_for(self._ctx(rid).run_dir, req)
+        return {**req, "draft": draft} if draft else req
+
+    def draft(self, request_id: str, answer: dict[str, Any], note: str = "", *, via: str | None = None,
+              run_id: str | None = None, clear: list[str] | None = None) -> dict[str, Any]:
+        """Keep confirmed answers on an open request without deciding it (``answer --draft``; Decision 0198, item 4).
+        Merged into the request's draft, less the fields in ``clear``, checked with nothing required; records no
+        decision and no event."""
+        from . import interactions as ia
+        from .supervisor import fmt
+
+        ans = ia.parse_answer(answer)
+        via = via or ans.get("via") or ia.DEFAULT_VIA
+        if ans.get("artifacts") or ans.get("partial"):
+            raise EngineError("answer.invalid", "a draft keeps values only: files and partial are for the answer itself")
+        rid, req, _ = self._find_request(request_id, run_id)
+        ctx = self._ctx(rid)
+        with self._run_lock(rid):
+            draft = ia.save_draft(ctx.run_dir, req, ans, note, via, fmt(ctx.log.clock()), clear)
+        return {"run_id": rid, "request_id": request_id, "draft": draft}
 
     def answer(self, request_id: str, answer: dict[str, Any], note: str = "", *, via: str | None = None,
                run_id: str | None = None) -> dict[str, Any]:
@@ -5525,6 +5544,15 @@ class Api:
             finally:
                 self._owner_via = None
         rid, req, p = self._find_request(request_id, run_id)
+        out = self._answer(rid, req, p, ans, note, via, request_id)
+        # What was answered leaves the drafts; what is still unanswered carries over (Decision 0198, item 4).
+        ia.clear_drafts(self._ctx(rid).run_dir, req["ref"], set(ans.get("values") or {}) if ans.get("values") else None)
+        return out
+
+    def _answer(self, rid: str, req: dict[str, Any], p: dict[str, Any] | None, ans: dict[str, Any], note: str, via: str,
+                request_id: str) -> dict[str, Any]:
+        from . import interactions as ia
+
         values = ans.get("values") or {}
         partial = bool(ans.get("partial"))
         if req["kind"] == "open_questions":  # answers to one step's open questions (Decision 0184)

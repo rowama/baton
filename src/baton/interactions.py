@@ -381,6 +381,129 @@ def check_values(schema: dict[str, Any], values: Any, *, partial: bool = False) 
         raise EngineError("answer.invalid", "the answer does not fit the request: " + "; ".join(errors))
 
 
+# ---------------------------------------------------------------------------
+# Drafts (Decision 0198, item 4): confirmed answers kept on an open request without deciding it
+# ---------------------------------------------------------------------------
+
+DRAFTS_DIR = "drafts"
+
+
+def draft_schema(req: dict[str, Any], choice: str | None) -> tuple[str | None, dict[str, Any]]:
+    """The choice a draft is for and the schema its values fit: a person's step's answer, else the named choice, else
+    the one choice that takes fields. Raises ``answer.invalid`` when the request takes no fields to draft."""
+    if req.get("answer"):
+        return None, req["answer"]["schema"]
+    with_fields = [c for c in req.get("choices") or [] if c.get("answer")]
+    if choice is not None:
+        hit = next((c for c in req.get("choices") or [] if c["decision"] == choice), None)
+        if hit is None:
+            raise EngineError("answer.invalid", f"choice must be one of {[c['decision'] for c in req.get('choices') or []]}, got {choice!r}")
+        if not hit.get("answer"):
+            raise EngineError("answer.invalid", f"{choice!r} takes no values, so there is nothing to keep as a draft")
+        return choice, hit["answer"]["schema"]
+    if len(with_fields) != 1:
+        raise EngineError("answer.invalid", "this request takes no values to keep as a draft" if not with_fields
+                          else f"name the choice the draft is for: one of {[c['decision'] for c in with_fields]}")
+    return with_fields[0]["decision"], with_fields[0]["answer"]["schema"]
+
+
+def _titles(schema: dict[str, Any]) -> dict[str, str]:
+    return {k: str(f.get("title") or k) for k, f in (schema.get("properties") or {}).items() if isinstance(f, dict)}
+
+
+def drafts_dir(run_dir: Any) -> Any:
+    return run_dir / DRAFTS_DIR
+
+
+def read_draft(run_dir: Any, request_id: str) -> dict[str, Any] | None:
+    path = drafts_dir(run_dir) / f"{request_id}.json"
+    try:
+        got = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:  # expected: most requests have no draft
+        return None
+    except (OSError, ValueError):  # expected: a damaged draft is treated as none; the owner's answers are asked again
+        return None
+    return got if isinstance(got, dict) else None
+
+
+def save_draft(run_dir: Any, req: dict[str, Any], ans: dict[str, Any], note: str, via: str, ts: str,
+               clear: list[str] | None = None) -> dict[str, Any]:
+    """Merge ``ans``'s values into the request's draft, less the fields in ``clear``, and write it; with nothing left,
+    remove it.
+    Checked against the schema with nothing required. Records no event (Decision 0198, item 4)."""
+    choice, schema = draft_schema(req, ans.get("choice"))
+    old = read_draft(run_dir, req["id"]) or carried_draft(run_dir, req) or {}
+    values = {**(old.get("values") or {}), **(ans.get("values") or {})}
+    values = {k: v for k, v in values.items() if v is not None and k not in (clear or [])}
+    check_values(schema, values, partial=True)
+    words_given = words_for(note, via) if ans.get("values") else (note or "")
+    per = {**(old.get("words") or {}), **{k: v for k, v in (ans.get("words") or {}).items() if v}}
+    for k in ans.get("values") or {}:
+        if k in values and k not in (ans.get("words") or {}):
+            per[k] = words_given  # each value keeps the owner's words it was confirmed with
+    per = {k: v for k, v in per.items() if k in values}
+    path = drafts_dir(run_dir) / f"{req['id']}.json"
+    for stale in drafts_dir(run_dir).glob("*.json") if drafts_dir(run_dir).is_dir() else []:
+        if stale != path and (read_draft(run_dir, stale.stem) or {}).get("ref") == req["ref"]:
+            stale.unlink(missing_ok=True)  # carried over into this request's draft
+    if not values:
+        path.unlink(missing_ok=True)
+        return {"request": req["id"], "ref": req["ref"], "values": {}, "words": {}, "cleared": True}
+    titles = _titles(schema)
+    draft = {"request": req["id"], "ref": req["ref"], "kind": req["kind"], **({"choice": choice} if choice else {}),
+             "values": values, "words": per, "asks": {k: titles.get(k, k) for k in values}, "via": via, "saved": ts}
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".json.tmp")
+    tmp.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+    return draft
+
+
+def carried_draft(run_dir: Any, req: dict[str, Any]) -> dict[str, Any] | None:
+    """A draft for ``req`` carried over from the newest draft of a changed request with the same ref: the answers whose
+    field is still asked, with the same question (Decision 0198, item 4). ``None`` when there is none."""
+    d = drafts_dir(run_dir)
+    if not d.is_dir():
+        return None
+    olds = [x for x in (read_draft(run_dir, p.stem) for p in d.glob("*.json")) if x and x.get("ref") == req["ref"] and x.get("request") != req["id"]]
+    if not olds:
+        return None
+    old = max(olds, key=lambda x: str(x.get("saved") or ""))
+    try:
+        choice, schema = draft_schema(req, old.get("choice"))
+    except EngineError:  # expected: the changed request takes no such fields; nothing carries over
+        return None
+    titles = _titles(schema)
+    keep = {k: v for k, v in (old.get("values") or {}).items() if k in titles and titles[k] == (old.get("asks") or {}).get(k)}
+    if not keep:
+        return None
+    return {"request": req["id"], "ref": req["ref"], "kind": req["kind"], **({"choice": choice} if choice else {}),
+            "values": keep, "words": {k: v for k, v in (old.get("words") or {}).items() if k in keep},
+            "asks": {k: titles[k] for k in keep}, "via": old.get("via"), "saved": old.get("saved"), "carried_from": old.get("request")}
+
+
+def draft_for(run_dir: Any, req: dict[str, Any]) -> dict[str, Any] | None:
+    """The request's draft, or one carried over from a changed request; ``None`` when there is none."""
+    return read_draft(run_dir, req["id"]) or carried_draft(run_dir, req)
+
+
+def clear_drafts(run_dir: Any, ref: str, answered: Any = None) -> None:
+    """After an answer for ``ref``: take the answered fields out of its drafts (every field when ``answered`` is
+    ``None``), and remove a draft left empty, so only what is still unanswered carries over."""
+    d = drafts_dir(run_dir)
+    for p in d.glob("*.json") if d.is_dir() else []:
+        got = read_draft(run_dir, p.stem) or {}
+        if got.get("ref") != ref:
+            continue
+        left = {k: v for k, v in (got.get("values") or {}).items() if answered is not None and k not in answered}
+        if not left:
+            p.unlink(missing_ok=True)
+            continue
+        got = {**got, "values": left, "words": {k: v for k, v in (got.get("words") or {}).items() if k in left},
+               "asks": {k: v for k, v in (got.get("asks") or {}).items() if k in left}}
+        p.write_text(json.dumps(got, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
 ANSWER_KEYS = {"choice", "values", "words", "partial", "via", "artifacts"}
 
 
@@ -479,6 +602,8 @@ def json_schema() -> dict[str, Any]:
                           "properties": {"name": {"type": "string"}, "required": {"type": "boolean"}, "media_type": {"type": "string"}}},
             },
             "hints": {"type": "object"},
+            "draft": {"type": "object", "description": "Answers the owner confirmed but has not decided yet (answer --draft): "
+                      "{request, ref, kind, choice?, values, words, asks, via, saved, carried_from?}; a renderer starts from them"},
             "extensions": {"type": "object", "description": "extensions.<renderer kind>: ignored by every other renderer"},
             "needs_confirmation": {"type": "boolean"},
         },

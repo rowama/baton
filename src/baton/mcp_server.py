@@ -263,14 +263,17 @@ def build_server(project: str | Path | None = None, director: str | None = None)
     @tool
     def answer(request: str, choice: str | None = None, note: str = "", values: dict[str, Any] | None = None,
                words: dict[str, str] | None = None, partial: bool = False, via: str | None = None,
-               artifacts: dict[str, str] | None = None) -> dict[str, Any]:
+               artifacts: dict[str, str] | None = None, draft: bool = False, clear: list[str] | None = None) -> dict[str, Any]:
         """Answer an open request after the owner confirmed it (note = the owner's words): the choice (none for a
         person's step), the values its fields take, the owner's words per field (words), a person's step's files as
         {name: path} (artifacts), and the renderer used (via; default conversation). Recorded as decide or submit would
-        record it; a stale request (answered, or changed since) is refused."""
+        record it; a stale request (answered, or changed since) is refused. With draft, the confirmed values are kept on the
+        request without deciding it (clear names fields to take out); interaction returns them as draft."""
         ans: dict[str, Any] = {**({"choice": choice} if choice is not None else {}), **({"values": values} if values else {}),
                                **({"words": words} if words else {}), **({"partial": True} if partial else {}),
                                **({"artifacts": artifacts} if artifacts else {})}
+        if draft:  # keep the confirmed answers without deciding (Decision 0198, item 4)
+            return t.call(lambda api: api.draft(request, ans, note, via=via, clear=clear))
         return t.call(lambda api: api.answer(request, ans, note, via=via))
 
     @tool
