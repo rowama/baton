@@ -122,8 +122,18 @@ def describe(doc: Document, root: Path) -> dict[str, Any]:
     }
 
 
-def list_documents(store: Store) -> list[dict[str, Any]]:
-    return [describe(doc, store.root) for _, doc in sorted(collect(store).items())]
+def list_documents(store: Store, *, standing: bool = False) -> list[dict[str, Any]]:
+    """Every project document; with ``standing``, a standing record (§5.1) also carries ``standing {role, recipe,
+    last_run, unchanged_since, held, lease}`` (criterion 10 of the handoff contract)."""
+    out = [describe(doc, store.root) for _, doc in sorted(collect(store).items())]
+    if standing:
+        from .handoff import records
+
+        recs = records(store)
+        for d in out:
+            if d["path"] in recs:
+                d["standing"] = recs[d["path"]]
+    return out
 
 
 def project_path(root: Path, raw: str) -> str:
@@ -145,7 +155,8 @@ def project_path(root: Path, raw: str) -> str:
         raise EngineError("document.bad_path", str(e).replace("publish target", "path")) from e
 
 
-def attest(store: Store, raw_path: str, note: str, *, actor: str = "human", recorded_by: str | None = None) -> dict[str, Any]:
+def attest(store: Store, raw_path: str, note: str, *, actor: str = "human", recorded_by: str | None = None,
+           decision_id: str | None = None) -> dict[str, Any]:
     """Record the owner's attestation of a project file (§10.4): a project decision with the file's hash.
 
     The bytes go to the project CAS, so a later binding (and any machine that
@@ -163,11 +174,12 @@ def attest(store: Store, raw_path: str, note: str, *, actor: str = "human", reco
     sha = store.project_cas.put(content)
     plog = store.project_log()
     previous = collect(store).get(rel)
-    decision_id = f"d{len(plog.events()) + 1}"
-    plog.append("human_decision", actor=actor, data={
-        "kind": "attest", "decision": "attest", "path": rel, "sha256": sha, "note": note, "decision_id": decision_id,
-        **({"recorded_by": recorded_by} if recorded_by else {}),
-    })
+    if decision_id is None:  # else the decision that attests it is recorded elsewhere (an adoption baseline's, §11.5)
+        decision_id = f"d{len(plog.events()) + 1}"
+        plog.append("human_decision", actor=actor, data={
+            "kind": "attest", "decision": "attest", "path": rel, "sha256": sha, "note": note, "decision_id": decision_id,
+            **({"recorded_by": recorded_by} if recorded_by else {}),
+        })
     media_type = guess_media_type(rel)
     plog.append("document_attested", actor=actor, data={
         "path": rel, "sha256": sha, "note": note, "decision_id": decision_id, "size": len(content),
@@ -334,6 +346,23 @@ def record_continuity_binding(ctx: Any, role: Any, entry: dict[str, Any]) -> dic
     ctx.log.append("project_input_bound", actor="runtime", data={"role": role.role, "many": role.many, "documents": [doc],
                                                                  "bound_by": "continuity"})
     return {"role": role.role, "documents": [doc], "bound_by": "continuity"}
+
+
+def record_baseline_binding(ctx: Any, role: Any, store: Store, path: str, decision_id: str) -> dict[str, Any] | None:
+    """A work-item run's standing record, attested by the adoption baseline: ``project_input_bound {bound_by: baseline,
+    decision_id}``, so the run no longer establishes it (§11.5). ``None`` when the document is not there."""
+    doc = collect(store).get(path)
+    content = accepted_bytes(store, doc.latest) if doc is not None else None
+    if doc is None or content is None:
+        return None
+    info = describe(doc, store.root)
+    sha = ctx.log.cas.put(content)
+    src = {k: v for k, v in info["source"].items() if k != "note"}
+    entry = {"path": info["path"], "sha256": sha, "accepted_sha256": info["accepted_sha256"], "version": info["version"],
+             "kind": info["kind"], "source": src, "edited_since_accepted": False, **({"media_type": info["media_type"]} if info["media_type"] else {})}
+    ctx.log.append("project_input_bound", actor="human", data={"role": role.role, "many": role.many, "documents": [entry],
+                                                               "bound_by": "baseline", "decision_id": decision_id})
+    return entry
 
 
 def bound(events: list[Any]) -> dict[str, Any]:

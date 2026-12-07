@@ -3468,6 +3468,7 @@ class Api:
                    if st.get("waiting") else {}),
                 **({"waiting_on_binding": st["waiting_on_binding"]} if st.get("waiting_on_binding") else {}),
                 **({"waiting_on_lease": st["waiting_on_lease"]} if st.get("waiting_on_lease") else {}),
+                **({"output_held": st["output_held"]} if st.get("output_held") else {}),
                 # a standing record whose producer is done but handed nothing on holds completion (§8.7)
                 **({"handoff_missing": stuck} if (stuck := [m for m in st.get("handoff_missing") or []
                                                             if m["state"] in ("passed", "imported", "skipped")]) else {}),
@@ -3578,6 +3579,11 @@ class Api:
             from . import documents
 
             roles, waiting = project_inputs_status(ctx, ready)
+            if waiting:  # another process hands on a role of that name: a hint to propose, never a binding (Decision 0196, Q10)
+                from .handoff import producer_hints
+
+                hints = {h["role"]: h["from"] for h in producer_hints(self.project, ctx.recipe, {w["role"] for w in roles if w.get("bound")})}
+                waiting = [{**w, **({"producers": hints[w["role"]]} if w["role"] in hints else {})} for w in waiting]
             project_inputs = {"project_inputs": roles, "waiting_on_binding": waiting,
                               "upstream_changes": documents.upstream_changes(self.project.store, run_id, events)}
             if ctx.recipe.recipe.continuity_kind == "continuing":  # what the run still owes the next (§8.7)
@@ -3587,6 +3593,8 @@ class Api:
                 project_inputs["handoff_missing"] = handoff.missing(ctx) if active else []
                 if active and (w := handoff.waiting(ctx)):  # a producing step behind another run's role lease (§8.9)
                     project_inputs["waiting_on_lease"] = w
+                if active and (holds := handoff.open_holds(events)):  # updates held to merge another run's newer version (§8.9)
+                    project_inputs["output_held"] = holds
                 if active and (held := handoff.held_leases(events)):
                     project_inputs["role_leases"] = [{"role": r, "step": e.step_path, "since": e.ts} for r, e in sorted(held.items())]
         from . import file_locks
@@ -5745,7 +5753,7 @@ class Api:
         each with its accepted version, the living file's hash and state (unchanged | edited | deleted)."""
         from . import documents
 
-        return {"documents": documents.list_documents(self.project.store)}
+        return {"documents": documents.list_documents(self.project.store, standing=True)}
 
     def attest(self, path: str, note: str) -> dict[str, Any]:
         """The owner's attestation of a project file (their words in ``note``): recorded with its hash, kept
@@ -6966,6 +6974,7 @@ class Api:
                 "ref": "baseline", "kind": "baseline", "decision": "establish", "note": note, "decision_id": decision_id,
                 "baseline_sha256": bsha, "recorded_by": self.recorder,
             })
+            attested = self._baseline_records(doc, runs, note, decision_id)
             applied: dict[str, Any] = {}
             for key, wctx in runs.items():
                 item = next(w for w in doc["work_items"] if w.get("key") == key)
@@ -6983,9 +6992,27 @@ class Api:
                 extra.append(self.project.root / ((doc.get("agents_md") or {}).get("path") or "AGENTS.md"))
             extra.append(bp)
             refresh(actx)
-            return {"adoption": adoption, "decision_id": decision_id, "runs": applied, "state": actx.log.state().state}
+            return {"adoption": adoption, "decision_id": decision_id, "runs": applied, "state": actx.log.state().state,
+                    **({"attested": attested} if attested else {})}
 
         return self._mutate(adoption, body, extra=extra)
+
+    def _baseline_records(self, doc: dict[str, Any], runs: dict[str, RunContext], note: str, decision_id: str) -> list[str]:
+        """The standing records the owner attested in the baseline (§11.5): each file attested under the baseline's
+        decision, and bound into each work-item run that would otherwise establish it."""
+        from . import adopt as ad, documents
+
+        out = []
+        for g in ad.records_to_attest(doc):
+            documents.attest(self.project.store, g["path"], note, recorded_by=self.recorder, decision_id=decision_id)
+            out.append(g["path"])
+            for wctx in runs.values():
+                if g["role"] in wctx.record().roles_to_establish():
+                    role = wctx.recipe.recipe.role(g["role"])
+                    if role is not None:
+                        with self._run_lock(wctx.run_id):
+                            documents.record_baseline_binding(wctx, role, self.project.store, g["path"], decision_id)
+        return out
 
     # -- continuity ---------------------------------------------------------
 

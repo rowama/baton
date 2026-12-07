@@ -827,3 +827,188 @@ def test_a_coding_step_merges_when_its_record_moved_on(store, tmp_path):
     write_result(p, {})
     assert engine.submit(b, "code").outcome == "passed"
     assert len(documents.collect(store)["docs/out/architecture.md"].versions) == 3 and b.log.state().state == "completed"
+
+
+# Slice 5: visibility, adoption and framing (criteria 10, 11, 12)
+# ---------------------------------------------------------------------------
+
+
+def _standing(store) -> dict:
+    from baton import documents
+
+    (doc,) = [d for d in documents.list_documents(store, standing=True) if d["path"] == RECORD]
+    return doc["standing"]
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_documents_show_each_standing_records_last_writer_and_unchanged_runs(store, tmp_path):
+    from baton import documents, engine
+
+    root = _keeper(tmp_path / "r")
+    one = _run(store, root, 1)
+    _submit(one, "survey")
+    _submit(one, "record", {"conventions": ("c.md", b"# v1\n")})
+    engine.decide(one, "record", "approve", "Yes.")
+    two = _run(store, root, 2)
+    _submit(two, "record", {"conventions": ("c.md", b"# v2\n")})
+    for n in (3, 4):
+        _submit(_run(store, root, n), "record", unchanged=[{"role": "conventions", "reason": "No change."}])
+    s = _standing(store)
+    assert s["role"] == "conventions" and s["recipe"] == one.recipe.recipe.ref
+    assert s["last_run"] == two.run_id and s["unchanged_since"] == 2 and s["held"] == [] and s["lease"] is None
+    plain = [d for d in documents.list_documents(store) if d["path"] == RECORD][0]
+    assert "standing" not in plain  # only documents() asks for it
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_a_held_publication_is_shown_until_it_is_merged(store, tmp_path):
+    from baton import handoff
+
+    _attest(store)
+    root = _keeper(tmp_path / "r")
+    a, b = _run(store, root, 1), _run(store, root, 2)
+    _submit(a, "record", {"conventions": ("c.md", b"# v2\n")})
+    _submit(b, "record", {"conventions": ("c.md", b"# v2 from b\n")})
+    assert _standing(store)["held"] == [{"run": b.run_id, "step": "record"}]
+    (h,) = handoff.open_holds(b.log.events())
+    assert h["role"] == "conventions" and h["current_version"] == 2 and h["current_run"] == a.run_id
+    ((code, where, message),) = handoff.check_warnings(store)
+    assert code == "document.handoff_held" and where == RECORD and b.run_id in message
+    _submit(b, "record", {"conventions": ("c.md", b"# v2\n# and b\n")})
+    assert _standing(store)["held"] == [] and handoff.open_holds(b.log.events()) == [] and handoff.check_warnings(store) == []
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_a_lease_and_its_queue_are_shown_with_how_long_each_run_waited(store, tmp_path):
+    from baton import handoff
+
+    _attest(store)
+    root = _strategy(tmp_path / "r", "serialize")
+    a, b = _run(store, root, 1), _run(store, root, 2)
+    _dispatch_leases(store, a)
+    _dispatch_leases(store, b)
+    (waited,) = _events(b, "waiting_on_lease")
+    lease = _standing(store)["lease"]
+    assert lease == {"run": a.run_id, "since": _events(a, "role_lease_acquired")[0].ts,
+                     "queued": [{"run": b.run_id, "waiting_since": waited.ts}]}
+    ((code, where, message),) = handoff.check_warnings(store)
+    assert code == "document.lease_waiting" and f"baton release-lease {a.run_id} conventions" in message
+    handoff.release_by_owner(a, "conventions", "Let b go.")
+    assert _standing(store)["lease"] is None and handoff.check_warnings(store) == []
+
+
+def _feeder(root: Path) -> Path:
+    """A business process that hands on a product brief, one per run (a feeder's role, not standing)."""
+    out = {"role": "brief", "description": "What to build next", "from": "steps.write.artifacts.brief"}
+    return make_recipe(root, [{"id": "write", "output_schema": "schemas/out.json",
+                               "artifacts": [{"name": "brief", "publish": {"to": "{{ paths.docs }}/brief-{{ run.slug }}.md"}}]}],
+                       schemas={"out.json": OBJ}, continuity="feeder", project_outputs=[out], id="business")
+
+
+def _consumer(root: Path) -> Path:
+    brief = {"role": "brief", "description": "What to build next", "required": False}
+    return _recipe(root, project_inputs=[ROLE, brief], id="software")
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_framing_hints_which_recipe_produces_an_input_and_binds_nothing(store, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+
+    from baton import frame, handoff
+    from baton.recipe import load_recipe
+
+    feeder, consumer = load_recipe(_feeder(tmp_path / "f")), load_recipe(_consumer(tmp_path / "c"))
+    listing = [frame._summary(x, True, with_scope=True, with_outputs=True) for x in (feeder, consumer)]
+    monkeypatch.setattr(frame, "recipe_listing", lambda *a, **k: listing)
+    project = SimpleNamespace(store=store)
+
+    # No brief yet: the hint names the recipe only. The consumer's own standing record is never hinted.
+    (hint,) = handoff.producer_hints(project, consumer)
+    assert hint == {"role": "brief", "from": [{"recipe": feeder.recipe.ref}]}
+
+    from baton import engine
+
+    run = engine.start(store, feeder, {}, project=PROJECT, run_id="r_20261206_0900")
+    _submit(run, "write", {"brief": ("b.md", b"# Brief\n")})
+    (pub,) = _events(run, "artifact_published")
+    assert pub.data["role"] == "brief" and pub.data["standing"] is False
+    (hint,) = handoff.producer_hints(project, consumer)
+    assert hint["from"][0]["latest"] == {"path": pub.data["path"], "version": 1, "run": run.run_id}
+    assert handoff.hint_text([hint]) == f"brief could come from business (latest: {pub.data['path']})"
+    assert handoff.producer_hints(project, consumer, {"brief"}) == []  # a proposal that binds it needs no hint
+    assert handoff.records(store) == {}  # a feeder's one-off brief is not a standing record
+
+
+def _adoption_project(store, tmp_path):
+    from types import SimpleNamespace
+
+    return SimpleNamespace(store=store, root=store.root, config=SimpleNamespace(paths={}, project={}))
+
+
+@pytest.mark.not_slow("in-process, no adoption run")
+def test_adoption_lists_each_missing_record_as_a_gap(store, tmp_path):
+    from baton import adopt
+    from baton.recipe import load_recipe
+
+    loaded = load_recipe(_keeper(tmp_path / "r"))
+    project = _adoption_project(store, tmp_path)
+    (gap,) = adopt.missing_records(project, loaded, {"paths": {"docs": "docs/out"}})
+    assert gap == {"kind": "missing_record", "role": "conventions", "description": OUT["description"], "path": RECORD,
+                   "note": "to be established by the first run", "attest": False, "file_exists": False}
+    (store.root / "docs/out").mkdir(parents=True)
+    (store.root / RECORD).write_text("# Our conventions\n", encoding="utf-8")
+    (gap,) = adopt.missing_records(project, loaded, {"paths": {"docs": "docs/out"}})
+    assert gap["file_exists"] and "set attest: true" in gap["note"]
+    _attest(store)
+    assert adopt.missing_records(project, loaded, {"paths": {"docs": "docs/out"}}) == []
+    assert adopt.missing_records(project, load_recipe(_feeder(tmp_path / "f")), {"paths": {"docs": "docs/out"}}) == []
+
+
+@pytest.mark.not_slow("in-process, no adoption run")
+def test_the_baseline_checks_what_the_owner_chose_to_attest(store, tmp_path):
+    from types import SimpleNamespace
+
+    from baton import adopt
+
+    project = _adoption_project(store, tmp_path)
+    gap = {"kind": "missing_record", "role": "conventions", "path": RECORD, "attest": False}
+    adoption = SimpleNamespace(run_id="a_1")
+
+    def problems(**change):
+        return adopt.check_baseline(project, adoption, {"adoption": "a_1", "gaps": ["a note", {**gap, **change}]}, {},
+                                    {"gaps": [gap]})
+
+    assert problems() == []
+    assert any("there is no file at" in p for p in problems(attest=True))
+    assert any("true or false" in p for p in problems(attest="yes"))
+    assert any("at its proposed path" in p for p in problems(attest=True, path="docs/other.md"))
+    (store.root / "docs/out").mkdir(parents=True)
+    (store.root / RECORD).write_text("# Our conventions\n", encoding="utf-8")
+    assert problems(attest=True) == []
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_a_record_attested_by_the_baseline_is_carried_forward_not_established(store, tmp_path):
+    import contextlib
+    from types import SimpleNamespace
+
+    from baton import documents
+    from baton.engine import Api
+
+    root = _keeper(tmp_path / "r")
+    run = _run(store, root, 1)
+    assert run.record().roles_to_establish() == ["conventions"] and run.record().unbound_roles() == {"conventions"}
+    (store.root / "docs/out").mkdir(parents=True)
+    (store.root / RECORD).write_text("# Our conventions\n", encoding="utf-8")
+    fake = SimpleNamespace(project=SimpleNamespace(store=store), recorder="director", _run_lock=lambda rid: contextlib.nullcontext())
+    doc = {"gaps": [{"kind": "missing_record", "role": "conventions", "path": RECORD, "attest": True}]}
+    assert Api._baseline_records(fake, doc, {"w": run}, "Those are our conventions.", "d7") == [RECORD]
+
+    attested = [e for e in store.project_log().events() if e.type == "document_attested"]
+    assert attested[-1].data["decision_id"] == "d7" and not any(
+        e.type == "human_decision" for e in store.project_log().events())  # the baseline's decision covers it
+    assert len(documents.collect(store)[RECORD].versions) == 1
+    ev = run.record().binding("conventions")
+    assert ev.data["bound_by"] == "baseline" and ev.data["decision_id"] == "d7"
+    assert run.record().roles_to_establish() == [] and run.record().unbound_roles() == set()
+    assert _standing(store)["role"] == "conventions" and _standing(store)["last_run"] is None  # attested, not written by a run

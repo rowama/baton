@@ -254,6 +254,7 @@ class Due:
     conflict: str | None  # why it cannot be written silently
     unrenderable: bool = False
     owner: Any = None  # the run whose log records the publication, when not the deciding run (a process plan, Decision 0072)
+    role: dict[str, Any] | None = None  # the project_outputs role it hands on: {role, standing} (§5.1)
 
     @property
     def ref(self) -> str:
@@ -285,10 +286,11 @@ def due(ctx: RunContext) -> list[Due]:
         except PublishError as e:
             out.append(Due(sid, art.name, ev, reg["sha256"], None, str(e), True))
             continue
-        from .handoff import standing_role_for
+        from .handoff import output_role_for, standing_role_for
 
         role = standing_role_for(ctx.recipe.recipe, sid, art.name)
-        out.append(Due(sid, art.name, ev, reg["sha256"], target, conflict_reason(ctx, sid, target, reg["sha256"], role.role if role else None)))
+        out.append(Due(sid, art.name, ev, reg["sha256"], target, conflict_reason(ctx, sid, target, reg["sha256"], role.role if role else None),
+                       role=output_role_for(ctx.recipe.recipe, sid, art.name)))
     from .frame import plan_due, plan_due_started
 
     # A framing run's process plan, rendered by the runtime (§11.6); re-published for a part started later,
@@ -346,7 +348,7 @@ def _write(ctx: RunContext, d: Due, target: str, *, actor: str = "runtime", extr
     if not unchanged:
         write_file(full, oc.log.cas.read(d.sha256))
     data = {"artifact": d.artifact, "path": target, "sha256": d.sha256, "attempt": d.passed.attempt, "passed_seq": d.passed.seq,
-            **({"unchanged": True} if unchanged else {}), **(extra or {})}
+            **({"unchanged": True} if unchanged else {}), **(d.role or {}), **(extra or {})}
     oc.log.append("artifact_published", actor=actor, step_path=d.step_path, data=data)
 
 

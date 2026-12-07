@@ -122,11 +122,16 @@ class RunRecord:
         """The project document roles that had no document at the run's start (§5.5, ``when_unbound``); ``None`` for a
         run that did not record them (its recipe uses no ``when_unbound`` and is not continuing)."""
         roles = self.started.get("roles_unbound")
-        return set(roles) if isinstance(roles, list) else None
+        return set(roles) - self._baseline_roles() if isinstance(roles, list) else None
 
     def roles_to_establish(self) -> list[str]:
-        """A continuing run's standing roles that had no record at its start, which this run establishes (§8.6)."""
-        return list(self.started.get("roles_to_establish") or [])
+        """A continuing run's standing roles that had no record at its start, which this run establishes (§8.6); a record
+        the adoption baseline attested before the run's work began is no longer one (§11.5)."""
+        attested = self._baseline_roles()
+        return [r for r in self.started.get("roles_to_establish") or [] if r not in attested]
+
+    def _baseline_roles(self) -> set[str]:
+        return {e.data.get("role") for e in self.events if e.type == "project_input_bound" and e.data.get("bound_by") == "baseline"}
 
     def ratings(self) -> dict[str, str] | None:
         """The run's ratings, once set: ``{"level": ...}`` for a one-axis recipe (§5.5)."""

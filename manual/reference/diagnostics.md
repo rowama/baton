@@ -26,6 +26,7 @@ Read them with `baton diag`. Each is something Baton worked around instead of fa
 | `capability_check.record_invalid` | `~/.baton/track-record.yaml` could not be read, so no model's last capability check is shown. Checking a model again rewrites it. |
 | `catalog.summaries_unavailable` | A recipe in the project would not load, so its summary was left out of the list offered to a part that wants the catalog. |
 | `docs.record_unreadable` | A stored result could not be read when writing a step record; the record is left out. |
+| `frame.hints_unavailable` | The processes that could provide a part's documents could not be listed, so its choice gives no suggestions for them; nothing else changes. |
 | `frame.profiles_unreadable` | Profiles could not be read while checking whether the work will need web search, so no advice about it was given. |
 | `harness.version_probe_failed` | Running a coding assistant to read its version failed, so its version is unknown. |
 | `harness.version_stat_failed` | A coding assistant's file could not be inspected, so its version is unknown. |

@@ -160,6 +160,10 @@ def check(root: Path, *, strict: bool = False, home: Path | None = None) -> list
                     issues.append(
                         Issue(code="run.recipe_not_vendored", where=str(RunLog(store, rid).path), message=f"pinned recipe {ref} ({sha}) is not vendored with that hash")
                     )
+        from .handoff import check_warnings
+
+        for code, where, message in check_warnings(store):  # standing records (§8.9): a merge owed, a run waiting on a lease
+            issues.append(Issue(code=code, where=where, severity="warning", message=message))
     finally:
         store.close()
 

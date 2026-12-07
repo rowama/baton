@@ -745,6 +745,9 @@ def propose(
             "seeds": entries, "waivers": waivers, "attested": attested, "plan": plan_for(loaded, level, entries),
             **({"floors_applied": floors_applied} if floors_applied else {}),
         })
+    target = runs[next(iter(runs))].recipe if runs else None
+    if target is not None:
+        gaps += missing_records(project, target, project_yaml)
     return {
         "format": BASELINE_FORMAT,
         "adoption": adoption.run_id,
@@ -757,6 +760,38 @@ def propose(
         "gaps": gaps,
         "files": dict(sorted(files.items())),
     }
+
+
+MISSING_RECORD_NOTE = "to be established by the first run"
+
+
+def missing_records(project: Any, loaded: LoadedRecipe, project_yaml: dict[str, Any]) -> list[dict[str, Any]]:
+    """A continuing recipe's standing records the project has no document for (§11.5; criterion 11 of the handoff contract):
+    ``{kind: missing_record, role, description, path, note, attest: false, file_exists}``. The owner may set ``attest: true``
+    to make the file now at ``path`` the record's first version when the baseline is established."""
+    from .documents import collect, standing_path
+
+    r = loaded.recipe
+    if r.continuity_kind != "continuing":
+        return []
+    variables = {"paths": {**project.config.paths, **(project_yaml.get("paths") or {})},
+                 "project": {**project.config.project, **(project_yaml.get("project") or {})}}
+    docs = collect(project.store)
+    out = []
+    for o in r.standing_outputs():
+        path = standing_path(r, o, variables, project.root)
+        if path is not None and path in docs:
+            continue
+        exists = path is not None and (project.root / path).is_file()
+        note = MISSING_RECORD_NOTE + (f"; a file is already at {path}: set attest: true to make it the first version" if exists else "")
+        out.append({"kind": "missing_record", "role": o.role, "description": o.description, "path": path, "note": note,
+                    "attest": False, "file_exists": exists})
+    return out
+
+
+def records_to_attest(doc: dict[str, Any]) -> list[dict[str, Any]]:
+    """The baseline's missing records the owner chose to attest (``attest: true``)."""
+    return [g for g in doc.get("gaps") or [] if isinstance(g, dict) and g.get("kind") == "missing_record" and g.get("attest") is True]
 
 
 def baseline_floors(ctx: RunContext, level: str | dict[str, str] | None) -> tuple[Any, list[dict[str, Any]]]:
@@ -909,6 +944,18 @@ def check_baseline(project: Any, adoption: RunContext, doc: dict[str, Any], runs
                 problems.append(f"work item {key!r}: waiver of {wv.get('step')} gate {wv.get('gate')} needs a reason")
     for key in set(want) - set(runs):
         problems.append(f"work item {key!r} has no run in this adoption")
+    proposed_records = {g.get("role"): g for g in proposed.get("gaps") or [] if isinstance(g, dict) and g.get("kind") == "missing_record"}
+    for g in doc.get("gaps") or []:
+        if not (isinstance(g, dict) and g.get("kind") == "missing_record"):
+            continue
+        if g.get("attest") not in (True, False):
+            problems.append(f"missing record {g.get('role')!r}: attest must be true or false")
+        elif g["attest"]:
+            was = proposed_records.get(g.get("role"))
+            if was is None or was.get("path") != g.get("path"):
+                problems.append(f"missing record {g.get('role')!r}: only a proposed record can be attested, at its proposed path")
+            elif _project_file(project.root, str(g.get("path"))) is None:
+                problems.append(f"missing record {g.get('role')!r}: there is no file at {g.get('path')} to attest; put the record there first")
     return problems
 
 

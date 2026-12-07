@@ -533,9 +533,30 @@ def part_next(api: Any, part: dict[str, Any], active: int) -> str:
     text = f"starts {r.id}: {r.description or ''}".rstrip(": ")
     paths = [p for ps in (part.get("bind") or {}).values() for p in ps]
     text += f", building on {', '.join(paths)}" if paths else ""
+    hints = _hints(api, plan, part)
+    if hints:  # another process hands on what this one reads: a hint to propose, never a binding (Decision 0196, Q10)
+        from .handoff import hint_text
+
+        text += f"; not yet given, but available to propose: {hint_text(hints)}"
     for f in program_flags_for(api, plan):  # choosing the part approves the program, so the owner hears what it is first (§5.9)
         text += f"; it brings a program that runs on this computer ({f['program']}): {f['does']} It needs {f['needs']}; it {f['touches']}"
     return text
+
+
+def _hints(api: Any, plan: dict[str, Any], part: dict[str, Any]) -> list[dict[str, Any]]:
+    from .handoff import producer_hints
+
+    try:
+        return producer_hints(api.project, plan["recipe"], set((part.get("bind") or {}).keys()))
+    except Exception as e:  # noqa: BLE001 - a hint never stops framing
+        diag.note("frame.hints_unavailable", "frame:_hints", error=f"{type(e).__name__}: {e}")
+        return []
+
+
+def part_hints(api: Any, part: dict[str, Any], active: int) -> list[dict[str, Any]]:
+    """Producer hints for one part (§11.6): empty for a gap."""
+    plan, _why = _plan_part(api, part, active)
+    return _hints(api, plan, part) if plan is not None else []
 
 
 def program_flags_for(api: Any, plan: dict[str, Any]) -> list[dict[str, Any]]:
@@ -579,7 +600,8 @@ def annotate_next(api: Any, ctx: Any, pending: list[dict[str, Any]]) -> list[dic
             p["web_advice"] = advice
         for o in p.get("options") or []:
             if o["decision"] == "select":
-                o["next"] = [{"part": q.get("id"), "label": q.get("label"), "next": part_next(api, q, active)}
+                o["next"] = [{"part": q.get("id"), "label": q.get("label"), "next": part_next(api, q, active),
+                              **({"producers": h} if (h := part_hints(api, q, active)) else {})}
                              for q in out.get("parts") or []]
             elif o["decision"] == "reject":
                 o["next"] = reject_next(ctx)

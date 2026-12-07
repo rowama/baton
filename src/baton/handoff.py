@@ -50,6 +50,15 @@ def standing_role_for(recipe: Any, step_id: str, artifact: str) -> Any | None:
     return None
 
 
+def output_role_for(recipe: Any, step_id: str, artifact: str) -> dict[str, Any] | None:
+    """``{role, standing}`` of the ``project_outputs`` role a step's published artifact hands on, recorded with its
+    publication so the record says which role a document is (§10.4)."""
+    for o in recipe.project_outputs or []:
+        if not is_workspace(o) and _step_of(o) == step_id and _artifact_of(o) == artifact:
+            return {"role": o.role, "standing": recipe.is_standing(o)}
+    return None
+
+
 def produced_by(recipe: Any, step_id: str) -> list[Any]:
     """The standing roles a top-level step produces."""
     return [o for o in recipe.standing_outputs() if _step_of(o) == step_id]
@@ -261,7 +270,8 @@ def acquire(ctx: RunContext, step_path: str) -> list[dict[str, Any]]:
             last = next((e for e in reversed(events) if e.type in ("waiting_on_lease", "role_lease_acquired") and e.data.get("role") == b["role"]
                          and e.step_path == step_path), None)
             if last is None or last.type != "waiting_on_lease" or last.data.get("holder") != b["run"]:
-                ctx.log.append("waiting_on_lease", step_path=step_path, data={"role": b["role"], "holder": b["run"], "holder_step": b["step"]})
+                ctx.log.append("waiting_on_lease", step_path=step_path, data={"role": b["role"], "holder": b["run"], "holder_step": b["step"],
+                                                                              "path": role_target(ctx, output_for(recipe, b["role"]))})
         return blocked
     for role in roles:
         if role in mine:
@@ -439,17 +449,18 @@ def record_due(ctx: RunContext) -> int:
         if ev is None or (out.role, ev.seq) in done:
             continue
         standing = recipe.is_standing(out)
+        where = {"path": t} if standing and (t := role_target(ctx, out)) else {}
         if ev.type == "step_skipped" and standing:
-            log.append("output_unchanged", step_path=sid, data={"role": out.role, "reason": "skipped", "step": sid, "passed_seq": ev.seq})
+            log.append("output_unchanged", step_path=sid, data={"role": out.role, "reason": "skipped", "step": sid, "passed_seq": ev.seq, **where})
             n += 1
         elif ev.type == "step_imported" and standing:
-            log.append("output_unchanged", step_path=sid, data={"role": out.role, "reason": "imported", "step": sid, "passed_seq": ev.seq})
+            log.append("output_unchanged", step_path=sid, data={"role": out.role, "reason": "imported", "step": sid, "passed_seq": ev.seq, **where})
             n += 1
         elif ev.type == "step_passed":
             declared = next((u for u in _declared(ctx, events, sid, ev.attempt) if u["role"] == out.role), None)
             if declared is not None and standing:
                 log.append("output_unchanged", actor="worker", step_path=sid,
-                           data={"role": out.role, "reason": declared["reason"], "step": sid, "passed_seq": ev.seq})
+                           data={"role": out.role, "reason": declared["reason"], "step": sid, "passed_seq": ev.seq, **where})
                 n += 1
             elif is_workspace(out):
                 n += _record_workspace(ctx, out, sid, ev)
@@ -472,8 +483,8 @@ def _record_workspace(ctx: RunContext, out: Any, sid: str, ev: Any) -> int:
     sha = ctx.log.cas.put(full.read_bytes())
     commit = _commit_sha(ctx, ev)
     ctx.log.append("artifact_published", step_path=sid, data={
-        "artifact": out.role, "role": out.role, "path": target, "sha256": sha, "attempt": ev.attempt, "passed_seq": ev.seq,
-        "source": "workspace", **({"commit_sha": commit} if commit else {})})
+        "artifact": out.role, "role": out.role, "standing": ctx.recipe.recipe.is_standing(out), "path": target, "sha256": sha,
+        "attempt": ev.attempt, "passed_seq": ev.seq, "source": "workspace", **({"commit_sha": commit} if commit else {})})
     return 1
 
 
@@ -539,3 +550,177 @@ def release_by_owner(ctx: RunContext, role: str, note: str, *, recorded_by: str 
         **({"recorded_by": recorded_by} if recorded_by else {})})
     ctx.log.append("role_lease_released", actor="human", data={"role": role, "cause": "owner", "decision_id": decision_id})
     return {"run_id": ctx.run_id, "role": role, "released": True, "decision_id": decision_id}
+
+
+# ---------------------------------------------------------------------------
+# Visibility (§10.4 documents(), §13.1 status, board, check; criterion 10)
+# ---------------------------------------------------------------------------
+
+
+def _open_holds(events: list[Any]) -> list[Any]:
+    """``output_held`` events whose step has not passed since: a merge still owed."""
+    out = []
+    for e in events:
+        if e.type == "output_held":
+            out.append(e)
+        elif e.type == "step_passed":
+            out = [h for h in out if h.step_path != e.step_path]
+    return out
+
+
+def open_holds(events: list[Any]) -> list[dict[str, Any]]:
+    """A run's held publications still to merge: ``{role, step, path, current_version, current_run?, since}``."""
+    return [{"role": h.data.get("role"), "step": h.step_path, "path": h.data.get("path"), "current_version": h.data.get("current_version"),
+             **({"current_run": h.data["current_run"]} if h.data.get("current_run") else {}), "since": h.ts} for h in _open_holds(events)]
+
+
+def records(store: Any) -> dict[str, dict[str, Any]]:
+    """Every standing record in the project, by path: ``{role, recipe, last_run, unchanged_since, held [{run, step}],
+    lease {run, since, queued [{run, waiting_since}]} | None}``, from the runs' records alone."""
+    from .documents import collect
+
+    found: dict[str, dict[str, Any]] = {}
+    unchanged: dict[str, list[str]] = {}
+    holds: dict[str, list[dict[str, Any]]] = {}
+    leases: dict[str, dict[str, Any]] = {}
+    queued: dict[tuple[str, str], list[dict[str, Any]]] = {}  # (role, path) -> waiting runs
+    for rid in store.run_ids():
+        try:
+            events = store.run(rid).events()
+        except Exception:  # expected: an unreadable run log is reported by check's integrity pass
+            continue
+        if not events:
+            continue
+        recipe = events[0].data.get("recipe") if events[0].type == "run_started" else None
+        active = not any(e.type in ("run_completed", "run_abandoned") for e in events)
+
+        def note(path: Any, role: Any) -> None:
+            if path and role:
+                found.setdefault(path, {"role": role, "recipe": recipe})
+                found[path].update(role=role, recipe=recipe)
+
+        for e in events:
+            d = e.data
+            if e.type == "artifact_published" and d.get("standing") and not d.get("kept"):
+                note(d.get("path"), d.get("role"))
+            elif e.type == "project_input_bound" and d.get("bound_by") in ("continuity", "baseline"):
+                for doc in d.get("documents") or []:
+                    note(doc.get("path"), d.get("role"))
+            elif e.type == "output_unchanged" and d.get("path"):
+                note(d["path"], d.get("role"))
+                unchanged.setdefault(d["path"], []).append(e.ts)
+            elif e.type == "role_lease_acquired":
+                note(d.get("path"), d.get("role"))
+        if not active:
+            continue
+        for h in _open_holds(events):
+            holds.setdefault(h.data.get("path"), []).append({"run": rid, "step": h.step_path})
+        for role, ev in held_leases(events).items():
+            leases[ev.data.get("path")] = {"run": rid, "since": ev.ts}
+        last: dict[tuple[str, str], Any] = {}
+        first: dict[tuple[str, str], str] = {}
+        for e in events:
+            if e.type in ("waiting_on_lease", "role_lease_acquired"):
+                key = (e.data.get("role"), e.data.get("path"))
+                if e.type == "waiting_on_lease" and (key not in last or last[key].type != "waiting_on_lease"):
+                    first[key] = e.ts
+                last[key] = e
+        for key, e in last.items():
+            if e.type == "waiting_on_lease":
+                queued.setdefault(key, []).append({"run": rid, "waiting_since": first[key]})
+    docs = collect(store)
+    out = {}
+    for path, info in sorted(found.items()):
+        doc = docs.get(path)
+        latest_ts = doc.latest.ts if doc is not None else ""
+        lease = leases.get(path)
+        if lease is not None:
+            lease = {**lease, "queued": sorted(queued.get((info["role"], path), []), key=lambda q: q["waiting_since"])}
+        out[path] = {
+            "role": info["role"], "recipe": info["recipe"],
+            "last_run": doc.latest.source.get("run") if doc is not None else None,
+            "unchanged_since": sum(1 for ts in unchanged.get(path, []) if ts > latest_ts),
+            "held": holds.get(path, []), "lease": lease,
+        }
+    return out
+
+
+def check_warnings(store: Any) -> list[tuple[str, str, str]]:
+    """``(code, path, message)`` for `check`: held publications still to merge, and runs waiting on a role lease."""
+    out = []
+    for path, r in records(store).items():
+        for h in r["held"]:
+            out.append(("document.handoff_held", path, f"run {h['run']} must merge its update of {r['role']} at {h['step']}: another run "
+                                                      "updated the record after it started (dispatch the step again)"))
+        lease = r["lease"]
+        for q in (lease or {}).get("queued") or []:
+            out.append(("document.lease_waiting", path, f"run {q['run']} has waited since {q['waiting_since']} for run {lease['run']}'s lease on "
+                                                        f"{r['role']} (held since {lease['since']}; the owner may release it: "
+                                                        f"`baton release-lease {lease['run']} {r['role']} --note ...`)"))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Producer hints (§11.6; Decision 0196, Q10): a hint, never a binding
+# ---------------------------------------------------------------------------
+
+
+def published_roles(store: Any) -> dict[tuple[str, str], dict[str, Any]]:
+    """``(recipe id, role) -> {path, version, run}``: the latest document each recipe published for each role it hands on."""
+    from .documents import collect
+
+    best: dict[tuple[str, str], tuple[Any, str, Any]] = {}
+    for rid in store.run_ids():
+        try:
+            events = store.run(rid).events()
+        except Exception:  # expected: an unreadable run log is reported by check's integrity pass
+            continue
+        if not events or events[0].type != "run_started":
+            continue
+        recipe_id = str(events[0].data.get("recipe") or "").split("@")[0]
+        for e in events:
+            if e.type == "artifact_published" and e.data.get("role") and not e.data.get("kept") and e.data.get("path"):
+                key = (recipe_id, e.data["role"])
+                if key not in best or (e.ts, rid) >= (best[key][0].ts, best[key][1]):
+                    best[key] = (e, rid, e.data["path"])
+    docs = collect(store)
+    out = {}
+    for key, (_e, rid, path) in best.items():
+        doc = docs.get(path)
+        out[key] = {"path": path, "version": len(doc.versions) if doc is not None else None, "run": rid}
+    return out
+
+
+def producer_hints(project: Any, loaded: Any, bound_roles: set[str] | None = None) -> list[dict[str, Any]]:
+    """For each input role of a proposed recipe that the proposal does not bind (and that is not the recipe's own standing
+    record), the other catalog recipes that hand on a role of that name, each with its latest document if it has one:
+    ``[{role, from [{recipe, latest?}]}]``. Material for proposing a binding the owner confirms; nothing is bound."""
+    from .frame import recipe_listing
+
+    r = loaded.recipe
+    own = {o.role for o in r.standing_outputs()} if r.continuity_kind == "continuing" else set()
+    wanted = [p.role for p in r.project_inputs or [] if p.role not in (bound_roles or set()) and p.role not in own]
+    if not wanted:
+        return []
+    listing = recipe_listing(project, with_scope=True, with_outputs=True)
+    latest = published_roles(project.store)
+    out = []
+    for role in wanted:
+        sources = []
+        for s in listing:
+            if s["id"] == r.id:
+                continue
+            if any(o["role"] == role for o in s.get("project_outputs") or []):
+                lt = latest.get((s["id"], role))
+                sources.append({"recipe": f"{s['id']}@{s['version']}", **({"latest": lt} if lt else {})})
+        if sources:
+            out.append({"role": role, "from": sources})
+    return out
+
+
+def hint_text(hints: list[dict[str, Any]]) -> str:
+    parts = []
+    for h in hints:
+        srcs = ", ".join(s["recipe"].split("@")[0] + (f" (latest: {s['latest']['path']})" if s.get("latest") else "") for s in h["from"])
+        parts.append(f"{h['role']} could come from {srcs}")
+    return "; ".join(parts)

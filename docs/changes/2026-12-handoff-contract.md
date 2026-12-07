@@ -1,11 +1,11 @@
 ---
 id: 2026-12-handoff-contract
 title: "A recipe declares what each run hands to the next, and Baton holds runs to it: continuity, produced roles, establishing a missing record, and no lost update"
-status: in-progress
+status: done
 level: major
 decisions: ["0195", "0196", "0142", "0146", "0148", "0038", "0144"]
 touches: [design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/testing.md]
-manual: [admin/recipes-and-vendoring.md, admin/director-commands.md, anchors.yaml, context.yaml, reference/commands.md, user/start-with-a-goal.md, user/check-on-your-work.md]
+manual: [admin/recipes-and-vendoring.md, admin/director-commands.md, anchors.yaml, context.yaml, reference-notes.yaml, reference/commands.md, reference/diagnostics.md, user/start-with-a-goal.md, user/check-on-your-work.md, user/bring-an-existing-project.md]
 ---
 
 # A recipe declares what each run hands to the next, and Baton holds runs to it: continuity, produced roles, establishing a missing record, and no lost update
@@ -127,11 +127,9 @@ Decided 2026-12-06, all as suggested: Decision [0196](../decisions/0196-handoff-
 - Slice 2: `user/start-with-a-goal.md#build-on`: a continuing process starts from its own records without asking ("carried forward"), and sets up a missing one the first time, perhaps with extra work and a check by the owner.
 - Slice 1: `admin/recipes-and-vendoring.md` gains "Records a recipe hands on" (`#project-outputs`, a new anchor in `anchors.yaml`): `continuity`, `project_outputs`, standing records, `concurrency`, `when_unbound`, and what `baton vendor` refuses.
 
-Still expected in later slices:
+- Slice 5: `user/check-on-your-work.md#documents` (what `baton documents` and `baton check` show for a standing record); `user/start-with-a-goal.md#build-on` (another process's document as a suggestion, used only on the owner's yes); `user/bring-an-existing-project.md#what-you-decide` (missing records in the baseline, and pointing to one the owner already keeps); `admin/recipes-and-vendoring.md#project-outputs` (what Baton checks, feeding other processes, adoption); `reference-notes.yaml` and `reference/diagnostics.md` (`frame.hints_unavailable`).
 
-- `recipe-sources/` (writing a continuing recipe)
-- `user/` (what a handoff record is, and the rest of what the owner sees in Slice 5)
-- `reference/files.md`
+Writing a continuing recipe (`recipe-sources/recipe-builder.md`) belongs to 2026-12-builder-continuity, which changes recipe-builder. The manual has no `reference/files.md`; the baseline's file is described on the adoption pages.
 
 ### Decisions
 
@@ -305,4 +303,38 @@ Each slice is one commit, as AGENTS.md sets out.
   - `design/packets.md` §7.1 (`reconcile`, `<role>.latest`);
   - `design/director-interface.md` §13.1 (`release_lease`).
   - Manual: see Manual edits.
+
+### 2026-12-06: Slice 5, visibility, adoption and framing; done
+
+- **The owner on Slice 4's departure:** "Ready state with assistant dispatch is ok." A step behind a lease stays ready, and the Director dispatches it again. §8.9 says so, and no longer names a `next` command, which doesn't exist.
+- **The record says which role a document is.** `artifact_published` gains `role` and `standing` for any `project_outputs` artifact (`handoff.output_role_for`; workspace publications too); `output_unchanged` and `waiting_on_lease` gain `path`. So `handoff.records` reads every standing record from the logs alone: `{role, recipe, last_run, unchanged_since, held [{run, step}], lease {run, since, queued [{run, waiting_since}]}}`.
+- **Visible** (criterion 10):
+  - `documents()` adds `standing` to each standing record (`documents.list_documents(standing=True)`; other callers unchanged).
+  - `status` adds `output_held` (merges owed, `handoff.open_holds`) beside Slice 4's `waiting_on_lease` and `role_leases`, and `board` shows `output_held`.
+  - `check` warns `document.handoff_held` and `document.lease_waiting` (`handoff.check_warnings`).
+- **Producer hints** (criterion 10, Q10; `handoff.producer_hints`): each unbound input role of a part's recipe, except its own standing records, is matched by name against other catalog recipes' `project_outputs`, with the latest document each published for it (`handoff.published_roles`).
+  - The part's `next` adds "not yet given, but available to propose: …", and so does the process plan.
+  - The `select` option's entry gains `producers`.
+  - `status` gives `producers` on `waiting_on_binding`. Nothing binds.
+  - A failure to list is noted (`frame.hints_unavailable`) and framing goes on.
+- **Adoption** (criterion 11): `adopt.missing_records` adds `{kind: missing_record, role, description, path, note, attest: false, file_exists}` gaps for a continuing recipe.
+  - `check_baseline` checks `attest`.
+  - `establish_baseline` attests each chosen file under the baseline's decision (`documents.attest(decision_id=)` records no second decision). It then binds the file into each work-item run that would have established it (`project_input_bound {bound_by: baseline}`), before their work is readied.
+  - `RunRecord.roles_to_establish` and `unbound_roles` leave such roles out, so `when_unbound` steps skip.
+- **The Director's guidance** (`skills/baton-director/SKILL.md`, mirrored in §13.1's guidance): own records are never proposed; hints are proposals; what to say for `output_held`, `waiting_on_lease` and `handoff_missing`; Baton checks shape only (criterion 12).
+- **Tests** (in-process):
+  - `documents()` after establish, update and two unchanged runs;
+  - a held update shown until merged, with its `check` warning;
+  - a lease and its queue with waiting times, its warning, and release;
+  - hints with and without a published brief, none for a bound role, and a feeder's brief that is no standing record;
+  - adoption gaps (none once attested, none for a feeder);
+  - the baseline's `attest` checks;
+  - a baseline-attested record carried forward instead of established.
+- **Docs:**
+  - `design/persistence.md` §10.4 (`documents()` `standing`, the `check` warnings);
+  - `design/director-interface.md` §13.1 (`documents`, `status`, `board`; the guidance);
+  - `design/adoption-and-framing.md` §11.5 (missing records), §11.6 (producer hints);
+  - `design/testing.md` §17 (the handoff scenarios).
+  - Manual: see Manual edits.
+- **Criteria:** 1–13 are demonstrated by `tests/test_handoff_contract.py` (criterion 13 by `test_docs` and `test_manual`). Status `done`. 2026-12-builder-continuity is ready to start; its open questions are asked then.
 
