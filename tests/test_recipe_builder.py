@@ -511,7 +511,7 @@ def test_the_owners_examples_are_a_role_and_the_examples_step_is_gated_by_the_ch
     by_id = {s.id: s for s in loaded.recipe.steps}
     plan, ex, acc = by_id["example_plan"], by_id["examples"], by_id["accept"]
     assert plan.depends_on == ["generate"] and plan.requires.capabilities == ["human_judgment"]
-    assert ex.depends_on == ["example_plan"] and ex.workspace == "write"
+    assert ex.depends_on == ["example_plan", "guided_examples"] and ex.workspace == "write"  # a skipped guided step counts as met
     assert {i.name: (i.from_, i.required) for i in ex.inputs}["owner_examples"] == ("project.examples", False)
     assert [g.type for g in ex.gates] == ["schema", "script", "human"]
     assert ex.gates[1].run == "baton programs examples recipes/drafts/{{ run.slug }} --run {{ run.id }}"
@@ -546,11 +546,16 @@ def test_an_engineered_program_gives_a_contract_and_the_examples_the_owner_shoul
 
 def test_a_choice_to_have_examples_drafted_records_the_warning_and_the_owners_words():
     v = schema_of("example_plan_out")
-    assert v.is_valid({"programs": [{"program": "match_payments", "supplied": 3, "drafted": 0}]})
-    assert not v.is_valid({"programs": [{"program": "match_payments", "supplied": 1, "drafted": 2}]})
-    assert not v.is_valid({"programs": [{"program": "match_payments", "supplied": 1, "drafted": 2, "warned": False, "owner_words": "Draft them."}]})
-    assert v.is_valid({"programs": [{"program": "match_payments", "supplied": 0, "drafted": 3, "warned": True,
-                                  "owner_words": "I understand; draft them and I'll check each one."}]})
+    def plan(**p):
+        return {"programs": [{"program": "match_payments", "guided": 0, **p}], "guided": []}
+    assert v.is_valid(plan(supplied=3, drafted=0))
+    assert not v.is_valid(plan(supplied=1, drafted=2))
+    assert not v.is_valid(plan(supplied=1, drafted=2, warned=False, owner_words="Draft them."))
+    assert v.is_valid(plan(supplied=0, drafted=3, warned=True, owner_words="I understand; draft them and I'll check each one."))
+    # The guided path (Decision 0200): no warning, and the programs it covers are listed for only_if (Decision 0201).
+    assert v.is_valid({"programs": [{"program": "match_payments", "supplied": 2, "guided": 1, "drafted": 0}], "guided": ["match_payments"]})
+    assert not v.is_valid({"programs": [{"program": "match_payments", "supplied": 3, "drafted": 0}], "guided": []})  # guided is always said
+    assert not v.is_valid({"programs": [{"program": "match_payments", "supplied": 3, "guided": 0, "drafted": 0}]})
 
 
 def test_the_placed_examples_are_at_least_three_one_awkward_with_their_source():
@@ -589,7 +594,7 @@ def test_each_engineered_program_is_built_in_a_bounded_loop_reviewed_by_another_
     assert (group.concurrency, group.max_iterations, group.repeat_from) == (1, 3, "implement")
     assert group.repeat_until == "group.steps.review.gates.passed" and group.foreach_if_source_skipped == "skip"
     implement, review = group.steps
-    assert implement.independence.from_step == "examples" and implement.independence.level == "different_vendor"
+    assert implement.independence.steps == ["examples", "guided_examples"] and implement.independence.level == "different_vendor"
     assert implement.protect.paths == ["recipes/drafts/**/programs/*/examples/**"] and implement.protect.on_violation == "fail"
     assert [g.run for g in implement.gates if g.type == "script"] == [
         "baton programs test recipes/drafts/{{ run.slug }} --program {{ item.program }} --repeat 2 --require-examples",
@@ -676,7 +681,7 @@ def test_v8_asks_for_strong_only_where_judgment_is_needed(loaded):
 
     assert tiers(loaded.recipe.steps) == {
         "profile": "strong", "guide": "standard", "research": "strong", "shape/design": "strong", "shape/audit": "strong",
-        "generate": "standard", "examples": "standard", "build_programs/implement": "standard", "build_programs/review": "strong"}
+        "generate": "standard", "guided_examples": "strong", "examples": "standard", "build_programs/implement": "standard", "build_programs/review": "strong"}
     generate = next(s for s in loaded.recipe.steps if s.id == "generate")
     assert all(g.reviewer_requires.tier == "strong" for g in generate.gates if getattr(g, "reviewer_requires", None))
 
@@ -705,7 +710,7 @@ def test_v9_declares_what_each_step_may_change(loaded):
 
     assert effects(loaded.recipe.steps) == {
         "profile": ("none", True), "guide": ("none", False), "research": (None, False), "shape/design": ("none", True),
-        "shape/audit": ("none", True), "generate": ("reversible", False), "example_plan": (None, False), "examples": ("reversible", False),
+        "shape/audit": ("none", True), "generate": ("reversible", False), "example_plan": (None, False), "guided_examples": ("none", False), "examples": ("reversible", False),
         "build_programs/implement": ("reversible", False), "build_programs/review": ("none", True), "accept": (None, False)}
 
 

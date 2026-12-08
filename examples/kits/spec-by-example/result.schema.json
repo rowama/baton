@@ -1,0 +1,221 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spec-by-example result",
+  "description": "Examples written from the owner's rulings, each with the rulings it rests on and a walk-through for the owner (Decision 0200)",
+  "type": "object",
+  "required": [
+    "examples",
+    "rulings_asked"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "rulings_asked": {
+      "type": "array",
+      "description": "Every ruling asked of the owner so far",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "subject",
+          "ask"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "subject": {
+            "type": "string",
+            "minLength": 1
+          },
+          "ask": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "artifacts_requested": {
+      "type": "array",
+      "description": "Real files the owner was asked for, where an input's format matters",
+      "items": {
+        "type": "object",
+        "required": [
+          "subject",
+          "what",
+          "why"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "string",
+            "minLength": 1
+          },
+          "what": {
+            "type": "string",
+            "minLength": 1
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "examples": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "subject",
+          "name",
+          "awkward",
+          "rule",
+          "expected",
+          "rulings",
+          "walk_through"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "subject": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$",
+            "description": "The program, criterion or part it is for"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "awkward": {
+            "type": "boolean"
+          },
+          "rule": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The rule it shows, in one sentence, in the owner's words"
+          },
+          "input": {
+            "type": "object",
+            "description": "Values that go in"
+          },
+          "input_files": {
+            "type": "object",
+            "propertyNames": {
+              "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+            },
+            "additionalProperties": {
+              "type": "object",
+              "description": "A file: its text, or a real file of the owner's copied unchanged",
+              "oneOf": [
+                {
+                  "required": [
+                    "text"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    }
+                  }
+                },
+                {
+                  "required": [
+                    "copy_of"
+                  ],
+                  "additionalProperties": false,
+                  "properties": {
+                    "copy_of": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "The project path of a real file the owner attested and bound"
+                    }
+                  }
+                }
+              ]
+            }
+          },
+          "expected": {
+            "type": "object",
+            "minProperties": 1,
+            "additionalProperties": false,
+            "properties": {
+              "values": {
+                "type": "object",
+                "description": "The expected values"
+              },
+              "files": {
+                "type": "object",
+                "propertyNames": {
+                  "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*$"
+                },
+                "additionalProperties": {
+                  "type": "object",
+                  "description": "A file: its text, or a real file of the owner's copied unchanged",
+                  "oneOf": [
+                    {
+                      "required": [
+                        "text"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "text": {
+                          "type": "string"
+                        }
+                      }
+                    },
+                    {
+                      "required": [
+                        "copy_of"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "copy_of": {
+                          "type": "string",
+                          "minLength": 1,
+                          "description": "The project path of a real file the owner attested and bound"
+                        }
+                      }
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "rulings": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The ids of the owner's answers the expected result follows from"
+          },
+          "walk_through": {
+            "type": "object",
+            "required": [
+              "given",
+              "rule",
+              "result"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "given": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rule": {
+                "type": "string",
+                "minLength": 1
+              },
+              "result": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

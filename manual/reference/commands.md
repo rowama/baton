@@ -555,6 +555,17 @@ Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendor
 | `--program <str>` | Check only this program. |
 | `--json` | Machine-readable output. |
 
+### baton programs rulings {#baton-programs-rulings}
+
+Gate helper: every guided example's expected result cites the owner's answers, and only answers they confirmed (exit 0 when all do).
+
+Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendoring#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `--result` | In a script gate: check the result of the step being verified (BATON_RUN_ID, BATON_STEP_PATH). |
+| `--json` | Machine-readable output. |
+
 ### baton programs setup {#baton-programs-setup}
 
 Build each vendored recipe's programs' environments now, instead of at their first use.

@@ -1900,14 +1900,14 @@ def programs_examples(
     as_json: JsonOpt = False,
 ) -> None:
     """Check each engineered program's examples: enough of them, one awkward, and the owner's files copied exactly (exit 0 when all pass)."""
-    from .example_check import bound_documents, check_examples
+    from .example_check import bound_documents, check_examples, guided_record
     from .recipe import load_recipe
 
     loaded = _call(as_json, lambda: load_recipe(package.resolve()))
     if program is not None and program not in loaded.programs:
         _fail(as_json, EXIT_USAGE, "programs.unknown_program", f"the package has no program {program!r} (it has: {', '.join(sorted(loaded.programs)) or 'none'})")
     run = run or os.environ.get("BATON_RUN_ID") or None
-    bound = None
+    bound = guided = None
     if run:
         from .launcher import find_project
         from .store import Store, StoreError
@@ -1916,10 +1916,11 @@ def programs_examples(
         if root is None:
             _fail(as_json, EXIT_USAGE, "programs.examples_usage", "--run reads the run's record: run it in the project")
         try:
-            bound = bound_documents(Store(Path(root)).run(run).events())
+            events = Store(Path(root)).run(run).events()
+            bound, guided = bound_documents(events), guided_record(events)
         except (StoreError, ValueError) as e:
             _fail(as_json, EXIT_USAGE, "programs.examples_usage", f"no run {run!r} in this project: {e}")
-    reports = check_examples(loaded.programs, bound, only=program)
+    reports = check_examples(loaded.programs, bound, only=program, guided=guided)
     out = {"package": str(package), "run": run, "ok": all(r.ok for r in reports), "programs": [r.as_dict() for r in reports]}
     lines = []
     for r in reports:
@@ -1932,6 +1933,24 @@ def programs_examples(
         lines += [f"  {p}" for p in r.problems]
     _emit(out, as_json, "\n".join(lines) or "This recipe has no engineered programs.")
     raise typer.Exit(EXIT_OK if out["ok"] else EXIT_PROBLEM)
+
+
+@programs_app.command("rulings")
+def programs_rulings(
+    result: Annotated[bool, typer.Option("--result", help="In a script gate: check the result of the step being verified (BATON_RUN_ID, BATON_STEP_PATH).")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Gate helper: every guided example's expected result cites the owner's answers, and only answers they confirmed (exit 0 when all do)."""
+    from .example_check import check_rulings_result
+    from .launcher import find_project
+
+    run_id, step_path = os.environ.get("BATON_RUN_ID"), os.environ.get("BATON_STEP_PATH")
+    root = _opts.project or find_project(Path.cwd())
+    if not result or not run_id or not step_path or root is None:
+        _fail(as_json, EXIT_USAGE, "programs.rulings_usage", "--result runs in a script gate, in the project, with BATON_RUN_ID and BATON_STEP_PATH set")
+    problems = check_rulings_result(Path(root), run_id, step_path)
+    _emit({"ok": not problems, "problems": problems}, as_json, "".join(f"ERROR {p}\n" for p in problems) or "Every example rests on the owner's answers.")
+    raise typer.Exit(EXIT_PROBLEM if problems else EXIT_OK)
 
 
 @workers_app.command("setup")

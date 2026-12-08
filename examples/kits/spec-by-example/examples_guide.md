@@ -28,6 +28,12 @@ covers two invoices, the name spelled differently, the entry that must be left f
 stands for a whole class of such cases. Say the rule in one sentence ("a payment that covers two
 invoices is split across them, oldest first"); the example shows it.
 
-**The ways to get them.** The owner can supply their own, or have examples drafted for their
-approval. Three good examples are the minimum; with fewer of their own, the program is more likely to
-differ from what they expect.
+**The three ways to get them**, each as good as the others:
+
+- **Supply** them: the owner puts their own files in the folders.
+- **Be guided**: an expert asks the owner only the decisions that are theirs to make (what the right
+  result is in each case), writes the examples from their answers, and walks them through each one
+  ("given this, your rule says that") before they sign off. The owner needs no knowledge of how
+  examples or tests are written.
+- **Have them drafted**: examples are drafted for the owner to approve. Three good examples are the
+  minimum; with fewer of their own, the program is more likely to differ from what they expect.

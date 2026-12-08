@@ -24,7 +24,7 @@
               "additionalProperties": false,
               "properties": {
                 "name": { "type": "string", "pattern": "^[a-z0-9][a-z0-9_-]*$" },
-                "source": { "enum": ["owner", "drafted"] },
+                "source": { "enum": ["owner", "guided", "drafted"] },
                 "awkward": { "type": "boolean" },
                 "says": { "type": "string", "minLength": 1, "description": "The example in the owner's words: what goes in and what should come out" },
                 "stated": { "type": "boolean", "description": "Its expected result or plain values were written from the owner's words, not copied from a file" }

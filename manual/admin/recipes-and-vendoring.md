@@ -96,13 +96,19 @@ Two more options serve larger programs. `--program <id>` tests only that program
 baton programs test path/to/recipe --program reconcile --repeat 2
 ```
 
-An **engineered program**, which the recipe builder builds from the owner's own examples, carries a `contract.json` beside its `program.yaml`. The contract says what the program does, its inputs and outputs, what it may touch, every package it needs and why, and why it is still one program. Each of its examples has an `about.json` that says whether the owner supplied it or the builder drafted it, and which of its files were copied from the owner's documents. Until the program is written, the recipe loads with a warning, `program.unbuilt`. `baton programs test --allow-unbuilt` lists such a program and skips it, and `vendor` refuses the recipe until the program is built. To check that an engineered program has enough examples, and that the owner's files were copied exactly:
+An **engineered program**, which the recipe builder builds from the owner's own examples, carries a `contract.json` beside its `program.yaml`. The contract says what the program does, its inputs and outputs, what it may touch, every package it needs and why, and why it is still one program. Each of its examples has an `about.json` that says whether the owner supplied it, worked it out with the spec expert (guided) or had it drafted, and which of its files were copied from the owner's documents. A guided example also names the owner's answers its result rests on, and the owner's words confirming it. Until the program is written, the recipe loads with a warning, `program.unbuilt`. `baton programs test --allow-unbuilt` lists such a program and skips it, and `vendor` refuses the recipe until the program is built. To check that an engineered program has enough examples, and that the owner's files were copied exactly:
 
 ```baton
 baton programs examples path/to/recipe --run <run>
 ```
 
-Each engineered program needs at least three examples, one of them marked as the awkward case. Every file copied from the owner must be byte for byte the document the run bound to the role `examples`. The report lists the examples the builder drafted, and those whose expected result was written from the owner's words, so the owner can approve them.
+Each engineered program needs at least three examples, one of them marked as the awkward case. Every file copied from the owner must be byte for byte the document the run bound to the role `examples`. A guided example must rest on answers the owner gave in that run, and carry their confirmation. The report lists the examples the builder drafted, the guided ones, and those whose expected result was written from the owner's words, so the owner can approve them.
+
+The guided examples come from the **spec-by-example kit**, which Baton ships for any recipe whose step turns what the owner means into examples or tests. A recipe copies the kit whole into `static/spec-by-example/`, and `baton recipe check` refuses a copy that was edited. A step built on it asks the owner's decisions first, then writes examples that each name the answers they rest on, which this gate helper checks:
+
+```baton
+baton programs rulings --result
+```
 
 Whatever a program starts must end before the program does. A program that leaves a process running fails, and the process is stopped. On Windows Baton holds the program in a job object to do this, and elsewhere in a process group, so a process that deliberately detaches itself is not found.
 

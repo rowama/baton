@@ -96,7 +96,7 @@ def route(step_path: str) -> str:
     step = step_path.rsplit("/", 1)[-1]
     if step in ("accept", "example_plan"):
         return "owner"
-    return "checker" if step in ("audit", "generate~review", "implement") else "builder"
+    return "checker" if step in ("audit", "generate~review", "implement", "guided_examples~review") else "builder"
 
 
 @pytest.fixture
@@ -1037,7 +1037,7 @@ def placed(copied: dict[str, str] | None = None, drafted: bool = False, wrong: d
     return {"commit_files": files, "output": {"programs": programs, "summary": "Examples placed"}}
 
 
-WATER_PLAN = {"program": "water_litres", "supplied": 0, "drafted": 3, "warned": True,
+WATER_PLAN = {"program": "water_litres", "supplied": 0, "guided": 0, "drafted": 3, "warned": True,
               "owner_words": "I have no records of the water; draft those and I'll check them."}
 
 
@@ -1052,7 +1052,8 @@ def supply_and_bind(d, water: bool = False) -> dict:
     for path in paths:
         d.cli.run("attest", path, "--note", "These are real beds I planted, with the counts I used.")
     d.cli.run("bind", d.run, "examples", *paths, "--note", "Use my three beds as the examples.")
-    return {"programs": [{"program": "count_plants", "supplied": 3, "drafted": 0}, *([WATER_PLAN] if water else [])]}
+    return {"programs": [{"program": "count_plants", "supplied": 3, "guided": 0, "drafted": 0}, *([WATER_PLAN] if water else [])],
+            "guided": []}
 
 
 def engineered_script(ledger, examples, implement=None, review=None, water: bool = False) -> dict:
@@ -1135,7 +1136,8 @@ def test_drafted_examples_are_approved_and_a_program_that_special_cases_the_awkw
         review=[FOUND, CLEAN]))
     run = cli.run("start", "recipe-builder", "--inputs", json.dumps(INPUTS))["run_id"]
     words = "I understand three of my own would be better; draft them and I'll check each."
-    plan = {"programs": [{"program": "count_plants", "supplied": 0, "drafted": 3, "warned": True, "owner_words": words}]}
+    plan = {"programs": [{"program": "count_plants", "supplied": 0, "guided": 0, "drafted": 3, "warned": True, "owner_words": words}],
+            "guided": []}
     # Changing the example back fails the protected check the same way as changing it, so the circuit breaker
     # (§8.8) stops the second attempt and the owner says to go on.
     d = Director(cli, project, run, route=route, person={"example_plan": lambda _d: plan},
@@ -1351,3 +1353,118 @@ def test_a_design_that_guesses_a_choice_is_sent_back_and_asks_and_smaller_guesse
     asked = [e for e in evs if e["type"] == "result_submitted" and e["attempt"] == 3][0]
     assert [q["id"] for q in asked["data"]["questions"]] == ["A-WATER-1"]  # asked, holding nothing up
     assert_package_is_ready(cli, project)
+
+
+# -- Guided examples (change 2026-12-example-guidance; Decisions 0200, 0201) ------------------
+
+BRIEF = ("What the answer decides, what each choice means with a real bed, what each costs, and which the expert "
+         "recommends and why: enough for an owner who has never written a test to decide with confidence.")
+RULINGS = [
+    {"id": "count_plants.narrow", "ask": "A bed narrower than the spacing: does it take no plants, or one row?",
+     "why": "It decides the awkward example's result", "brief": BRIEF,
+     "options": [{"id": "none", "label": "No plants", "means": "A bed too narrow for one row is left empty."},
+                 {"id": "row", "label": "One row", "means": "Every bed gets at least one row, squeezed in."}]},
+    {"id": "count_plants.grid", "ask": "Are plants counted on a grid of the spacing, length by width?",
+     "why": "It decides every ordinary example's result", "brief": BRIEF,
+     "options": [{"id": "grid", "label": "A grid", "means": "Rows along the length times rows across the width."},
+                 {"id": "area", "label": "By area", "means": "The area divided by the space one plant takes."}]},
+]
+OWNER_RULINGS = [{"id": "count_plants.narrow", "answer": "No plants", "owner_words": "Too narrow means empty, no squeezing."},
+                 {"id": "count_plants.grid", "answer": "A grid", "owner_words": "Rows along times rows across, like I plant."}]
+CONFIRMED = "Yes: the narrow bed stays empty and the others are a grid, that's what I mean."
+
+
+def guided_example(name: str, rulings: list[str]) -> dict:
+    bed, want = OWNER_BEDS[name]
+    return {"subject": "count_plants", "name": name, "awkward": name == "narrow",
+            "rule": "A bed narrower than the spacing takes no plants" if name == "narrow" else "Plants go on a grid of the spacing",
+            "input": {"bed": bed}, "expected": {"values": want}, "rulings": rulings,
+            "walk_through": {"given": f"the {name} bed", "rule": "your rule", "result": f"{want['plants']} plants"}}
+
+
+def guided_result(rulings_for: dict[str, list[str]]) -> dict:
+    return {"output": {"examples": [guided_example(n, rulings_for.get(n, ["count_plants.grid"])) for n in OWNER_BEDS],
+                       "rulings_asked": [{"id": q["id"], "subject": "count_plants", "ask": q["ask"]} for q in RULINGS]}}
+
+
+def placed_guided() -> dict:
+    base = f"recipes/drafts/{SLUG}/programs/count_plants/examples"
+    files, says = {}, []
+    for name, (bed, want) in OWNER_BEDS.items():
+        rulings = ["count_plants.narrow"] if name == "narrow" else ["count_plants.grid"]
+        files[f"{base}/{name}/input.json"] = json.dumps({"bed": bed})
+        files[f"{base}/{name}/expected.json"] = json.dumps(want)
+        files[f"{base}/{name}/about.json"] = json.dumps({"source": "guided", "awkward": name == "narrow", "rulings": rulings,
+                                                         "confirmed": {"owner_words": CONFIRMED}})
+        says.append({"name": name, "source": "guided", "awkward": name == "narrow", "says": f"The {name} bed."})
+    return {"commit_files": files, "output": {"programs": [{"program": "count_plants", "examples": says}], "summary": "Examples placed"}}
+
+
+class RulingDirector(Director):
+    """The scripted Director, plus the owner answering the guided expert's rulings."""
+
+    def __init__(self, *a, answers_file: Path, **kw):
+        super().__init__(*a, **kw)
+        self.answers_file = answers_file
+        self.answered: list[str] = []
+
+    def decide(self, p: dict) -> None:
+        if p.get("kind") == "escalation" and p.get("reason") == "blocked":
+            self.answered.append(p["ref"])
+            self.answers_file.write_text(json.dumps(OWNER_RULINGS), encoding="utf-8")
+            self.cli("decide", self.run, p["ref"], "retry", "--answers", str(self.answers_file), "--note", "My answers, as I said them.")
+            return
+        super().decide(p)
+
+
+@pytest.mark.slow
+def test_guided_examples_rest_on_the_owners_rulings_and_their_confirmation(project_with):
+    ledger = [GOAL, BED]
+    asked = {"status": "blocked", "output": {"examples": [], "rulings_asked": []}, "questions_for_human": RULINGS}
+    invented = guided_result({"narrow": ["count_plants.made_up"]})  # a result resting on a ruling nobody asked
+    good = guided_result({"narrow": ["count_plants.narrow"]})
+    script = engineered_script(ledger, placed_guided())
+    script.update({"guided_examples": [asked, invented, good], "guided_examples~review": CLEAN})
+    cli, project, script_file = project_with(script)
+    run = cli.run("start", "recipe-builder", "--inputs", json.dumps(INPUTS))["run_id"]
+    plan = {"programs": [{"program": "count_plants", "supplied": 0, "guided": 3, "drafted": 0}], "guided": ["count_plants"]}
+    d = RulingDirector(cli, project, run, route=route, person={"example_plan": lambda _d: plan},
+                       decisions={"guided_examples": [("approve", CONFIRMED)]}, answers_file=script_file.parent / "answers.json")
+    st = d.drive()
+    assert st["state"] == "completed"
+    steps = [strip([(s_, None)])[0] for s_, _ in d.dispatches]
+    assert steps[5:12] == ["example_plan", "guided_examples", "guided_examples", "guided_examples", "guided_examples~review",
+                           "examples", "build_programs/i1/implement"], steps
+    assert d.answered == ["guided_examples"]  # the rulings were the owner's, asked all at once
+    assert ("guided_examples", "approve") in d.owner_decisions  # "Do these examples say what you mean?"
+    evs = run_events(project, run)
+    failed = [e for e in evs if e["type"] == "gate_failed" and e["step_path"] == "guided_examples"]
+    assert len(failed) == 1 and failed[0]["data"]["command"] == "baton programs rulings --result"
+    assert "ruling 'count_plants.made_up' is not an answer the owner confirmed" in json.dumps(failed[0]["data"])
+    # The reviewer had the owner's answers, so it could check each result against them.
+    review_manifest = json.loads((packet_dir(project, run, "guided_examples~review", 1) / "manifest.json").read_text(encoding="utf-8"))
+    assert "count_plants.narrow" in json.dumps(review_manifest)
+    # The examples step heard the owner's confirming words, and the gate proved each placed example against the record.
+    manifest = json.loads((packet_dir(project, run, "examples", 1) / "manifest.json").read_text(encoding="utf-8"))
+    assert {"guided", "guided_approvals"} <= {i["name"] for i in manifest["inputs"]}
+    approvals = json.loads((packet_dir(project, run, "examples", 1) / "inputs" / "guided_approvals.json").read_text(encoding="utf-8"))
+    assert [a["owner_words"] for a in approvals] == [CONFIRMED]
+    about = json.loads((project / "recipes" / "drafts" / SLUG / "programs" / "count_plants" / "examples" / "narrow" / "about.json").read_text(encoding="utf-8"))
+    assert about["source"] == "guided" and about["rulings"] == ["count_plants.narrow"]
+    # The program is built by a vendor other than the guided expert's.
+    impl = next(s_ for s_, _ in d.dispatches if s_.endswith("/implement"))
+    el = cli("eligible", run, impl, expect=None).payload
+    assert any(x["profile"] == "builder" and "from guided_examples" in " ".join(x["reasons"]) for x in el["excluded"])
+
+
+@pytest.mark.slow
+def test_with_nothing_guided_the_guided_step_is_skipped_and_asks_nothing(project_with):
+    ledger = [GOAL, BED]
+    cli, project, _ = project_with(engineered_script(ledger, placed()))
+    run = cli.run("start", "recipe-builder", "--inputs", json.dumps(INPUTS))["run_id"]
+    d = Director(cli, project, run, route=route, person={"example_plan": supply_and_bind})
+    st = d.drive()
+    assert st["state"] == "completed" and st["steps"]["guided_examples"]["state"] == "skipped"
+    assert not any("guided_examples" in s_ for s_, _ in d.dispatches)
+    [skip] = [e for e in run_events(project, run) if e["type"] == "step_skipped" and e["step_path"] == "guided_examples"]
+    assert skip["data"] == {"cause": "only_if", "only_if": "steps.example_plan.output.guided"}

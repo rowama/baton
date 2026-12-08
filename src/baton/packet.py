@@ -439,7 +439,8 @@ def _resolve(
 
 def approvals(ctx: RunContext, record: RunRecord, step_id: str) -> list[dict[str, Any]]:
     """Every owner decision on a human gate of the top-level step or group ``step_id`` or any step under it, oldest
-    first: ``{step, gate, prompt, decision, owner_words, at}`` (§5.2; Decision 0200). ``prompt`` is the gate's question,
+    first: ``{step, gate, prompt, decision, owner_words, request, at}`` (§5.2; Decision 0200); ``request`` is the
+    interaction request it answered, ``None`` when it was decided another way. ``prompt`` is the gate's question,
     or "approve the ratings" for a triage step's implicit approval."""
     out: list[dict[str, Any]] = []
     for ev in record.events:
@@ -456,7 +457,7 @@ def approvals(ctx: RunContext, record: RunRecord, step_id: str) -> list[dict[str
             if isinstance(node, Step) and 0 <= gate < len(node.gates) and isinstance(node.gates[gate], HumanGate):
                 prompt = node.gates[gate].prompt
         out.append({"step": path, "gate": gate, "prompt": prompt, "decision": ev.data.get("decision"),
-                    "owner_words": ev.data.get("note") or "", "at": ev.ts})
+                    "owner_words": ev.data.get("note") or "", "request": ev.data.get("request_id"), "at": ev.ts})
     return out
 
 

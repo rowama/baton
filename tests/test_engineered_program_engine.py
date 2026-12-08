@@ -37,9 +37,9 @@ def test_a_group_step_may_be_independent_of_a_top_level_step_its_group_depends_o
     loaded, issues = validate_recipe(BUILDER)
     assert loaded is not None and not [i for i in issues if i.severity == "error"]
     implement = next(s for s in next(g for g in loaded.recipe.steps if g.id == "build_programs").steps if s.id == "implement")
-    assert implement.independence.from_step == "examples"
+    assert implement.independence.steps == ["examples", "guided_examples"]
     # `guide` is a top-level step, but not one the group depends on.
-    root = _copy(tmp_path, "independence: { from_step: examples, level: different_vendor }",
+    root = _copy(tmp_path, "independence: { from_step: [examples, guided_examples], level: different_vendor }",
                  "independence: { from_step: guide, level: different_vendor }")
     _loaded, issues = validate_recipe(root)
     assert [(i.code, i.where) for i in issues if i.severity == "error"] == [("independence.bad_from_step", "build_programs/implement.independence")]

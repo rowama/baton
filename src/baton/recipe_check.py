@@ -431,5 +431,41 @@ def check(package: Path, ledger_file: Path, require_discovery: bool = False) -> 
     if _entries(raw) is not None:
         problems += discovery_problems(raw, package, require_discovery)
         problems += leak_problems(raw, package)
+    problems += kit_problems(package)
     problems += budget_problems(package)
     return problems
+
+
+#: The manifest of a kit Baton ships for recipes to copy (§5.9; Decision 0200).
+KIT_MANIFEST = "kit.json"
+
+
+def kit_problems(package: Path) -> list[str]:
+    """A kit copied into the recipe (``static/<kit>/kit.json``) is unchanged: every file its manifest lists is there
+    with that hash, and the folder holds nothing else (``kit.modified``). A recipe never edits its copy of a kit; a
+    refresh replaces it whole (Decision 0200, item 1)."""
+    import hashlib
+
+    out: list[str] = []
+    static = package / "static"
+    for manifest in sorted(static.glob(f"*/{KIT_MANIFEST}")) if static.is_dir() else []:
+        folder = manifest.parent
+        where = folder.relative_to(package).as_posix()
+        try:
+            kit = json.loads(manifest.read_text(encoding="utf-8"))
+            files = dict(kit["files"])
+            name = f"{kit['id']}@{kit['version']}"
+        except (OSError, ValueError, KeyError, TypeError) as e:
+            out.append(f"kit.modified: {where}/{KIT_MANIFEST} cannot be read as a kit manifest: {e}")
+            continue
+        for rel, sha in sorted(files.items()):
+            f = folder / rel
+            if not f.is_file():
+                out.append(f"kit.modified: {where}/{rel} of kit {name} is missing; copy the kit again, whole")
+            elif hashlib.sha256(f.read_bytes()).hexdigest() != sha:
+                out.append(f"kit.modified: {where}/{rel} differs from kit {name}; a recipe never edits its copy of a kit")
+        for f in sorted(folder.rglob("*")):
+            rel = f.relative_to(folder).as_posix()
+            if f.is_file() and rel != KIT_MANIFEST and rel not in files:
+                out.append(f"kit.modified: {where}/{rel} is not part of kit {name}")
+    return out

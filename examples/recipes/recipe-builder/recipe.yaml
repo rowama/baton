@@ -173,16 +173,41 @@ steps:
     inputs:
       - { name: shaped,    from: steps.shape.outputs,    required: true }
       - { name: generated, from: steps.generate.output, required: true }
-      - { name: guide,     from: static.examples_guide.md, required: true }   # what examples are for, read out before asking (Decision 0200)
+      - { name: guide,     from: static.spec-by-example/examples_guide.md, required: true }   # what examples are for, read out before asking (Decision 0200)
       - { name: profile_approvals, from: steps.profile.approvals, required: false }   # the owner's words when approving: a request for help with the examples
       - { name: design_approvals,  from: steps.shape.approvals,   required: false }
     output_schema: schemas/example_plan_out.json
     gates: [ { type: schema } ]
 
+  - id: guided_examples
+    effect: none   # asks the owner and writes examples into its result; it writes no files
+    title: Work out examples with the owner
+    depends_on: [example_plan]
+    applies_to: { software: [engineered] }
+    only_if: steps.example_plan.output.guided   # only when the owner chose to be guided for a program (Decision 0201)
+    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong }   # the spec-by-example expert (Decision 0200)
+    prompt: static/spec-by-example/prompt.md   # the shipped kit, copied whole; recipe check refuses an edited copy
+    inputs:
+      - { name: guide,          from: static.spec-by-example/guide.md, required: true }
+      - { name: plan,           from: steps.example_plan.output,   required: true }   # which programs, and how many examples each
+      - { name: shaped,         from: steps.shape.outputs,         required: true }   # each program's in_out, contract and examples_needed
+      - { name: owner_examples, from: project.examples,            required: false }  # real files the owner gave, where a format matters
+    output_schema: static/spec-by-example/result.schema.json
+    gates:
+      - { type: schema }
+      - { type: script, run: "baton programs rulings --result", timeout_s: 60 }   # every expected result rests on the owner's answers
+      - type: review
+        block_on: [critical, high]
+        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong }
+        independence: { from_step: guided_examples, level: different_vendor }
+        rubric: static/spec-by-example/review_rubric.md
+      - { type: human, prompt: "Do these examples say what you mean?",
+          labels: { approve: "Yes, these say what I mean", reject: "Change something first" } }
+
   - id: examples
     effect: reversible
     title: Place the examples each program will be built to
-    depends_on: [example_plan]
+    depends_on: [example_plan, guided_examples]   # a skipped guided step counts as satisfied
     applies_to: { software: [engineered] }
     requires: { capabilities: [structured_output, file_write, repo_workspace], tier: standard }   # places the examples the design names (0181)
     workspace: write
@@ -192,6 +217,8 @@ steps:
       - { name: shaped,    from: steps.shape.outputs,       required: true }
       - { name: generated, from: steps.generate.output,     required: true }
       - { name: owner_examples, from: project.examples,     required: false }   # the owner's files, bound by role (Decision 0164, item 1)
+      - { name: guided,           from: steps.guided_examples.output,    required: false }   # written from the owner's rulings (Decision 0200)
+      - { name: guided_approvals, from: steps.guided_examples.approvals, required: false }   # the owner's words confirming them
     output_schema: schemas/examples_out.json
     gates:
       - { type: schema }
@@ -215,7 +242,7 @@ steps:
         title: Build the program to its examples
         requires: { capabilities: [structured_output, file_write, shell, repo_workspace], tier: standard }   # built to fixed examples and reviewed independently (0181)
         workspace: write
-        independence: { from_step: examples, level: different_vendor }   # not the worker that placed the examples (Decision 0164, item 4)
+        independence: { from_step: [examples, guided_examples], level: different_vendor }   # not the workers that wrote or placed the examples (Decisions 0164, 0200)
         protect: { paths: ["recipes/drafts/**/programs/*/examples/**"], on_violation: fail }   # the examples are never changed to fit the code
         prompt: prompts/implement.md
         inputs:

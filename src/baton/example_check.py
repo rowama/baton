@@ -67,10 +67,13 @@ def _norm(path: str) -> str:
     return PurePosixPath(path.replace("\\", "/")).as_posix()
 
 
-def check_examples(programs: dict[str, LoadedProgram], bound: dict[str, str] | None, *, only: str | None = None) -> list[ExamplesReport]:
-    """A report per engineered program (or ``only`` that program); ``bound`` from ``bound_documents``, ``None`` when unknown."""
+def check_examples(programs: dict[str, LoadedProgram], bound: dict[str, str] | None, *, only: str | None = None,
+                   guided: "GuidedRecord | None" = None) -> list[ExamplesReport]:
+    """A report per engineered program (or ``only`` that program); ``bound`` from ``bound_documents``, ``None`` when
+    unknown; ``guided`` from ``guided_record``, to prove each guided example's rulings and confirmation."""
     if only is not None and only not in programs:
         raise KeyError(only)
+    guided_rec = guided
     out: list[ExamplesReport] = []
     for tid, program in sorted(programs.items()):
         if (only is not None and tid != only) or (only is None and not program.engineered):
@@ -98,6 +101,13 @@ def check_examples(programs: dict[str, LoadedProgram], bound: dict[str, str] | N
             copied = {k: _norm(v) for k, v in (about.get("from") or {}).items()}
             if guided:  # written from the owner's rulings; any file copied from a real one of theirs is still proved
                 rep.guided.append(ex.name)
+                if guided_rec is not None:
+                    rep.problems += [f"{where}: {p.split(': ', 1)[1]}" for p in ruling_problems(
+                        [{"subject": tid, "name": ex.name, "rulings": about.get("rulings")}], guided_rec.answers)]
+                    said = (about.get("confirmed") or {})
+                    if not any(said.get("owner_words") == a["owner_words"] and said.get("request", a["request"]) in (a["request"], None, "")
+                               for a in guided_rec.approvals):
+                        rep.problems.append(f"{where}: `confirmed` is not an approval the owner gave of the guided examples")
             elif EXAMPLE_EXPECTED not in copied or ex.values:  # JSON written from the owner's words
                 rep.stated.append(ex.name)
             files = sorted(f"{d}/{p.name}" for d in (EXAMPLE_INPUTS, EXAMPLE_ARTIFACTS) if (ex.root / d).is_dir()
@@ -115,3 +125,69 @@ def check_examples(programs: dict[str, LoadedProgram], bound: dict[str, str] | N
                 elif file_sha256(ex.root / rel) != bound[src]:
                     rep.problems.append(f"{where}: {rel} differs from the bound document {src}; the owner's files are copied byte for byte")
     return out
+
+
+#: The step whose answers and approval a guided example rests on (recipe builder, Decision 0200).
+GUIDED_STEP = "guided_examples"
+
+
+@dataclass
+class GuidedRecord:
+    """What a run recorded for a guided step: the ids of the owner's confirmed answers, and their approvals."""
+
+    answers: set[str] = field(default_factory=set)
+    approvals: list[dict[str, Any]] = field(default_factory=list)  # {request, owner_words}
+
+
+def guided_record(events: list[Any], step: str = GUIDED_STEP) -> GuidedRecord:
+    """The owner's confirmed answers to ``step`` (any attempt) and their approvals of its human gates."""
+    rec = GuidedRecord()
+    for e in events:
+        if e.type != "human_decision" or e.step_path != step:
+            continue
+        if e.data.get("kind") == "answers":
+            rec.answers |= {a.get("id") for a in e.data.get("answers") or [] if a.get("id")}
+        elif e.data.get("kind") == "gate" and e.data.get("decision") == "approve":
+            rec.approvals.append({"request": e.data.get("request_id"), "owner_words": e.data.get("note") or ""})
+    return rec
+
+
+def ruling_problems(examples: list[dict[str, Any]], answers: set[str]) -> list[str]:
+    """Every guided example's expected result cites at least one ruling, and each is an answer the owner confirmed
+    (Decision 0200: the expert writes the spec, the owner makes the rulings)."""
+    out = []
+    for ex in examples:
+        name = f"{ex.get('subject')}/{ex.get('name')}"
+        rulings = ex.get("rulings") or []
+        if not rulings:
+            out.append(f"example {name}: its expected result cites no ruling; every result must follow from the owner's answers")
+        for r in rulings:
+            if r not in answers:
+                out.append(f"example {name}: ruling {r!r} is not an answer the owner confirmed to this step; ask it, never assume it")
+    return out
+
+
+def check_rulings_result(root: Any, run_id: str, step_path: str) -> list[str]:
+    """``baton programs rulings --result``: the rulings check on the latest result of ``step_path``, in a script gate."""
+    import json
+    from pathlib import Path
+
+    from .store import Store, StoreError
+
+    try:
+        log = Store(Path(root)).run(run_id)
+    except (StoreError, ValueError) as e:
+        return [f"no run {run_id!r} in this project: {e}"]
+    events = log.events()
+    sub = next((e for e in reversed(events) if e.type == "result_submitted" and e.step_path == step_path), None)
+    sha = sub.data.get("result_sha256") if sub is not None else None
+    if not sha:
+        return [f"{step_path} of run {run_id} has no submitted result"]
+    try:
+        result = json.loads(log.cas.read(sha).decode("utf-8-sig"))
+    except (OSError, ValueError) as e:
+        return [f"{step_path} of run {run_id}: its result cannot be read: {e}"]
+    output = result.get("output") if isinstance(result, dict) else None
+    if not isinstance(output, dict) or not isinstance(output.get("examples"), list):
+        return [f"{step_path} of run {run_id}: its result's output has no `examples`"]
+    return ruling_problems(output["examples"], guided_record(events, step_path).answers)

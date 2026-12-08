@@ -208,9 +208,9 @@ def test_recipe_builder_14_frames_examples_and_keeps_13_as_a_fixture():
     assert load_recipe(FIXTURES / "recipe-builder-v13").recipe.ref == "recipe-builder@13"
     plan = next(s for s in loaded.recipe.steps if s.id == "example_plan")
     froms = {i.name: i.from_ for i in plan.inputs}
-    assert froms["guide"] == "static.examples_guide.md"
+    assert froms["guide"] == "static.spec-by-example/examples_guide.md"
     assert froms["profile_approvals"] == "steps.profile.approvals" and froms["design_approvals"] == "steps.shape.approvals"
-    guide = (BUILDER / "static" / "examples_guide.md").read_text(encoding="utf-8")
+    guide = (BUILDER / "static" / "spec-by-example" / "examples_guide.md").read_text(encoding="utf-8")
     for point in ("one step of the process", "not a sample of the whole process's work", "One example shows one rule",
                   "What \"awkward\" means", "own past work"):
         assert point in guide, point
@@ -363,3 +363,98 @@ def test_plan_shows_only_if(tmp_path):
 
     text = render_plan(build_plan(load_recipe(_only_if_recipe(tmp_path, "toy"))))
     assert "only if steps.choose.output.items" in text
+
+
+# -- Slice 3: the spec-by-example kit and the guided step (§5.7, §5.9) ----------------------
+
+KIT = ROOT / "examples" / "kits" / "spec-by-example"
+
+
+def test_the_kit_ships_whole_and_recipe_builder_carries_an_exact_copy():
+    import hashlib
+
+    manifest = json.loads((KIT / "kit.json").read_text(encoding="utf-8"))
+    assert manifest["id"] == "spec-by-example" and set(manifest["files"]) == {
+        "prompt.md", "guide.md", "examples_guide.md", "result.schema.json", "review_rubric.md"}
+    for rel, sha in manifest["files"].items():
+        assert hashlib.sha256((KIT / rel).read_bytes()).hexdigest() == sha, rel
+    copy = BUILDER / "static" / "spec-by-example"
+    assert sorted(p.name for p in copy.iterdir()) == sorted(p.name for p in KIT.iterdir())
+    for f in KIT.iterdir():
+        assert (copy / f.name).read_bytes() == f.read_bytes(), f.name
+    from baton.recipe_check import kit_problems
+
+    assert kit_problems(BUILDER) == []
+
+
+def test_recipe_check_refuses_an_edited_missing_or_extra_kit_file(tmp_path):
+    from baton.recipe_check import kit_problems
+
+    pkg = tmp_path / "pkg"
+    shutil.copytree(KIT, pkg / "static" / "spec-by-example")
+    assert kit_problems(pkg) == []
+    (pkg / "static" / "spec-by-example" / "guide.md").write_text("A friendlier guide.\n", encoding="utf-8")
+    (pkg / "static" / "spec-by-example" / "review_rubric.md").unlink()
+    (pkg / "static" / "spec-by-example" / "notes.md").write_text("mine\n", encoding="utf-8")
+    problems = kit_problems(pkg)
+    assert all(p.startswith("kit.modified: ") for p in problems) and len(problems) == 3
+    assert any("guide.md differs from kit spec-by-example@1" in p for p in problems)
+    assert any("review_rubric.md of kit spec-by-example@1 is missing" in p for p in problems)
+    assert any("notes.md is not part of kit spec-by-example@1" in p for p in problems)
+
+
+def test_the_kit_result_schema_holds_the_safety_line():
+    from jsonschema import Draft202012Validator
+
+    v = Draft202012Validator(json.loads((KIT / "result.schema.json").read_text(encoding="utf-8")))
+    ex = {"subject": "match_payments", "name": "split", "awkward": True, "rule": "A split payment pays the oldest first",
+          "input_files": {"export.csv": {"copy_of": "examples/match_payments/export.csv"}},
+          "expected": {"values": {"matched": 2}}, "rulings": ["match_payments.split"],
+          "walk_through": {"given": "one payment for two invoices", "rule": "oldest first", "result": "both matched"}}
+    assert v.is_valid({"examples": [ex], "rulings_asked": []})
+    assert not v.is_valid({"examples": [{**ex, "rulings": []}], "rulings_asked": []})  # a result resting on no ruling
+    assert not v.is_valid({"examples": [{k: x for k, x in ex.items() if k != "walk_through"}], "rulings_asked": []})
+    assert not v.is_valid({"examples": [{**ex, "input_files": {"a.csv": {"text": "x", "copy_of": "y"}}}], "rulings_asked": []})
+
+
+def test_every_guided_result_must_cite_a_confirmed_ruling():
+    from baton.example_check import ruling_problems
+
+    answers = {"match_payments.split"}
+    ok = {"subject": "match_payments", "name": "split", "rulings": ["match_payments.split"]}
+    assert ruling_problems([ok], answers) == []
+    [none] = ruling_problems([{**ok, "rulings": []}], answers)
+    assert "cites no ruling" in none
+    [unknown] = ruling_problems([{**ok, "rulings": ["match_payments.guess"]}], answers)
+    assert "'match_payments.guess' is not an answer the owner confirmed" in unknown
+
+
+@pytest.mark.slow
+def test_programs_examples_proves_guided_examples_against_the_run(tmp_path):
+    from baton.example_check import GuidedRecord
+
+    pkg = _program(tmp_path, [GUIDED, {**GUIDED, "awkward": True}, GUIDED])
+    words = GUIDED["confirmed"]["owner_words"]
+    rec = GuidedRecord({"match.split_payment"}, [{"request": GUIDED["confirmed"]["request"], "owner_words": words}])
+    [rep] = check_examples(load_recipe(pkg).programs, {}, guided=rec)
+    assert rep.ok, rep.problems
+    [rep] = check_examples(load_recipe(pkg).programs, {}, guided=GuidedRecord(set(), rec.approvals))
+    assert any("is not an answer the owner confirmed" in p for p in rep.problems)
+    [rep] = check_examples(load_recipe(pkg).programs, {}, guided=GuidedRecord(rec.answers, [{"request": None, "owner_words": "Other words"}]))
+    assert any("`confirmed` is not an approval the owner gave" in p for p in rep.problems)
+
+
+@pytest.mark.slow
+def test_recipe_builder_runs_the_guided_step_only_if_the_owner_chose_it():
+    loaded = load_recipe(BUILDER)
+    by_id = {s.id: s for s in loaded.recipe.steps}
+    guided = by_id["guided_examples"]
+    assert guided.only_if == "steps.example_plan.output.guided"
+    assert guided.prompt == "static/spec-by-example/prompt.md" and guided.output_schema == "static/spec-by-example/result.schema.json"
+    gates = [g.type for g in guided.gates]
+    assert gates == ["schema", "script", "review", "human"]
+    assert guided.gates[1].run == "baton programs rulings --result"
+    assert guided.gates[3].prompt == "Do these examples say what you mean?"
+    implement = next(s for s in by_id["build_programs"].steps if s.id == "implement")
+    assert implement.independence.steps == ["examples", "guided_examples"]
+    assert "guided_examples" in by_id["examples"].depends_on
