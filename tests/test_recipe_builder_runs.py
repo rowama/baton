@@ -64,9 +64,14 @@ PACKAGE = {
 }
 
 
-def generated(ledger: list[dict], discovery: list[dict] | None = None) -> dict:
+TERMINAL_HANDOFF = {"continuity": {"kinds": ["terminal"], "ledger_id": "L-CONT"}, "handoff": None}
+
+
+def generated(ledger: list[dict], discovery: list[dict] | None = None, handoff: dict | None = None) -> dict:
+    """generate's result; the ledger file carries the design's continuity and handoff (recipe-builder@15, which
+    earlier versions' checks ignore)."""
     files = {f"recipes/drafts/{SLUG}/{k}": v for k, v in PACKAGE.items()}
-    ledger_file = json.dumps({"ledger": ledger, "discovery": discovery or [NONE_NEEDED]})
+    ledger_file = json.dumps({"ledger": ledger, "discovery": discovery or [NONE_NEEDED], **(handoff or TERMINAL_HANDOFF)})
     files[f"recipes/drafts/{SLUG}.ledger.json"] = ledger_file
     return {
         "commit_files": files,
@@ -435,7 +440,7 @@ FINDINGS = {"options": [{"name": "A spreadsheet", "source": "a vendor page, read
 def deferred_script(ledger):
     generate = generated(ledger, [DEFERRED])
     generate["commit_files"] = {**{f"recipes/drafts/{SLUG}/{k}": v for k, v in DEFERRED_PACKAGE.items()},
-                                f"recipes/drafts/{SLUG}.ledger.json": json.dumps({"ledger": ledger, "discovery": [DEFERRED]})}
+                                f"recipes/drafts/{SLUG}.ledger.json": json.dumps({"ledger": ledger, "discovery": [DEFERRED], **TERMINAL_HANDOFF})}
     generate["artifacts"]["ledger"] = generate["commit_files"][f"recipes/drafts/{SLUG}.ledger.json"]
     open_work = {"rules": "none", "input": "open", "repeatable": "not_required", "effect": "none", "result": "uncertain", "check": "judgment"}
     stages = [*STAGES,
@@ -531,7 +536,7 @@ def test_a_deferred_choice_nothing_consumes_is_refused_by_the_gate(project_with)
     no_input = dict(DEFERRED_PACKAGE)
     no_input["recipe.yaml"] = DEFERRED_PACKAGE["recipe.yaml"].replace("{ name: choice, from: steps.decide.output, required: true }", "{ name: choice, from: run.inputs.goal, required: true }")
     bad = generated(ledger, [broken])
-    bad["commit_files"] = {**{f"recipes/drafts/{SLUG}/{k}": v for k, v in no_input.items()}, f"recipes/drafts/{SLUG}.ledger.json": json.dumps({"ledger": ledger, "discovery": [broken]})}
+    bad["commit_files"] = {**{f"recipes/drafts/{SLUG}/{k}": v for k, v in no_input.items()}, f"recipes/drafts/{SLUG}.ledger.json": json.dumps({"ledger": ledger, "discovery": [broken], **TERMINAL_HANDOFF})}
     bad["artifacts"]["ledger"] = bad["commit_files"][f"recipes/drafts/{SLUG}.ledger.json"]
     script["generate"] = [bad, script["generate"]]
     cli, project, _ = project_with(script)

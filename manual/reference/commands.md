@@ -641,7 +641,7 @@ Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendor
 
 ### baton recipe check {#baton-recipe-check}
 
-Gate helper: no open ledger entry, every confirmed entry has the owner's words, no instance fact in the recipe, and discovery recorded and handed on.
+Gate helper: no open ledger entry, every confirmed entry has the owner's words, no instance fact in the recipe, discovery recorded and handed on, and the handoff built as designed.
 
 Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendoring#here-now).
 
@@ -650,6 +650,7 @@ Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendor
 | `package <path>` | The recipe folder to check. |
 | `--ledger <path>` | The requirements ledger (JSON). |
 | `--require-discovery` | The ledger file must carry `discovery` records. |
+| `--require-handoff` | The ledger file must carry the design's `continuity` and `handoff`. |
 | `--json` | Machine-readable output. |
 
 ### baton recipe check-guesses {#baton-recipe-check-guesses}

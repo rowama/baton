@@ -1534,12 +1534,13 @@ def recipe_check(
     package: Annotated[Path, typer.Argument(help="The recipe folder to check.")],
     ledger: Annotated[Path, typer.Option("--ledger", help="The requirements ledger (JSON).")],
     require_discovery: Annotated[bool, typer.Option("--require-discovery", help="The ledger file must carry `discovery` records (Decision 0141).")] = False,
+    require_handoff: Annotated[bool, typer.Option("--require-handoff", help="The ledger file must carry the design's `continuity` and `handoff` (Decision 0203).")] = False,
     as_json: JsonOpt = False,
 ) -> None:
-    """Gate helper: no open ledger entry, every confirmed entry has the owner's words, no instance fact in the recipe, and discovery recorded and handed on."""
+    """Gate helper: no open ledger entry, every confirmed entry has the owner's words, no instance fact in the recipe, discovery recorded and handed on, and the handoff built as designed."""
     from . import recipe_check as rc
 
-    problems = rc.check(package, ledger, require_discovery)
+    problems = rc.check(package, ledger, require_discovery, require_handoff)
     _emit({"ok": not problems, "problems": problems}, as_json, "".join(f"ERROR {p}\n" for p in problems))
     raise typer.Exit(EXIT_PROBLEM if problems else EXIT_OK)
 

@@ -115,7 +115,7 @@ Three slices. The version moves to `@15` in Slice 1, with `@14` frozen as a fixt
 
 - **Outcome:** `generate` writes a continuing recipe that `baton recipe check` accepts and that hands over across runs.
 - **Criteria:**
-  - The generate prompt writes `continuity`, `project_outputs` (`standing`, `concurrency`, both `from` forms), the matching `project_inputs`, establish steps with `when_unbound`, and truth checks as gates on the producing step (criterion 8).
+  - The generate prompt writes `continuity`, `project_outputs` (`standing`, `concurrency`, both `from` forms), the matching `project_inputs`, establish steps with `when_unbound`, and truth checks as gates on the producing step (criterion 8). It copies the design's `continuity` and `handoff` into the ledger file, and `baton recipe check --require-handoff` holds the package to them. That includes a standing record's producer that can be skipped with no `skippable_reason` (0196, Q9).
   - A generated fixture recipe passes `baton recipe check`, runs three times with no publish conflict, and once on a project without its records.
   - `design/recipes.md` §5.7 brought up to date (`@15`, and a paragraph on the frozen `@14`).
   - Manual: `admin/recipes-and-vendoring.md` (writing a continuing recipe with the builder), `recipe-sources/recipe-builder.md` (rebuilt).
@@ -145,6 +145,33 @@ Three slices. The version moves to `@15` in Slice 1, with `@14` frozen as a fixt
   - The design prompt gains "What each run hands to the next". Readiness checks 32 to 36 are each `high`.
   - Docs: §5.3 (`check-handoff`), the §5.7 table and paragraph, §13 (the CLI-only helpers). Manual: `recipe-sources/recipe-builder.md` (what each job leaves for the next, kept true, two jobs at once, setting up), `admin/recipes-and-vendoring.md` (`check-handoff`); `recipes/recipe-builder.md`, `reference/commands.md` and `anchors.yaml` regenerated.
   - Tests: `tests/test_builder_continuity.py` covers the schema's terminal, feeder and continuing cases and each required rule of a standing record; `handoff_problems` case by case; the gate's place; and the prompt and rubric. `tests/test_recipe_builder_runs.py` has a continuing design whose record names a missing stage: the gate sends it back, and the next attempt passes. The builder tests' design outputs carry a terminal `continuity`, its confirmed entry and `handoff: null`, all left out for pinned versions. Two tests that counted the design's gates now count `check-handoff` too.
+- **Review:** self-review.
+- **Accepted:** not yet.
+
+### Slice 3: generating the contract
+
+- **Commit:** `2026-12-builder-continuity: Slice 3, generating the contract`
+- **Summary:**
+  - The generate prompt's new item 8 writes the format's keys from the design's handoff, and the ledger file now carries `continuity` and `handoff` (`ledger_file.json`).
+  - `recipe_check.package_handoff_problems` (`baton recipe check --require-handoff`, in `cli.py`) holds the package to the design. It checks:
+    - continuity, and each record's `project_outputs` role, producing step, standing and concurrency;
+    - standing roles read as `project_inputs`;
+    - an establishing `when_unbound` node;
+    - `review` and `script` gates for the truth levels;
+    - skippable producers without a reason;
+    - roles the design lacks, and `reads`.
+
+    `generate`'s gate passes the new flag.
+  - The fixture `tests/fixtures/recipes/garden-log` is a continuing recipe as `generate` would write it, with its ledger file.
+  - Docs: §5.3 (what `--require-handoff` checks) and §5.7 (the `generate` row and the `@15` paragraph). Manual: `admin/recipes-and-vendoring.md`, `recipe-sources/recipe-builder.md`; `recipes/recipe-builder.md` and `reference/commands.md` rebuilt.
+  - Tests (`tests/test_builder_continuity.py`):
+    - the fixture loads, passes the check and matches the ledger file schema;
+    - each rule fails on a mutated copy (13 cases);
+    - a skippable producer passes with the design's reason, and an older ledger file needs no handoff;
+    - the generate gate and prompt;
+    - the fixture runs on a project without its log (survey, first log, the owner's check), then three times in all with no publish conflict: a second season reads it without asking and adds to it, and a third leaves it unchanged with a reason.
+
+    The builder runs tests' ledger files carry a terminal continuity, and the test of the generate gate names the new flag.
 - **Review:** self-review.
 - **Accepted:** not yet.
 

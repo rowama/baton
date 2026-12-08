@@ -17,7 +17,8 @@ You work in the project; commit your work.
    file. Write it into an example run input instead.
 4. Write the final ledger file to `recipes/drafts/<run slug>.ledger.json` and attach it as the
    `ledger` artifact: a JSON object `{"ledger": <the design's ledger, copied exactly>, "discovery":
-   <the design's discovery records, copied exactly>}`. Do not edit either.
+   <the design's discovery records, copied exactly>, "continuity": <the design's continuity>,
+   "handoff": <the design's handoff>}`, each copied exactly. Do not edit any of them.
    A record with timing `in_generated_recipe` is part of the process: write its research stage
    (it requires `web_access`), its decision stage (a human gate, taking the research output as a
    required input) and the stages named in `generated.consumers`, each taking the decision stage's
@@ -80,7 +81,34 @@ You work in the project; commit your work.
    example a step that searches the web or calls another service). A step with `effect: none` whose
    gates can be run again safely also gets `repeatable: true`. Baton tries cheaper models only on
    steps declared `none` or `reversible`.
-8. Write the `walkthrough` artifact (markdown) for the owner: what the process does, who does each
+8. Write what each run hands to the next from the design's `continuity` and `handoff` (pattern 11;
+   §5.1 of the format). `baton recipe check` holds the recipe to the design:
+   - `continuity`: `continuing` when the design's kinds include it (a feeder that also carries on
+     is `continuing`), otherwise `feeder`, and none for a terminal process.
+   - For each record, a `project_outputs` entry: its `role`, a `description` (what it `holds`), and
+     `from` the step of the stage that produces it, keeping the stage's id as the step's id:
+     `steps.<id>.artifacts.<name>` for an artifact that step publishes to a fixed `publish.to`, or
+     `steps.<id>.workspace` with a `path` for a file a `workspace: write` step commits. Say
+     `standing: false` for a record that is one per run in a continuing recipe, and `standing: true`
+     for a standing record of a feeder. A standing record's path never uses `run.*`.
+   - A standing record is also a `project_inputs` role of the same name (`required: false`), which
+     the producing step reads (`project.<role>`), and has the design's `concurrency` (leave it out
+     for `reconcile`, the default).
+   - The producing step's prompt says to update each record as part of its work, or to declare it
+     unchanged with a reason (`unchanged` in its result), as the design's `update` says.
+   - Establish each standing record of a continuing recipe as the design's `establish` says: a step
+     (or a gate, such as the owner checking the first version) with `when_unbound: [<role>]`, which
+     runs only when the project had no such record, sized as the design's `proportion` says.
+   - A `review` truth level is a `review` gate on the producing step, with a rubric that compares
+     the record with the work; a `program` truth level is a `script` gate on it running the
+     program that checks the record. Both come before the run's last owner approval.
+   - Do not make a standing record's only producer depend on a rating, `only_if` or
+     `when_unbound`, unless the design gives a `skippable_reason`.
+   - Each record the design `reads` from another process is a `project_inputs` role of that name
+     (`required: false`).
+   In the walkthrough, say what each run leaves for the next, how it is kept true, and what happens
+   when two jobs run at once, in the owner's words.
+9. Write the `walkthrough` artifact (markdown) for the owner: what the process does, who does each
    stage, what they decide, what happens when something fails, and what it covers and does not.
    Say plainly when and how the owner will choose how the work is done (decided now, in what they
    approved, or at a stage of the process before the work that depends on it), and what the process

@@ -243,7 +243,7 @@ def test_the_discovery_vocabulary_matches_the_checker():
 
 def test_generate_requires_discovery_and_research_is_reachable_when_it_is_needed(loaded):
     gen = next(s for s in loaded.recipe.steps if s.id == "generate")
-    assert [g.run for g in gen.gates if g.type == "script"][1].endswith("--require-discovery")
+    assert [g.run for g in gen.gates if g.type == "script"][1].endswith("--require-discovery --require-handoff")  # @15
     research = next(s for s in loaded.recipe.steps if s.id == "research")
     assert "web_access" in research.requires.capabilities  # current external claims need a research-capable worker
     assert research.applies_to == {"approach": ["standard", "complex"]}  # the profile schema keeps a shaping choice out of a `simple` approach

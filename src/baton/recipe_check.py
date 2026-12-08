@@ -478,8 +478,98 @@ def check_handoff_result(root: Path, run_id: str, step_path: str) -> list[str]:
     return handoff_problems(output, (RunRecord(events).ratings() or {}).get("software"))
 
 
-def check(package: Path, ledger_file: Path, require_discovery: bool = False) -> list[str]:
-    """Every problem, in order: the package folder, the ledger file, the ledger rules, discovery, instance leaks, then the program budget."""
+def _nodes(steps: Any) -> list[dict[str, Any]]:
+    """Every step and group of a raw recipe, depth first."""
+    out: list[dict[str, Any]] = []
+    for s in steps if isinstance(steps, list) else []:
+        if isinstance(s, dict):
+            out.append(s)
+            out += _nodes(s.get("steps"))
+    return out
+
+
+def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> list[str]:
+    """The generated recipe against the design's handoff, copied into the ledger file (recipe-builder@15; Decisions
+    0195, 0196, 0203): `continuity` matches; each record is a `project_outputs` role from the stage that produces
+    it, standing and concurrency as designed, a standing one also read as a `project_inputs` role; nothing else is
+    handed on; a continuing record has a `when_unbound` node that establishes it; a `review` or `program` truth
+    check is a `review` or `script` gate on the producing step; a standing record's producer runs in every job
+    unless the design says why (0196, Q9); and each record read from another process is a `project_inputs` role.
+    The loader checks the format itself (§5.3). With ``require`` the ledger file must carry the handoff."""
+    import yaml
+
+    if not isinstance(raw, dict) or "continuity" not in raw:
+        return ["handoff: the ledger file must carry the design's `continuity` and `handoff`"] if require else []
+    cont, handoff = raw.get("continuity"), raw.get("handoff")
+    kinds = cont.get("kinds") if isinstance(cont, dict) else None
+    if not isinstance(kinds, list):
+        return ["handoff: the ledger file's `continuity` must be the design's, with its `kinds`"]
+    try:
+        recipe = yaml.safe_load((package / "recipe.yaml").read_text(encoding="utf-8-sig")) or {}
+    except (OSError, yaml.YAMLError):  # expected: an unreadable recipe.yaml is the loader's to report
+        return []
+    if not isinstance(recipe, dict):
+        return []
+    want = "continuing" if "continuing" in kinds else "feeder" if "feeder" in kinds else "terminal"
+    have = recipe.get("continuity") or "terminal"
+    out: list[str] = []
+    if have != want:
+        out.append(f"continuity: the recipe says {have!r}, the design {want!r}")
+    outputs = {o.get("role"): o for o in recipe.get("project_outputs") or [] if isinstance(o, dict)}
+    inputs = {r.get("role") for r in recipe.get("project_inputs") or [] if isinstance(r, dict)}
+    nodes = _nodes(recipe.get("steps"))
+    top = {s.get("id"): s for s in recipe.get("steps") or [] if isinstance(s, dict)}
+    records = [r for r in (handoff or {}).get("records") or [] if isinstance(r, dict)] if isinstance(handoff, dict) else []
+    for r in records:
+        role, where = r.get("role"), f"handoff record {r.get('role')}"
+        o = outputs.get(role)
+        if o is None:
+            out.append(f"{where}: the recipe hands on no `project_outputs` role {role!r}")
+            continue
+        m = re.match(r"^steps\.([a-z][a-z0-9_]*)\.(?:artifacts\.|workspace$)", str(o.get("from") or ""))
+        step_id = m.group(1) if m else None
+        if step_id != r.get("produced_by"):
+            out.append(f"{where}: comes from step {step_id!r}; the design has stage {r.get('produced_by')!r} produce it "
+                       "(keep the stage's id as the step's)")
+        standing = o.get("standing", have == "continuing")
+        if bool(standing) != bool(r.get("standing")):
+            out.append(f"{where}: is {'standing' if standing else 'one per run'} in the recipe, "
+                       f"{'standing' if r.get('standing') else 'one per run'} in the design (set `standing`)")
+        if r.get("standing"):
+            conc = (r.get("concurrency") or {}).get("strategy") if isinstance(r.get("concurrency"), dict) else None
+            if conc and o.get("concurrency", "reconcile") != conc:
+                out.append(f"{where}: concurrency is {o.get('concurrency', 'reconcile')!r} in the recipe, {conc!r} in the design")
+            if role not in inputs:
+                out.append(f"{where}: a standing record is also a `project_inputs` role, so each run reads what the last left")
+            if want == "continuing" and not any(role in (n.get("when_unbound") or []) or
+                                                any(role in (g.get("when_unbound") or []) for g in n.get("gates") or [] if isinstance(g, dict))
+                                                for n in nodes):
+                out.append(f"{where}: nothing establishes it on a project that has none (a step, group or gate with "
+                           f"`when_unbound: [{role}]`)")
+        step = top.get(step_id) if step_id else None
+        if isinstance(step, dict):
+            level = (r.get("truth") or {}).get("level") if isinstance(r.get("truth"), dict) else None
+            gate_types = {g.get("type") for g in step.get("gates") or [] if isinstance(g, dict)}
+            need = {"review": "review", "program": "script"}.get(str(level))
+            if need and need not in gate_types:
+                out.append(f"{where}: its truth level is {level!r}, so step {step_id!r} needs a `{need}` gate that checks it")
+            skippable = [k for k in ("applies_to", "only_if", "when_unbound") if step.get(k)]
+            if r.get("standing") and skippable and not _text(r.get("skippable_reason")):
+                out.append(f"{where}: its only producer, step {step_id!r}, does not run in every job ({', '.join(skippable)}); "
+                           "the design must say why that is acceptable (`skippable_reason`)")
+    designed = {r.get("role") for r in records}
+    for role in outputs:
+        if role not in designed:
+            out.append(f"project_outputs {role}: the design hands on no such record")
+    for rd in (handoff or {}).get("reads") or [] if isinstance(handoff, dict) else []:
+        if isinstance(rd, dict) and rd.get("role") not in inputs:
+            out.append(f"handoff read {rd.get('role')}: the recipe declares no `project_inputs` role {rd.get('role')!r}")
+    return out
+
+
+def check(package: Path, ledger_file: Path, require_discovery: bool = False, require_handoff: bool = False) -> list[str]:
+    """Every problem, in order: the package folder, the ledger file, the ledger rules, discovery, instance leaks, the
+    handoff, then the program budget."""
     if not package.is_dir():
         return [f"{package}: is not a recipe folder"]
     try:
@@ -492,6 +582,7 @@ def check(package: Path, ledger_file: Path, require_discovery: bool = False) -> 
     if _entries(raw) is not None:
         problems += discovery_problems(raw, package, require_discovery)
         problems += leak_problems(raw, package)
+    problems += package_handoff_problems(raw, package, require_handoff)
     problems += kit_problems(package)
     problems += budget_problems(package)
     return problems

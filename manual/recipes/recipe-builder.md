@@ -56,6 +56,8 @@ Some work is used and done, like a one-time report. Some is what other work star
 
 For work that carries on, or feeds other work, the design says what each job leaves for the next, in plain words: each record, such as a garden log or a list of the conventions a product follows, what it holds, which part of the work keeps it up to date, and how it is kept true. A record that later work relies on without checking again gets more than a check of its shape: someone independent compares it with the work, or a program checks it. That check comes before you accept the job, while the work is fresh. It also says what happens when two jobs run at once and both would change the same record (one waits, the second merges its change in, or each only adds to the end), and how a record is first set up on a project that doesn't have one yet, in proportion to the job. Where one of those choices is not obvious, it is yours, and you are asked with what each option means for that record.
 
+The process it builds does what the design says, and Baton checks that it does: each job updates each record or says why it left it alone, and the walkthrough tells you what each job leaves for the next.
+
 Work can be both a starting point for other work and carried on. When you split a large idea into separate processes, the plan it keeps names each thing one part hands to another, so when you later build the other part, the two connect without you having to link them.
 
 ## Choosing how it will be done {#implementation-choices}

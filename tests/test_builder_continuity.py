@@ -336,3 +336,144 @@ def test_the_design_is_gated_by_the_handoff_check_and_the_prompt_and_rubric_carr
     rubric = _text("static/readiness.md")
     for n in range(32, 37):
         assert f"| {n} |" in rubric and rubric.split(f"| {n} |")[1].split("\n")[0].rstrip().endswith("| high |"), n
+
+
+# -- Slice 3: generating the contract (criterion 8) -----------------------------------
+
+import shutil  # noqa: E402
+
+import yaml  # noqa: E402
+
+from baton.recipe_check import check as package_check  # noqa: E402
+
+GARDEN = FIXTURES / "garden-log"
+
+
+def _garden(tmp_path: Path, recipe_edit=None, handoff_edit=None) -> tuple[Path, Path]:
+    """A copy of the generated garden-log fixture and its ledger file, each edited."""
+    root = tmp_path / "garden-log"
+    shutil.copytree(GARDEN, root)
+    if recipe_edit:
+        doc = yaml.safe_load((root / "recipe.yaml").read_text(encoding="utf-8"))
+        recipe_edit(doc)
+        (root / "recipe.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    raw = json.loads((root / "ledger.json").read_text(encoding="utf-8"))
+    if handoff_edit:
+        handoff_edit(raw)
+    (root / "ledger.json").write_text(json.dumps(raw), encoding="utf-8")
+    return root, root / "ledger.json"
+
+
+def _problems(tmp_path, recipe_edit=None, handoff_edit=None, require=True) -> list[str]:
+    root, ledger = _garden(tmp_path, recipe_edit, handoff_edit)
+    return package_check(root, ledger, True, require)
+
+
+def test_the_generated_recipe_loads_and_matches_its_design():
+    _loaded, issues = validate_recipe(GARDEN)
+    assert [i.code for i in issues] == []
+    assert package_check(GARDEN, GARDEN / "ledger.json", True, True) == []
+    v = jsonschema.Draft202012Validator(json.loads((BUILDER / "schemas" / "ledger_file.json").read_text(encoding="utf-8")))
+    assert list(v.iter_errors(json.loads((GARDEN / "ledger.json").read_text(encoding="utf-8")))) == []
+
+
+def _rec(raw: dict) -> dict:
+    return raw["handoff"]["records"][0]
+
+
+def _step(doc: dict, sid: str) -> dict:
+    return next(s for s in doc["steps"] if s["id"] == sid)
+
+
+@pytest.mark.parametrize("recipe_edit, handoff_edit, expect", [
+    (None, lambda r: r.pop("continuity"), "must carry the design's `continuity`"),
+    (lambda d: d.update(continuity="feeder"), None, "the recipe says 'feeder', the design 'continuing'"),
+    (lambda d: d.update(project_outputs=[]), None, "hands on no `project_outputs` role 'garden_log'"),
+    (None, lambda r: _rec(r).update(produced_by="survey"), "comes from step 'plant'; the design has stage 'survey'"),
+    (lambda d: d["project_outputs"][0].update(standing=False), None, "is one per run in the recipe, standing in the design"),
+    (lambda d: d["project_outputs"][0].pop("concurrency"), None, "concurrency is 'reconcile' in the recipe, 'append'"),
+    (lambda d: d.update(project_inputs=[]), None, "also a `project_inputs` role"),
+    (lambda d: (_step(d, "survey").pop("when_unbound"), _step(d, "plant")["gates"].pop()), None, "nothing establishes it"),
+    (None, lambda r: _rec(r)["truth"].update(level="review"), "needs a `review` gate"),
+    (None, lambda r: _rec(r)["truth"].update(level="program"), "needs a `script` gate"),
+    (lambda d: _step(d, "plant").update(only_if="steps.survey.output.planting"), None, "does not run in every job (only_if)"),
+    (lambda d: d["project_outputs"].append({"role": "seed_list", "description": "Seeds", "from": "steps.plant.artifacts.garden_log",
+                                            "standing": False}), None, "project_outputs seed_list: the design hands on no such record"),
+    (None, lambda r: r["handoff"]["reads"].append({"role": "bed_plan", "from": "planning the beds"}), "no `project_inputs` role 'bed_plan'"),
+])
+def test_the_package_check_holds_the_recipe_to_the_design(tmp_path, recipe_edit, handoff_edit, expect):
+    got = _problems(tmp_path, recipe_edit, handoff_edit)
+    assert any(expect in p for p in got), got
+
+
+def test_a_skippable_producer_passes_with_the_designs_reason_and_old_ledgers_need_no_handoff(tmp_path):
+    def skip(d):
+        _step(d, "plant")["only_if"] = "steps.survey.output.planting"
+    assert _problems(tmp_path / "a", skip, lambda r: _rec(r).update(skippable_reason="A season with no planting changes nothing")) == []
+    assert _problems(tmp_path / "b", None, lambda r: (r.pop("continuity"), r.pop("handoff")), require=False) == []
+
+
+def test_generate_writes_the_contract_and_is_held_to_it(loaded):
+    gen = next(s for s in loaded.recipe.steps if s.id == "generate")
+    assert any("--require-discovery --require-handoff" in (getattr(g, "run", "") or "") for g in gen.gates)
+    prompt = _text("prompts/generate.md")
+    for phrase in ('"continuity": <the design\'s continuity>', '"handoff": <the design\'s handoff>',
+                   "8. Write what each run hands to the next", "keeping the stage's id as the step's id",
+                   "`steps.<id>.workspace` with a `path`", "`when_unbound: [<role>]`", "A `review` truth level is a `review` gate",
+                   "`script` gate", "`skippable_reason`", "or to declare it\n     unchanged"):
+        assert phrase in prompt, phrase
+
+
+PROJECT = {"paths": {"docs": "docs/out"}}
+LOG_PATH = "docs/out/garden-log.md"
+
+
+@pytest.fixture
+def store(tmp_path: Path):
+    from baton.store import Store
+    from runkit import Clock
+
+    with Store(tmp_path / "project", clock=Clock()) as s:
+        yield s
+
+
+def _season(store, n: int):
+    from baton import engine
+
+    return engine.start(store, load_recipe(GARDEN), {}, project=PROJECT, run_id=f"r_20261207_{n:02d}00")
+
+
+def _do(ctx, step: str, artifacts=None, unchanged=None):
+    from baton import engine
+    from runkit import WRITER
+    from runkit import write_result as write
+
+    p = engine.begin_attempt(ctx, step, "owner", WRITER)
+    write(p, {}, artifacts=artifacts, **({"unchanged": unchanged} if unchanged is not None else {}))
+    return engine.submit(ctx, step)
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_the_generated_recipe_establishes_its_log_then_hands_it_on_across_three_runs(store):
+    from baton import engine, publish
+
+    # A garden with no log: the first run surveys, writes the first log, and the owner checks it.
+    one = _season(store, 1)
+    assert one.record().started["roles_to_establish"] == ["garden_log"]
+    assert _do(one, "survey").outcome == "passed"
+    _do(one, "plant", {"garden_log": ("garden-log.md", b"# Garden log\n- Bed 1: roses\n")})
+    engine.decide(one, "plant", "approve", "Yes, that's what is growing.")
+    assert one.log.state().state == "completed"
+
+    # The next season reads it without asking, skips the survey, and adds to it: no publish conflict.
+    two = _season(store, 2)
+    assert two.record().started["roles_to_establish"] == []
+    assert two.log.state().step("survey").state == "skipped"
+    out = _do(two, "plant", {"garden_log": ("garden-log.md", b"# Garden log\n- Bed 1: roses\n- Bed 2: tulips\n")})
+    assert out.outcome == "passed" and publish.pending(two) == [] and two.log.state().state == "completed"
+
+    # A season with no planting leaves it unchanged, with a reason.
+    three = _season(store, 3)
+    assert _do(three, "plant", unchanged=[{"role": "garden_log", "reason": "Nothing was planted this season."}]).outcome == "passed"
+    assert three.log.state().state == "completed"
+    assert (store.root / LOG_PATH).read_text(encoding="utf-8") == "# Garden log\n- Bed 1: roses\n- Bed 2: tulips\n"

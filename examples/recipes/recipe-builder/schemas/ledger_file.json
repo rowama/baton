@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Ledger file",
-  "description": "The file written beside a draft: the requirements ledger and the discovery records",
+  "description": "The file written beside a draft: the requirements ledger, the discovery records, and the design's continuity and handoff (recipe-builder@15)",
   "type": "object",
   "required": [
     "ledger",
@@ -430,6 +430,263 @@
         ]
       },
       "description": "Implementation choices that matter to the goal, their timing and, where discovered, the comparison and the owner's decision (Decision 0141)"
+    },
+    "continuity": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kinds",
+        "ledger_id"
+      ],
+      "description": "The process's continuity as the owner confirmed it (the profile's, with their answer)",
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "terminal",
+              "feeder",
+              "continuing"
+            ]
+          },
+          "if": {
+            "contains": {
+              "const": "terminal"
+            }
+          },
+          "then": {
+            "maxItems": 1
+          }
+        },
+        "ledger_id": {
+          "type": "string"
+        }
+      }
+    },
+    "handoff": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "What each run hands on, and what it reads from other processes (Decisions 0195, 0203). A terminal process hands on nothing: null, or no records when it reads from another process",
+      "additionalProperties": false,
+      "required": [
+        "records",
+        "reads",
+        "adoption"
+      ],
+      "properties": {
+        "records": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "role",
+              "holds",
+              "standing",
+              "produced_by",
+              "update",
+              "truth"
+            ],
+            "properties": {
+              "role": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "holds": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What it holds, in the owner's terms"
+              },
+              "standing": {
+                "type": "boolean",
+                "description": "true: one living document at a fixed place that every run reads and updates; false: one per run"
+              },
+              "produced_by": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$",
+                "description": "The id of the stage that produces or updates it"
+              },
+              "update": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What each run changes in it, and when a run may leave it unchanged (saying why)"
+              },
+              "truth": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "level",
+                  "reason"
+                ],
+                "properties": {
+                  "level": {
+                    "enum": [
+                      "shape",
+                      "review",
+                      "program"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "ledger_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The owner's `decision` entry, when the choice was theirs"
+                  }
+                }
+              },
+              "concurrency": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "strategy",
+                  "reason",
+                  "decided_by"
+                ],
+                "properties": {
+                  "strategy": {
+                    "enum": [
+                      "reconcile",
+                      "serialize",
+                      "append"
+                    ]
+                  },
+                  "reason": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "decided_by": {
+                    "enum": [
+                      "builder",
+                      "owner"
+                    ],
+                    "description": "builder: the choice is obvious, and `reason` says why; owner: asked with a brief"
+                  },
+                  "ledger_id": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "description": "The owner's `decision` entry when `decided_by` is owner"
+                  }
+                },
+                "if": {
+                  "properties": {
+                    "decided_by": {
+                      "const": "owner"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "ledger_id"
+                  ],
+                  "properties": {
+                    "ledger_id": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              "establish": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "how",
+                  "proportion"
+                ],
+                "properties": {
+                  "how": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "How the record is first set up on a project that has none"
+                  },
+                  "proportion": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "How much is set up for the smallest and the largest job"
+                  }
+                }
+              },
+              "skippable_reason": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "description": "When its only producer does not run in every job: why that is acceptable (the record is then recorded unchanged)"
+              }
+            },
+            "if": {
+              "properties": {
+                "standing": {
+                  "const": true
+                }
+              }
+            },
+            "then": {
+              "required": [
+                "concurrency",
+                "establish"
+              ]
+            }
+          }
+        },
+        "reads": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "role",
+              "from"
+            ],
+            "properties": {
+              "role": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "from": {
+                "type": "string",
+                "minLength": 1,
+                "description": "The process it comes from, in the owner's terms"
+              }
+            }
+          }
+        },
+        "adoption": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": false,
+          "required": [
+            "needs",
+            "reason"
+          ],
+          "properties": {
+            "needs": {
+              "enum": [
+                "none",
+                "crosswalk",
+                "activity"
+              ],
+              "description": "none: Baton's own adoption is enough; crosswalk: map a known earlier process's files onto the records; activity: a first-contact stage of its own"
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
     }
   },
   "additionalProperties": false
