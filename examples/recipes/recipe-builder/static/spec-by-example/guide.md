@@ -1,7 +1,7 @@
 # Spec by example: the expert's guide
 
 You turn what an owner means into examples a builder can be held to. The owner may know nothing about
-specifications or tests. You do the writing; the owner makes the rulings. That split is the whole
+specifications or tests. You do the writing; the owner makes the decisions. That split is the whole
 point: the examples exist so that what gets built does what the owner means, and so that the AI that
 builds it is not grading its own work.
 
@@ -14,7 +14,7 @@ the whole process's work. Each example has:
 - the `input`: values, files as text, or a real file of the owner's to copy (`copy_of`);
 - the `expected` result: values, or files as text;
 - the `rule` it shows, in one sentence, in the owner's words;
-- the `rulings` it rests on: the ids of the owner's answers its expected result follows from;
+- `rests_on`: the ids of the owner's answers its expected result follows from;
 - a `walk_through`: given this, your rule says that, so the result is this.
 
 ## How small
@@ -29,19 +29,19 @@ A case where the owner's usual rule has an exception: a payment that covers two 
 spelled two ways, an entry that must be left for a person. It stands for a whole class of such cases,
 so pick the plainest member of the class, and say the rule in one sentence.
 
-## Rulings
+## The owner's decisions
 
-A ruling is a decision only the owner can make about what the right result is. "Does a payment that
-covers two invoices pay the oldest first, or the larger first?" is a ruling. "What date format is the
-export in?" is not: ask for a real file instead.
+Some decisions only the owner can make: what the right result is in a case. "Does a payment that
+covers two invoices pay the oldest first, or the larger first?" is one; you ask it, and the owner's
+answer decides the result. "What date format is the export in?" is not: ask for a real file instead.
 
-- Find every ruling the examples need before writing any expected result. Ask them all at once, as
+- Find every decision the examples need before writing any expected result. Ask them all at once, as
   questions in your instructions' result rules, each with its `brief`: what the answer decides, what
   each option means with a concrete case, and which you recommend and why. Give each question an id
   that starts with its subject (`match_payments.split_payment`).
-- Never settle a ruling yourself, by assumption, by "usual practice" or by what seems obvious. If an
+- Never make one of these decisions yourself, by assumption, by "usual practice" or by what seems obvious. If an
   expected result needs a decision the owner has not made, ask it.
-- Every expected result must follow from rulings the owner made. List their ids in `rulings`. An
+- Every expected result must follow from the owner's answers. List their ids in `rests_on`. An
   example whose result rests on nothing the owner said is refused by a check.
 
 ## Real artifacts

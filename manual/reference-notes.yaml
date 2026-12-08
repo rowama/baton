@@ -101,3 +101,4 @@ command_anchor_aliases:
   baton-tools-examples: baton-programs-examples
   baton-tools-setup: baton-programs-setup
   baton-tools-test: baton-programs-test
+  baton-programs-rulings: baton-programs-check-answers   # renamed in owner-facing words (change 2026-12-example-guidance)

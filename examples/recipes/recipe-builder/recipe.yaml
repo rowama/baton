@@ -202,7 +202,7 @@ steps:
     output_schema: static/spec-by-example/result.schema.json
     gates:
       - { type: schema }
-      - { type: script, run: "baton programs rulings --result", timeout_s: 60 }   # every expected result rests on the owner's answers
+      - { type: script, run: "baton programs check-answers --result", timeout_s: 60 }   # every expected result rests on the owner's answers
       - type: review
         block_on: [critical, high]
         reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong }
@@ -224,7 +224,7 @@ steps:
       - { name: shaped,    from: steps.shape.outputs,       required: true }
       - { name: generated, from: steps.generate.output,     required: true }
       - { name: owner_examples, from: project.examples,     required: false }   # the owner's files, bound by role (Decision 0164, item 1)
-      - { name: guided,           from: steps.guided_examples.output,    required: false }   # written from the owner's rulings (Decision 0200)
+      - { name: guided,           from: steps.guided_examples.output,    required: false }   # written from the owner's answers (Decision 0200)
       - { name: guided_approvals, from: steps.guided_examples.approvals, required: false }   # the owner's words confirming them
     output_schema: schemas/examples_out.json
     gates:

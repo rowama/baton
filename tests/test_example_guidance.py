@@ -174,7 +174,7 @@ def _problems(root: Path) -> list[str]:
     return [f"{i.code}: {i}" for i in issues if i.severity == "error"]
 
 
-GUIDED = {"source": "guided", "awkward": False, "rulings": ["match.split_payment"],
+GUIDED = {"source": "guided", "awkward": False, "rests_on": ["match.split_payment"],
           "confirmed": {"request": "ir_00000000000000000000", "owner_words": "Yes, a split payment goes oldest first"}}
 
 
@@ -188,10 +188,10 @@ def test_guided_examples_are_accepted_and_reported_and_count_toward_three(tmp_pa
 
 
 @pytest.mark.parametrize("about, says", [
-    ({**GUIDED, "rulings": []}, "lists `rulings`"),
+    ({**GUIDED, "rests_on": []}, "lists `rests_on`"),
     ({k: v for k, v in GUIDED.items() if k != "confirmed"}, "carries `confirmed`"),
     ({**GUIDED, "confirmed": {"request": "ir_1", "owner_words": " "}}, "carries `confirmed`"),
-    ({"source": "drafted", "awkward": True, "rulings": ["x"]}, "`rulings` belongs to a guided example only"),
+    ({"source": "drafted", "awkward": True, "rests_on": ["x"]}, "`rests_on` belongs to a guided example only"),
 ])
 def test_a_malformed_guided_about_is_refused(tmp_path, about, says):
     problems = _problems(_program(tmp_path, [about]))
@@ -409,23 +409,23 @@ def test_the_kit_result_schema_holds_the_safety_line():
     v = Draft202012Validator(json.loads((KIT / "result.schema.json").read_text(encoding="utf-8")))
     ex = {"subject": "match_payments", "name": "split", "awkward": True, "rule": "A split payment pays the oldest first",
           "input_files": {"export.csv": {"copy_of": "examples/match_payments/export.csv"}},
-          "expected": {"values": {"matched": 2}}, "rulings": ["match_payments.split"],
+          "expected": {"values": {"matched": 2}}, "rests_on": ["match_payments.split"],
           "walk_through": {"given": "one payment for two invoices", "rule": "oldest first", "result": "both matched"}}
-    assert v.is_valid({"examples": [ex], "rulings_asked": []})
-    assert not v.is_valid({"examples": [{**ex, "rulings": []}], "rulings_asked": []})  # a result resting on no ruling
-    assert not v.is_valid({"examples": [{k: x for k, x in ex.items() if k != "walk_through"}], "rulings_asked": []})
-    assert not v.is_valid({"examples": [{**ex, "input_files": {"a.csv": {"text": "x", "copy_of": "y"}}}], "rulings_asked": []})
+    assert v.is_valid({"examples": [ex], "questions_asked": []})
+    assert not v.is_valid({"examples": [{**ex, "rests_on": []}], "questions_asked": []})  # a result resting on none of the owner's answers
+    assert not v.is_valid({"examples": [{k: x for k, x in ex.items() if k != "walk_through"}], "questions_asked": []})
+    assert not v.is_valid({"examples": [{**ex, "input_files": {"a.csv": {"text": "x", "copy_of": "y"}}}], "questions_asked": []})
 
 
-def test_every_guided_result_must_cite_a_confirmed_ruling():
-    from baton.example_check import ruling_problems
+def test_every_guided_result_must_rest_on_a_confirmed_answer():
+    from baton.example_check import answer_problems
 
     answers = {"match_payments.split"}
-    ok = {"subject": "match_payments", "name": "split", "rulings": ["match_payments.split"]}
-    assert ruling_problems([ok], answers) == []
-    [none] = ruling_problems([{**ok, "rulings": []}], answers)
-    assert "cites no ruling" in none
-    [unknown] = ruling_problems([{**ok, "rulings": ["match_payments.guess"]}], answers)
+    ok = {"subject": "match_payments", "name": "split", "rests_on": ["match_payments.split"]}
+    assert answer_problems([ok], answers) == []
+    [none] = answer_problems([{**ok, "rests_on": []}], answers)
+    assert "rests on none of the owner's answers" in none
+    [unknown] = answer_problems([{**ok, "rests_on": ["match_payments.guess"]}], answers)
     assert "'match_payments.guess' is not an answer the owner confirmed" in unknown
 
 
@@ -453,7 +453,7 @@ def test_recipe_builder_runs_the_guided_step_only_if_the_owner_chose_it():
     assert guided.prompt == "static/spec-by-example/prompt.md" and guided.output_schema == "static/spec-by-example/result.schema.json"
     gates = [g.type for g in guided.gates]
     assert gates == ["schema", "script", "review", "human"]
-    assert guided.gates[1].run == "baton programs rulings --result"
+    assert guided.gates[1].run == "baton programs check-answers --result"
     assert guided.gates[3].prompt == "Do these examples say what you mean?"
     implement = next(s for s in by_id["build_programs"].steps if s.id == "implement")
     assert implement.independence.steps == ["examples", "guided_examples"]
@@ -475,7 +475,7 @@ def test_a_design_stage_may_be_built_on_the_kit_only_as_an_ai_stage():
     design = (BUILDER / "prompts" / "design.md").read_text(encoding="utf-8")
     assert "`kit: spec-by-example`" in design
     generate = (BUILDER / "prompts" / "generate.md").read_text(encoding="utf-8")
-    assert "byte for byte, never retyped or edited" in generate and "baton programs\n   rulings --result" in generate
+    assert "byte for byte, never retyped or edited" in generate and "baton programs\n   check-answers --result" in generate
 
 
 def test_a_step_on_the_kit_keeps_its_pattern(tmp_path):
@@ -488,7 +488,7 @@ def test_a_step_on_the_kit_keeps_its_pattern(tmp_path):
         "    gates: [ { type: schema } ]\n", encoding="utf-8")
     [problem] = kit_problems(pkg)
     assert problem.startswith("kit.step_pattern: step cases uses the spec-by-example kit but lacks ")
-    for part in ("output_schema static/spec-by-example/result.schema.json", "`baton programs rulings --result`",
+    for part in ("output_schema static/spec-by-example/result.schema.json", "`baton programs check-answers --result`",
                  "a review by another model or vendor", "a human gate"):
         assert part in problem, part
 

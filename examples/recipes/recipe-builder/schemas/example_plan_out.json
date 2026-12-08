@@ -33,7 +33,7 @@
           "guided": {
             "type": "integer",
             "minimum": 0,
-            "description": "How many a spec expert works out with the owner, from their rulings (Decision 0200)"
+            "description": "How many a spec expert works out with the owner, from their answers (Decision 0200)"
           },
           "drafted": {
             "type": "integer",

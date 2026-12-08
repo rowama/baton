@@ -22,7 +22,7 @@ did not write it. Report findings only.
 | A program whose `reach` declares less than the script touches (files, network, secrets), or a step whose `workspace` differs from it | high |
 | A program's examples differ from the ones the owner approved in the design, or were changed to fit the code | high |
 | A program that spends money or changes something others depend on with no owner approval before it | high |
-| A stage the design built on the spec-by-example kit whose step is not the kit's pattern: its prompt, output schema and review rubric not the copy under `static/spec-by-example/`, or no `baton programs rulings --result` gate, no review by another vendor, or no human gate for the owner's walk-through | high |
+| A stage the design built on the spec-by-example kit whose step is not the kit's pattern: its prompt, output schema and review rubric not the copy under `static/spec-by-example/`, or no `baton programs check-answers --result` gate, no review by another vendor, or no human gate for the owner's walk-through | high |
 | The walkthrough leaves out a program, or an AI step a program could do, or a delegation mark from the design | medium |
 
 For a step whose prompt and schema contradict each other, read every rule the prompt states against the step's output schema, including the schemas it draws on, and name both files in the `location`; an output that only validates by inventing an owner's answer is no way to meet the rule.

@@ -69,7 +69,7 @@ You work in the project; commit your work.
    input `guide` from `static.spec-by-example/guide.md` plus what the stage needs (the owner's intent
    it turns into examples), requirements `structured_output`, `long_form_writing` and
    `technical_reasoning` at tier `strong`, and gates `schema`; `script` running `baton programs
-   rulings --result`; a `review` by a different vendor (`independence: { from_step: <this step>, level:
+   check-answers --result`; a `review` by a different vendor (`independence: { from_step: <this step>, level:
    different_vendor }`) with `rubric: static/spec-by-example/review_rubric.md`, blocking on critical
    and high; and a `human` gate, "Do these examples say what you mean?". The step that builds to the
    examples is `independence`-bound to this one at `different_vendor`.

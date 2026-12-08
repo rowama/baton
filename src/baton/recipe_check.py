@@ -475,7 +475,7 @@ def kit_problems(package: Path) -> list[str]:
 
 def _spec_by_example_steps(package: Path, where: str) -> list[str]:
     """Each step built on the spec-by-example kit keeps its pattern (``kit.step_pattern``; Decision 0200): the kit's
-    prompt and output schema, the rulings gate, a review by another vendor against the kit's rubric, and a human gate
+    prompt and output schema, the answers gate (`baton programs check-answers --result`), a review by another vendor against the kit's rubric, and a human gate
     for the owner's walk-through."""
     import yaml
 
@@ -500,8 +500,8 @@ def _spec_by_example_steps(package: Path, where: str) -> list[str]:
         missing = []
         if step.get("output_schema") != f"{where}/result.schema.json":
             missing.append(f"output_schema {where}/result.schema.json")
-        if not any(g.get("type") == "script" and str(g.get("run", "")).strip() == "baton programs rulings --result" for g in gates):
-            missing.append("a script gate running `baton programs rulings --result`")
+        if not any(g.get("type") == "script" and str(g.get("run", "")).strip() == "baton programs check-answers --result" for g in gates):
+            missing.append("a script gate running `baton programs check-answers --result`")
         if not any(g.get("type") == "review" and g.get("rubric") == f"{where}/review_rubric.md"
                    and (g.get("independence") or {}).get("level") in ("different_model", "different_vendor") for g in gates):
             missing.append(f"a review by another model or vendor with rubric {where}/review_rubric.md")

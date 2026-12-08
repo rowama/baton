@@ -5,7 +5,7 @@ audience: admin
 summary: Every baton command and option.
 order: 10
 generated: true
-anchor_aliases: {baton-tools: baton-programs, baton-tools-examples: baton-programs-examples, baton-tools-setup: baton-programs-setup, baton-tools-test: baton-programs-test}
+anchor_aliases: {baton-programs-rulings: baton-programs-check-answers, baton-tools: baton-programs, baton-tools-examples: baton-programs-examples, baton-tools-setup: baton-programs-setup, baton-tools-test: baton-programs-test}
 ---
 
 ## Here, now {#here-now}
@@ -542,6 +542,17 @@ Programs the vendored recipes ship: scripts run with no model.
 
 Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendoring#here-now).
 
+### baton programs check-answers {#baton-programs-check-answers}
+
+Gate helper: every guided example's expected result cites the owner's answers, and only answers they confirmed (exit 0 when all do).
+
+Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendoring#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `--result` | In a script gate: check the result of the step being verified (BATON_RUN_ID, BATON_STEP_PATH). |
+| `--json` | Machine-readable output. |
+
 ### baton programs examples {#baton-programs-examples}
 
 Check each engineered program's examples: enough of them, one awkward, and the owner's files copied exactly (exit 0 when all pass).
@@ -553,17 +564,6 @@ Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendor
 | `package <path>` | A recipe package folder (its recipe.yaml and programs/). |
 | `--run <str>` | The run whose binding of 'examples' the owner's files are checked against (default: $BATON_RUN_ID). |
 | `--program <str>` | Check only this program. |
-| `--json` | Machine-readable output. |
-
-### baton programs rulings {#baton-programs-rulings}
-
-Gate helper: every guided example's expected result cites the owner's answers, and only answers they confirmed (exit 0 when all do).
-
-Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendoring#here-now).
-
-| Argument or option | What it does |
-|---|---|
-| `--result` | In a script gate: check the result of the step being verified (BATON_RUN_ID, BATON_STEP_PATH). |
 | `--json` | Machine-readable output. |
 
 ### baton programs setup {#baton-programs-setup}

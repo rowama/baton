@@ -71,7 +71,7 @@ SUBJECT_ROLE = {
     "platform": "the development and deployment infrastructure: hosts, CLIs, authentication, networks, deployment",
     "process": "Baton and the recipe this project follows: how the process works and how it could work better",
     "spec": ("turning what the owner means into examples and tests: what an example is, how small, what makes one awkward, "
-             "and which decisions are the owner's to make (rulings) rather than the expert's"),
+             "and which decisions are the owner's to make rather than the expert's"),
 }
 
 #: Requirements for a subject newer than the pinned vocabulary, which cannot gain an ``sme_defaults`` key once
@@ -306,7 +306,7 @@ def resolve(src: Sources, raw: str, subject: str) -> list[Item]:
 
         p = data.path("examples").joinpath(*SPEC_GUIDE)
         return [Item(raw, "the spec-by-example kit's guide for its expert (what an example is, how small, what awkward means, "
-                     "how a ruling is asked, how a walk-through reads)", "spec-by-example-guide.md", p.read_bytes(), "text/markdown")]
+                     "how the owner's decisions are asked, how a walk-through reads)", "spec-by-example-guide.md", p.read_bytes(), "text/markdown")]
     if kind == "recipe":
         if arg:
             try:

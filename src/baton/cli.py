@@ -1927,7 +1927,7 @@ def programs_examples(
         head = f"{'passed' if r.ok else 'FAILED'} {r.program}: {r.examples} example{'s' if r.examples != 1 else ''}"
         lines.append(head + (f", {len(r.drafted)} drafted for the owner to approve ({', '.join(r.drafted)})" if r.drafted else ""))
         if r.guided:
-            lines.append(f"  written from the owner's rulings and confirmed by them: {', '.join(r.guided)}")
+            lines.append(f"  written from the owner's answers and confirmed by them: {', '.join(r.guided)}")
         if r.stated:
             lines.append(f"  written from the owner's words, for them to confirm: {', '.join(r.stated)}")
         lines += [f"  {p}" for p in r.problems]
@@ -1935,20 +1935,20 @@ def programs_examples(
     raise typer.Exit(EXIT_OK if out["ok"] else EXIT_PROBLEM)
 
 
-@programs_app.command("rulings")
-def programs_rulings(
+@programs_app.command("check-answers")
+def programs_check_answers(
     result: Annotated[bool, typer.Option("--result", help="In a script gate: check the result of the step being verified (BATON_RUN_ID, BATON_STEP_PATH).")] = False,
     as_json: JsonOpt = False,
 ) -> None:
     """Gate helper: every guided example's expected result cites the owner's answers, and only answers they confirmed (exit 0 when all do)."""
-    from .example_check import check_rulings_result
+    from .example_check import check_answers_result
     from .launcher import find_project
 
     run_id, step_path = os.environ.get("BATON_RUN_ID"), os.environ.get("BATON_STEP_PATH")
     root = _opts.project or find_project(Path.cwd())
     if not result or not run_id or not step_path or root is None:
-        _fail(as_json, EXIT_USAGE, "programs.rulings_usage", "--result runs in a script gate, in the project, with BATON_RUN_ID and BATON_STEP_PATH set")
-    problems = check_rulings_result(Path(root), run_id, step_path)
+        _fail(as_json, EXIT_USAGE, "programs.check_answers_usage", "--result runs in a script gate, in the project, with BATON_RUN_ID and BATON_STEP_PATH set")
+    problems = check_answers_result(Path(root), run_id, step_path)
     _emit({"ok": not problems, "problems": problems}, as_json, "".join(f"ERROR {p}\n" for p in problems) or "Every example rests on the owner's answers.")
     raise typer.Exit(EXIT_PROBLEM if problems else EXIT_OK)
 

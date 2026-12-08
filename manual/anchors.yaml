@@ -297,6 +297,7 @@ published:
 - reference.commands#baton-policy-confirm
 - reference.commands#baton-policy-set
 - reference.commands#baton-programs
+- reference.commands#baton-programs-check-answers
 - reference.commands#baton-programs-examples
 - reference.commands#baton-programs-rulings
 - reference.commands#baton-programs-setup

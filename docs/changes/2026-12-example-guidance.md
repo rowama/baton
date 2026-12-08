@@ -5,7 +5,7 @@ status: user-testing
 level: major
 decisions: ["0164", "0197", "0198", "0200", "0201", "0202"]
 touches: [principles.md, design/recipes.md, design/experts.md, design/director-interface.md, design/runtime.md]
-manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md, admin/recipes-and-vendoring.md, reference/commands.md, admin/director-commands.md, user/get-help-with-examples-and-tests.md, anchors.yaml]
+manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md, admin/recipes-and-vendoring.md, reference/commands.md, admin/director-commands.md, user/get-help-with-examples-and-tests.md, anchors.yaml, terms.yaml, reference-notes.yaml]
 ---
 
 # The owner understands what a program's examples are for, and can have a spec-by-example expert guide them to examples they sign off with confidence
@@ -92,6 +92,8 @@ All ten answered by the owner on 2026-12-07 ("Accept all"), recorded as Decision
 10. `independence.from_step` may name several steps (item 10).
 
 ## Design
+
+> The Design below says "rulings"; after the slices were built it was renamed in the owner's words (see the Log, *Rename "rulings"*): `rests_on`, `questions_asked`, `baton programs check-answers --result`.
 
 ### Where the examples are explained
 
@@ -292,4 +294,13 @@ Earlier slices edit the manual wherever they change what the owner sees; this sl
 
 - **Manual:** `recipe-sources/recipe-builder.md` (rebuilt into `recipes/recipe-builder.md`): a new section, "What the examples are for, and how to choose them" (`#choosing-examples`): a program as one step of the process; examples as its specification, its check and its regression tests, testing that program only; one fully worked program (`match_payments`: `exact`, `no-reference`, and the awkward `split` explained); and how to choose among the three ways. Linked from `#engineered-programs`. `user/get-help-with-examples-and-tests.md` (new): the spec expert in the owner's terms, being guided (rulings, examples resting on them, the walk-through), where the owner meets it (recipe builder, designed processes, `ask_sme spec`) and what it never does. `anchors.yaml`: the new anchors.
 - **Tests:** `tests/test_example_guidance.py` (the section and its worked folders exist and are linked from `#engineered-programs`, the generated topic is current, the new topic names the walk-through question and links back, and the anchors are published). `tests/test_manual.py` checks the wording and anchors.
+
+### Rename "rulings" in the owner's words
+
+- **Why:** asked to review the finished change, the owner did not know what "rulings" meant; the manual never defined it, yet it showed in a command name, the administrator page and `about.json`. The owner chose the rename before pushing, so recipe-builder@14 and kit version 1 ship with the final words and need no new version.
+- **Renamed:** `about.json` and the kit's result `rulings` → `rests_on`; `rulings_asked` → `questions_asked`; `baton programs rulings --result` → `baton programs check-answers --result` (usage code `programs.check_answers_usage`; the old command anchor stays as an alias); `example_check.ruling_problems` / `check_rulings_result` → `answer_problems` / `check_answers_result`. Prose says "the owner's decisions" for what is asked and "the owner's answers" for what results rest on.
+- **Kit:** `guide.md`'s section "Rulings" is now "The owner's decisions"; prompt, rubric and schema descriptions reworded; `kit.json` hashes regenerated; recipe builder's copy replaced whole.
+- **Guard:** `manual/terms.yaml` lists "ruling" and "rulings" as internal words, so owner-facing pages cannot use them.
+- **Modules:** `programs.py`, `example_check.py`, `cli.py`, `recipe_check.py`, `sme.py`. **Recipe:** recipe-builder@14 (`recipe.yaml`, prompts `design`, `examples`, `generate`, `package_review_rubric`, schemas `design_out`, `example_plan_out`). **Skill** and §13.3. **Design docs:** `recipes.md` §5.3, §5.7, §5.9; `experts.md` §12.1; `director-interface.md` §13.1. **Decision:** a wording note on 0200. **Manual:** `admin/recipes-and-vendoring.md`, `reference/commands.md` (regenerated; `reference-notes.yaml` alias), `anchors.yaml`, `terms.yaml`.
+- **Tests:** `tests/test_example_guidance.py` and `tests/test_recipe_builder_runs.py` use the new names and messages.
 

@@ -107,7 +107,7 @@ Each engineered program needs at least three examples, one of them marked as the
 The guided examples come from the **spec-by-example kit**, which Baton ships for any recipe whose step turns what the owner means into examples or tests. A recipe copies the kit whole into `static/spec-by-example/`, and `baton recipe check` refuses a copy that was edited, or a step on it that drops part of its pattern: the kit's prompt and result format, the check below, a review by another provider, and the owner's walk-through. The recipe builder places the kit in the recipes it designs wherever a part turns what the owner means into examples or tests. A step built on it asks the owner's decisions first, then writes examples that each name the answers they rest on, which this gate helper checks:
 
 ```baton
-baton programs rulings --result
+baton programs check-answers --result
 ```
 
 Whatever a program starts must end before the program does. A program that leaves a process running fails, and the process is stopped. On Windows Baton holds the program in a job object to do this, and elsewhere in a process group, so a process that deliberately detaches itself is not found.

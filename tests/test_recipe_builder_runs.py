@@ -1359,7 +1359,7 @@ def test_a_design_that_guesses_a_choice_is_sent_back_and_asks_and_smaller_guesse
 
 BRIEF = ("What the answer decides, what each choice means with a real bed, what each costs, and which the expert "
          "recommends and why: enough for an owner who has never written a test to decide with confidence.")
-RULINGS = [
+QUESTIONS = [
     {"id": "count_plants.narrow", "ask": "A bed narrower than the spacing: does it take no plants, or one row?",
      "why": "It decides the awkward example's result", "brief": BRIEF,
      "options": [{"id": "none", "label": "No plants", "means": "A bed too narrow for one row is left empty."},
@@ -1369,39 +1369,39 @@ RULINGS = [
      "options": [{"id": "grid", "label": "A grid", "means": "Rows along the length times rows across the width."},
                  {"id": "area", "label": "By area", "means": "The area divided by the space one plant takes."}]},
 ]
-OWNER_RULINGS = [{"id": "count_plants.narrow", "answer": "No plants", "owner_words": "Too narrow means empty, no squeezing."},
+OWNER_ANSWERS = [{"id": "count_plants.narrow", "answer": "No plants", "owner_words": "Too narrow means empty, no squeezing."},
                  {"id": "count_plants.grid", "answer": "A grid", "owner_words": "Rows along times rows across, like I plant."}]
 CONFIRMED = "Yes: the narrow bed stays empty and the others are a grid, that's what I mean."
 
 
-def guided_example(name: str, rulings: list[str]) -> dict:
+def guided_example(name: str, rests_on: list[str]) -> dict:
     bed, want = OWNER_BEDS[name]
     return {"subject": "count_plants", "name": name, "awkward": name == "narrow",
             "rule": "A bed narrower than the spacing takes no plants" if name == "narrow" else "Plants go on a grid of the spacing",
-            "input": {"bed": bed}, "expected": {"values": want}, "rulings": rulings,
+            "input": {"bed": bed}, "expected": {"values": want}, "rests_on": rests_on,
             "walk_through": {"given": f"the {name} bed", "rule": "your rule", "result": f"{want['plants']} plants"}}
 
 
-def guided_result(rulings_for: dict[str, list[str]]) -> dict:
-    return {"output": {"examples": [guided_example(n, rulings_for.get(n, ["count_plants.grid"])) for n in OWNER_BEDS],
-                       "rulings_asked": [{"id": q["id"], "subject": "count_plants", "ask": q["ask"]} for q in RULINGS]}}
+def guided_result(rests_on_for: dict[str, list[str]]) -> dict:
+    return {"output": {"examples": [guided_example(n, rests_on_for.get(n, ["count_plants.grid"])) for n in OWNER_BEDS],
+                       "questions_asked": [{"id": q["id"], "subject": "count_plants", "ask": q["ask"]} for q in QUESTIONS]}}
 
 
 def placed_guided() -> dict:
     base = f"recipes/drafts/{SLUG}/programs/count_plants/examples"
     files, says = {}, []
     for name, (bed, want) in OWNER_BEDS.items():
-        rulings = ["count_plants.narrow"] if name == "narrow" else ["count_plants.grid"]
+        rests_on = ["count_plants.narrow"] if name == "narrow" else ["count_plants.grid"]
         files[f"{base}/{name}/input.json"] = json.dumps({"bed": bed})
         files[f"{base}/{name}/expected.json"] = json.dumps(want)
-        files[f"{base}/{name}/about.json"] = json.dumps({"source": "guided", "awkward": name == "narrow", "rulings": rulings,
+        files[f"{base}/{name}/about.json"] = json.dumps({"source": "guided", "awkward": name == "narrow", "rests_on": rests_on,
                                                          "confirmed": {"owner_words": CONFIRMED}})
         says.append({"name": name, "source": "guided", "awkward": name == "narrow", "says": f"The {name} bed."})
     return {"commit_files": files, "output": {"programs": [{"program": "count_plants", "examples": says}], "summary": "Examples placed"}}
 
 
-class RulingDirector(Director):
-    """The scripted Director, plus the owner answering the guided expert's rulings."""
+class AnsweringOwnerDirector(Director):
+    """The scripted Director, plus the owner answering the guided expert's questions."""
 
     def __init__(self, *a, answers_file: Path, **kw):
         super().__init__(*a, **kw)
@@ -1411,36 +1411,36 @@ class RulingDirector(Director):
     def decide(self, p: dict) -> None:
         if p.get("kind") == "escalation" and p.get("reason") == "blocked":
             self.answered.append(p["ref"])
-            self.answers_file.write_text(json.dumps(OWNER_RULINGS), encoding="utf-8")
+            self.answers_file.write_text(json.dumps(OWNER_ANSWERS), encoding="utf-8")
             self.cli("decide", self.run, p["ref"], "retry", "--answers", str(self.answers_file), "--note", "My answers, as I said them.")
             return
         super().decide(p)
 
 
 @pytest.mark.slow
-def test_guided_examples_rest_on_the_owners_rulings_and_their_confirmation(project_with):
+def test_guided_examples_rest_on_the_owners_answers_and_their_confirmation(project_with):
     ledger = [GOAL, BED]
-    asked = {"status": "blocked", "output": {"examples": [], "rulings_asked": []}, "questions_for_human": RULINGS}
-    invented = guided_result({"narrow": ["count_plants.made_up"]})  # a result resting on a ruling nobody asked
+    asked = {"status": "blocked", "output": {"examples": [], "questions_asked": []}, "questions_for_human": QUESTIONS}
+    invented = guided_result({"narrow": ["count_plants.made_up"]})  # a result resting on an answer nobody gave
     good = guided_result({"narrow": ["count_plants.narrow"]})
     script = engineered_script(ledger, placed_guided())
     script.update({"guided_examples": [asked, invented, good], "guided_examples~review": CLEAN})
     cli, project, script_file = project_with(script)
     run = cli.run("start", "recipe-builder", "--inputs", json.dumps(INPUTS))["run_id"]
     plan = {"programs": [{"program": "count_plants", "supplied": 0, "guided": 3, "drafted": 0}], "guided": ["count_plants"]}
-    d = RulingDirector(cli, project, run, route=route, person={"example_plan": lambda _d: plan},
+    d = AnsweringOwnerDirector(cli, project, run, route=route, person={"example_plan": lambda _d: plan},
                        decisions={"guided_examples": [("approve", CONFIRMED)]}, answers_file=script_file.parent / "answers.json")
     st = d.drive()
     assert st["state"] == "completed"
     steps = [strip([(s_, None)])[0] for s_, _ in d.dispatches]
     assert steps[5:12] == ["example_plan", "guided_examples", "guided_examples", "guided_examples", "guided_examples~review",
                            "examples", "build_programs/i1/implement"], steps
-    assert d.answered == ["guided_examples"]  # the rulings were the owner's, asked all at once
+    assert d.answered == ["guided_examples"]  # the decisions were the owner's, asked all at once
     assert ("guided_examples", "approve") in d.owner_decisions  # "Do these examples say what you mean?"
     evs = run_events(project, run)
     failed = [e for e in evs if e["type"] == "gate_failed" and e["step_path"] == "guided_examples"]
-    assert len(failed) == 1 and failed[0]["data"]["command"] == "baton programs rulings --result"
-    assert "ruling 'count_plants.made_up' is not an answer the owner confirmed" in json.dumps(failed[0]["data"])
+    assert len(failed) == 1 and failed[0]["data"]["command"] == "baton programs check-answers --result"
+    assert "'count_plants.made_up' is not an answer the owner confirmed" in json.dumps(failed[0]["data"])
     # The reviewer had the owner's answers, so it could check each result against them.
     review_manifest = json.loads((packet_dir(project, run, "guided_examples~review", 1) / "manifest.json").read_text(encoding="utf-8"))
     assert "count_plants.narrow" in json.dumps(review_manifest)
@@ -1450,7 +1450,7 @@ def test_guided_examples_rest_on_the_owners_rulings_and_their_confirmation(proje
     approvals = json.loads((packet_dir(project, run, "examples", 1) / "inputs" / "guided_approvals.json").read_text(encoding="utf-8"))
     assert [a["owner_words"] for a in approvals] == [CONFIRMED]
     about = json.loads((project / "recipes" / "drafts" / SLUG / "programs" / "count_plants" / "examples" / "narrow" / "about.json").read_text(encoding="utf-8"))
-    assert about["source"] == "guided" and about["rulings"] == ["count_plants.narrow"]
+    assert about["source"] == "guided" and about["rests_on"] == ["count_plants.narrow"]
     # The program is built by a vendor other than the guided expert's.
     impl = next(s_ for s_, _ in d.dispatches if s_.endswith("/implement"))
     el = cli("eligible", run, impl, expect=None).payload
@@ -1478,7 +1478,7 @@ KIT_STEP = (
     "    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong }\n"
     "    prompt: static/spec-by-example/prompt.md\n    output_schema: static/spec-by-example/result.schema.json\n"
     "    inputs:\n      - { name: guide, from: static.spec-by-example/guide.md, required: true }\n"
-    "    gates:\n      - { type: schema }\n      - { type: script, run: \"baton programs rulings --result\", timeout_s: 60 }\n"
+    "    gates:\n      - { type: schema }\n      - { type: script, run: \"baton programs check-answers --result\", timeout_s: 60 }\n"
     "      - type: review\n        block_on: [critical, high]\n"
     "        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong }\n"
     "        independence: { from_step: cases, level: different_vendor }\n        rubric: static/spec-by-example/review_rubric.md\n"

@@ -74,7 +74,7 @@ Use the Baton MCP tools (`baton mcp`) when you have them, else the `baton` CLI w
 
 ## Questions
 - About the process (where things are, what's next): answer from `explain`/`status`/`board`, never from memory. If the record doesn't say, say so.
-- Subject matter → `ask_sme project`. Infrastructure, tools, accounts, deployment → `ask_sme platform`. How Baton or the recipe should work → `ask_sme process`. What makes a good example or test, how to frame a ruling for the owner, which awkward case matters → `ask_sme spec` (advice only: it never writes the examples a step's gate accepts).
+- Subject matter → `ask_sme project`. Infrastructure, tools, accounts, deployment → `ask_sme platform`. How Baton or the recipe should work → `ask_sme process`. What makes a good example or test, how to frame a question for the owner, which awkward case matters → `ask_sme spec` (advice only: it never writes the examples a step's gate accepts).
 - Never answer these from your own inference. Say plainly that you'll ask an expert. Choose references by name; don't read subject content to choose them. Relay answers faithfully, labeled as the expert's. Promote only with the owner's agreement. Don't use expert content for routing; after a consultation, prefer resuming fresh.
 - If the owner would rather talk to the expert directly, run `sme-handoff` and give them the runtime's prompt unchanged; never write one yourself. If it is refused, relay the reason and continue in relay mode.
 - When a person's input is needed, consult a proxy (`--contact`, as the owner names them); the owner sends what it drafts. Never contact anyone yourself. Bring their reply back with `sme-followup --attach`.

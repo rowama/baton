@@ -15,7 +15,7 @@ This check is the step's gate, so the rules are code (§0 rule 2):
   binding recorded, §8.6).
 
 It reports, for the owner's approval gate, the examples that were drafted, the
-guided ones (written from the owner's rulings and already confirmed by them,
+guided ones (written from the owner's answers and already confirmed by them,
 Decision 0200), and the owner's examples whose JSON (``expected.json``, ``input.json``) was
 written from their words rather than copied. It judges nothing else; whether an example is good is the
 owner's call.
@@ -40,7 +40,7 @@ class ExamplesReport:
     examples: int = 0
     problems: list[str] = field(default_factory=list)
     drafted: list[str] = field(default_factory=list)  # for the owner to approve
-    guided: list[str] = field(default_factory=list)  # written from the owner's rulings and confirmed by them (Decision 0200)
+    guided: list[str] = field(default_factory=list)  # written from the owner's answers and confirmed by them (Decision 0200)
     stated: list[str] = field(default_factory=list)  # the owner's examples with JSON (expected.json, input.json) written from their words
 
     @property
@@ -70,7 +70,7 @@ def _norm(path: str) -> str:
 def check_examples(programs: dict[str, LoadedProgram], bound: dict[str, str] | None, *, only: str | None = None,
                    guided: "GuidedRecord | None" = None) -> list[ExamplesReport]:
     """A report per engineered program (or ``only`` that program); ``bound`` from ``bound_documents``, ``None`` when
-    unknown; ``guided`` from ``guided_record``, to prove each guided example's rulings and confirmation."""
+    unknown; ``guided`` from ``guided_record``, to prove each guided example's `rests_on` and confirmation."""
     if only is not None and only not in programs:
         raise KeyError(only)
     guided_rec = guided
@@ -99,11 +99,11 @@ def check_examples(programs: dict[str, LoadedProgram], bound: dict[str, str] | N
                 continue
             guided = about.get("source") == "guided"
             copied = {k: _norm(v) for k, v in (about.get("from") or {}).items()}
-            if guided:  # written from the owner's rulings; any file copied from a real one of theirs is still proved
+            if guided:  # written from the owner's answers; any file copied from a real one of theirs is still proved
                 rep.guided.append(ex.name)
                 if guided_rec is not None:
-                    rep.problems += [f"{where}: {p.split(': ', 1)[1]}" for p in ruling_problems(
-                        [{"subject": tid, "name": ex.name, "rulings": about.get("rulings")}], guided_rec.answers)]
+                    rep.problems += [f"{where}: {p.split(': ', 1)[1]}" for p in answer_problems(
+                        [{"subject": tid, "name": ex.name, "rests_on": about.get("rests_on")}], guided_rec.answers)]
                     said = (about.get("confirmed") or {})
                     if not any(said.get("owner_words") == a["owner_words"] and said.get("request", a["request"]) in (a["request"], None, "")
                                for a in guided_rec.approvals):
@@ -152,23 +152,23 @@ def guided_record(events: list[Any], step: str = GUIDED_STEP) -> GuidedRecord:
     return rec
 
 
-def ruling_problems(examples: list[dict[str, Any]], answers: set[str]) -> list[str]:
-    """Every guided example's expected result cites at least one ruling, and each is an answer the owner confirmed
-    (Decision 0200: the expert writes the spec, the owner makes the rulings)."""
+def answer_problems(examples: list[dict[str, Any]], answers: set[str]) -> list[str]:
+    """Every guided example's expected result rests on at least one answer (``rests_on``), and each is one the owner
+    confirmed (Decision 0200: the expert writes the spec, the owner makes the decisions)."""
     out = []
     for ex in examples:
         name = f"{ex.get('subject')}/{ex.get('name')}"
-        rulings = ex.get("rulings") or []
-        if not rulings:
-            out.append(f"example {name}: its expected result cites no ruling; every result must follow from the owner's answers")
-        for r in rulings:
+        rests_on = ex.get("rests_on") or []
+        if not rests_on:
+            out.append(f"example {name}: its expected result rests on none of the owner's answers; every result must follow from them")
+        for r in rests_on:
             if r not in answers:
-                out.append(f"example {name}: ruling {r!r} is not an answer the owner confirmed to this step; ask it, never assume it")
+                out.append(f"example {name}: {r!r} is not an answer the owner confirmed to this step; ask it, never assume it")
     return out
 
 
-def check_rulings_result(root: Any, run_id: str, step_path: str) -> list[str]:
-    """``baton programs rulings --result``: the rulings check on the latest result of ``step_path``, in a script gate."""
+def check_answers_result(root: Any, run_id: str, step_path: str) -> list[str]:
+    """``baton programs check-answers --result``: the answers check on the latest result of ``step_path``, in a script gate."""
     import json
     from pathlib import Path
 
@@ -190,4 +190,4 @@ def check_rulings_result(root: Any, run_id: str, step_path: str) -> list[str]:
     output = result.get("output") if isinstance(result, dict) else None
     if not isinstance(output, dict) or not isinstance(output.get("examples"), list):
         return [f"{step_path} of run {run_id}: its result's output has no `examples`"]
-    return ruling_problems(output["examples"], guided_record(events, step_path).answers)
+    return answer_problems(output["examples"], guided_record(events, step_path).answers)

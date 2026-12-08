@@ -21,7 +21,7 @@ stage give:
   or `ai`. Software before an AI worker.
 - `kit: spec-by-example` for an `ai` stage that turns what the owner means into examples or tests
   (acceptance criteria into tests, a policy into worked cases). Baton ships a kit for that work: the
-  stage asks the owner's rulings first, all at once, writes examples that each cite the answers they
+  stage asks the owner's decisions first, all at once, writes examples that each cite the answers they
   rest on, is reviewed by another vendor, and ends with the owner confirming each example in their
   own words. Use it instead of designing your own; the owner then needs no knowledge of how tests are
   written.

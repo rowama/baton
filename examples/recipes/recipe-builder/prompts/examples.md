@@ -17,12 +17,12 @@ the format):
   `expected.json` (what its `output.json` must equal) only from what the owner stated. Write
   `about.json`: `{"source": "owner", "awkward": <true for their awkward case>, "from": {<each
   copied file, such as "inputs/export.csv">: <the project path it was copied from>}}`.
-- **Guided examples**, when `guided` is given: the spec expert wrote them from the owner's rulings,
+- **Guided examples**, when `guided` is given: the spec expert wrote them from the owner's answers,
   and the owner confirmed each one. Place each exactly as written: `input` as `input.json`, each of
   `input_files` under `inputs/` (its `text`, or a byte-for-byte copy of the bound document it is
   `copy_of`), `expected.values` as `expected.json` and each of `expected.files` under `expected/`.
   Change nothing in them. Write `about.json` as `{"source": "guided", "awkward": <as given>,
-  "rulings": <its rulings>, "confirmed": {"request": <the request of the owner's latest approval in
+  "rests_on": <its rests_on>, "confirmed": {"request": <the request of the owner's latest approval in
   guided_approvals>, "owner_words": <their words in it>}}`, adding `"from"` for each file copied from
   a bound document.
 - **Drafted examples**, as many as `plan` says: from the owner's description of the work and the

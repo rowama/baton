@@ -498,7 +498,7 @@
             "enum": [
               "spec-by-example"
             ],
-            "description": "A stage that turns what the owner means into examples or tests (acceptance criteria into tests, for example) is built on the spec-by-example kit Baton ships: it asks the owner's rulings first, writes examples that each cite them, is reviewed by another vendor and ends with the owner's walk-through (Decision 0200)"
+            "description": "A stage that turns what the owner means into examples or tests (acceptance criteria into tests, for example) is built on the spec-by-example kit Baton ships: it asks the owner's decisions first, writes examples that each cite them, is reviewed by another vendor and ends with the owner's walk-through (Decision 0200)"
           }
         },
         "additionalProperties": false,
