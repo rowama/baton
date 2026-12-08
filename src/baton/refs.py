@@ -19,6 +19,7 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("step_output", re.compile(rf"^steps\.({_ID})\.output{_PATH}$")),
     ("step_artifact", re.compile(rf"^steps\.({_ID})\.artifacts\.({_SEG})$")),
     ("group_outputs", re.compile(rf"^steps\.({_ID})\.outputs$")),
+    ("step_approvals", re.compile(rf"^steps\.({_ID})\.approvals$")),  # the owner's words on its approvals (Decision 0200)
     ("item", re.compile(rf"^item{_PATH}$")),
     ("sibling_output", re.compile(rf"^group\.steps\.({_ID})\.output{_PATH}$")),
     ("sibling_artifact", re.compile(rf"^group\.steps\.({_ID})\.artifacts\.({_SEG})$")),
@@ -65,7 +66,7 @@ def parse(raw: str) -> Ref:
             return Ref(kind, raw, step=g[0], path=_split(g[1]))
         if kind in ("step_artifact", "sibling_artifact", "human_revision", "previous_step_artifact"):
             return Ref(kind, raw, step=g[0], name=g[1])
-        if kind == "group_outputs":
+        if kind in ("group_outputs", "step_approvals"):
             return Ref(kind, raw, step=g[0])
         if kind == "item":
             return Ref(kind, raw, path=_split(g[0]))

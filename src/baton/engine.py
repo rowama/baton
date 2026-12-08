@@ -3675,23 +3675,24 @@ class Api:
         except PreferencesError as e:
             raise EngineError("configuration.preferences", str(e)) from e
         loc = groups.locate(ctx.recipe, step_path)
-        source, own = None, None
+        sources: dict[str, tuple[str, bool | None]] = {}  # each step it must be independent of: (its step path, own?)
         if node.independence is not None and loc is not None:
             split = reviews.split_review(step_path)
             parent = reviews.review_target(node)
-            if split is not None and parent is not None and node.independence.from_step == parent[0].id:
-                source, own = split[0], True  # the reviewed step's attempt under review
-            elif node.independence.from_step == node.id:
-                source = step_path
-            elif loc.frame is not None and node.independence.from_step not in {c.id for c in loc.frame.group.steps}:
-                source = node.independence.from_step  # a top-level ancestor of the enclosing group (Decision 0164)
-            else:
-                source = groups.child_path(loc.frame, node.independence.from_step)
+            for from_step in node.independence.steps:  # one or several (Decision 0200, item 10)
+                if split is not None and parent is not None and from_step == parent[0].id:
+                    sources[from_step] = (split[0], True)  # the reviewed step's attempt under review
+                elif from_step == node.id:
+                    sources[from_step] = (step_path, None)
+                elif loc.frame is not None and from_step not in {c.id for c in loc.frame.group.steps}:
+                    sources[from_step] = (from_step, None)  # a top-level ancestor of the enclosing group (Decision 0164)
+                else:
+                    sources[from_step] = (groups.child_path(loc.frame, from_step), None)
         events = ctx.log.events()
         waiver = reviews.pending_waiver(events, step_path, "independence") if node.independence is not None else None
         return eligible_workers(
-            node, step_path, self._current_profiles(), ctx.recipe.vocab, events=events, preferences=prefs, source_path=source,
-            source_own=own, independence_waiver=waiver.data.get("decision_id") if waiver is not None else None,
+            node, step_path, self._current_profiles(), ctx.recipe.vocab, events=events, preferences=prefs, sources=sources,
+            independence_waiver=waiver.data.get("decision_id") if waiver is not None else None,
             person_steps=self._person_steps(), put_back=self._put_back(ctx.recipe.vocab.tiers),
         ), waiver
 

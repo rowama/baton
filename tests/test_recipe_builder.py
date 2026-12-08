@@ -36,7 +36,7 @@ def loaded():
 
 def test_it_loads_cleanly_and_is_a_root_recipe_with_a_scope(loaded):
     r = loaded.recipe
-    assert r.ref == "recipe-builder@13" and r.provenance == "scratch"
+    assert r.ref == "recipe-builder@14" and r.provenance == "scratch"
     assert r.scope is not None and r.scope.covers and r.scope.not_for
     assert not loaded.warnings
 
@@ -284,7 +284,7 @@ def test_the_published_v3_still_loads_with_its_levels():
 
 
 def test_v8_loads_and_plans_at_every_pair_of_ratings(loaded):
-    assert loaded.recipe.ref == "recipe-builder@13" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@14" and not loaded.warnings
     for a in APPROACHES:
         for sw in SOFTWARE:
             plan = at(loaded, a, sw)
@@ -524,6 +524,7 @@ ENGINEERED_PROGRAM = {"id": "match_payments", "kind": "engineered", "does": "Mat
                    "contract": {"input_schema": {"type": "object"}, "output_schema": {"type": "object"},
                                 "packages": [{"name": "python-dateutil", "why": "the export writes dates three ways"}],
                                 "budget_reason": "One command: two files in, one report out, nothing kept running."},
+                   "in_out": "in: the month's bank export and the open invoices; out: each payment matched, or listed for you",
                    "examples_needed": [{"name": "march", "what": "March's export and invoices, and the matches you made", "awkward": False},
                                        {"name": "april", "what": "April's, the same", "awkward": False},
                                        {"name": "split", "what": "A payment that covers two invoices", "awkward": True}]}
@@ -537,7 +538,9 @@ def test_an_engineered_program_gives_a_contract_and_the_examples_the_owner_shoul
                    {**ENGINEERED_PROGRAM, "examples_needed": ENGINEERED_PROGRAM["examples_needed"][:2]},
                    {**ENGINEERED_PROGRAM, "examples_needed": [{**e, "awkward": False} for e in ENGINEERED_PROGRAM["examples_needed"]]},
                    {**ENGINEERED_PROGRAM, "contract": {**ENGINEERED_PROGRAM["contract"], "packages": [{"name": "x"}]}},
-                   {**PROGRAM, "contract": ENGINEERED_PROGRAM["contract"]}):  # a simple program has no contract
+                   {k: v_ for k, v_ in ENGINEERED_PROGRAM.items() if k != "in_out"},  # what goes in and out (Decision 0200)
+                   {**PROGRAM, "contract": ENGINEERED_PROGRAM["contract"]},  # a simple program has no contract
+                   {**PROGRAM, "in_out": "in: x; out: y"}):  # nor an in_out line
         assert not design_valid({**PROGRAM_STAGE, "program": broken}), broken
 
 

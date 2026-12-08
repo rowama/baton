@@ -352,6 +352,10 @@ def _resolve(
         if node is None or not isinstance(node.node, Group) or state != "passed":
             raise _Unresolvable(f"group {ref.step} has not passed (it is {state})")
         value = view.group_outputs(node.node, ref.step or "")
+    elif ref.kind == "step_approvals":  # the owner's words on the approvals at or under a step (§5.2; Decision 0200)
+        value = approvals(ctx, record, ref.step or "")
+        if not value:
+            raise _NotApplicable(f"the owner has decided no approval of {ref.step}")
     elif ref.kind == "run_input":
         sha = record.started.get("inputs_sha256")
         values = json.loads(cas.read(sha)) if sha else {}
@@ -431,6 +435,29 @@ def _resolve(
     else:  # pragma: no cover - every reference kind is handled above
         raise _Unresolvable(f"{ref.kind} references are not supported by this runtime")
     return _Resolved(name, raw, "json", f"{name}.json", _json_bytes(value), "application/json", value)
+
+
+def approvals(ctx: RunContext, record: RunRecord, step_id: str) -> list[dict[str, Any]]:
+    """Every owner decision on a human gate of the top-level step or group ``step_id`` or any step under it, oldest
+    first: ``{step, gate, prompt, decision, owner_words, at}`` (§5.2; Decision 0200). ``prompt`` is the gate's question,
+    or "approve the ratings" for a triage step's implicit approval."""
+    out: list[dict[str, Any]] = []
+    for ev in record.events:
+        path = ev.step_path or ""
+        if ev.type != "human_decision" or ev.data.get("kind") != "gate" or not (path == step_id or path.startswith(step_id + "/")):
+            continue
+        gate = ev.data.get("gate")
+        prompt = None
+        if gate == "triage":
+            prompt = "approve the ratings"
+        elif isinstance(gate, int):
+            loc = groups.locate(ctx.recipe, path)
+            node = loc.node if loc is not None else None
+            if isinstance(node, Step) and 0 <= gate < len(node.gates) and isinstance(node.gates[gate], HumanGate):
+                prompt = node.gates[gate].prompt
+        out.append({"step": path, "gate": gate, "prompt": prompt, "decision": ev.data.get("decision"),
+                    "owner_words": ev.data.get("note") or "", "at": ev.ts})
+    return out
 
 
 def _pinned_governing(ctx: RunContext, record: RunRecord) -> list[dict[str, str]]:
@@ -976,7 +1003,8 @@ def answers_earlier(record: RunRecord, loc: groups.Located, step_path: str, atte
         reviewed = split[0]
     elif reviews.is_reviewer(node) and isinstance(node, Step):
         # The step it reviews: the one it is independent of, else the one whose output it reads.
-        target = node.independence.from_step if node.independence is not None and node.independence.from_step != node.id else None
+        firsts = node.independence.steps if node.independence is not None else []
+        target = firsts[0] if firsts and firsts[0] != node.id else None
         if target is None:
             reads = [i.from_.split(".")[2] if i.from_.startswith("group.steps.") else i.from_.split(".")[1]
                      for i in node.inputs if i.from_.startswith(("group.steps.", "steps.")) and i.from_.endswith(".output")]

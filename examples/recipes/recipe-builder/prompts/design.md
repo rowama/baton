@@ -34,7 +34,10 @@ stage give:
   `kind: engineered`, no drafted `examples`, and instead a `contract` (the `input_schema` of its
   inputs file, the `output_schema` of its `output.json`, every `package` it needs with `why`, and
   the `budget_reason`: why it is one program, with one command, inputs in and outputs out, nothing kept
-  running and testable from examples; a `size_reason` only if it will be over 600 lines) and
+  running and testable from examples; a `size_reason` only if it will be over 600 lines), `in_out`:
+  one line in the owner's terms of what goes into it and what comes out each time the process runs
+  it (for example "in: this month's bank export and the open invoices; out: each payment matched to
+  an invoice, or listed for you to look at"), and
   `examples_needed`: at least three examples the owner should supply, each saying `what` goes in and
   what should come out in their terms, one of them `awkward` (a case the owner finds hard). It is
   built later, to the owner's examples, by another worker. When the base recipe already has the
@@ -86,8 +89,11 @@ Then:
 Write the same design as a readable document in the `design_doc` artifact (markdown), for the
 owner: the stages in order, who does each, what the owner decides, what happens when something
 fails, and what is out of scope. For each small program: what it does, what it may touch, and its
-worked examples in plain words. For each program built to the owner's examples: what it does, what
-it may touch, the packages it needs and why, and the examples the owner will be asked to supply. For each part an AI worker does that a program could do: what a
+worked examples in plain words. For each program built to the owner's examples: its `in_out` line
+first, then what it does, what it may touch, the packages it needs and why, and the examples the
+owner will be asked to supply. Say that it is one step of their process, run every time the process
+runs, and that its examples are what goes into that step and what should come out: not samples of the
+whole process's work. For each part an AI worker does that a program could do: what a
 program would have given (the same result every time, no cost each run, no AI service needed),
 what it would have cost, and why it was not used. Mark the parts where letting an assistant act
 for the owner would be risky, and why. When the owner gave documents of how they work now

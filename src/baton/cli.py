@@ -1925,6 +1925,8 @@ def programs_examples(
     for r in reports:
         head = f"{'passed' if r.ok else 'FAILED'} {r.program}: {r.examples} example{'s' if r.examples != 1 else ''}"
         lines.append(head + (f", {len(r.drafted)} drafted for the owner to approve ({', '.join(r.drafted)})" if r.drafted else ""))
+        if r.guided:
+            lines.append(f"  written from the owner's rulings and confirmed by them: {', '.join(r.guided)}")
         if r.stated:
             lines.append(f"  written from the owner's words, for them to confirm: {', '.join(r.stated)}")
         lines += [f"  {p}" for p in r.problems]

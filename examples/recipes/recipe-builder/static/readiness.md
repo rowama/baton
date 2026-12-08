@@ -36,6 +36,7 @@ names.
 | 27 | Each stage a person does and each owner decision says whether delegating it is risky, with a reason the owner would understand; one whose effect cannot be undone, or where the owner accepts a risk or waives a check, is marked risky | high |
 | 28 | An engineered program appears only at the `software` rating `engineered`, and only where a simple program would not do; its contract gives input and output schemas, every package with a reason, and a budget reason that holds (one command, inputs in and outputs out, nothing kept running, testable from examples) | high |
 | 29 | An engineered program's `examples_needed` are at least three, one awkward, each saying in the owner's terms what goes in and what should come out, so the owner can supply them | high |
+| 30 | An engineered program's `in_out` says in one line, in the owner's terms, what goes into it and what comes out each time the process runs it, and the design document gives that line first and says the examples are for that one step, not samples of the whole process's work | medium |
 
 Judge 23, 24, 26 and 28 against the run's `software` rating (the packet carries the run's ratings).
 

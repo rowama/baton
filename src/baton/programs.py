@@ -28,7 +28,7 @@ EXAMPLE_INPUT, EXAMPLE_INPUTS, EXAMPLE_EXPECTED, EXAMPLE_ARTIFACTS, EXAMPLE_WORK
     "input.json", "inputs", "expected.json", "expected", "workspace")
 #: Where an engineered program's example came from (Decision 0164, item 4).
 EXAMPLE_ABOUT = "about.json"
-EXAMPLE_SOURCES = ("owner", "drafted")
+EXAMPLE_SOURCES = ("owner", "guided", "drafted")  # guided: written from the owner's rulings (Decision 0200)
 #: An engineered program's contract, written by recipe builder's ``generate`` (Decision 0164).
 CONTRACT_FILE = "contract.json"
 _CONTRACT_KEYS = {"kind": True, "does": True, "input_schema": True, "output_schema": True, "reach": True,
@@ -75,7 +75,7 @@ class Example:
     expected: dict[str, Any]  # expected.json: output.json must equal it
     artifacts: dict[str, Path]  # expected/<artifact>.<ext>: compared byte for byte
     workspace: Path | None = None  # workspace/: copied as the workspace of a program that reaches it
-    about: dict[str, Any] | None = None  # about.json: {source, awkward, from} (Decision 0164)
+    about: dict[str, Any] | None = None  # about.json: {source, awkward, from, rulings?, confirmed?} (Decisions 0164, 0200)
 
 
 @dataclass
@@ -271,21 +271,38 @@ def _named_files(folder: Path, where: str, what: str, bad: Any) -> dict[str, Pat
 
 
 def _about(path: Path, where: str, bad: Any) -> dict[str, Any] | None:
-    """An example's ``about.json``: ``{source: owner | drafted, awkward: bool, from: {<file in the example>: <project path>}}``.
+    """An example's ``about.json``: ``{source: owner | guided | drafted, awkward: bool, from: {<file in the example>:
+    <project path>}}``, and for a guided example ``rulings`` and ``confirmed``.
 
     ``from`` names, for each file copied from the owner's documents, the
     project document it was copied from, so ``baton programs examples`` can prove
-    the copy (Decision 0164, item 4). No file is no record, not a problem.
+    the copy (Decision 0164, item 4). A guided example (Decision 0200) also names
+    the owner's answers its expected result follows from (``rulings``, their ids)
+    and the approval in which the owner confirmed its walk-through
+    (``confirmed: {request, owner_words}``). No file is no record, not a problem.
     """
     if not path.exists():
         return None
     value = _json_object(path, where, bad, required=True)
     if value is None:
         return None
-    for key in sorted(set(value) - {"source", "awkward", "from"}):
-        bad(where, f"unknown key {key!r} (source, awkward, from)")
+    for key in sorted(set(value) - {"source", "awkward", "from", "rulings", "confirmed"}):
+        bad(where, f"unknown key {key!r} (source, awkward, from, rulings, confirmed)")
     if value.get("source") not in EXAMPLE_SOURCES:
         bad(where, f"`source` must be one of {list(EXAMPLE_SOURCES)}")
+    if value.get("source") == "guided":
+        rulings = value.get("rulings")
+        if not isinstance(rulings, list) or not rulings or not all(isinstance(r, str) and r for r in rulings):
+            bad(where, "a guided example lists `rulings`: the ids of the owner's answers its expected result follows from")
+        confirmed = value.get("confirmed")
+        if not (isinstance(confirmed, dict) and set(confirmed) <= {"request", "owner_words"}
+                and isinstance(confirmed.get("owner_words"), str) and confirmed["owner_words"].strip()
+                and isinstance(confirmed.get("request", ""), str)):
+            bad(where, "a guided example carries `confirmed`: {request, owner_words}, the owner's own words confirming it")
+    else:
+        for key in ("rulings", "confirmed"):
+            if key in value:
+                bad(where, f"`{key}` belongs to a guided example only")
     if not isinstance(value.get("awkward", False), bool):
         bad(where, "`awkward` must be true or false")
     copied = value.get("from", {})

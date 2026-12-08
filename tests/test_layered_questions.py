@@ -160,7 +160,8 @@ FIXTURES = ROOT / "tests" / "fixtures" / "recipes"
 ])
 def test_shipped_recipes_point_to_the_question_rules(name, prompt, new, old):
     root = ROOT / "examples" / "recipes" / name
-    assert load_recipe(root).recipe.ref == new
+    shipped = load_recipe(root).recipe
+    assert shipped.id == name and shipped.version >= int(new.rsplit("@", 1)[1])  # this version or a later one
     text = (root / "prompts" / prompt).read_text(encoding="utf-8")
     assert "[{id, label}]" not in text and "`{id, label}`" not in text  # the old shape is no longer restated
     assert "your instructions' result rules" in text and "`brief`" in text

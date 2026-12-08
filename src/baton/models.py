@@ -58,8 +58,25 @@ class Requires(_Strict):
 
 
 class Independence(_Strict):
-    from_step: str
+    from_step: str | list[str]  # one step, or several: the worker must meet the level against each (Decision 0200, item 10)
     level: Literal["different_profile", "different_model", "different_vendor"]
+
+    @field_validator("from_step")
+    @classmethod
+    def _steps_listed_once(cls, v: str | list[str]) -> str | list[str]:
+        if isinstance(v, list) and (not v or len(set(v)) != len(v)):
+            raise ValueError("independence.from_step as a list names one or more steps, each once")
+        return v
+
+    @property
+    def steps(self) -> list[str]:
+        """The steps the worker must be independent of, in order."""
+        return [self.from_step] if isinstance(self.from_step, str) else list(self.from_step)
+
+    def named(self) -> str:
+        """The steps for a message: ``design``, or ``examples and guided_examples``."""
+        s = self.steps
+        return s[0] if len(s) == 1 else ", ".join(s[:-1]) + " and " + s[-1]
 
 
 class Input(_Strict):

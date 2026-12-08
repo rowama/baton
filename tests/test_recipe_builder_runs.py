@@ -236,10 +236,10 @@ def test_framing_can_propose_the_builder_and_starts_it_vendored_on_selection(tmp
     out = manual(cli, project, fr, "frame", {"goal": "Plant flower beds properly.", "parts": [part], "assumptions": []})
     assert out["outcome"] == "needs_human"
     sel = cli.run("decide", fr, "frame", "select", "--items", "process", "--note", "Yes, build that process.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@13")]
-    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@13"]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@14")]
+    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@14"]
     started = cli.run("status", sel["runs"][0]["run"])
-    assert started["recipe"] == "recipe-builder@13"
+    assert started["recipe"] == "recipe-builder@14"
 
 
 @pytest.mark.slow
@@ -927,6 +927,7 @@ ENGINEERED_STAGE = {**COUNT_BY_AI, "done_by": "program",
                              "input": "the bed's length, width and spacing", "output": "the number of plants",
                              "reach": CONTRACT["reach"],
                              "contract": {k: CONTRACT[k] for k in ("input_schema", "output_schema", "packages", "budget_reason")},
+                             "in_out": "in: a bed's length, width and spacing; out: how many plants it takes",
                              "examples_needed": [{"name": "three-by-one", "what": "A 3 m by 1 m bed and its count", "awkward": False},
                                                  {"name": "two-by-two", "what": "A 2 m square bed and its count", "awkward": False},
                                                  {"name": "narrow", "what": "A bed narrower than the spacing", "awkward": True}]}}
@@ -1249,7 +1250,7 @@ def test_the_owners_procedures_reach_the_profile_the_research_and_the_design(pro
                   "--note", "Yes, learn from our manual.", expect=None)["run_id"]
     d = Director(cli, project, run, route=route, decisions={"audit": [("approve", "That is it.")]})
     st = d.drive()
-    assert st["recipe"] == "recipe-builder@13" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
+    assert st["recipe"] == "recipe-builder@14" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
     from projectkit import packet_dir
 
     inst = st["groups"]["shape"]["instances"][0]["id"]

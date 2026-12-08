@@ -1,16 +1,16 @@
 ---
 id: 2026-12-example-guidance
 title: "The owner understands what a program's examples are for, and can have a spec-by-example expert guide them to examples they sign off with confidence"
-status: proposed
+status: in-progress
 level: major
 decisions: ["0164", "0197", "0198", "0200"]
-touches: [principles.md, design/recipes.md, design/experts.md, design/director-interface.md]
-manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md, user/get-help-with-examples-and-tests.md, anchors.yaml]
+touches: [principles.md, design/recipes.md, design/experts.md, design/director-interface.md, design/runtime.md]
+manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md]   # Slice 5 adds user/get-help-with-examples-and-tests.md and anchors.yaml
 ---
 
 # The owner understands what a program's examples are for, and can have a spec-by-example expert guide them to examples they sign off with confidence
 
-> **Proposed, 2026-12-06,** from the owner's first engineered-rated recipe-builder run (`r_20261205_c5e1` in `baton-recipes/sw-dev`, building the software recipe). **Revised the same day** at the owner's direction: guidance is a full option given by a spec-by-example expert, offered both as a shipped role any recipe can use (primary) and as an expert subject to consult (optional). It applies Principle 6, *Comfortable for non-experts* (Decision [0197](../decisions/0197-comfortable-for-non-experts.md)). The owner will restart the sw-dev run once this lands, so the software recipe can use the role. **Open questions answered 2026-12-07** (Decision [0200](../decisions/0200-example-guidance.md)); as a `major` change, the owner approves Request and Design before the Plan is worked.
+> **Proposed, 2026-12-06,** from the owner's first engineered-rated recipe-builder run (`r_20261205_c5e1` in `baton-recipes/sw-dev`, building the software recipe). **Revised the same day** at the owner's direction: guidance is a full option given by a spec-by-example expert, offered both as a shipped role any recipe can use (primary) and as an expert subject to consult (optional). It applies Principle 6, *Comfortable for non-experts* (Decision [0197](../decisions/0197-comfortable-for-non-experts.md)). The owner will restart the sw-dev run once this lands, so the software recipe can use the role. **Open questions answered 2026-12-07** (Decision [0200](../decisions/0200-example-guidance.md)); **Request and Design approved by the owner the same day** ("Approved, proceed.").
 
 ## Request
 
@@ -108,7 +108,7 @@ All ten answered by the owner on 2026-12-07 ("Accept all"), recorded as Decision
 - **Guided:** a spec expert asks them the rulings, writes examples from their answers, and walks them through each one before they sign off.
 - **Drafted:** examples are drafted for their approval. Decision 0164's warning applies to this path only.
 
-The schema requires `supplied + guided + drafted >= 3` and `warned: true` with `owner_words` when `drafted > 0`. A program may mix paths, for example two supplied and one guided for the awkward case.
+The schema requires `warned: true` with `owner_words` when `drafted > 0`. A JSON schema cannot add the counts, so the minimum of three is held where it already is: `baton programs examples` counts every program's examples before the build. A program may mix paths, for example two supplied and one guided for the awkward case.
 
 ### The spec-by-example kit (§5.9)
 
@@ -168,7 +168,7 @@ The `spec` subject is an expert on turning intent into examples and tests. Its r
 
 ## Plan
 
-Pending the owner's approval of Request and Design. Slices 1 to 3 are what the sw-dev run waits for (0200 item 9).
+Approved 2026-12-07. Slices 1 to 3 are what the sw-dev run waits for (0200 item 9).
 
 ### Slice 1: framing, the three paths' plumbing, and earlier notes
 
@@ -177,7 +177,7 @@ Pending the owner's approval of Request and Design. Slices 1 to 3 are what the s
   - `steps.<id>.approvals` resolves, and is `not_applicable` with none.
   - `independence.from_step` accepts a list, and eligibility honors every named step.
   - `about.json` accepts `source: guided` with `rulings` and `confirmed`.
-  - `example_plan`'s schema takes the three paths.
+  - `example_plan` reads out the examples guide and takes the owner's earlier approval notes. (Its schema takes the guided path in Slice 2, with the step that does it, so no recipe-builder version offers a path it cannot follow.)
   - The design's `in_out` and its readiness check are in place.
   - The Director skill's framing is updated.
 - **Effort:** M
@@ -223,3 +223,14 @@ Pending the owner's approval of Request and Design. Slices 1 to 3 are what the s
 Earlier slices edit the manual wherever they change what the owner sees; this slice holds the worked example and the new topic.
 
 ## Log
+
+### Slice 1: framing, the plumbing, and earlier notes
+
+- **Built:** `steps.<id>.approvals` (`refs.py`, `recipe.py` checks it names an ancestor step or group, `packet.py` `approvals()` resolves the owner's gate decisions at or under it, `not_applicable` with none). `independence.from_step` takes a list (`models.Independence.steps`, `named()`; `recipe.py` checks each; `engine.Api._routing` maps each step to its result's path; `routing.eligible_workers(sources=…)` excludes a profile that is not independent of any of them, and names them all in its reasons; `packet.py` takes the first for a reviewer's answers). `about.json` `source: guided` with `rulings` and `confirmed` (`programs._about`); `baton programs examples` reports `guided` examples, proves any file they copied from the owner, and does not ask the expert's own files to be listed in `from` (`example_check.py`, `cli.py`).
+- **recipe-builder@14** (`@13` frozen as `tests/fixtures/recipes/recipe-builder-v13`): `profile`'s `engineered` reason names the candidate steps and says a program is one step of the process, run every time it runs, and its examples are what goes in and comes out, not samples of the process's work; the design gives each engineered program `in_out` (the schema requires it for engineered and refuses it for simple), the design document gives that line first, and readiness check 30 judges it; `example_plan` takes `static/examples_guide.md` (the owner-facing guide) and `steps.profile.approvals` / `steps.shape.approvals`, and its prompt frames the ask before asking and leads with help when an earlier note asked for it.
+- **Director skill** (`SKILL.md` and §13.3): the step-not-sample framing at the rating, the `in_out` lines at the design's approval, the guide and earlier notes at `example_plan`.
+- **Design docs:** `recipes.md` §5.2 (`steps.<id>.approvals`), §5.3 (independence list), §5.7 (version 14, profile framing, `in_out`, `example_plan`), §5.9 (`about.json` guided, `programs examples`); `runtime.md` §8.4 (independence list); `director-interface.md` §13.1, §13.3.
+- **Manual:** `recipe-sources/recipe-builder.md` (rebuilt into `recipes/recipe-builder.md`): the rating bullet and *Programs built to your examples* say a program is one step of the process, and that the owner is told what examples are for, sees the `in_out` line at the design, and is remembered if they asked for help.
+- **Changed from the plan:** `example_plan`'s schema takes `guided` in Slice 2, with the step that does it. The Design's "schema requires the sum to be at least three" is corrected: a JSON schema cannot add counts, and `programs examples` already holds the minimum.
+- **Tests:** `tests/test_example_guidance.py` (the reference's grammar and ancestry; a later step receives the owner's words on an earlier approval, and `not_applicable` with none; independence from two steps excludes each step's vendor and names both; a list is checked like one step, and duplicates are refused; guided examples are accepted, reported and count toward three; malformed guided `about.json` refused; recipe-builder@14's guide, inputs and prompts, @13 kept; `in_out` required for an engineered program, check 30; the Director skill's framing). Version references in `test_recipe_builder.py`, `test_recipe_builder_runs.py` and `test_layered_questions.py` moved to @14.
+

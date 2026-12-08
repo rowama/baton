@@ -523,8 +523,18 @@
       "additionalProperties": false,
       "properties": {
         "from_step": {
-          "title": "From Step",
-          "type": "string"
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            }
+          ],
+          "title": "From Step"
         },
         "level": {
           "enum": [

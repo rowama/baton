@@ -1,5 +1,5 @@
 id: recipe-builder
-version: 13
+version: 14
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Turn a described process into a validated recipe the owner approves (a flower bed, a client onboarding, a product launch), or, when a full process is not worth it, into a guide for a quick run.
@@ -173,6 +173,9 @@ steps:
     inputs:
       - { name: shaped,    from: steps.shape.outputs,    required: true }
       - { name: generated, from: steps.generate.output, required: true }
+      - { name: guide,     from: static.examples_guide.md, required: true }   # what examples are for, read out before asking (Decision 0200)
+      - { name: profile_approvals, from: steps.profile.approvals, required: false }   # the owner's words when approving: a request for help with the examples
+      - { name: design_approvals,  from: steps.shape.approvals,   required: false }
     output_schema: schemas/example_plan_out.json
     gates: [ { type: schema } ]
 

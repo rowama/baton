@@ -14,8 +14,9 @@ This check is the step's gate, so the rules are code (§0 rule 2):
   the document of that path the run bound to the role (the sha256 the
   binding recorded, §8.6).
 
-It reports, for the owner's approval gate, the examples that were drafted and
-the owner's examples whose JSON (``expected.json``, ``input.json``) was
+It reports, for the owner's approval gate, the examples that were drafted, the
+guided ones (written from the owner's rulings and already confirmed by them,
+Decision 0200), and the owner's examples whose JSON (``expected.json``, ``input.json``) was
 written from their words rather than copied. It judges nothing else; whether an example is good is the
 owner's call.
 """
@@ -39,6 +40,7 @@ class ExamplesReport:
     examples: int = 0
     problems: list[str] = field(default_factory=list)
     drafted: list[str] = field(default_factory=list)  # for the owner to approve
+    guided: list[str] = field(default_factory=list)  # written from the owner's rulings and confirmed by them (Decision 0200)
     stated: list[str] = field(default_factory=list)  # the owner's examples with JSON (expected.json, input.json) written from their words
 
     @property
@@ -47,7 +49,7 @@ class ExamplesReport:
 
     def as_dict(self) -> dict[str, Any]:
         return {"program": self.program, "ok": self.ok, "examples": self.examples, "problems": self.problems,
-                "drafted": self.drafted, "stated": self.stated}
+                "drafted": self.drafted, "guided": self.guided, "stated": self.stated}
 
 
 def bound_documents(events: list[Any], role: str = ROLE) -> dict[str, str] | None:
@@ -80,7 +82,7 @@ def check_examples(programs: dict[str, LoadedProgram], bound: dict[str, str] | N
             continue
         if len(program.examples) < MIN_EXAMPLES:
             rep.problems.append(f"{len(program.examples)} example{'s' if len(program.examples) != 1 else ''}; "
-                                f"at least {MIN_EXAMPLES} are needed, the owner's or drafted and approved")
+                                f"at least {MIN_EXAMPLES} are needed: the owner's, guided, or drafted and approved")
         if program.examples and not any((ex.about or {}).get("awkward") for ex in program.examples):
             rep.problems.append("no example is marked awkward (\"awkward\": true in about.json)")
         for ex in program.examples:
@@ -92,13 +94,16 @@ def check_examples(programs: dict[str, LoadedProgram], bound: dict[str, str] | N
             if about.get("source") == "drafted":
                 rep.drafted.append(ex.name)
                 continue
+            guided = about.get("source") == "guided"
             copied = {k: _norm(v) for k, v in (about.get("from") or {}).items()}
-            if EXAMPLE_EXPECTED not in copied or ex.values:  # JSON written from the owner's words
+            if guided:  # written from the owner's rulings; any file copied from a real one of theirs is still proved
+                rep.guided.append(ex.name)
+            elif EXAMPLE_EXPECTED not in copied or ex.values:  # JSON written from the owner's words
                 rep.stated.append(ex.name)
             files = sorted(f"{d}/{p.name}" for d in (EXAMPLE_INPUTS, EXAMPLE_ARTIFACTS) if (ex.root / d).is_dir()
                            for p in (ex.root / d).iterdir() if p.is_file())
             for rel in files:
-                if rel not in copied:
+                if not guided and rel not in copied:
                     rep.problems.append(f"{where}: {rel} is not listed in about.json `from`; the owner's files are copied, never written")
             for rel, src in sorted(copied.items()):
                 if bound is None:

@@ -339,14 +339,17 @@ def eligible_workers(
     preferences: Preferences | None = None,
     source_path: str | None = None,
     source_own: bool | None = None,
+    sources: dict[str, tuple[str, bool | None]] | None = None,
     independence_waiver: str | None = None,
     person_steps: str | None = None,
     put_back: dict[str, list[str]] | None = None,
 ) -> Eligibility:
     """The ordered eligible profiles with reasons, and every exclusion with its reasons.
 
-    ``source_path`` is the step path of ``independence.from_step`` (inside a
-    group: the sibling in the same instance and iteration); default: the id.
+    ``sources`` maps each step of ``independence.from_step`` to ``(step path, own)``: the path of its result (inside a
+    group: the sibling in the same instance and iteration) and whether that is the step's own attempt (``None``: when
+    it names the step itself). A step it does not map defaults to its id. ``source_path`` and ``source_own`` give the
+    same for the first step, for callers naming only one.
     ``person_steps`` is who the project policy says does person steps (``owner`` or a
     name, Decision 0174): a step for a person goes to that person's profile only.
     ``put_back`` maps a profile to the tiers at which its route was put back (``assessment.py``; Decision 0182, item 2):
@@ -355,11 +358,14 @@ def eligible_workers(
     prefs = preferences or Preferences()
     out = Eligibility(step_path)
     indep: Independence | None = step.independence
-    other = None
+    others: list[tuple[str, WorkerIdentity]] = []  # (step it must be independent of, the worker of its result)
     if indep is not None and events is not None:
-        own = indep.from_step == step.id if source_own is None else source_own
-        source = source_path or (step_path if own else indep.from_step)
-        other = result_worker(events, source, own)
+        for i, from_step in enumerate(indep.steps):
+            path, own = (sources or {}).get(from_step, (source_path if i == 0 else None, source_own if i == 0 else None))
+            own = from_step == step.id if own is None else own
+            worker = result_worker(events, path or (step_path if own else from_step), own)
+            if worker is not None:
+                others.append((from_step, worker))
 
     kept: dict[str, dict[str, Any]] = {}
     person_step = is_person_step(step)
@@ -369,11 +375,12 @@ def eligible_workers(
             continue  # Baton's own profile for a person does only the steps for a person, so it is not listed (0174)
         reasons = requirement_gaps(step.requires, step.workspace, p, vocab)
         waived = False
-        if other is not None and indep is not None and same_at(indep.level, identity_of(name, p), other):
-            if independence_waiver is None:
-                reasons.append(independence_reason(indep.level, indep.from_step, identity_of(name, p), other))
-            else:
-                waived = True
+        for from_step, other in others:
+            if indep is not None and same_at(indep.level, identity_of(name, p), other):
+                if independence_waiver is None:
+                    reasons.append(independence_reason(indep.level, from_step, identity_of(name, p), other))
+                else:
+                    waived = True
         if p.adapter == "program":
             reasons.append("the program adapter runs a recipe's own program steps only (§5.9)")
         back = (put_back or {}).get(name) or []
@@ -404,10 +411,10 @@ def eligible_workers(
         by_runner = [c for c in caps if p.provided_by_runner(c)]
         if by_runner:
             why.append(f"Baton's runner provides: {', '.join(by_runner)}")
-        if waived:
-            why.append(f"not independent of {indep.from_step} ({indep.level}), waived for one dispatch ({independence_waiver})")
-        elif other is not None and indep:
-            why.append(f"independent of {indep.from_step} ({indep.level})")
+        if waived and indep is not None:
+            why.append(f"not independent of {indep.named()} ({indep.level}), waived for one dispatch ({independence_waiver})")
+        elif others and indep:
+            why.append(f"independent of {' and '.join(f for f, _ in others)} ({indep.level})")
         kept[name] = {**route_summary(name, p), "capabilities": caps, "reasons": why}
 
     ordered: list[str] = []

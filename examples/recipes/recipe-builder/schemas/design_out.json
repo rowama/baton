@@ -321,6 +321,11 @@
                   }
                 }
               },
+              "in_out": {
+                "type": "string",
+                "minLength": 1,
+                "description": "An engineered program's one line, in the owner's terms: what goes into it and what comes out each time the process runs it, the shape its examples take (Decision 0200)"
+              },
               "examples_needed": {
                 "type": "array",
                 "minItems": 3,
@@ -384,6 +389,7 @@
                 "then": {
                   "required": [
                     "contract",
+                    "in_out",
                     "examples_needed"
                   ]
                 },
@@ -401,6 +407,11 @@
                       {
                         "required": [
                           "examples_needed"
+                        ]
+                      },
+                      {
+                        "required": [
+                          "in_out"
                         ]
                       }
                     ]

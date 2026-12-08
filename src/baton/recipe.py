@@ -583,7 +583,7 @@ class _Checker:
             )
         elif ref.kind in ("previous_step_output", "previous_step_artifact"):
             self._check_previous_step_ref(ref, place, where)
-        elif ref.kind in ("step_output", "step_artifact", "group_outputs", "human_revision"):
+        elif ref.kind in ("step_output", "step_artifact", "group_outputs", "human_revision", "step_approvals"):
             self._check_steps_ref(ref, node, place, where)
         elif ref.kind in ("sibling_output", "sibling_artifact"):
             self._check_sibling_ref(ref, node, place, where)
@@ -644,6 +644,8 @@ class _Checker:
         self._check_target(ref, target, where)
 
     def _check_target(self, ref: refs.Ref, target: Node, where: str) -> None:
+        if ref.kind == "step_approvals":  # a step's or a group's: every approval at or under it (Decision 0200)
+            return
         if ref.kind == "group_outputs":
             if not isinstance(target, Group):
                 self.error("ref.not_a_group", where, f"{ref.raw!r}: {target.id!r} is not a group; use .output")
@@ -767,7 +769,8 @@ class _Checker:
             if ref is not None and ref.kind == "project":
                 self.error("step.effort_from_project", f"{w}.effort_from", "effort_from must name a value, not a project document")
         if step.independence is not None:
-            self._check_independence(step, place, step.independence.from_step, f"{w}.independence")
+            for from_step in step.independence.steps:
+                self._check_independence(step, place, from_step, f"{w}.independence")
 
         for i, gate in enumerate(step.gates):
             self._check_gate(step, place, gate, f"{w}.gates[{i}]")
@@ -1032,7 +1035,8 @@ class _Checker:
             self._file(gate.rubric, f"{where}.rubric", "rubric")
             self._check_requires(gate.reviewer_requires, f"{where}.reviewer_requires")
             if gate.independence is not None:
-                self._check_independence(step, place, gate.independence.from_step, f"{where}.independence")
+                for from_step in gate.independence.steps:
+                    self._check_independence(step, place, from_step, f"{where}.independence")
         if isinstance(gate, ScriptGate):
             try:
                 _jinja.parse(gate.run)
