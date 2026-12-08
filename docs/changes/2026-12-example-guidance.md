@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0164", "0197", "0198", "0200", "0201"]
 touches: [principles.md, design/recipes.md, design/experts.md, design/director-interface.md, design/runtime.md]
-manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md, admin/recipes-and-vendoring.md, reference/commands.md]   # Slice 6 adds user/get-help-with-examples-and-tests.md and anchors.yaml
+manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md, admin/recipes-and-vendoring.md, reference/commands.md, admin/director-commands.md]   # Slice 6 adds user/get-help-with-examples-and-tests.md and anchors.yaml
 ---
 
 # The owner understands what a program's examples are for, and can have a spec-by-example expert guide them to examples they sign off with confidence
@@ -277,4 +277,13 @@ Earlier slices edit the manual wherever they change what the owner sees; this sl
 - **Design docs:** `recipes.md` §5.3 (`kit.step_pattern`), §5.9 (placing the kit).
 - **Manual:** `admin/recipes-and-vendoring.md` (the pattern check; the builder places the kit), `recipe-sources/recipe-builder.md` (rebuilt: designed processes work the same way).
 - **Tests:** `tests/test_example_guidance.py` (a kit stage is an AI stage; check 31, the design and generate prompts; a step on the kit that drops its pattern is refused). `tests/test_recipe_builder_runs.py` (a designed recipe carries the kit: generate's first draft edits the kit's guide and its `recipe check` gate refuses it, the second copies it whole and passes; generate's packet carries the six kit files).
+
+### Slice 5: the `spec` expert subject
+
+- **Module:** `sme.py`: subject `spec` (its role in the packet's instructions); references `step`, `record`, `summary`, `project`, `recipe`, and `kit`, the spec-by-example kit's guide, carried automatically in every `spec` packet; its index lists the run's steps and recipes. `requirements` falls back to `SUBJECT_DEFAULTS` (`spec`: `long_form_writing`, `technical_reasoning`, tier `strong`). `models.py`: recipe `sme.spec`, project `sme.spec.preferred_profiles`; `recipe.py` checks `sme.spec`. CLI and MCP help name the subject.
+- **Changed from the plan:** no new vocabulary version. `baton-capabilities/1` is published and pinned by every recipe, so it cannot gain `sme_defaults.spec`, and a version 2 would reach only recipes that pin it; the runtime's default for a subject newer than the pinned vocabulary routes `spec` everywhere now, and a later vocabulary or a recipe's `sme.spec` overrides it.
+- **Director skill** (and §13.3): `ask_sme spec` in the routing line, advice only.
+- **Design docs:** `experts.md` §12.1 (the subject, its references and requirements); `recipes.md` §5.6 (a subject newer than the vocabulary); `principles.md` §2 (expert routing, SME, L7).
+- **Manual:** `admin/director-commands.md` (`ask-sme` subjects). The owner's topic comes in Slice 6.
+- **Tests:** `tests/test_experts.py` (`spec` is routed like `project` although the vocabulary predates it, and its references are exactly those; a consultation carries the kit's guide automatically, names its role, refuses `facts`, `stats` and `events`, and its answer is promoted like any).
 

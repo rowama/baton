@@ -480,3 +480,48 @@ def test_sme_eligible_reports_the_wake_path_and_ask_sme_warns_without_one(tmp_pa
     h = Setup(tmp_path / "hooked", hooks=True, start=False)
     assert h.cli.run("sme-eligible", "project")["wake"] == {"configured": True, "hook": "on_needs_human"}
     assert h.cli.run("ask-sme", "project", "q")["warnings"] == []
+
+
+# ---------------------------------------------------------------------------
+# The spec subject (change 2026-12-example-guidance, Slice 5; Decision 0200 item 6)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.not_slow("reads the vocabulary and the shipped kit")
+def test_spec_is_routed_like_project_although_the_vocabulary_predates_it() -> None:
+    from baton.vocab import load
+
+    v = load("baton-capabilities/1")
+    assert "spec" not in v.sme_defaults  # a published vocabulary is never edited
+    req = sme.requirements("spec", None, v)
+    assert req.capabilities == ["long_form_writing", "technical_reasoning"] and req.tier == "strong"
+    assert sme.workspace_mode(req) == "none"
+    allowed = {k for k, (subjects, _r, _s) in sme.REF_KINDS.items() if "spec" in subjects}
+    assert allowed == {"step", "record", "summary", "project", "recipe", "kit"}
+
+
+@pytest.mark.slow
+def test_the_spec_expert_carries_the_kit_guide_keeps_to_its_scope_and_is_promoted_like_any(tmp_path: Path) -> None:
+    s = Setup(tmp_path)
+    s.behave_sme("answer", answer="Ask the owner whether a split payment pays the oldest invoice first.")
+    s.describe_passed()
+    el = s.cli.run("sme-eligible", "spec")
+    assert el["requires"] == {"capabilities": ["long_form_writing", "technical_reasoning"], "tier": "strong"}
+    assert "sage" in [e["profile"] for e in el["eligible"]] and "ops" not in [e["profile"] for e in el["eligible"]]
+    out = s.ask("spec", "Which awkward case matters for matching payments?", "--run", s.run, "--ref", "step:describe",
+                "--ref", "recipe", "--worker", "sage")
+    assert out["state"] == "answered"
+    m = _manifest(out["turns"][0]["packet"])
+    by_ref = {i["ref"]: i for i in m["inputs"]}
+    assert set(by_ref) == {"step:describe", "recipe", "kit"} and by_ref["kit"]["group"] != "selected"
+    guide = (Path(out["turns"][0]["packet"]) / by_ref["kit"]["path"]).read_text(encoding="utf-8")
+    assert guide == (Path(__file__).resolve().parents[1] / "examples" / "kits" / "spec-by-example" / "guide.md").read_text(encoding="utf-8")
+    assert "an expert on turning what the owner means into examples and tests" in (Path(out["turns"][0]["packet"]) / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+    # Outside its scope: the platform's references and the process expert's.
+    for ref in ("facts", "stats", "events"):
+        r = s.cli.run("ask-sme", "spec", "q", "--run", s.run, "--ref", ref, expect=1)
+        assert r["error"] == "sme.refs" and "not in a spec expert's scope" in r["message"]
+    # Advice until the owner promotes it.
+    p = s.cli.run("promote-sme", out["consultation"], "decision", "--note", "Yes: oldest first.")
+    assert p["reference"] == f"human.{p['decision_id']}"
+    assert [e["data"]["target"] for e in s.run_events() if e["type"] == "sme_promoted"] == ["decision"]

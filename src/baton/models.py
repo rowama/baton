@@ -333,6 +333,7 @@ class SmeRequirements(_Strict):
     project: Requires | None = None
     platform: Requires | None = None
     process: Requires | None = None
+    spec: Requires | None = None
 
 
 class ScopeNotFor(_Strict):
@@ -1212,7 +1213,7 @@ class ProjectConfig(_Strict):
     hooks: HooksConfig = Field(default_factory=HooksConfig)
     limits: LimitsConfig = Field(default_factory=LimitsConfig)
     waits: WaitsConfig = Field(default_factory=WaitsConfig)
-    sme: dict[Literal["project", "platform", "process"], SmeSubjectConfig] = Field(default_factory=dict)
+    sme: dict[Literal["project", "platform", "process", "spec"], SmeSubjectConfig] = Field(default_factory=dict)
     permissions: PermissionsConfig = Field(default_factory=PermissionsConfig)
     policy: PolicyConfig = Field(default_factory=PolicyConfig)
     docs_only_globs: list[str] = Field(default_factory=lambda: list(DEFAULT_DOCS_ONLY_GLOBS))

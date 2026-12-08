@@ -49,7 +49,7 @@ from .models import Event, Requires, WorkerProfile
 from .redact import redact_text
 from .store import CAS, EventLog, canonical_json, ensure_dir, format_ts
 
-SUBJECTS = ("project", "platform", "process")
+SUBJECTS = ("project", "platform", "process", "spec")
 MODES = ("relay", "handoff")
 CONSULTATION_ID = re.compile(r"^c_[0-9a-f]{8}$")
 #: Capabilities a pasted prompt cannot carry: an expert relying on any of them
@@ -70,7 +70,17 @@ SUBJECT_ROLE = {
     "project": "the subject matter of this project's work (its domain)",
     "platform": "the development and deployment infrastructure: hosts, CLIs, authentication, networks, deployment",
     "process": "Baton and the recipe this project follows: how the process works and how it could work better",
+    "spec": ("turning what the owner means into examples and tests: what an example is, how small, what makes one awkward, "
+             "and which decisions are the owner's to make (rulings) rather than the expert's"),
 }
+
+#: Requirements for a subject newer than the pinned vocabulary, which cannot gain an ``sme_defaults`` key once
+#: published (§5.6): ``spec`` (change 2026-12-example-guidance) is routed like ``project``.
+SUBJECT_DEFAULTS: dict[str, Requires] = {
+    "spec": Requires(capabilities=["long_form_writing", "technical_reasoning"], tier="strong"),
+}
+#: The guide every ``spec`` packet carries: the spec-by-example kit's guide for its expert (§5.9).
+SPEC_GUIDE = ("kits", "spec-by-example", "guide.md")
 
 ANSWER_SCHEMA: dict[str, Any] = {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
@@ -108,10 +118,11 @@ class SmeError(Exception):
 
 #: kind -> (subjects that may use it, needs the consultation's run, syntax)
 REF_KINDS: dict[str, tuple[frozenset[str], bool, str]] = {
-    "step": (frozenset({"project", "process"}), True, "step:<step_path>"),
-    "record": (frozenset({"project", "process"}), True, "record:<step_path>"),
-    "summary": (frozenset({"project", "process"}), True, "summary"),
-    "project": (frozenset({"project"}), False, "project:<file>"),
+    "step": (frozenset({"project", "process", "spec"}), True, "step:<step_path>"),
+    "record": (frozenset({"project", "process", "spec"}), True, "record:<step_path>"),
+    "summary": (frozenset({"project", "process", "spec"}), True, "summary"),
+    "project": (frozenset({"project", "spec"}), False, "project:<file>"),
+    "kit": (frozenset({"spec"}), False, "kit"),
     "facts": (frozenset({"platform"}), False, "facts"),
     "incident": (frozenset({"platform"}), False, "incident:<id>"),
     "log": (frozenset({"platform"}), False, "log:<run_id>:<step_path>[@<attempt>]"),
@@ -121,7 +132,7 @@ REF_KINDS: dict[str, tuple[frozenset[str], bool, str]] = {
     "feedback": (frozenset({"process"}), False, "feedback"),
     "stats": (frozenset({"process"}), False, "stats"),
     "lessons": (frozenset({"process"}), False, "lessons"),
-    "recipe": (frozenset({"process"}), False, "recipe[:<id>@<version>]"),
+    "recipe": (frozenset({"process", "spec"}), False, "recipe[:<id>@<version>]"),
 }
 _ARG_KINDS = {"step", "record", "project", "incident", "log", "profile"}
 
@@ -290,6 +301,12 @@ def resolve(src: Sources, raw: str, subject: str) -> list[Item]:
         p = src.baton / "process" / "lessons.md"
         content = p.read_bytes() if p.is_file() else b"No process lessons are recorded yet.\n"
         return [Item(raw, "the project's process lessons", "lessons.md", _redacted(content), "text/markdown")]
+    if kind == "kit":
+        from . import data
+
+        p = data.path("examples").joinpath(*SPEC_GUIDE)
+        return [Item(raw, "the spec-by-example kit's guide for its expert (what an example is, how small, what awkward means, "
+                     "how a ruling is asked, how a walk-through reads)", "spec-by-example-guide.md", p.read_bytes(), "text/markdown")]
     if kind == "recipe":
         if arg:
             try:
@@ -325,7 +342,10 @@ def public_profile(profile: WorkerProfile) -> dict[str, Any]:
 
 
 def automatic(src: Sources, subject: str) -> list[str]:
-    """References every packet of this subject carries: for platform, the facts and each open incident with its log."""
+    """References every packet of this subject carries: for platform, the facts and each open incident with its log;
+    for spec, the spec-by-example kit's guide."""
+    if subject == "spec":
+        return ["kit"]
     if subject != "platform":
         return []
     out = ["facts"]
@@ -354,7 +374,7 @@ def index(src: Sources, subject: str, used: set[str]) -> list[dict[str, str]]:
         if ref not in used:
             out.append({"ref": ref, "title": title})
 
-    if ctx is not None and subject in ("project", "process"):
+    if ctx is not None and subject in ("project", "process", "spec"):
         from .packet import node_for
 
         for path, st in sorted(ctx.log.state().steps.items()):
@@ -364,6 +384,11 @@ def index(src: Sources, subject: str, used: set[str]) -> list[dict[str, str]]:
                 add(f"step:{path}", f"{title} ({st.state})")
             add(f"record:{path}", f"record of {title} ({st.state})")
         add("summary", f"run summary of {ctx.run_id}")
+    if subject == "spec":
+        if ctx is not None:
+            add("recipe", f"recipe {ctx.recipe.recipe.ref}")
+        for ref in src.project.vendored():
+            add(f"recipe:{ref}", f"vendored recipe {ref}")
     if subject == "process":
         if ctx is not None:
             add("events", f"event log of run {ctx.run_id}")
@@ -373,7 +398,7 @@ def index(src: Sources, subject: str, used: set[str]) -> list[dict[str, str]]:
         add("feedback", "process feedback recorded in this project")
         add("stats", "process statistics of this project")
         add("lessons", "the project's process lessons")
-    if subject == "project" and ctx is None:
+    if subject in ("project", "spec") and ctx is None:
         for rid in src.project.store.run_ids():
             try:
                 started = src.project.store.run(rid).events()[0].data
@@ -435,7 +460,7 @@ def assemble(src: Sources, subject: str, refs: list[str]) -> tuple[list[Item], l
 def requirements(subject: str, recipe: Any, vocab: Any) -> Requires:
     if recipe is not None and recipe.recipe.sme is not None and getattr(recipe.recipe.sme, subject) is not None:
         return getattr(recipe.recipe.sme, subject)
-    return vocab.sme_defaults.get(subject) or Requires()
+    return vocab.sme_defaults.get(subject) or SUBJECT_DEFAULTS.get(subject) or Requires()
 
 
 def workspace_mode(req: Requires) -> str:

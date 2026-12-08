@@ -1355,7 +1355,7 @@ class _Checker:
     def _check_sme(self) -> None:
         if self.recipe.sme is None:
             return
-        for subject in ("project", "platform", "process"):
+        for subject in ("project", "platform", "process", "spec"):
             req = getattr(self.recipe.sme, subject)
             if req is not None:
                 self._check_requires(req, f"sme.{subject}")

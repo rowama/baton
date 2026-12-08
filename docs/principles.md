@@ -42,7 +42,7 @@
 | **Cross-worker iteration** | Sub-processes repeat a group of steps per item (e.g. per slice) or until a review is clean, bounded and enforced. |
 | **Concurrent work items** | A project holds many runs (features, fixes) at different positions; the project never "steps back". |
 | **Long-running work** | Dispatch is asynchronous; the runtime supervises, times out, classifies failures and wakes the Director. |
-| **Expert routing** | Questions go to experts by subject (project, platform, process). The Director routes and never answers from its own inference. |
+| **Expert routing** | Questions go to experts by subject (project, platform, process, spec). The Director routes and never answers from its own inference. |
 | **Observability and continuity** | Append-only, hash-chained event logs and content-addressed artifacts live in the repo; any capable Director on any machine can resume. |
 | **Deliverables in the project** | Documents, drawings, photos, etc. that workers return are published to real project paths; the run holds their provenance. Code that workspace steps write in place is recorded by its commit instead. |
 | **Low-friction adoption** | Existing projects are adopted in place; existing work is imported as attested results behind one owner decision. |
@@ -87,7 +87,7 @@ These are all the concepts a recipe author, Director or owner may encounter. Add
 | **Worker profile** | Machine-local definition of one worker: adapter, model or CLI, capabilities, auth, environment. |
 | **Capability** | A named ability from a versioned vocabulary; recipes require them, profiles claim them. A claim is `likely` until the work shows it `verified` or `absent` on this machine: a capability that should be there is usable, and the work checks it (Decision: [0084](decisions/0084-capability-states.md)). |
 | **Director** | The coordinating agent. Process expert; never does step work. |
-| **SME** | An expert worker consulted by subject: `project`, `platform` or `process`. |
+| **SME** | An expert worker consulted by subject: `project`, `platform`, `process` or `spec` (turning what the owner means into examples and tests). |
 | **Event log** | Append-only, hash-chained JSONL per run and per project; the source of truth. |
 | **CAS** | Content-addressed artifact store inside each run. |
 | **Lease** | Which Director may change a run right now. |
@@ -127,5 +127,5 @@ The runtime is built as a small **core** plus **layers**. A recipe or project th
 | **L4 Reviews** | Findings gates, dispositions, waivers, protected files, reviewer independence | Independent review |
 | **L5 Work items** | Concurrent runs, board, workspace lock, `revise` | Real projects |
 | **L6 Tailoring and adoption** | Complexity levels and ratings, triage, detect, research, crosswalks, seeding, baseline, framing (§11.6) | Existing projects; varied formality; goals that hold several work items |
-| **L7 Experts** | SME consultation (project, platform, process), platform facts and incidents, process feedback | Questions, platform issues, improvement |
+| **L7 Experts** | SME consultation (project, platform, process, spec), platform facts and incidents, process feedback | Questions, platform issues, improvement |
 | **L8 Deliverables** | Publishing to project paths, drift detection | Documents, drawings, photos, etc. returned as artifacts |

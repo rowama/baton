@@ -65,7 +65,7 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 
 | Argument or option | What it does |
 |---|---|
-| `subject <str>` | project \| platform \| process |
+| `subject <str>` | project \| platform \| process \| spec |
 | `question <str>` | The question, as the owner asked it. |
 | `--ref <str>` | A reference the expert gets, by name (repeatable); see `baton sme-eligible`. |
 | `--run <str>` | The run the question is about. |
@@ -786,7 +786,7 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 
 | Argument or option | What it does |
 |---|---|
-| `subject <str>` | project \| platform \| process |
+| `subject <str>` | project \| platform \| process \| spec |
 | `--run <str>` | The run (its recipe may set the expert's requirements). |
 | `--json` | Machine-readable output. |
 

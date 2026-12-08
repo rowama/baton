@@ -343,7 +343,7 @@ def build_server(project: str | Path | None = None, director: str | None = None)
     @tool
     def ask_sme(subject: str, question: str, refs: list[str] | None = None, run: str | None = None, mode: str = "relay",
                 worker: str | None = None, contact: str | None = None, wait: bool = False, timeout: float | None = None) -> dict[str, Any]:
-        """Consult an expert by subject (project | platform | process); choose refs by name; the runtime assembles the packet."""
+        """Consult an expert by subject (project | platform | process | spec); choose refs by name; the runtime assembles the packet."""
         return t.call(lambda api: api.ask_sme(subject, question, refs or [], run_id=run, mode=mode, worker=worker, contact=contact,
                                               wait=wait, timeout=timeout))
 

@@ -346,7 +346,7 @@ sme_defaults:
 vendor_denylist: ["openai/", "anthropic/", "gpt-", "claude-", "gemini", "grok", "llama", "mistral"]
 ```
 
-Unknown names are load errors for recipes and profiles. New capabilities mean a new vocabulary version; the runtime supports several side by side.
+Unknown names are load errors for recipes and profiles. New capabilities mean a new vocabulary version; the runtime supports several side by side. An expert subject added after a vocabulary was published (`spec`, §12.1) is routed by the runtime's own default for it until a later vocabulary version carries an `sme_defaults` entry; a recipe's `sme.<subject>` overrides either.
 
 **What a tier rests on** (Decisions: [0175](../decisions/0175-model-assessment.md), [0178](../decisions/0178-evaluation-tiers.md)). A recipe asks for a tier; a profile's tier comes from the known-workers data or the owner's overlay (§6.4), where a model's `tier_basis` says why: `evaluation`, results of published evaluations that the shipped mapping `defaults/evaluation-tiers.yaml` turns into the tier (on the Artificial Analysis Intelligence Index v5.0.1: `strong` at 50 or above, `standard` at 25, `basic` below), or `judgment`, with a reason. A model with neither is `basic` (Decision [0110](../decisions/0110-unjudged-model-default-tier.md), amended by 0175). Recipes are unchanged: they still name only a tier.
 

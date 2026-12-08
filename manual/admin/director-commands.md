@@ -85,7 +85,7 @@ An owner talks to an assistant, and the assistant runs these commands (or the sa
 
 | Command | What it does |
 |---|---|
-| `ask-sme <subject> "<question>"` | Consult an expert by subject: `project`, `platform` or `process` |
+| `ask-sme <subject> "<question>"` | Consult an expert by subject: `project`, `platform`, `process` or `spec` (examples and tests) |
 | `sme-eligible` | The profiles that may answer as a subject's expert |
 | `sme`, `sme-followup`, `sme-handoff` | Read a consultation, take its next turn, or print a prompt to continue with the expert directly |
 | `promote-sme` | Bring an expert's answer into the work, with the owner's agreement |

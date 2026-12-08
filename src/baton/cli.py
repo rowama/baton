@@ -1106,7 +1106,7 @@ def _sme_started(out: dict, as_json: bool) -> None:
 
 @app.command("ask-sme")
 def ask_sme(
-    subject: Annotated[str, typer.Argument(help="project | platform | process")],
+    subject: Annotated[str, typer.Argument(help="project | platform | process | spec")],
     question: Annotated[str, typer.Argument(help="The question, as the owner asked it.")],
     ref: RefOpt = None,
     run: Annotated[Optional[str], typer.Option("--run", help="The run the question is about.")] = None,
@@ -1161,7 +1161,7 @@ def sme_handoff(consultation: Annotated[str, typer.Argument(help="Consultation i
 
 @app.command("sme-eligible")
 def sme_eligible(
-    subject: Annotated[str, typer.Argument(help="project | platform | process")],
+    subject: Annotated[str, typer.Argument(help="project | platform | process | spec")],
     run: Annotated[Optional[str], typer.Option("--run", help="The run (its recipe may set the expert's requirements).")] = None,
     as_json: JsonOpt = False,
 ) -> None:
