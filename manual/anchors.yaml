@@ -225,6 +225,7 @@ published:
 - recipes.quick-run#what-it-reads
 - recipes.quick-run#what-you-are-asked
 - recipes.recipe-builder
+- recipes.recipe-builder#choosing-examples
 - recipes.recipe-builder#engineered-programs
 - recipes.recipe-builder#engineered-tools
 - recipes.recipe-builder#example
@@ -405,6 +406,11 @@ published:
 - user.connect-an-account#openrouter
 - user.connect-an-account#replace-or-remove
 - user.connect-an-account#what-connecting-does
+- user.get-help-with-examples-and-tests
+- user.get-help-with-examples-and-tests#being-guided
+- user.get-help-with-examples-and-tests#here-now
+- user.get-help-with-examples-and-tests#what-it-never-does
+- user.get-help-with-examples-and-tests#where-you-meet-it
 - user.getting-started
 - user.getting-started#ask
 - user.getting-started#check

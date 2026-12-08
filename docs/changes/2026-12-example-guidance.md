@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0164", "0197", "0198", "0200", "0201"]
 touches: [principles.md, design/recipes.md, design/experts.md, design/director-interface.md, design/runtime.md]
-manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md, admin/recipes-and-vendoring.md, reference/commands.md, admin/director-commands.md]   # Slice 6 adds user/get-help-with-examples-and-tests.md and anchors.yaml
+manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md, admin/recipes-and-vendoring.md, reference/commands.md, admin/director-commands.md, user/get-help-with-examples-and-tests.md, anchors.yaml]
 ---
 
 # The owner understands what a program's examples are for, and can have a spec-by-example expert guide them to examples they sign off with confidence
@@ -286,4 +286,9 @@ Earlier slices edit the manual wherever they change what the owner sees; this sl
 - **Design docs:** `experts.md` §12.1 (the subject, its references and requirements); `recipes.md` §5.6 (a subject newer than the vocabulary); `principles.md` §2 (expert routing, SME, L7).
 - **Manual:** `admin/director-commands.md` (`ask-sme` subjects). The owner's topic comes in Slice 6.
 - **Tests:** `tests/test_experts.py` (`spec` is routed like `project` although the vocabulary predates it, and its references are exactly those; a consultation carries the kit's guide automatically, names its role, refuses `facts`, `stats` and `events`, and its answer is promoted like any).
+
+### Slice 6: manual
+
+- **Manual:** `recipe-sources/recipe-builder.md` (rebuilt into `recipes/recipe-builder.md`): a new section, "What the examples are for, and how to choose them" (`#choosing-examples`): a program as one step of the process; examples as its specification, its check and its regression tests, testing that program only; one fully worked program (`match_payments`: `exact`, `no-reference`, and the awkward `split` explained); and how to choose among the three ways. Linked from `#engineered-programs`. `user/get-help-with-examples-and-tests.md` (new): the spec expert in the owner's terms, being guided (rulings, examples resting on them, the walk-through), where the owner meets it (recipe builder, designed processes, `ask_sme spec`) and what it never does. `anchors.yaml`: the new anchors.
+- **Tests:** `tests/test_example_guidance.py` (the section and its worked folders exist and are linked from `#engineered-programs`, the generated topic is current, the new topic names the walk-through question and links back, and the anchors are published). `tests/test_manual.py` checks the wording and anchors.
 

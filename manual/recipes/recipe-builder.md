@@ -81,13 +81,33 @@ Some work needs more than a small program: reading a real export from another sy
 
 The program is one step of your process: every time the process runs, that step is done by the program. It is built to **your examples** of that step: real files that go in, and the result you expect from each. Before you are asked for any, Baton tells you what each program does during a run, in one line of what goes in and what comes out, and what makes a good example: small, real, and showing one rule each. You see that line already when you approve the design. If you said earlier that you would need help with the examples, Baton remembers it here. You will be asked for at least three per program, one of them a case you find awkward. Baton makes a folder for each example in your project, under `examples/`, and says what goes in it; you put your files there and confirm they are yours. Your files are copied exactly, and a check proves they were not changed.
 
-There are three ways to get them, and you can mix them:
+What examples are for, and one program's examples worked in full, are in [what the examples are for](#choosing-examples). There are three ways to get them, and you can mix them:
 
 - **Supply** your own files.
 - **Be guided.** An expert asks you only the decisions that are yours to make, about what the right result is in each case. It asks them all at once, each with a short explanation, and writes the examples from your answers. Then you go through each one ("given this, your rule says that, so the result is this") and say in your own words that it is right: **Do these examples say what you mean?** You need no knowledge of how examples or tests are written, and every result rests on an answer you gave. A process the recipe builder designs works the same way wherever one of its parts turns what you mean into examples or tests: the walkthrough lists those parts.
 - **Have them drafted.** Baton drafts examples and you approve each one before anything is built. Three good examples are the minimum, and drafted ones make it more likely that the program differs from what you expect.
 
 You then see every example once more: **Build the programs to these examples?** After that, a helper writes each program, it is run on every example (twice, so it must give the same result each time), and a reviewer from a different provider checks it against its description. A program that does not pass is tried again, at most three times. Then you decide: try again with a note, do that part another way (for example by an AI helper, or by you), with what that gives up said plainly, or stop. Before you approve the finished process, you see for each program which of your examples it passed, what it needs installed and what it may touch.
+
+## What the examples are for, and how to choose them {#choosing-examples}
+
+A program is one step of the process being built. Every time the process runs, that step is done by the program: something goes in, and something comes out. Its examples say, for a few real cases, what goes in and exactly what should come out. They do three jobs:
+
+- **They are its specification.** The program is built to make every example come out right, by a helper who never wrote the examples, so the helper is not grading its own work.
+- **They are its check.** The program is run on every example before you see it, twice, and it must give the same result each time.
+- **They stay with it.** They ship with the process, and the program is run on them again whenever it is changed.
+
+They test that one program only, not the whole process. So an example is small: one case of that step, showing one rule, not a sample of a whole run.
+
+**A worked program.** Say your process matches each month's bank export to your open invoices, and one step is a program, *match payments*: your bank export and your invoice list go in, and a list of which payment paid which invoice comes out, with anything unmatched set aside for you. Its examples could be three folders:
+
+- `examples/match_payments/exact/`: one payment of 120.00 and one invoice of 120.00 with its number in the payment's reference. The expected result: they match. This shows the ordinary rule.
+- `examples/match_payments/no-reference/`: a payment of 80.00 with no invoice number, and one open invoice of 80.00. The expected result: it is set aside for you, not matched on the amount alone. This shows a rule that is yours to make.
+- `examples/match_payments/split/`: one payment of 300.00 that pays two invoices, of 100.00 and 200.00. This is the **awkward** one: a case that makes you stop and think, where a reasonable person could get it wrong. The expected result says what you decided: both invoices are paid, and if the payment is short, the oldest is paid first.
+
+Each folder holds the files that go in (the bank export and the invoice list, cut down to those few lines) and the result you expect. Three good examples, one of them awkward, are the minimum. More are welcome where your rules have more exceptions.
+
+**Choosing a way.** Supply them when you have real files and know the right results. Be guided when you know your work but not how to write examples: you answer the decisions, such as "does a payment with no reference match on the amount alone?", and the expert writes the examples and walks you through each one (see [get help with examples and tests](user.get-help-with-examples-and-tests)). Have them drafted only when the program's rules are simple and you can check a drafted result at a glance.
 
 ## What it produces {#what-it-produces}
 

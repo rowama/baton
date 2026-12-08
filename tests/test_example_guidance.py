@@ -491,3 +491,28 @@ def test_a_step_on_the_kit_keeps_its_pattern(tmp_path):
     for part in ("output_schema static/spec-by-example/result.schema.json", "`baton programs rulings --result`",
                  "a review by another model or vendor", "a human gate"):
         assert part in problem, part
+
+
+# -- Slice 6: the manual -------------------------------------------------------------------
+
+
+@pytest.mark.not_slow("reads manual files")
+def test_the_manual_explains_examples_with_a_worked_program_and_the_spec_expert():
+    import yaml
+
+    manual = ROOT / "manual"
+    rb = (manual / "recipe-sources" / "recipe-builder.md").read_text(encoding="utf-8")
+    assert "{#choosing-examples}" in rb
+    section = rb.split("{#engineered-programs}", 1)[1].split("\n## ", 1)[0]
+    assert "(#choosing-examples)" in section  # linked from the engineered-programs section
+    worked = rb.split("{#choosing-examples}", 1)[1].split("\n## ", 1)[0]
+    for folder in ("exact", "no-reference", "split"):
+        assert f"examples/match_payments/{folder}/" in worked
+    assert "**awkward**" in worked and "(user.get-help-with-examples-and-tests)" in worked
+    built = (manual / "recipes" / "recipe-builder.md").read_text(encoding="utf-8")
+    assert "{#choosing-examples}" in built  # the generated topic is current
+    topic = (manual / "user" / "get-help-with-examples-and-tests.md").read_text(encoding="utf-8")
+    assert "Do these examples say what you mean?" in topic and "(recipes.recipe-builder#engineered-programs)" in topic
+    anchors = set(yaml.safe_load((manual / "anchors.yaml").read_text(encoding="utf-8"))["published"])
+    assert {"recipes.recipe-builder#choosing-examples", "user.get-help-with-examples-and-tests",
+            "user.get-help-with-examples-and-tests#being-guided", "user.get-help-with-examples-and-tests#where-you-meet-it"} <= anchors
