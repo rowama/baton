@@ -1,7 +1,7 @@
 ---
 id: 2026-12-example-guidance
 title: "The owner understands what a program's examples are for, and can have a spec-by-example expert guide them to examples they sign off with confidence"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0164", "0197", "0198", "0200", "0201"]
 touches: [principles.md, design/recipes.md, design/experts.md, design/director-interface.md, design/runtime.md]
