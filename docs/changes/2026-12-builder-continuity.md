@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0195", "0196", "0203", "0198", "0184", "0186", "0161", "0155"]
 touches: [design/recipes.md]
-manual: [recipe-sources/recipe-builder.md, recipes/recipe-builder.md]
+manual: [recipe-sources/recipe-builder.md, recipes/recipe-builder.md, admin/recipes-and-vendoring.md, reference/commands.md]
 ---
 
 # Recipe builder finds whether a process is terminal, a feeder or continuing, and designs what each run hands to the next
@@ -105,10 +105,10 @@ Three slices. The version moves to `@15` in Slice 1, with `@14` frozen as a fixt
 - **Outcome:** a feeder or continuing design lists its records with producer, truth, concurrency and establish rules, and both the design's check and the audit fail one that leaves any out.
 - **Criteria:**
   - `design_out` gains `handoff {records [{role, holds, standing, produced_by, update, truth {level, reason}, concurrency? {strategy, reason, owner_decision?}, establish?}], reads [{role, from}], adoption {needs, reason}}`, required for a feeder or continuing process; a standing record must have `concurrency` and `establish` (criteria 2–5).
-  - A deterministic check on the design result, beside `check-guesses`, refuses: a continuing process with no standing record, a standing record with no producer stage, a `program` truth check at `software: none`, and a standing record whose only producer can be skipped by a rating with no reason given (criterion 7, 0196 Q9, 0203 Q2).
+  - The schema refuses a feeder or continuing design with no records, a continuing one with no standing record or no `adoption`, and a standing record without `concurrency` or `establish`. `baton recipe check-handoff --result`, a gate after `check-guesses`, refuses what the schema can't see: a producer that is not a stage, a role named twice, a `program` truth check at `software: none`, and an owner's choice naming no `decision` entry (criterion 7, 0203 Q2). Design stages carry no ratings, so a producer that can be skipped is judged by the audit here (`skippable_reason`, check 36) and checked mechanically on the generated recipe in Slice 3 (0196 Q9).
   - The design prompt: truth levels with the rule of thumb, concurrency chosen or asked with a `brief` and per-option `means`, establishing in proportion to the ratings, updating each record or declaring it unchanged as part of finishing, the truth check before the last owner acceptance (criteria 3–6).
   - `static/readiness.md` gains the five checks of criterion 7, each `high`.
-  - Manual: `recipes/recipe-builder.md` (what the design now says each run leaves for the next).
+  - Manual: `recipe-sources/recipe-builder.md` (what the design now says each run leaves for the next; `recipes/recipe-builder.md` rebuilt); `admin/recipes-and-vendoring.md` and `reference/commands.md` (`check-handoff`).
 - **Effort:** M
 
 ### Slice 3: generating the contract
@@ -135,3 +135,16 @@ Three slices. The version moves to `@15` in Slice 1, with `@14` frozen as a fixt
   - Tests: `tests/test_builder_continuity.py` covers the reference (parse, ancestor check, resolution in a run, `not_applicable` with none), `@15` and `@14`, the design and audit inputs, the profile schema's continuity and roles, the guess check on a continuity entry, and the prompts and patterns. The builder tests' profile outputs carry `continuity` and name `@15`.
 - **Review:** self-review; no independent review for a slice of prompts, a schema and one reference kind.
 - **Accepted:** not yet; the owner tries the change at `user-testing`.
+
+### Slice 2: the handoff in the design, and the audit
+
+- **Commit:** `2026-12-builder-continuity: Slice 2, the handoff in the design, and the audit`
+- **Summary:**
+  - `design_out` gains `continuity` (as the owner confirmed it) and `handoff {records, reads, adoption}`, both required. The schema holds a terminal process to no records, a feeder or continuing one to at least one record, a continuing one to a standing record and an `adoption`, a standing record to `concurrency` and `establish`, and an owner's concurrency to its ledger entry.
+  - `baton recipe check-handoff --result` (`recipe_check.handoff_problems`, `check_handoff_result`; `cli.py`) is a design gate after `check-guesses`. It reads the run's `software` rating from its record. `check_guesses_result` now shares the result reader with it.
+  - The design prompt gains "What each run hands to the next". Readiness checks 32 to 36 are each `high`.
+  - Docs: §5.3 (`check-handoff`), the §5.7 table and paragraph, §13 (the CLI-only helpers). Manual: `recipe-sources/recipe-builder.md` (what each job leaves for the next, kept true, two jobs at once, setting up), `admin/recipes-and-vendoring.md` (`check-handoff`); `recipes/recipe-builder.md`, `reference/commands.md` and `anchors.yaml` regenerated.
+  - Tests: `tests/test_builder_continuity.py` covers the schema's terminal, feeder and continuing cases and each required rule of a standing record; `handoff_problems` case by case; the gate's place; and the prompt and rubric. `tests/test_recipe_builder_runs.py` has a continuing design whose record names a missing stage: the gate sends it back, and the next attempt passes. The builder tests' design outputs carry a terminal `continuity`, its confirmed entry and `handoff: null`, all left out for pinned versions. Two tests that counted the design's gates now count `check-handoff` too.
+- **Review:** self-review.
+- **Accepted:** not yet.
+

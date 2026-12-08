@@ -38,6 +38,14 @@ names.
 | 29 | An engineered program's `examples_needed` are at least three, one awkward, each saying in the owner's terms what goes in and what should come out, so the owner can supply them | high |
 | 30 | An engineered program's `in_out` says in one line, in the owner's terms, what goes into it and what comes out each time the process runs it, and the design document gives that line first and says the examples are for that one step, not samples of the whole process's work | medium |
 | 31 | A stage that turns what the owner means into examples or tests is `done_by: ai` with `kit: spec-by-example`, rather than a design of its own that lets the AI settle what the right results are | high |
+| 32 | The process's continuity (used once, feeding others, or carried on) is confirmed by the owner: its `decision` entry carries their words, and the design's `continuity` matches their answer | high |
+| 33 | Every standing record has a producing stage, an update rule (what each run changes, or when it may be left unchanged and why), a truth level with a reason that follows pattern 11's rule of thumb, a concurrency strategy with a reason (the owner's choice where it is not obvious), and an establish path in proportion to the job; its truth check comes before the run's last owner acceptance | high |
+| 34 | Every record the process reads from another process names its role and the process it comes from | high |
+| 35 | A process that carries on from run to run hands on at least one standing record | high |
+| 36 | No standing record's only producer is a stage that does not run in every job, unless `skippable_reason` says why that is acceptable | high |
+
+Judge 32 to 36 against pattern 11 and the profile's continuity, as the owner answered it
+(`profile_answers`).
 
 Judge 23, 24, 26 and 28 against the run's `software` rating (the packet carries the run's ratings).
 

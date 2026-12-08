@@ -1613,6 +1613,25 @@ def recipe_check_guesses(
     raise typer.Exit(EXIT_PROBLEM if problems else EXIT_OK)
 
 
+@recipe_app.command("check-handoff")
+def recipe_check_handoff(
+    result: Annotated[bool, typer.Option("--result", help="In a script gate: check the handoff in the result of the step being verified (BATON_RUN_ID, BATON_STEP_PATH).")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Gate helper: a design's handoff records name real stages and ledger entries, and keep to the software limit."""
+    from . import recipe_check as rc
+    from .launcher import find_project
+
+    run_id, step_path = os.environ.get("BATON_RUN_ID"), os.environ.get("BATON_STEP_PATH")
+    root = _opts.project or find_project(Path.cwd())
+    if not result or not run_id or not step_path or root is None:
+        _fail(as_json, EXIT_USAGE, "recipe.check_handoff_usage", "--result runs in a script gate, in the project, with BATON_RUN_ID and BATON_STEP_PATH set")
+    problems = rc.check_handoff_result(Path(root), run_id, step_path)
+    _emit({"ok": not problems, "problems": problems}, as_json,
+          "".join(f"ERROR {p}\n" for p in problems) or f"{step_path} of {run_id}: the handoff holds together")
+    raise typer.Exit(EXIT_PROBLEM if problems else EXIT_OK)
+
+
 @app.command("help")
 def help_command(
     topic: Annotated[Optional[str], typer.Argument(help="A topic, like user.connect-an-account, or one section of it: user.connect-an-account#key-refused.")] = None,

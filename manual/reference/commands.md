@@ -664,6 +664,17 @@ Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendor
 | `--result` | In a script gate: check the ledger in the result of the step being verified (BATON_RUN_ID, BATON_STEP_PATH). |
 | `--json` | Machine-readable output. |
 
+### baton recipe check-handoff {#baton-recipe-check-handoff}
+
+Gate helper: a design's handoff records name real stages and ledger entries, and keep to the software limit.
+
+Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendoring#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `--result` | In a script gate: check the handoff in the result of the step being verified (BATON_RUN_ID, BATON_STEP_PATH). |
+| `--json` | Machine-readable output. |
+
 ## baton recipes {#baton-recipes}
 
 List vendored recipes.

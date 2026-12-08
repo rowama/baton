@@ -397,24 +397,85 @@ def check_guesses_result(root: Path, run_id: str, step_path: str) -> list[str]:
     """``guessed_choices`` of the ``ledger`` in the output of the latest result submitted for ``step_path``, read
     from the run's record: what a script gate runs (``baton recipe check-guesses --result``), as
     ``guides check --artifact`` reads its artifact."""
+    output, _events, problems = _latest_output(root, run_id, step_path)
+    if problems:
+        return problems
+    if not isinstance(output, dict) or "ledger" not in output:
+        return [f"{step_path} of run {run_id}: its result's output has no `ledger`"]
+    return guessed_choices(output["ledger"])
+
+
+def handoff_problems(output: Any, software: str | None = None) -> list[str]:
+    """What the schema can't see in a design's handoff (recipe-builder@15; Decisions 0195, 0203; ``baton recipe
+    check-handoff``): the continuity names a `decision` ledger entry; each record's producer is one of the design's
+    stages; role names are unique; a `program` truth check is a program, so not at `software: none`; an owner's
+    choice of truth level or concurrency names a `decision` ledger entry. Whether an entry is still a guess is
+    ``guessed_choices``'s concern."""
+    if not isinstance(output, dict):
+        return ["the design's output is not an object"]
+    entries = _entries(output.get("ledger")) or []
+    decisions = {e.get("id") for e in entries if isinstance(e, dict) and e.get("kind") == "decision"}
+    out: list[str] = []
+    cont = output.get("continuity")
+    if isinstance(cont, dict) and cont.get("ledger_id") not in decisions:
+        out.append(f"continuity: ledger_id {cont.get('ledger_id')!r} names no `decision` entry in the ledger; "
+                   "carry the profile's continuity entry, with the owner's answer")
+    handoff = output.get("handoff")
+    if not isinstance(handoff, dict):
+        return out
+    stages = {s.get("id") for s in output.get("stages") or [] if isinstance(s, dict)}
+    seen: set[str] = set()
+    for n, r in enumerate(handoff.get("records") or []):
+        if not isinstance(r, dict):
+            continue
+        role = r.get("role") or f"[{n}]"
+        if role in seen:
+            out.append(f"handoff record {role}: the role is named twice; each record has its own role")
+        seen.add(role)
+        if r.get("produced_by") not in stages:
+            out.append(f"handoff record {role}: produced_by {r.get('produced_by')!r} is not a stage of this design")
+        truth = r.get("truth") if isinstance(r.get("truth"), dict) else {}
+        if truth.get("level") == "program" and software == "none":
+            out.append(f"handoff record {role}: a `program` truth check is a program, and this run's software limit is "
+                       "`none`; use `review`, and suggest raising the limit (a `rating_signal`)")
+        if truth.get("ledger_id") and truth["ledger_id"] not in decisions:
+            out.append(f"handoff record {role}: truth.ledger_id {truth['ledger_id']!r} names no `decision` entry in the ledger")
+        conc = r.get("concurrency") if isinstance(r.get("concurrency"), dict) else {}
+        if conc.get("decided_by") == "owner" and conc.get("ledger_id") not in decisions:
+            out.append(f"handoff record {role}: the owner chose its concurrency, but ledger_id {conc.get('ledger_id')!r} "
+                       "names no `decision` entry in the ledger")
+    return out
+
+
+def _latest_output(root: Path, run_id: str, step_path: str) -> tuple[Any, list[Any], list[str]]:
+    """The output of the latest result submitted for ``step_path``, and the run's events; or the problems."""
     from .store import Store, StoreError
 
     try:
         log = Store(root).run(run_id)
     except (StoreError, ValueError) as e:
-        return [f"no run {run_id!r} in this project: {e}"]
-    sub = next((e for e in reversed(log.events()) if e.type == "result_submitted" and e.step_path == step_path), None)
+        return None, [], [f"no run {run_id!r} in this project: {e}"]
+    events = log.events()
+    sub = next((e for e in reversed(events) if e.type == "result_submitted" and e.step_path == step_path), None)
     sha = sub.data.get("result_sha256") if sub is not None else None
     if not sha:
-        return [f"{step_path} of run {run_id} has no submitted result"]
+        return None, events, [f"{step_path} of run {run_id} has no submitted result"]
     try:
         result = json.loads(log.cas.read(sha).decode("utf-8-sig"))
     except (OSError, ValueError) as e:
-        return [f"{step_path} of run {run_id}: its result cannot be read: {e}"]
-    output = result.get("output") if isinstance(result, dict) else None
-    if not isinstance(output, dict) or "ledger" not in output:
-        return [f"{step_path} of run {run_id}: its result's output has no `ledger`"]
-    return guessed_choices(output["ledger"])
+        return None, events, [f"{step_path} of run {run_id}: its result cannot be read: {e}"]
+    return (result.get("output") if isinstance(result, dict) else None), events, []
+
+
+def check_handoff_result(root: Path, run_id: str, step_path: str) -> list[str]:
+    """``handoff_problems`` of the latest result submitted for ``step_path``, with the run's `software` rating: what
+    a script gate runs (``baton recipe check-handoff --result``)."""
+    from .packet import RunRecord
+
+    output, events, problems = _latest_output(root, run_id, step_path)
+    if problems:
+        return problems
+    return handoff_problems(output, (RunRecord(events).ratings() or {}).get("software"))
 
 
 def check(package: Path, ledger_file: Path, require_discovery: bool = False) -> list[str]:

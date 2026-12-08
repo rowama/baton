@@ -92,9 +92,18 @@ def profile(level: str, ledger: list[dict], software: str = "none", *, continuit
     return out
 
 
-def design(ledger: list[dict], summary: str = "Survey then plant") -> dict:
-    return {"output": {"summary": summary, "stages": STAGES, "excluded": [], "discovery": [NONE_NEEDED], "ledger": ledger},
-            "artifacts": {"design_doc": "# Planting a flower bed\n\nSurvey the site, then plant.\n"}}
+CONT_ENTRY = {"id": "L-CONT", "statement": "Each bed is planted and done", "kind": "decision", "scope": "class",
+              "status": "confirmed", "basis": "the profile's continuity question", "owner_words": "Planted and done"}
+
+
+def design(ledger: list[dict], summary: str = "Survey then plant", *, continuity: bool = True) -> dict:
+    """A design result. ``continuity``: from recipe-builder@15 it carries the confirmed continuity (and its ledger
+    entry) and a handoff; a pinned earlier version's schema refuses them."""
+    out = {"summary": summary, "stages": STAGES, "excluded": [], "discovery": [NONE_NEEDED], "ledger": ledger}
+    if continuity:
+        out |= {"continuity": {"kinds": ["terminal"], "ledger_id": "L-CONT"}, "handoff": None,
+                "ledger": ledger + ([CONT_ENTRY] if all(e.get("id") != "L-CONT" for e in ledger) else [])}
+    return {"output": out, "artifacts": {"design_doc": "# Planting a flower bed\n\nSurvey the site, then plant.\n"}}
 
 
 def route(step_path: str) -> str:
@@ -543,7 +552,7 @@ def test_a_pinned_builder_v2_still_runs_and_never_asks_for_discovery(project_wit
     p.pop("discovery")
     p.pop("ratings")
     p["level"] = "simple"  # v2 rated one scale
-    d = design(ledger)["output"]
+    d = design(ledger, continuity=False)["output"]
     d.pop("discovery")
     d["stages"] = STAGES_V3
     gen = generated(ledger)
@@ -566,7 +575,7 @@ def test_a_pinned_builder_v3_still_runs_on_its_one_scale(project_with, monkeypat
     p = profile("simple", ledger, continuity=False)["output"]
     p.pop("ratings")
     p["level"] = "simple"
-    v3_design = design(ledger)
+    v3_design = design(ledger, continuity=False)
     v3_design["output"]["stages"] = STAGES_V3
     cli, project, _ = project_with({"profile": {"output": p}, "design": v3_design, "audit": CLEAN, "generate": generated(ledger)})
     run = cli.run("start", "recipe-builder@3", "--inputs", json.dumps(INPUTS))["run_id"]
@@ -762,7 +771,7 @@ def test_a_pinned_builder_v4_still_runs_with_its_own_profile_question(project_wi
     monkeypatch.setattr(_sys.modules[__name__], "BUILDER", ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v4")
     ledger = [GOAL, BED]
     cli, project, _ = project_with({
-        "profile": profile("simple", ledger, software="simple", continuity=False), "design": design(ledger), "audit": CLEAN, "generate": generated(ledger),
+        "profile": profile("simple", ledger, software="simple", continuity=False), "design": design(ledger, continuity=False), "audit": CLEAN, "generate": generated(ledger),
         "generate~review": CLEAN})
     run = cli.run("start", "recipe-builder@4", "--inputs", json.dumps(INPUTS))["run_id"]
     d = Director(cli, project, run, route=route)
@@ -1282,7 +1291,7 @@ def test_a_pinned_builder_v6_still_runs_without_the_context_role(project_with, m
 
     monkeypatch.setattr(_sys.modules[__name__], "BUILDER", ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v6")
     ledger = [GOAL, BED]
-    cli, project, _ = project_with({"profile": profile("simple", ledger, continuity=False), "design": design(ledger), "audit": CLEAN, "generate": generated(ledger)})
+    cli, project, _ = project_with({"profile": profile("simple", ledger, continuity=False), "design": design(ledger, continuity=False), "audit": CLEAN, "generate": generated(ledger)})
     run = cli.run("start", "recipe-builder@6", "--inputs", json.dumps(INPUTS))["run_id"]
     st = Director(cli, project, run, route=route).drive()
     assert st["recipe"] == "recipe-builder@6" and st["state"] == "completed"
@@ -1355,10 +1364,44 @@ def test_a_design_that_guesses_a_choice_is_sent_back_and_asks_and_smaller_guesse
     third = json.loads((packet_dir(project, run, path, 3) / "manifest.json").read_text(encoding="utf-8"))["prior_feedback"]
     assert third["answers"][0]["owner_words"] == VER_WORDS
     passed = [e for e in evs if e["type"] == "gate_passed" and e["data"].get("type") == "script"]
-    assert [e["attempt"] for e in passed] == [3]
+    assert [(e["attempt"], e["data"]["command"]) for e in passed] == [
+        (3, "baton recipe check-guesses --result"), (3, "baton recipe check-handoff --result")]  # @15 adds check-handoff
     asked = [e for e in evs if e["type"] == "result_submitted" and e["attempt"] == 3][0]
     assert [q["id"] for q in asked["data"]["questions"]] == ["A-WATER-1"]  # asked, holding nothing up
     assert_package_is_ready(cli, project)
+
+
+# -- What each run hands to the next (change 2026-12-builder-continuity; Decision 0203) ------
+
+GARDEN_LOG = {"role": "garden_log", "holds": "What was planted where, and how it did", "standing": True, "produced_by": "plant",
+              "update": "Each planting adds what went in and where; a run that plants nothing leaves it unchanged",
+              "truth": {"level": "review", "reason": "Next season's choices rest on it without re-checking"},
+              "concurrency": {"strategy": "append", "reason": "A log only grows", "decided_by": "builder"},
+              "establish": {"how": "Start it from the first survey's notes", "proportion": "A line per bed for one bed; a page for a garden"}}
+
+
+def continuing_design(ledger: list[dict], record: dict) -> dict:
+    out = design(ledger)
+    out["output"]["continuity"] = {"kinds": ["continuing"], "ledger_id": "L-CONT"}
+    out["output"]["handoff"] = {"records": [record], "reads": [], "adoption": {"needs": "none", "reason": "Baton's adoption finds a missing log"}}
+    return out
+
+
+@pytest.mark.slow
+def test_a_handoff_record_with_no_producing_stage_is_sent_back_to_the_design(project_with):
+    ledger = [GOAL, BED]
+    cli, project, _ = project_with({
+        "profile": profile("simple", ledger),
+        "design": [continuing_design(ledger, {**GARDEN_LOG, "produced_by": "harvest"}), continuing_design(ledger, GARDEN_LOG)],
+        "audit": CLEAN, "generate": generated(ledger)})
+    run = cli.run("start", "recipe-builder", "--inputs", json.dumps(INPUTS))["run_id"]
+    st = Director(cli, project, run, route=route).drive()
+    assert st["state"] == "completed"
+    inst = st["groups"]["shape"]["instances"][0]["id"]
+    path = f"shape/{inst}/i1/design"
+    failed = [e for e in run_events(project, run) if e["step_path"] == path and e["type"] == "gate_failed"]
+    assert [(e["attempt"], e["data"]["command"]) for e in failed] == [(1, "baton recipe check-handoff --result")]
+    assert "handoff record garden_log: produced_by 'harvest' is not a stage of this design" in json.dumps(failed[0]["data"])
 
 
 # -- Guided examples (change 2026-12-example-guidance; Decisions 0200, 0201) ------------------

@@ -114,6 +114,7 @@ steps:
         gates:
           - { type: schema }
           - { type: script, run: "baton recipe check-guesses --result", timeout_s: 60 }   # a choice that is the owner's is asked, never guessed (Decision 0186)
+          - { type: script, run: "baton recipe check-handoff --result", timeout_s: 60 }   # handoff records name real stages and entries, within the software limit (Decision 0203)
       - id: audit
         effect: none
         repeatable: true          # safe to evaluate again: a shadow attempt may shadow it (Decision 0179, item 6)

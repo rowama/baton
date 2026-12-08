@@ -221,3 +221,118 @@ def test_the_prompts_and_patterns_carry_the_continuity_rules():
                    "a record that later work acts on without re-checking needs more than shape",
                    "`reconcile` (the default)", "`serialize`", "`append`", "**Establishing a record.**"):
         assert phrase in patterns, phrase
+
+
+# -- Slice 2: the handoff in the design, and the audit (criteria 2-7) ----------------
+
+from baton.recipe_check import handoff_problems  # noqa: E402
+
+
+def _design_schema() -> dict:
+    return json.loads((BUILDER / "schemas" / "design_out.json").read_text(encoding="utf-8"))
+
+
+STAGE_IDS = ["survey", "plant"]
+LOG = {"role": "garden_log", "holds": "What was planted where", "standing": True, "produced_by": "plant",
+       "update": "Each planting adds a line", "truth": {"level": "review", "reason": "Next season rests on it"},
+       "concurrency": {"strategy": "append", "reason": "A log only grows", "decided_by": "builder"},
+       "establish": {"how": "From the first survey", "proportion": "A line per bed, up to a page"}}
+PLAN = {"role": "bed_plan", "holds": "Which bed gets what", "standing": False, "produced_by": "survey",
+        "update": "Written fresh each run", "truth": {"level": "shape", "reason": "The planter re-checks it on site"}}
+CONT_DECISION = {"id": "L-CONT", "statement": "continuing", "kind": "decision", "scope": "class", "status": "confirmed",
+                 "basis": "b", "owner_words": "Carried on"}
+
+
+def _handoff(*records, reads=(), adoption=...) -> dict:
+    h = {"records": list(records), "reads": list(reads),
+         "adoption": {"needs": "none", "reason": "Baton's adoption is enough"} if adoption is ... else adoption}
+    return h
+
+
+def _part(kinds: list[str], handoff) -> dict:
+    """Only the parts of a design this change adds, checked against those parts of the schema."""
+    return {"continuity": {"kinds": kinds, "ledger_id": "L-CONT"}, "handoff": handoff}
+
+
+def _ok(part: dict) -> bool:
+    full = _design_schema()
+    schema = {"$schema": full.get("$schema"), "type": "object",
+              "properties": {k: full["properties"][k] for k in ("continuity", "handoff")},
+              "required": ["continuity", "handoff"], "allOf": full["allOf"]}
+    try:
+        jsonschema.validate(part, schema)
+    except jsonschema.ValidationError:
+        return False
+    return True
+
+
+def test_a_terminal_design_hands_on_nothing_but_may_read():
+    assert _ok(_part(["terminal"], None))
+    reads = [{"role": "bed_plan", "from": "planning the beds"}]
+    assert _ok(_part(["terminal"], _handoff(reads=reads, adoption=None)))
+    assert not _ok(_part(["terminal"], _handoff(PLAN)))
+    assert not _ok(_part(["terminal", "continuing"], None))
+
+
+def test_a_feeder_or_continuing_design_lists_its_records():
+    assert not _ok(_part(["feeder"], None))
+    assert not _ok(_part(["feeder"], _handoff()))  # at least one record
+    assert _ok(_part(["feeder"], _handoff(PLAN, adoption=None)))
+    assert _ok(_part(["continuing"], _handoff(LOG)))
+    assert _ok(_part(["feeder", "continuing"], _handoff(PLAN, LOG)))
+
+
+def test_a_continuing_design_hands_on_a_standing_record_with_its_rules():
+    assert not _ok(_part(["continuing"], _handoff(PLAN)))  # criterion 7: continuing hands on a standing record
+    assert not _ok(_part(["continuing"], _handoff(LOG, adoption=None)))  # adoption is stated
+    for key in ("concurrency", "establish"):
+        assert not _ok(_part(["continuing"], _handoff({k: v for k, v in LOG.items() if k != key}))), key
+    for key in ("produced_by", "update", "truth"):
+        assert not _ok(_part(["continuing"], _handoff({k: v for k, v in LOG.items() if k != key}))), key
+    assert not _ok(_part(["continuing"], _handoff({**LOG, "truth": {"level": "trust", "reason": "r"}})))
+    assert not _ok(_part(["continuing"], _handoff({**LOG, "truth": {"level": "review"}})))  # a reason, always
+    owner = {**LOG, "concurrency": {"strategy": "serialize", "reason": "r", "decided_by": "owner"}}
+    assert not _ok(_part(["continuing"], _handoff(owner)))  # the owner's choice names its entry
+    assert _ok(_part(["continuing"], _handoff({**owner, "concurrency": {**owner["concurrency"], "ledger_id": "L-SER"}})))
+    assert _ok(_part(["continuing"], _handoff({**LOG, "skippable_reason": "A season with no planting changes nothing"})))
+    reads = [{"role": "Bed Plan", "from": "planning"}]
+    assert not _ok(_part(["continuing"], _handoff(LOG, reads=reads)))
+
+
+def _design(records, kinds=("continuing",), ledger=(CONT_DECISION,)) -> dict:
+    return {"stages": [{"id": i} for i in STAGE_IDS], "ledger": list(ledger),
+            "continuity": {"kinds": list(kinds), "ledger_id": "L-CONT"}, "handoff": _handoff(*records)}
+
+
+def test_the_handoff_check_finds_what_the_schema_cannot():
+    assert handoff_problems(_design([LOG, PLAN]), "none") == []
+    assert any("names no `decision` entry" in p for p in handoff_problems(_design([LOG], ledger=()), "none"))
+    assert any("produced_by 'harvest' is not a stage" in p for p in handoff_problems(_design([{**LOG, "produced_by": "harvest"}])))
+    assert any("named twice" in p for p in handoff_problems(_design([LOG, LOG])))
+    prog = {**LOG, "truth": {"level": "program", "reason": "every bed named exists"}}
+    assert any("software limit is `none`" in p for p in handoff_problems(_design([prog]), "none"))
+    assert handoff_problems(_design([prog]), "simple") == []
+    owner = {**LOG, "concurrency": {"strategy": "serialize", "reason": "r", "decided_by": "owner", "ledger_id": "L-SER"}}
+    assert any("concurrency" in p for p in handoff_problems(_design([owner])))
+    ser = {**CONT_DECISION, "id": "L-SER"}
+    assert handoff_problems(_design([owner], ledger=(CONT_DECISION, ser))) == []
+    assert any("truth.ledger_id" in p for p in handoff_problems(_design([{**LOG, "truth": {**LOG["truth"], "ledger_id": "L-X"}}])))
+    assert handoff_problems({"stages": [], "ledger": [CONT_DECISION], "continuity": {"kinds": ["terminal"], "ledger_id": "L-CONT"},
+                             "handoff": None}) == []
+
+
+def test_the_design_is_gated_by_the_handoff_check_and_the_prompt_and_rubric_carry_the_rules(loaded):
+    g = next(s for s in loaded.recipe.steps if s.id == "shape")
+    design = next(s for s in g.steps if s.id == "design")
+    runs = [getattr(gt, "run", None) for gt in design.gates]
+    assert "baton recipe check-handoff --result" in runs
+    assert runs.index("baton recipe check-handoff --result") == runs.index("baton recipe check-guesses --result") + 1
+    prompt = _text("prompts/design.md")
+    for phrase in ("## What each run hands to the next", "Updating the\n    records is part of finishing the work",
+                   "needs more than shape", "before the run's last owner acceptance", "`rating_signal`",
+                   "`decided_by: builder`", "two runs updating it at once", "`proportion`", "`skippable_reason`",
+                   "`crosswalk`", "`activity`"):
+        assert phrase in prompt, phrase
+    rubric = _text("static/readiness.md")
+    for n in range(32, 37):
+        assert f"| {n} |" in rubric and rubric.split(f"| {n} |")[1].split("\n")[0].rstrip().endswith("| high |"), n

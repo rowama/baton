@@ -92,6 +92,48 @@ Then:
   never a fixed target, unless the ledger shows the owner's rung is specific to one target.
 - A script a check runs must be a command the owner would expect; say what it runs and why.
 
+## What each run hands to the next
+
+Pattern 11 explains this. Return `continuity`: the profile's `kinds` as the owner confirmed them,
+with `ledger_id` naming the profile's continuity entry, which you carry in your `ledger`. Then
+return `handoff`:
+
+- A **terminal** process hands on nothing: `handoff` is null, or has no `records` when it reads from
+  another process.
+- For a **feeder** or **continuing** process, list each record a run hands on in `records`:
+  - its `role` (the name in the profile's `related_parts` roles when it has one) and what it
+    `holds`, in the owner's terms;
+  - whether it is `standing` (one living document every run updates) or one per run;
+  - which stage produces it (`produced_by`). That stage's work includes updating it: in `update`,
+    say what each run changes, and when a run may leave it unchanged, saying why. Updating the
+    records is part of finishing the work, not a stage after it.
+  - its `truth`: `shape`, `review` or `program`, with a `reason`. A record that later work acts on
+    without re-checking needs more than shape. The check is a gate on the producing stage, and it
+    comes before the run's last owner acceptance. A `program` check is a program, held to the run's
+    software limit: at `software: none`, use `review` and add a `rating_signal`. Where the choice
+    is consequential and not obvious, it is the owner's: a `decision` entry, asked as below, named
+    in `truth.ledger_id`.
+- For each standing record:
+  - `concurrency`: what happens when two runs update it at once (`reconcile`, `serialize` or
+    `append`). Where it is obvious (a log is `append`), decide it (`decided_by: builder`) and say
+    why. Otherwise it is the owner's (`decided_by: owner`, with its `decision` entry in `ledger_id`).
+    Ask it with a brief that says what the choice decides for this record and which you recommend
+    and why. Each option's `means` says what that strategy does to this record, with an example of
+    two runs updating it at once, and what it costs.
+  - `establish`: `how` the record is first set up on a project that has none, and its `proportion`
+    (a few lines for the smallest job, fuller for the largest).
+  - When its only producer does not run in every job, `skippable_reason`: why that is acceptable.
+    That run then records it unchanged.
+- In `reads`, list each record the process takes from another process, by its role and the
+  process it comes `from`.
+- For a continuing process, `adoption`: whether a project that predates the process needs more
+  than Baton's own adoption (`none`), such as mapping a known earlier process's files onto the
+  records (`crosswalk`) or a first-contact stage of its own (`activity`), with a `reason`. An
+  `activity` changes the process, so the owner confirms it like any stage.
+
+In the design document, say in plain words what each run leaves for the next, how each record is
+kept true, and what happens when two jobs run at once.
+
 Write the same design as a readable document in the `design_doc` artifact (markdown), for the
 owner: the stages in order, who does each, what the owner decides, what happens when something
 fails, and what is out of scope. For each small program: what it does, what it may touch, and its

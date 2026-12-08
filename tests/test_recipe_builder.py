@@ -174,6 +174,9 @@ DEFERRED = {"id": "D2", "question": "Which program does a job use?", "target_sta
             "timing_reason": "One shape serves every program", "status": "deferred",
             "generated": {"research_step": "research_options", "decision_step": "decide", "consumers": ["build"]}}
 GOAL = {"id": "G1", "statement": "s", "kind": "goal", "scope": "class", "status": "confirmed", "basis": "b", "owner_words": "w"}
+TERMINAL = {"continuity": {"kinds": ["terminal"], "ledger_id": "L-CONT"}, "handoff": None}  # recipe-builder@15's design
+
+
 def rated(approach, software="none"):
     return {"approach": {"value": approach, "reason": "r"}, "software": {"value": software, "reason": "r"}}
 
@@ -212,7 +215,7 @@ def test_research_returns_a_shaping_choice_only_once_the_owner_decided_it():
 
 def test_design_carries_decided_and_deferred_choices_with_their_handoff():
     v = schema_of("design_out")
-    base = {"summary": "s", "stages": [AI_STAGE], "ledger": [GOAL]}
+    base = {"summary": "s", "stages": [AI_STAGE], "ledger": [GOAL], **TERMINAL}
     assert v.is_valid({**base, "discovery": [DECIDED, DEFERRED]})
     assert not v.is_valid({**base, "discovery": [BEFORE]})
     assert not v.is_valid({**base, "discovery": [{k: x for k, x in DEFERRED.items() if k != "generated"}]})
@@ -406,7 +409,7 @@ PERSON = {**AI_STAGE, "done_by": "person", "delegation": {"risky": False, "reaso
 
 
 def design_valid(*stages):
-    return schema_of("design_out").is_valid({"summary": "s", "stages": list(stages), "ledger": [GOAL], "discovery": [NOT_NEEDED]})
+    return schema_of("design_out").is_valid({"summary": "s", "stages": list(stages), "ledger": [GOAL], "discovery": [NOT_NEEDED], **TERMINAL})
 
 
 def test_every_stage_says_what_its_work_is_like_and_what_its_check_establishes():
@@ -733,7 +736,7 @@ def _design(recipe):
 
 def test_v10_design_is_gated_against_guessed_choices(loaded):
     design = _design(loaded.recipe)
-    assert [g.type for g in design.gates] == ["schema", "script"]
+    assert [g.type for g in design.gates] == ["schema", "script", "script"]  # @15 adds check-handoff after it
     assert design.gates[1].run == "baton recipe check-guesses --result" and not design.gates[1].advisory
     prompt = (BUILDER / "prompts" / "design.md").read_text(encoding="utf-8")
     assert "Ask; do not guess." in prompt and "return `blocked`, with one question in `questions_for_human`" in prompt
