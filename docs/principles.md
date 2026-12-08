@@ -64,7 +64,7 @@
 7. **The repo is the system of record.** Event logs and artifacts are committed at checkpoints; SQLite is a rebuildable cache.
 8. **Async by default.** Any dispatch may outlive the Director's session; the runtime owns completion.
 9. **Structured over parsed.** Workers and reviewers return schema-validated JSON; nothing important is scraped from free text.
-10. **The Director never modifies a process.** No adding, removing or reordering steps or roles. Variation comes only from complexity levels, sub-process expansion and expert consultation.
+10. **The Director never modifies a process.** No adding, removing or reordering steps or roles. Variation comes only from complexity levels, sub-process expansion, expert consultation, and an owner's answer that a step names in `only_if` (§5.5; Decision: [0201](decisions/0201-only-if.md)).
 11. **Work items move; projects don't.** Correcting an earlier step is local to one run (`revise`).
 12. **CLI and MCP are equal Director interfaces** over one core.
 13. **A UI is a client, never a dependency.** It changes state only through the same core functions as the CLI and MCP, holds no state of its own, and nothing in the runtime, a recipe or a Director's flow requires it to exist or run (Decision: [0121](decisions/0121-optional-ui-is-a-client.md)).

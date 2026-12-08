@@ -3,9 +3,9 @@ id: 2026-12-example-guidance
 title: "The owner understands what a program's examples are for, and can have a spec-by-example expert guide them to examples they sign off with confidence"
 status: in-progress
 level: major
-decisions: ["0164", "0197", "0198", "0200"]
+decisions: ["0164", "0197", "0198", "0200", "0201"]
 touches: [principles.md, design/recipes.md, design/experts.md, design/director-interface.md, design/runtime.md]
-manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md]   # Slice 5 adds user/get-help-with-examples-and-tests.md and anchors.yaml
+manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md, admin/recipes-and-vendoring.md]   # Slice 6 adds user/get-help-with-examples-and-tests.md and anchors.yaml
 ---
 
 # The owner understands what a program's examples are for, and can have a spec-by-example expert guide them to examples they sign off with confidence
@@ -88,7 +88,7 @@ All ten answered by the owner on 2026-12-07 ("Accept all"), recorded as Decision
 6. The `spec` subject reads what `project` reads, plus `recipe`; a strong reasoning model, no workspace write (item 6).
 7. No new concept; §2's SME row names the subject (item 7).
 8. The worked example: matching a bank export to invoices (item 8).
-9. The sw-dev run restarts after Slices 1 to 3 (item 9).
+9. The sw-dev run restarts after Slices 1 to 3 (item 9); after Slices 1 to 4 once `only_if` became a slice of its own.
 10. `independence.from_step` may name several steps (item 10).
 
 ## Design
@@ -122,18 +122,22 @@ The schema requires `warned: true` with `owner_words` when `drafted > 0`. A JSON
 
 ### Recipe builder's guided step (§5.7)
 
-`guided_examples` runs at `software: engineered` only, after `example_plan` and before `examples`, and only for programs with `guided > 0`. A step with nothing to do passes empty. It requires `long_form_writing` and `technical_reasoning` at tier `strong`, with no workspace write. Its inputs are the design's programs (`contract`, `examples_needed`, `in_out`), `example_plan`'s output and the bound `examples` documents (for real artifacts). Its prompt and schema are recipe builder's own copy of the kit.
+`guided_examples` runs at `software: engineered` only, after `example_plan` and before `examples`, with `only_if: steps.example_plan.output.guided` (§5.5; Decision [0201](../decisions/0201-only-if.md)): `example_plan` lists there the programs the owner chose to be guided for, so with none the step is skipped and nothing is asked. (The Design first had the step run and pass empty, which would have reviewed nothing and asked the owner to confirm an empty walk-through; the owner chose the narrow `only_if` over a group of zero or one instance.) It requires `long_form_writing` and `technical_reasoning` at tier `strong`, with no workspace write. Its inputs are the design's programs (`contract`, `examples_needed`, `in_out`), `example_plan`'s output and the bound `examples` documents (for real artifacts). Its prompt and schema are recipe builder's own copy of the kit.
 
 1. **First attempt.** It returns `blocked` with the rulings for every guided program in one batch, as layered questions grouped by program (each question's id names its program), plus any request for a real artifact.
 2. **Answers.** The owner answers through the blocked step's `retry` request. Their confirmed answers come back with ids.
 3. **Next attempt.** It writes the examples (as artifacts, with the inputs and the expected results), each citing its rulings, with a walk-through per example. If an answer raises a new ruling, it blocks again. Every attempt is bounded by the step's usual attempt limits.
-4. **Gates.** Schema; the rulings check (above, as `baton programs examples --guided-result`); a findings review against the kit's rubric, by a vendor other than the step's; and a human gate, "Do these examples say what you mean?". Its request shows each example's walk-through. Approving records the owner's confirmation in their own words (a note is required). Rejecting with a note sends the step back.
+4. **Gates.** Schema; the rulings check (above, as `baton programs rulings --result`, a helper a script gate runs, like `recipe check-guesses --result`); a findings review against the kit's rubric, by a vendor other than the step's; and a human gate, "Do these examples say what you mean?". Its request shows each example's walk-through. Approving records the owner's confirmation in their own words (a note is required). Rejecting with a note sends the step back.
 
 `examples` then copies the guided examples into `programs/<id>/examples/<name>/` as it copies the owner's, writing `about.json` with `source: guided`, `rulings` (the answer ids), and `confirmed` (the approval's request id and the owner's words). `implement` gets `independence: {from_step: [examples, guided_examples], level: different_vendor}`.
 
 ### `about.json` and `baton programs examples` (§5.9, §13.1)
 
 `source` takes `owner | guided | drafted`. A guided example requires `rulings` (non-empty) and `confirmed`, and a malformed one is `program.bad_example`. `programs examples --run` checks each guided example's rulings against the run's recorded answers to `guided_examples` and its `confirmed` against the run's approval of that gate. It lists guided examples for the "Build the programs to these examples?" gate, as it lists drafted ones, marked as already confirmed. Guided examples count toward three without the warning.
+
+### `only_if` (§5.5; Decision 0201)
+
+A step or group may declare `only_if: steps.<id>.output[.<path>]`: it runs only when that value is truthy, and is otherwise skipped (`step_skipped {cause: only_if}`). The source must be a person's step or the triage step, so only the owner's answer, never a worker's output, switches a step off. One reference, no expressions; decided when the node's dependencies are met; revising the source unskips what it skipped. The loader also refuses an `independence` that names a group, which routing silently ignored.
 
 ### `independence` takes a list (§5.3, §8.4)
 
@@ -163,12 +167,13 @@ The `spec` subject is an expert on turning intent into examples and tests. Its r
 ### Decisions
 
 - [0200](../decisions/0200-example-guidance.md): the answers to the open questions.
+- [0201](../decisions/0201-only-if.md): `only_if`, and `independence` never names a group (Slice 2).
 - Amends [0164](../decisions/0164-builder-engineered-tools-details.md) items 2 and 4 (the guided path and its step).
 - Applies [0197](../decisions/0197-comfortable-for-non-experts.md) and builds on [0198](../decisions/0198-layered-questions.md) (rulings as layered questions).
 
 ## Plan
 
-Approved 2026-12-07. Slices 1 to 3 are what the sw-dev run waits for (0200 item 9).
+Approved 2026-12-07. Slices 1 to 4 are what the sw-dev run waits for (0200 item 9; `only_if` became Slice 2, Decision 0201).
 
 ### Slice 1: framing, the three paths' plumbing, and earlier notes
 
@@ -177,12 +182,22 @@ Approved 2026-12-07. Slices 1 to 3 are what the sw-dev run waits for (0200 item 
   - `steps.<id>.approvals` resolves, and is `not_applicable` with none.
   - `independence.from_step` accepts a list, and eligibility honors every named step.
   - `about.json` accepts `source: guided` with `rulings` and `confirmed`.
-  - `example_plan` reads out the examples guide and takes the owner's earlier approval notes. (Its schema takes the guided path in Slice 2, with the step that does it, so no recipe-builder version offers a path it cannot follow.)
+  - `example_plan` reads out the examples guide and takes the owner's earlier approval notes. (Its schema takes the guided path in Slice 3, with the step that does it, so no recipe-builder version offers a path it cannot follow.)
   - The design's `in_out` and its readiness check are in place.
   - The Director skill's framing is updated.
 - **Effort:** M
 
-### Slice 2: the spec-by-example kit and the guided step
+### Slice 2: `only_if`
+
+- **Outcome:** a step or group can run only when an owner's answer calls for it, so the guided step never runs, or asks anything, when nothing is guided.
+- **Criteria:**
+  - The loader accepts one reference to a person's step's or the triage step's output, and refuses any other source, an expression, a non-ancestor and the triage step itself.
+  - The engine skips the node when the value is not truthy and runs it when it is; revising the source decides it again.
+  - `baton plan` and the manual's parts table show it.
+  - The loader refuses an `independence` that names a group.
+- **Effort:** S
+
+### Slice 3: the spec-by-example kit and the guided step
 
 - **Outcome:** an owner who chooses guided makes the rulings, confirms the walk-through, and gets examples the program is built to.
 - **Criteria:**
@@ -195,7 +210,7 @@ Approved 2026-12-07. Slices 1 to 3 are what the sw-dev run waits for (0200 item 
   - An end-to-end run with scripted workers covers it.
 - **Effort:** L
 
-### Slice 3: recipe builder places the kit in recipes it designs
+### Slice 4: recipe builder places the kit in recipes it designs
 
 - **Outcome:** a designed recipe with a step that turns intent into tests carries the kit and the step's pattern.
 - **Criteria:**
@@ -205,7 +220,7 @@ Approved 2026-12-07. Slices 1 to 3 are what the sw-dev run waits for (0200 item 
   - The previous recipe-builder version is kept as a fixture.
 - **Effort:** M
 
-### Slice 4: the `spec` expert subject
+### Slice 5: the `spec` expert subject
 
 - **Outcome:** `ask_sme spec` answers questions about examples and tests, as advice.
 - **Criteria:**
@@ -213,7 +228,7 @@ Approved 2026-12-07. Slices 1 to 3 are what the sw-dev run waits for (0200 item 
   - Promotion works as for any subject.
 - **Effort:** S
 
-### Slice 5: manual
+### Slice 6: manual
 
 - **Outcome:** the manual explains purpose, choice and the three paths, with one worked program, and the spec expert.
 - **Criteria:**
@@ -231,6 +246,14 @@ Earlier slices edit the manual wherever they change what the owner sees; this sl
 - **Director skill** (`SKILL.md` and §13.3): the step-not-sample framing at the rating, the `in_out` lines at the design's approval, the guide and earlier notes at `example_plan`.
 - **Design docs:** `recipes.md` §5.2 (`steps.<id>.approvals`), §5.3 (independence list), §5.7 (version 14, profile framing, `in_out`, `example_plan`), §5.9 (`about.json` guided, `programs examples`); `runtime.md` §8.4 (independence list); `director-interface.md` §13.1, §13.3.
 - **Manual:** `recipe-sources/recipe-builder.md` (rebuilt into `recipes/recipe-builder.md`): the rating bullet and *Programs built to your examples* say a program is one step of the process, and that the owner is told what examples are for, sees the `in_out` line at the design, and is remembered if they asked for help.
-- **Changed from the plan:** `example_plan`'s schema takes `guided` in Slice 2, with the step that does it. The Design's "schema requires the sum to be at least three" is corrected: a JSON schema cannot add counts, and `programs examples` already holds the minimum.
+- **Changed from the plan:** `example_plan`'s schema takes `guided` in Slice 3, with the step that does it. The Design's "schema requires the sum to be at least three" is corrected: a JSON schema cannot add counts, and `programs examples` already holds the minimum.
 - **Tests:** `tests/test_example_guidance.py` (the reference's grammar and ancestry; a later step receives the owner's words on an earlier approval, and `not_applicable` with none; independence from two steps excludes each step's vendor and names both; a list is checked like one step, and duplicates are refused; guided examples are accepted, reported and count toward three; malformed guided `about.json` refused; recipe-builder@14's guide, inputs and prompts, @13 kept; `in_out` required for an engineered program, check 30; the Director skill's framing). Version references in `test_recipe_builder.py`, `test_recipe_builder_runs.py` and `test_layered_questions.py` moved to @14.
+
+### Slice 2: `only_if`
+
+- **Why a slice:** building the guided step showed that, as designed, it would run at every engineered rating, review nothing and ask the owner to confirm an empty walk-through when nothing was guided. Three options went to the owner, along with why Baton had kept away from conditional steps (no decision record rejects them; the habit came from §1.4 item 10, the small runtime and the concept budget, and from three unwritten reasons: ratings fix the run's shape up front, a worker's output must not switch off its own review, and conditions grow into a language). The owner chose the narrow `only_if` (Decision [0201](../decisions/0201-only-if.md)).
+- **Built:** `models.py` (`only_if` on steps and groups; `PlanStep.only_if`); `recipe.py` (`_check_only_if`: one `steps.<id>.output` reference to an ancestor that is a person's step or the triage step, never on the triage step; `independence.names_group`; `baton plan` shows `only if <ref>`); `engine.py` (`truthy`, `only_if_holds`, the skip in `_advance` with `step_skipped {cause: only_if, only_if}`, and `revise` unskipping what its source skipped, `step_unskipped {cause: only_if_source_revised}`); `manual_gen.py` (the parts table says the part runs only if the owner's answer at the earlier part calls for it).
+- **Design docs:** `principles.md` §1.4 item 10; `recipes.md` §5.1 (step keys), §5.3 (checks), §5.4 (group key), §5.5 (`only_if`); `runtime.md` §8.2 (the tailoring events).
+- **Manual:** `admin/recipes-and-vendoring.md` (a part that depends on the owner's earlier answer).
+- **Tests:** `tests/test_example_guidance.py` (the loader's checks: an owner-answered source, a worker's refused, a run input, an expression, a non-ancestor, the triage step read but never skipped; `independence` naming a group refused; `truthy`; a step skipped when the answer is empty, its dependent ready, the event's data, and run again after the owner revises the answer; `baton plan`).
 

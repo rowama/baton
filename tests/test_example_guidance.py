@@ -8,6 +8,7 @@ import shutil
 from pathlib import Path
 
 import pytest
+import yaml
 
 from baton import refs
 from baton.engine import Api
@@ -258,3 +259,107 @@ def test_the_director_skill_frames_examples_before_asking():
     for rule in ("one step of the process being built, run every time the process runs", "(`in_out`)",
                  "first read out the step's `guide`", "`profile_approvals`, `design_approvals`"):
         assert rule in part, rule
+
+
+# -- Slice 2: only_if (§5.5; Decision 0201) ----------------------------------------------
+
+PERSON = {"capabilities": ["human_judgment"]}
+
+
+def _only_if_recipe(tmp_path: Path, name: str, source_requires: dict | None = None, only_if: str = "steps.choose.output.items",
+                    **maybe: object) -> Path:
+    return make_recipe(tmp_path / name, [
+        {"id": "choose", "output_schema": "schemas/o.json", "requires": source_requires or PERSON},
+        {"id": "maybe", "depends_on": ["choose"], "output_schema": "schemas/o.json", "only_if": only_if, **maybe},
+        {"id": "after", "depends_on": ["maybe"], "output_schema": "schemas/o.json"},
+    ], schemas={"o.json": OBJ})
+
+
+def test_only_if_reads_one_owner_answered_output(tmp_path):
+    assert _codes(_only_if_recipe(tmp_path, "ok")) == []
+    assert "only_if.source_not_owner" in _codes(_only_if_recipe(tmp_path, "worker", {"capabilities": ["structured_output"]}))
+    assert "only_if.bad_ref" in _codes(_only_if_recipe(tmp_path, "input", only_if="run.inputs.title"))
+    assert "ref.invalid" in _codes(_only_if_recipe(tmp_path, "expr", only_if="steps.choose.output.items and steps.choose.output.x"))
+    notanc = make_recipe(tmp_path / "notanc", [
+        {"id": "choose", "output_schema": "schemas/o.json", "requires": PERSON},
+        {"id": "maybe", "output_schema": "schemas/o.json", "only_if": "steps.choose.output.items"},
+    ], schemas={"o.json": OBJ})
+    assert "ref.not_ancestor" in _codes(notanc)
+
+
+def test_the_triage_step_may_be_read_but_never_skipped(tmp_path):
+    axes = {"complexity": {"axes": {"size": {"scale": ["small", "large"]}}, "triage_step": "rate"}}
+    rated = make_recipe(tmp_path / "rated", [
+        {"id": "rate", "output_schema": "schemas/o.json"},
+        {"id": "maybe", "depends_on": ["rate"], "output_schema": "schemas/o.json", "only_if": "steps.rate.output.extra"},
+    ], schemas={"o.json": OBJ}, **axes)
+    assert "only_if.source_not_owner" not in _codes(rated)
+    self_skip = make_recipe(tmp_path / "self", [
+        {"id": "choose", "output_schema": "schemas/o.json", "requires": PERSON},
+        {"id": "rate", "depends_on": ["choose"], "output_schema": "schemas/o.json", "only_if": "steps.choose.output.items"},
+    ], schemas={"o.json": OBJ}, **axes)
+    assert "only_if.on_triage" in _codes(self_skip)
+
+
+def test_independence_never_names_a_group(tmp_path):
+    bad = make_recipe(tmp_path / "bad", [
+        {"id": "g", "repeat_until": "group.steps.b.gates.passed", "max_iterations": 2,
+         "steps": [{"id": "b", "output_schema": "schemas/o.json", "prompt": "prompts/b.md",
+                    "requires": {"capabilities": ["structured_output"]}}]},
+        {"id": "c", "depends_on": ["g"], "output_schema": "schemas/o.json",
+         "independence": {"from_step": "g", "level": "different_vendor"}},
+    ], schemas={"o.json": OBJ})
+    doc = yaml.safe_load((bad / "recipe.yaml").read_text(encoding="utf-8"))
+    for key in ("requires", "prompt"):  # make_recipe gives every node a step's keys; a group has neither
+        doc["steps"][0].pop(key)
+    (bad / "recipe.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    assert "independence.names_group" in _codes(bad)
+
+
+@pytest.mark.parametrize("value, runs", [([], False), ([{"program": "match"}], True), (None, False), ("yes", True), (0, False)])
+def test_truthy_is_the_whole_test(value, runs):
+    from baton.engine import truthy
+
+    assert truthy(value) is runs
+
+
+ONLY_IF_PROFILES = PROFILES + """\
+owner:
+  adapter: manual
+  vendor: human
+  person: owner
+  capabilities: [human_judgment, structured_output]
+  tier: strong
+"""
+
+
+@pytest.mark.slow
+def test_a_step_runs_only_if_the_owners_answer_holds_and_is_decided_again_on_revision(tmp_path):
+    recipe = _only_if_recipe(tmp_path, "toy")
+    root = tmp_path / "proj"
+    root.mkdir()
+    init(root)
+    api = Api.open(root, director_id="alice@host1", home=make_home(tmp_path / "home", ONLY_IF_PROFILES), clock=Clock())
+    api.vendor(recipe)
+    run = api.start("toy", {"title": "Only if"})["run_id"]
+    d = api.dispatch(run, "choose", "owner")
+    write_result(packet_dir(root, run, "choose", d["attempt"]), {"items": []})
+    assert api.submit(run, "choose")["outcome"] == "passed"
+    st = api.status(run)
+    assert st["steps"]["maybe"]["state"] == "skipped" and st["steps"]["after"]["state"] == "ready"
+    events = [json.loads(line) for line in (root / ".baton" / "runs" / run / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+    [skipped] = [e for e in events if e["type"] == "step_skipped" and e["step_path"] == "maybe"]
+    assert skipped["data"] == {"cause": "only_if", "only_if": "steps.choose.output.items"}
+    # The owner changes their answer: maybe is decided again, and now runs.
+    api.revise(run, "choose", "The owner wants one guided after all")
+    d = api.dispatch(run, "choose", "owner")
+    write_result(packet_dir(root, run, "choose", d["attempt"]), {"items": ["match"]})
+    assert api.submit(run, "choose")["outcome"] == "passed"
+    assert api.status(run)["steps"]["maybe"]["state"] == "ready"
+
+
+def test_plan_shows_only_if(tmp_path):
+    from baton.recipe import build_plan, render_plan
+
+    text = render_plan(build_plan(load_recipe(_only_if_recipe(tmp_path, "toy"))))
+    assert "only if steps.choose.output.items" in text

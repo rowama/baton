@@ -193,6 +193,9 @@ class Step(_Strict):
     #: Project document roles: the node applies only when one of them had no document at the run's start, ANDed with
     #: ``applies_to`` (§5.5; Decision 0196, Q2). How a continuing recipe establishes a missing record.
     when_unbound: list[str] | None = Field(default=None, min_length=1)
+    #: ``steps.<id>.output[.<path>]`` of a person's step or the triage step: the node runs only when that value is truthy
+    #: (§5.5; Decision 0201). One reference, no expressions.
+    only_if: str | None = None
     requires: Requires | None = None
     prompt: str | None = None
     program: str | None = Field(default=None, pattern=STEP_ID)  # programs/<id>/ in the package (§5.9)
@@ -269,6 +272,7 @@ class Group(_Strict):
     #: Project document roles: the node applies only when one of them had no document at the run's start, ANDed with
     #: ``applies_to`` (§5.5; Decision 0196, Q2). How a continuing recipe establishes a missing record.
     when_unbound: list[str] | None = Field(default=None, min_length=1)
+    only_if: str | None = None  # as a step's (Decision 0201)
     foreach: str | None = None
     foreach_if_source_skipped: Literal["once", "skip"] | None = None
     concurrency: int = Field(default=1, ge=1)
@@ -885,6 +889,7 @@ class PlanStep(BaseModel):
     workspace: str = "none"
     gates: list[PlanGate] = Field(default_factory=list)
     group: dict[str, Any] | None = None  # foreach / repeat details for groups
+    only_if: str | None = None  # runs only when this owner's answer holds (Decision 0201)
 
 
 class PlanLevel(BaseModel):

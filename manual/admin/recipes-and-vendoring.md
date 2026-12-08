@@ -179,6 +179,8 @@ A part applies when any axis it lists is rated at one of its values; a part with
 baton plan path/to/recipe --rating discovery=low --rating assurance=high
 ```
 
+A part can also depend on what the owner answered at an earlier part: `only_if: steps.choose.output.guided` runs it only when that answer is not empty (or true, or not zero), and skips it otherwise. It names one answer, with no conditions combined, and that answer must come from a part the owner answers themselves (a person's part) or from the ratings. An AI helper's result can't switch a part off. If the owner changes that earlier answer, the part is decided again. `baton plan` shows it as `only if steps.choose.output.guided`.
+
 ## How a person's part is shown {#interaction-hints}
 
 When a person does a part (a step a `manual` worker takes), or approves one at a human gate, Baton asks through an interaction request: what to fill in is the step's output schema, and the files it asks for are its declared artifacts. Any client may show it: the assistant in conversation, the answer file (`baton answer <id> --template`), or a page. A recipe may add advice on how to show it, in a hints file of its own:

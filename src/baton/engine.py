@@ -154,6 +154,35 @@ def start(
     return ctx
 
 
+def truthy(value: Any) -> bool:
+    """``only_if``'s test (Decision 0201): true, a non-zero number, or a non-empty string, list or object."""
+    if isinstance(value, bool):
+        return value
+    if isinstance(value, (int, float)):
+        return value != 0
+    if isinstance(value, (str, list, dict)):
+        return len(value) > 0
+    return False
+
+
+def only_if_holds(ctx: RunContext, raw: str) -> bool:
+    """Whether ``only_if``'s value is truthy in this run: the source's accepted output at the path; a skipped source,
+    or a path its output lacks, is not (§5.5; Decision 0201)."""
+    ref = refs.parse(raw)
+    reg = ctx.record().registered(ref.step or "")
+    if reg is None or not reg.get("output_sha256"):
+        return False
+    value: Any = json.loads(ctx.log.cas.read(reg["output_sha256"]))
+    for seg in ref.path:
+        if isinstance(value, dict) and seg in value:
+            value = value[seg]
+        elif isinstance(value, list) and seg.isdigit() and int(seg) < len(value):
+            value = value[int(seg)]
+        else:
+            return False
+    return truthy(value)
+
+
 def uses_when_unbound(recipe: Any) -> bool:
     """Whether any step, group or gate of the recipe declares ``when_unbound`` (§5.5)."""
     def walk(nodes: list[Any]) -> bool:
@@ -307,6 +336,11 @@ def _advance(
                     return True
                 continue
         if not view.deps_met(node, frame):
+            continue
+        if node.only_if is not None and not only_if_holds(ctx, node.only_if):  # an owner's answer (§5.5; Decision 0201)
+            if view.rs.step(path).state == "blocked_on_deps" and (isinstance(node, Step) or view.expansion(path) is None):
+                ctx.log.append("step_skipped", step_path=path, data={"cause": "only_if", "only_if": node.only_if})
+                return True
             continue
         if isinstance(node, Step):
             state = view.rs.step(path).state
@@ -2437,7 +2471,21 @@ def revise(ctx: RunContext, step_path: str, reason: str, *, actor: str = "direct
     for p in stale:
         if view.rs.step(p).state in ("passed", "imported"):
             log.append("step_stale", step_path=p, data={"cause": "revised", "revised": step_path})
+    for p in _skipped_by_only_if(ctx, step_path):  # decided again once the source passes (Decision 0201, item 4)
+        log.append("step_unskipped", step_path=p, data={"cause": "only_if_source_revised", "revised": step_path})
     return Outcome(step_path, st.attempt, "revised", [reason], [step_path], False)
+
+
+def _skipped_by_only_if(ctx: RunContext, source: str) -> list[str]:
+    """Paths of nodes now skipped because their ``only_if`` read ``source``."""
+    rs = ctx.log.state()
+    out = []
+    for ev in ctx.log.events():
+        if ev.type == "step_skipped" and (ev.data or {}).get("cause") == "only_if" and ev.step_path not in out:
+            ref = refs.parse(ev.data.get("only_if") or "")
+            if ref.step == source and rs.step(ev.step_path or "").state == "skipped":
+                out.append(ev.step_path)
+    return out
 
 
 

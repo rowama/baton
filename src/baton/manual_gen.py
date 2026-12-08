@@ -136,6 +136,8 @@ def parts_table(root: Path, labels: dict[str, str]) -> str:
         when = "always" if len(here) == len(levels) else "at " + ", ".join(lv for lv in levels if lv in here)
         if levels == [None]:
             when = "always"
+        if any_step.only_if:
+            when += _only_if_words(any_step.only_if, plan, labels)
         asks: dict[str, list[str]] = {}
         for lv, st in here.items():
             for g in st.gates:
@@ -149,6 +151,14 @@ def parts_table(root: Path, labels: dict[str, str]) -> str:
     head = ["| Part | When | You are asked |", "|---|---|---|"]
     note = "" if levels == [None] else f"\n\nThe size of the work is {', '.join(f'**{lv}**' for lv in levels)}. The first part works out which one fits, and you confirm it above the smallest."
     return "\n".join(head + rows) + note + documents_table(recipe.load_recipe(root).recipe)
+
+
+def _only_if_words(only_if: str, plan: Any, labels: dict[str, str]) -> str:
+    """``, and only if your answer at “choose how …” calls for it``: a part decided by an owner's answer (Decision 0201)."""
+    source = only_if.split(".")[1]
+    asked = labels.get(source) or next((s.title for s in plan.levels[0].steps if s.path == source), source)
+    asked = _human(asked)
+    return f", and only if your answer at “{asked[:1].lower() + asked[1:]}” calls for it"
 
 
 def _when(applies_to: Any) -> str:
@@ -177,6 +187,8 @@ def axes_table(loaded: Any, labels: dict[str, str]) -> str:
         node, applies = nodes[st.path]
         title = labels.get(st.path) or (st.title[:1].upper() + st.title[1:])
         when = "always" if applies is None else _when(applies)
+        if node.only_if:
+            when += _only_if_words(node.only_if, plan, labels)
         asks = []
         for g in st.gates:
             if g.type != "human" or g.blocking is False:

@@ -304,6 +304,18 @@
           "default": null,
           "title": "Max Iterations"
         },
+        "only_if": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Only If"
+        },
         "repeat_from": {
           "anyOf": [
             {
@@ -1383,6 +1395,18 @@
           ],
           "default": null,
           "title": "Max Attempts"
+        },
+        "only_if": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Only If"
         },
         "output_schema": {
           "anyOf": [

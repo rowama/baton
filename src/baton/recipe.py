@@ -175,6 +175,8 @@ class _Checker:
         if self.recipe.retired is not None and self.recipe.retired.replaced_by == self.recipe.id:
             self.error("recipe.retired_by_itself", "retired.replaced_by", "a recipe cannot be replaced by itself")
         for node, place in self._walk():
+            if node.only_if is not None:
+                self._check_only_if(node, place)
             if isinstance(node, Group):
                 self._check_group(node, place)
             else:
@@ -541,6 +543,10 @@ class _Checker:
             )
 
     def _check_independence(self, node: Step, place: _Place, from_step: str, where: str) -> None:
+        named = place.scope.nodes.get(from_step) or self.top.nodes.get(from_step)
+        if isinstance(named, Group):  # routing finds no worker for a group, so the rule would constrain nothing (Decision 0201)
+            self.error("independence.names_group", where, f"independence.from_step {from_step!r} is a group; name a step")
+            return
         if from_step == node.id or from_step in place.scope.ancestors.get(node.id, set()):
             return
         if place.chain and from_step in self._top_ancestors(place, node):
@@ -1322,6 +1328,30 @@ class _Checker:
             if node.id == triage and node.when_unbound is not None:
                 self.error("when_unbound.on_triage", f"{node.id}.when_unbound", "the triage step must always run")
 
+    def _check_only_if(self, node: Node, place: _Place) -> None:
+        """``only_if`` names one ancestor's output, of a step the owner answers: a person's step or the triage step
+        (§5.5; Decision 0201), so a worker's output never switches a step off. The triage step always runs."""
+        from .routing import is_person_step
+
+        where = f"{self.where(node)}.only_if"
+        triage = self.recipe.complexity.triage_step if self.recipe.complexity else None
+        if node.id == triage and not place.chain:
+            self.error("only_if.on_triage", where, "the triage step must always run")
+            return
+        ref = self._check_ref(node.only_if or "", node, place, where, allowed=("step_output",))
+        if ref is None:
+            return
+        if ref.kind != "step_output":
+            self.error("only_if.bad_ref", where, f"{node.only_if!r}: only_if names one step's output, steps.<id>.output[.<path>]")
+            return
+        source = self.top.nodes.get(ref.step or "")
+        if source is None or isinstance(source, Group):
+            return  # reported by the reference check
+        if not (is_person_step(source) or source.id == triage):
+            self.error("only_if.source_not_owner", where,
+                       f"{node.only_if!r}: only_if may read only a person's step (requires human_judgment) or the triage step, "
+                       "so an AI worker's output never switches a step off")
+
     def _check_sme(self) -> None:
         if self.recipe.sme is None:
             return
@@ -1776,6 +1806,7 @@ def build_plan(loaded: LoadedRecipe, level: str | None = None, ratings: dict[str
                             included=inc,
                             reason=reason,
                             group=_group_details(n, look, by_id),
+                            only_if=n.only_if,
                         )
                     )
                     visit(n.steps, depth + 1, path + "/", inc)
@@ -1792,6 +1823,7 @@ def build_plan(loaded: LoadedRecipe, level: str | None = None, ratings: dict[str
                             program=n.program,
                             workspace=n.workspace,
                             gates=_plan_gates(n, look, inc, recipe, per_axis=per_axis),
+                            only_if=n.only_if,
                         )
                     )
 
@@ -1939,6 +1971,8 @@ def render_plan(plan: Plan) -> str:
                 detail = _render_gates(r.gates, "only at some ratings" if per_axis else "not at these ratings" if lv.ratings else "not at this level")
                 if r.program is not None:
                     detail = f"by program {r.program}; {detail}"
+            if r.included and r.only_if:
+                detail = f"only if {r.only_if}; {detail}"
             lines.append(f"  {name.ljust(width)}{status}  {detail}".rstrip())
     for ax in plan.axes or []:
         lines.append("")
