@@ -1,11 +1,11 @@
 ---
 id: 2026-12-builder-continuity
 title: "Recipe builder finds whether a process is terminal, a feeder or continuing, and designs what each run hands to the next"
-status: accepted
+status: in-progress
 level: major
 decisions: ["0195", "0196", "0203", "0198", "0184", "0186", "0161", "0155"]
 touches: [design/recipes.md]
-manual: []
+manual: [recipe-sources/recipe-builder.md, recipes/recipe-builder.md]
 ---
 
 # Recipe builder finds whether a process is terminal, a feeder or continuing, and designs what each run hands to the next
@@ -57,6 +57,7 @@ Question 4 of the first draft (order of work) is settled: `2026-12-handoff-contr
 ### Shape
 
 - **`profile`:** a continuity `decision` entry and its open question (`brief`, and `means` per option with examples in the owner's terms).
+- **`steps.<id>.answers` (§5.2):** a reference giving a later step the owner's confirmed answers to an earlier step's questions, so `design` and `audit` hear the continuity answer given beside the ratings (0203, Q1 amended).
 - **`design`:** a `handoff` section in `design_out` listing each record `{role, holds, standing, produced_by, truth {level, reason}, concurrency {strategy, reason, owner_decision?}, establish}`, an `adoption {needs, reason}` field, and `reads [{role, from_kind}]`. The design document's owner section explains, in plain words, what each run leaves for the next.
 - **`audit`:** the new readiness checks (criterion 7).
 - **`generate`:** writes the format keys from the handoff section (criterion 8).
@@ -64,6 +65,7 @@ Question 4 of the first draft (order of work) is settled: `2026-12-handoff-contr
 
 ### Doc edits
 
+- `design/recipes.md` §5.2: the `steps.<id>.answers` reference.
 - `design/recipes.md` §5.7 (recipe-builder): `@15`. Continuity in the profile. The handoff section of the design, and its audit checks. What `generate` writes. A paragraph on the frozen `@14`.
 
 ### Manual edits
@@ -91,6 +93,7 @@ Three slices. The version moves to `@15` in Slice 1, with `@14` frozen as a fixt
 - **Criteria:**
   - `recipe-builder@15`; `@14` kept under `tests/fixtures/recipes/recipe-builder-v14` and still loads.
   - `profile_out` carries `continuity {kinds, recommended, reason}` (`kinds` a non-empty subset of `terminal`, `feeder`, `continuing`; `terminal` alone) for a full process, and none for a quick run; the profile prompt says to record it as an `inferred` `decision` and ask it as an open question with `brief` and `means` (criterion 1, 0203 Q1).
+  - `steps.<id>.answers` (§5.2; 0203, Q1 amended): parsed, held to an ancestor via `depends_on`, and resolved to the owner's answers at or under the step (`not_applicable` with none). `design` and `audit` read `steps.profile.answers`, and the design prompt records an answered entry `confirmed`.
   - `baton recipe check-guesses` refuses a design result whose continuity entry is still `inferred` (the existing gate, shown on a continuity entry).
   - The profile prompt names each hand-over in the `process_plan` by role (0203 Q4).
   - `static/patterns.md` gains the continuity section (criterion 9): the three kinds, handoff records, truth levels, concurrency strategies, establishing a record.
@@ -119,3 +122,16 @@ Three slices. The version moves to `@15` in Slice 1, with `@14` frozen as a fixt
 - **Effort:** M
 
 ## Log
+
+### Slice 1: continuity in the profile, the plan's role names, and the patterns
+
+- **Commit:** `2026-12-builder-continuity: Slice 1, continuity in the profile, the plan's role names, and the patterns`
+- **Summary:** `recipe-builder@15` (`@14` frozen in `tests/fixtures/recipes/recipe-builder-v14`).
+  - `profile_out` gains `continuity {kinds, ledger_id, reason}`. It is required for a full process, an object unless an existing recipe covers the job, and null for a quick run; `terminal` stands alone. Related parts gain `roles [{role, holds}]`.
+  - The profile prompt's new section 6a records continuity as an `inferred` `decision` and always asks it as an open question with `brief` and `means`. Section 6 names each hand-over in the plan by role.
+  - Building Q1 showed that an open question's answer reaches only the step that asked it, so the design would have asked again. The owner chose a new reference (0203, Q1 amended): `steps.<id>.answers` (`refs.py`, `recipe.py`, `packet.py`; §5.2), the owner's confirmed answers at or under a step, as `{step, attempt, id, ask, answer, owner_words, request, at}`. `design` and `audit` read `steps.profile.answers`. The design prompt records an answered entry `confirmed`, and the audit checks its words against them.
+  - `static/patterns.md` gains shape 11, what a run hands to the next.
+  - §5.7 has the `@15` paragraph. The manual's `recipe-sources/recipe-builder.md` gains the question and "Work that carries on" (`#continuity`); `recipes/recipe-builder.md` is rebuilt.
+  - Tests: `tests/test_builder_continuity.py` covers the reference (parse, ancestor check, resolution in a run, `not_applicable` with none), `@15` and `@14`, the design and audit inputs, the profile schema's continuity and roles, the guess check on a continuity entry, and the prompts and patterns. The builder tests' profile outputs carry `continuity` and name `@15`.
+- **Review:** self-review; no independent review for a slice of prompts, a schema and one reference kind.
+- **Accepted:** not yet; the owner tries the change at `user-testing`.

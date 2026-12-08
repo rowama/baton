@@ -1,5 +1,5 @@
 id: recipe-builder
-version: 14
+version: 15
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Turn a described process into a validated recipe the owner approves (a flower bed, a client onboarding, a product launch), or, when a full process is not worth it, into a guide for a quick run.
@@ -103,6 +103,7 @@ steps:
         prompt: prompts/design.md
         inputs:
           - { name: profile,       from: steps.profile.output,              required: true }
+          - { name: profile_answers, from: steps.profile.answers,           required: false }   # the owner's answers to profile's questions, such as continuity beside the ratings (Decision 0203)
           - { name: research,      from: steps.research.output,             required: false }
           - { name: context,       from: project.context,                   required: false }
           - { name: open_findings, from: group.previous_iteration.findings, required: false }
@@ -127,6 +128,7 @@ steps:
           - { name: previous_design,   from: group.previous_iteration.steps.design.output,               required: false }   # what this round amended (Decision 0193)
           - { name: previous_document, from: group.previous_iteration.steps.design.artifacts.design_doc, required: false }
           - { name: profile,  from: steps.profile.output,                 required: true }    # the owner's brief, to check `stated` entries against
+          - { name: profile_answers, from: steps.profile.answers,         required: false }   # the owner's answers there, to check `confirmed` entries against (Decision 0203)
           - { name: research, from: steps.research.output,                required: false }
           - { name: context,  from: project.context,                      required: false }
           - { name: rubric,   from: static.readiness.md,                  required: true }

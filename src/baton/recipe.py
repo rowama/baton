@@ -589,7 +589,7 @@ class _Checker:
             )
         elif ref.kind in ("previous_step_output", "previous_step_artifact"):
             self._check_previous_step_ref(ref, place, where)
-        elif ref.kind in ("step_output", "step_artifact", "group_outputs", "human_revision", "step_approvals"):
+        elif ref.kind in ("step_output", "step_artifact", "group_outputs", "human_revision", "step_approvals", "step_answers"):
             self._check_steps_ref(ref, node, place, where)
         elif ref.kind in ("sibling_output", "sibling_artifact"):
             self._check_sibling_ref(ref, node, place, where)
@@ -650,7 +650,7 @@ class _Checker:
         self._check_target(ref, target, where)
 
     def _check_target(self, ref: refs.Ref, target: Node, where: str) -> None:
-        if ref.kind == "step_approvals":  # a step's or a group's: every approval at or under it (Decision 0200)
+        if ref.kind in ("step_approvals", "step_answers"):  # a step's or a group's: everything at or under it (Decisions 0200, 0203)
             return
         if ref.kind == "group_outputs":
             if not isinstance(target, Group):

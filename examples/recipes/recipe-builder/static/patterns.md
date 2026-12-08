@@ -126,3 +126,59 @@ program that spends money or changes something others depend on runs only after 
 **Delegation.** The owner may one day let their own AI assistant act for them. For each stage a person
 does and each owner decision, say whether that would be risky (`delegation`), and why in plain words:
 it is risky when the effect cannot be undone, or when the owner accepts a risk or waives a check there.
+
+## 11. What a run hands to the next
+
+**Three kinds of process** (Decision 0195). What happens to the work after a run decides whether a run
+hands anything on:
+
+- **Terminal:** the work is used and done (a one-time report). Nothing is handed on.
+- **Feeder:** the work is what other processes start from (a plan other work builds on). Its records
+  are handed on by role name, and the process that uses them names the same role.
+- **Continuing:** each run carries a body of work forward, and the next run of the same process builds
+  on it (a product you keep improving, books closed every month). It keeps **standing records**: living
+  documents at a fixed place, one per role, that every run reads and updates. A process can be a feeder
+  and continuing at once.
+
+How a run iterates inside itself (once, in rounds, in slices) is a different question, answered by
+loops and groups. It does not decide whether a handoff is needed.
+
+**Handoff records.** For each record a run hands on, say: its role name, what it holds in the owner's
+terms, which stage produces or updates it, whether it is standing (one living document every run
+updates) or per run, and which records the process reads from other processes, by role.
+
+**Updating the records is part of finishing the work.** Every run updates each standing record, or
+says it is unchanged and why. Baton holds runs to this shape: a run cannot finish with a standing
+record neither updated nor declared unchanged, and cannot overwrite an update it never saw. It does not
+know whether what a record says is true.
+
+**Truth levels.** Whether a record must also be shown to be true is the design's call, per record:
+
+- `shape`: Baton's checks only. Enough for a record people re-check before acting on it.
+- `review`: an independent reviewer compares the record with the work.
+- `program`: a program checks it against the work (every reference resolves, every total adds up). A
+  program like any other, held to the run's software limit.
+
+Rule of thumb: **a record that later work acts on without re-checking needs more than shape.** The
+check is a gate on the stage that updates the record, and comes before the run's last owner acceptance,
+so a stale or wrong record is caught while the work is fresh. Where the choice is consequential and not
+obvious, it is the owner's decision.
+
+**Two runs at once.** For each standing record, choose what happens when two runs update it at the same
+time:
+
+- `reconcile` (the default): the second run is shown the newer version and merges its change in. Suits
+  a record whose parts are mostly independent (a list of conventions).
+- `serialize`: a run that may update the record waits until the other has finished. Suits a record
+  that must stay consistent as a whole (a single plan both would rewrite).
+- `append`: runs only add to the end; nothing earlier may change. Suits a log or a history.
+
+Where the choice is obvious (a log is `append`), decide and say why. Otherwise it is the owner's
+decision, with a brief that says what each option does to this record, with an example of two runs
+updating it at once, what each costs, and which you recommend.
+
+**Establishing a record.** A continuing process run on a project that has no such record yet first
+establishes it, in proportion to the job: a few lines for the smallest, fuller at the top. Baton's own
+adoption of an existing project lists missing records and accepts a file the owner points to as a
+record's first version. Say whether the process needs anything more (a mapping from a known earlier
+process's files), or nothing, and why.

@@ -29,7 +29,9 @@ Check the owner's word. You have the owner's brief: `profile` (with its ledger),
 `context` when given. A `stated` ledger entry names the input it comes from (`source`) and quotes the
 owner (`quote`): find the quote in that input. If it is there and says what the entry says, the entry
 is the owner's word, as a `confirmed` one is, and is not a guess; never ask the owner to confirm it.
-If the quote is not there, or the entry claims more than it says, report a `high` finding.
+If the quote is not there, or the entry claims more than it says, report a `high` finding. A
+`confirmed` entry that answers a question the profile asked carries the owner's words from
+`profile_answers`; words that are not there, or say something else, are a `high` finding.
 
 In a later round, `previous_design` and `previous_document` are the design you or another auditor
 reviewed last round. Compare: check that each earlier finding was fixed where it was raised, and that

@@ -125,8 +125,10 @@ Ask; do not guess. A choice that is the owner's (a `decision` entry) is never yo
   how processes are designed: what it changes in the process they will run, each option with an
   example from their work, what each costs, and why you recommend one. Ask them all at once. A design
   that passes with an `inferred` `decision` entry fails its check and is sent back, so ask first.
-- When the owner has answered (their answers in this packet), record the entry `confirmed` with
-  their words in `owner_words`. Otherwise you may not promote an `inferred` entry to `confirmed`.
+- When the owner has answered (their answers in this packet, or in `profile_answers`, their answers
+  to questions the profile asked, such as whether the process is used once, feeds others or carries
+  on), record the entry `confirmed` with their words in `owner_words`. When their answer differs
+  from the profile's recommendation, design for their answer. Otherwise you may not promote an `inferred` entry to `confirmed`.
 - When the owner already said it in an input you were given (the `profile` ledger's owner words,
   their documents in `context`, a run input), it is not a guess: record the entry `stated`, with
   `source` naming that input and `quote` holding the owner's exact words there. Quote, do not

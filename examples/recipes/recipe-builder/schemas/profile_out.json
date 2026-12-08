@@ -155,6 +155,51 @@
       },
       "additionalProperties": false
     },
+    "continuity": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Whether the process is used once (terminal), feeds other processes (feeder) or carries a body of work forward from run to run (continuing), as recommended to the owner; its `decision` ledger entry is asked as an open question beside the ratings (Decisions 0195, 0203). Null for a quick run or when an existing recipe covers the job",
+      "required": [
+        "kinds",
+        "ledger_id",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "terminal",
+              "feeder",
+              "continuing"
+            ]
+          },
+          "description": "terminal alone, or feeder, continuing or both",
+          "if": {
+            "contains": {
+              "const": "terminal"
+            }
+          },
+          "then": {
+            "maxItems": 1
+          }
+        },
+        "ledger_id": {
+          "type": "string",
+          "description": "The `decision` ledger entry that records it"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why, in the owner's terms"
+        }
+      }
+    },
     "related_parts": {
       "type": "array",
       "description": "Independent but related processes the idea holds",
@@ -170,6 +215,29 @@
           },
           "hands_to": {
             "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "description": "When the owner chose separate processes: the role name of each record this part hands on, which a later build of either part uses, so the two meet by name (Decision 0203, Q4)",
+            "items": {
+              "type": "object",
+              "required": [
+                "role",
+                "holds"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "holds": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What the record holds, in the owner's terms"
+                }
+              }
+            }
           }
         },
         "additionalProperties": false
@@ -723,6 +791,49 @@
         "properties": {
           "guide_choice": {
             "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ratings": {
+            "properties": {
+              "approach": {
+                "properties": {
+                  "value": {
+                    "const": "quick"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "continuity": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "continuity"
+        ],
+        "if": {
+          "properties": {
+            "existing_recipe": {
+              "type": "null"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "continuity": {
+              "type": "object"
+            }
           }
         }
       }

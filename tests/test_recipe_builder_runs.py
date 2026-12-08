@@ -75,16 +75,21 @@ def generated(ledger: list[dict], discovery: list[dict] | None = None) -> dict:
     }
 
 
-def profile(level: str, ledger: list[dict], software: str = "none") -> dict:
-    """A profile result: ``level`` is the approach (recipe-builder@4 and later rate two axes)."""
-    return {"output": {
+def profile(level: str, ledger: list[dict], software: str = "none", *, continuity: bool = True) -> dict:
+    """A profile result: ``level`` is the approach (recipe-builder@4 and later rate two axes). ``continuity``: from
+    recipe-builder@15; a pinned earlier version's schema refuses it."""
+    out = {"output": {
         "ratings": {"approach": {"value": level, "reason": "how much process it needs"},
                     "software": {"value": software, "reason": "no rule-like work" if software == "none" else "it adds up amounts"}},
         "reasons": ["one kind of worker, nothing irreversible" if level == "simple" else "several kinds of worker"],
         "goal": {"statement": "Plant a flower bed", "trigger": "The owner wants a bed", "end_state": "A planted bed", "success_measure": "Plants are in and watered"},
         "existing_recipe": None,
         "rung": {"label": "Just flower beds", "covers": ["a flower bed"], "next_rung": "any garden bed"},
+        "continuity": {"kinds": ["terminal"], "ledger_id": "L-CONT", "reason": "Each bed is planted and done"},  # recipe-builder@15
         "related_parts": [], "build_now": None, "discovery": [NONE_NEEDED], "ledger": ledger}}
+    if not continuity:
+        del out["output"]["continuity"]
+    return out
 
 
 def design(ledger: list[dict], summary: str = "Survey then plant") -> dict:
@@ -236,10 +241,10 @@ def test_framing_can_propose_the_builder_and_starts_it_vendored_on_selection(tmp
     out = manual(cli, project, fr, "frame", {"goal": "Plant flower beds properly.", "parts": [part], "assumptions": []})
     assert out["outcome"] == "needs_human"
     sel = cli.run("decide", fr, "frame", "select", "--items", "process", "--note", "Yes, build that process.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@14")]
-    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@14"]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@15")]
+    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@15"]
     started = cli.run("status", sel["runs"][0]["run"])
-    assert started["recipe"] == "recipe-builder@14"
+    assert started["recipe"] == "recipe-builder@15"
 
 
 @pytest.mark.slow
@@ -534,7 +539,7 @@ def test_a_pinned_builder_v2_still_runs_and_never_asks_for_discovery(project_wit
 
     monkeypatch.setattr(_sys.modules[__name__], "BUILDER", ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v2")
     ledger = [GOAL, BED]
-    p = profile("simple", ledger)["output"]
+    p = profile("simple", ledger, continuity=False)["output"]
     p.pop("discovery")
     p.pop("ratings")
     p["level"] = "simple"  # v2 rated one scale
@@ -558,7 +563,7 @@ def test_a_pinned_builder_v3_still_runs_on_its_one_scale(project_with, monkeypat
 
     monkeypatch.setattr(_sys.modules[__name__], "BUILDER", ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v3")
     ledger = [GOAL, BED]
-    p = profile("simple", ledger)["output"]
+    p = profile("simple", ledger, continuity=False)["output"]
     p.pop("ratings")
     p["level"] = "simple"
     v3_design = design(ledger)
@@ -757,7 +762,7 @@ def test_a_pinned_builder_v4_still_runs_with_its_own_profile_question(project_wi
     monkeypatch.setattr(_sys.modules[__name__], "BUILDER", ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v4")
     ledger = [GOAL, BED]
     cli, project, _ = project_with({
-        "profile": profile("simple", ledger, software="simple"), "design": design(ledger), "audit": CLEAN, "generate": generated(ledger),
+        "profile": profile("simple", ledger, software="simple", continuity=False), "design": design(ledger), "audit": CLEAN, "generate": generated(ledger),
         "generate~review": CLEAN})
     run = cli.run("start", "recipe-builder@4", "--inputs", json.dumps(INPUTS))["run_id"]
     d = Director(cli, project, run, route=route)
@@ -801,6 +806,7 @@ def quick_profile(choice: dict) -> dict:
     out = profile("simple", [WATER_GOAL])
     out["output"]["ratings"]["approach"] = {"value": "quick", "reason": "One plan to start on is enough; a quick guided run, not a full process"}
     out["output"]["guide_choice"] = choice
+    out["output"]["continuity"] = None  # a quick run is not asked (Decision 0203, Q1)
     out["output"]["goal"] = {"statement": "A plan to start a water stand", "trigger": "The owner wants to start", "end_state": "A plan",
                              "success_measure": "The owner can act on it"}
     return out
@@ -1252,7 +1258,7 @@ def test_the_owners_procedures_reach_the_profile_the_research_and_the_design(pro
                   "--note", "Yes, learn from our manual.", expect=None)["run_id"]
     d = Director(cli, project, run, route=route, decisions={"audit": [("approve", "That is it.")]})
     st = d.drive()
-    assert st["recipe"] == "recipe-builder@14" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
+    assert st["recipe"] == "recipe-builder@15" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
     from projectkit import packet_dir
 
     inst = st["groups"]["shape"]["instances"][0]["id"]
@@ -1276,7 +1282,7 @@ def test_a_pinned_builder_v6_still_runs_without_the_context_role(project_with, m
 
     monkeypatch.setattr(_sys.modules[__name__], "BUILDER", ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v6")
     ledger = [GOAL, BED]
-    cli, project, _ = project_with({"profile": profile("simple", ledger), "design": design(ledger), "audit": CLEAN, "generate": generated(ledger)})
+    cli, project, _ = project_with({"profile": profile("simple", ledger, continuity=False), "design": design(ledger), "audit": CLEAN, "generate": generated(ledger)})
     run = cli.run("start", "recipe-builder@6", "--inputs", json.dumps(INPUTS))["run_id"]
     st = Director(cli, project, run, route=route).drive()
     assert st["recipe"] == "recipe-builder@6" and st["state"] == "completed"

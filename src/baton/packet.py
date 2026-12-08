@@ -356,6 +356,10 @@ def _resolve(
         value = approvals(ctx, record, ref.step or "")
         if not value:
             raise _NotApplicable(f"the owner has decided no approval of {ref.step}")
+    elif ref.kind == "step_answers":  # the owner's answers to the questions at or under a step (§5.2; Decision 0203)
+        value = answers(ctx, record, ref.step or "")
+        if not value:
+            raise _NotApplicable(f"the owner has answered no question of {ref.step}")
     elif ref.kind == "run_input":
         sha = record.started.get("inputs_sha256")
         values = json.loads(cas.read(sha)) if sha else {}
@@ -458,6 +462,33 @@ def approvals(ctx: RunContext, record: RunRecord, step_id: str) -> list[dict[str
                 prompt = node.gates[gate].prompt
         out.append({"step": path, "gate": gate, "prompt": prompt, "decision": ev.data.get("decision"),
                     "owner_words": ev.data.get("note") or "", "request": ev.data.get("request_id"), "at": ev.ts})
+    return out
+
+
+def answers(ctx: RunContext, record: RunRecord, step_id: str) -> list[dict[str, Any]]:
+    """The owner's confirmed answers to the questions of the top-level step or group ``step_id`` or any step under
+    it, oldest first: ``{step, attempt, id, ask, answer, owner_words, request, at}`` (§5.2; Decision 0203), from a
+    blocked step's ``retry``, an answer to its open questions, or an answer to what no question asked. ``ask`` is the
+    question as it was asked (or as the owner confirmed it, for an answer no question asked), ``None`` when it
+    cannot be found. So a later step hears what the owner settled at an earlier one."""
+    asked: dict[tuple[str, str], str] = {}
+    out: list[dict[str, Any]] = []
+    for ev in record.events:
+        path = ev.step_path or ""
+        if not (path == step_id or path.startswith(step_id + "/")):
+            continue
+        qs = ev.data.get("questions") if ev.type in ("result_submitted", "step_escalated") else None
+        for q in qs if isinstance(qs, list) else []:
+            if isinstance(q, dict) and isinstance(q.get("id"), str) and isinstance(q.get("ask"), str):
+                asked[(path, q["id"])] = q["ask"]
+        if ev.type != "human_decision" or ev.data.get("kind") != "answers":
+            continue
+        for a in ev.data.get("answers") or []:
+            if not isinstance(a, dict):
+                continue
+            out.append({"step": path, "attempt": ev.attempt, "id": a.get("id"),
+                        "ask": a.get("ask") or asked.get((path, str(a.get("id")))), "answer": a.get("answer"),
+                        "owner_words": a.get("owner_words") or "", "request": ev.data.get("request_id"), "at": ev.ts})
     return out
 
 

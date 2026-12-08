@@ -21,6 +21,7 @@ You never need to know how Baton describes processes. Talk about your work. The 
 
 - To describe the process: a title and what you want, in your words, and any process you already have in mind. If you already have it written down, give it the documents too: see [what you already have written down](#your-documents).
 - Once, to confirm what it understood and approve two things it judged, each with its reason: how much to build (a quick run, or a small, standard or large process), and whether it may write small programs for the process. A program does rule-like work (a calculation, a conversion, matching one list against another) the same way every time, at no cost each time it runs; it has to be written and checked first, and looked after if the work changes. The limit is none, small programs, or programs built to examples you supply (for work with exceptions or real data formats, such as matching a bank export to invoices). A program is one step of your process, run every time the process runs; its examples are what goes into that step and what should come out, not samples of the whole process's work. You set this limit; Baton recommends one.
+- At the same moment, for a full process: whether the work is used once, is what other work starts from, or carries on from one job to the next. It recommends one, and you say which. See [work that carries on](#continuity).
 - If how the work could be done changes what the process must contain, to choose after it has compared the ways: see [choosing how it will be done](#implementation-choices).
 - For larger processes, or when it may write programs, after the design has been checked: **Is this the process you want?** Saying no sends it back with your note.
 - When it builds programs to your examples, after the process is drafted: for your examples, and then **Build the programs to these examples?** See [programs built to your examples](#engineered-programs).
@@ -45,6 +46,12 @@ After checking whether a process you already have covers the work, recipe builde
 You choose; your first answer settles it. On a quick run, it adopts one of the guides that come with Baton, adapts one to your kind of work, or writes a new one, and shows it to you: **Use this guide?** The guide is kept in your project's `guides/` folder, and your assistant then offers the quick run that uses it. If one of Baton's guides already fits as it is, your assistant can copy it for you without recipe builder at all (`baton guides copy`).
 
 A project that is still using an earlier version of recipe builder keeps it, and asks its questions as before.
+
+## Work that carries on {#continuity}
+
+Some work is used and done, like a one-time report. Some is what other work starts from, like a plan other work builds on. Some carries on: each job builds on the last, like a product you keep improving or books you close every month. Recipe builder asks which yours is, beside its first approval, with its recommendation and an example of each. It always asks, even when the answer seems obvious, because the answer changes the whole shape of the process. It does not design the process until you have answered. Your answer is kept with your words, so you are not asked again later in the run.
+
+Work can be both a starting point for other work and carried on. When you split a large idea into separate processes, the plan it keeps names each thing one part hands to another, so when you later build the other part, the two connect without you having to link them.
 
 ## Choosing how it will be done {#implementation-choices}
 
