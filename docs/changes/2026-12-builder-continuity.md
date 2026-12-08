@@ -1,7 +1,7 @@
 ---
 id: 2026-12-builder-continuity
 title: "Recipe builder finds whether a process is terminal, a feeder or continuing, and designs what each run hands to the next"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0195", "0196", "0203", "0198", "0184", "0186", "0161", "0155"]
 touches: [design/recipes.md]
