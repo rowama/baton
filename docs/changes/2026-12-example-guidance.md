@@ -3,7 +3,7 @@ id: 2026-12-example-guidance
 title: "The owner understands what a program's examples are for, and can have a spec-by-example expert guide them to examples they sign off with confidence"
 status: user-testing
 level: major
-decisions: ["0164", "0197", "0198", "0200", "0201"]
+decisions: ["0164", "0197", "0198", "0200", "0201", "0202"]
 touches: [principles.md, design/recipes.md, design/experts.md, design/director-interface.md, design/runtime.md]
 manual: [recipes/recipe-builder.md, recipe-sources/recipe-builder.md, admin/recipes-and-vendoring.md, reference/commands.md, admin/director-commands.md, user/get-help-with-examples-and-tests.md, anchors.yaml]
 ---
@@ -168,6 +168,7 @@ The `spec` subject is an expert on turning intent into examples and tests. Its r
 
 - [0200](../decisions/0200-example-guidance.md): the answers to the open questions.
 - [0201](../decisions/0201-only-if.md): `only_if`, and `independence` never names a group (Slice 2).
+- [0202](../decisions/0202-role-is-generic.md): "role" is generic, qualified by what fills it; `kit:` stays (after Slice 6, from the owner's question about Slice 4's key).
 - Amends [0164](../decisions/0164-builder-engineered-tools-details.md) items 2 and 4 (the guided path and its step).
 - Applies [0197](../decisions/0197-comfortable-for-non-experts.md) and builds on [0198](../decisions/0198-layered-questions.md) (rulings as layered questions).
 

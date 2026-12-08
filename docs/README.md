@@ -340,3 +340,4 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0199 A change doc whose slices are built and green, but which the owner has not yet tried, has status user-testing](decisions/0199-user-testing-status.md) | accepted |
 | [0200 Example guidance: a spec-by-example kit copied into recipes, a guided step that asks the owner's rulings, and a spec expert subject](decisions/0200-example-guidance.md) | accepted |
 | [0201 A step or group may run only if an owner-answered output holds: one reference, no expressions](decisions/0201-only-if.md) | accepted |
+| [0202 "Role" is a generic abstraction, qualified by what fills it: a document role is one kind, not the only one](decisions/0202-role-is-generic.md) | accepted |
