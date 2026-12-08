@@ -458,3 +458,36 @@ def test_recipe_builder_runs_the_guided_step_only_if_the_owner_chose_it():
     implement = next(s for s in by_id["build_programs"].steps if s.id == "implement")
     assert implement.independence.steps == ["examples", "guided_examples"]
     assert "guided_examples" in by_id["examples"].depends_on
+
+
+# -- Slice 4: recipe builder places the kit in recipes it designs ----------------------------
+
+
+def test_a_design_stage_may_be_built_on_the_kit_only_as_an_ai_stage():
+    from jsonschema import Draft202012Validator
+
+    stages = json.loads((BUILDER / "schemas" / "design_out.json").read_text(encoding="utf-8"))["properties"]["stages"]["items"]
+    assert stages["properties"]["kit"]["enum"] == ["spec-by-example"]
+    v = Draft202012Validator({"$defs": {}, **stages})
+    kinds = {e.validator for e in v.iter_errors({"kit": "spec-by-example", "done_by": "person"})}
+    assert "const" in kinds  # a kit stage is done by an AI worker
+    assert "| 31 | A stage that turns what the owner means into examples or tests" in (BUILDER / "static" / "readiness.md").read_text(encoding="utf-8")
+    design = (BUILDER / "prompts" / "design.md").read_text(encoding="utf-8")
+    assert "`kit: spec-by-example`" in design
+    generate = (BUILDER / "prompts" / "generate.md").read_text(encoding="utf-8")
+    assert "byte for byte, never retyped or edited" in generate and "baton programs\n   rulings --result" in generate
+
+
+def test_a_step_on_the_kit_keeps_its_pattern(tmp_path):
+    from baton.recipe_check import kit_problems
+
+    pkg = tmp_path / "pkg"
+    shutil.copytree(KIT, pkg / "static" / "spec-by-example")
+    (pkg / "recipe.yaml").write_text(
+        "steps:\n  - id: cases\n    prompt: static/spec-by-example/prompt.md\n    output_schema: schemas/mine.json\n"
+        "    gates: [ { type: schema } ]\n", encoding="utf-8")
+    [problem] = kit_problems(pkg)
+    assert problem.startswith("kit.step_pattern: step cases uses the spec-by-example kit but lacks ")
+    for part in ("output_schema static/spec-by-example/result.schema.json", "`baton programs rulings --result`",
+                 "a review by another model or vendor", "a human gate"):
+        assert part in problem, part

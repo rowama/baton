@@ -148,6 +148,13 @@ steps:
     inputs:
       - { name: shaped,  from: steps.shape.outputs, required: true }
       - { name: profile, from: steps.profile.output, required: true }
+      # the spec-by-example kit, to copy whole into a recipe whose design uses it (Decision 0200)
+      - { name: kit_manifest, from: static.spec-by-example/kit.json,           required: true }
+      - { name: kit_prompt,   from: static.spec-by-example/prompt.md,          required: true }
+      - { name: kit_guide,    from: static.spec-by-example/guide.md,           required: true }
+      - { name: kit_owner,    from: static.spec-by-example/examples_guide.md,  required: true }
+      - { name: kit_schema,   from: static.spec-by-example/result.schema.json, required: true }
+      - { name: kit_rubric,   from: static.spec-by-example/review_rubric.md,   required: true }
     output_schema: schemas/generate_out.json
     artifacts:
       - { name: walkthrough, required: true, media_type: text/markdown }

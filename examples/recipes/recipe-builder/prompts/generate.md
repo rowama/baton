@@ -59,18 +59,32 @@ You work in the project; commit your work.
    `changed` and `new` ones; the gate reruns every program's examples. When a revision asks you to do a
    program's stage another way, remove that program's folder and step, write the stage as the revision
    says, with its `executor_choice` record, and leave the program out of `engineered_programs`.
-6. For each worker step, declare what it may change, when that is clear from what it does: `effect:
+6. For each stage the design builds on the spec-by-example kit (`kit: spec-by-example`), copy the kit
+   whole into `static/spec-by-example/`: the six kit files in your packet's `inputs/` folder (`prompt.md`,
+   `guide.md`, `examples_guide.md`, `result.schema.json`, `review_rubric.md`, `kit.json`), with a
+   shell copy, byte for byte, never retyped or edited; `baton recipe check` refuses a copy that differs
+   (`kit.modified`). When you build from a base recipe whose copy is older, replace it whole with this
+   one and say so in your summary. Write the step to the kit's pattern: `prompt:
+   static/spec-by-example/prompt.md`, `output_schema: static/spec-by-example/result.schema.json`, an
+   input `guide` from `static.spec-by-example/guide.md` plus what the stage needs (the owner's intent
+   it turns into examples), requirements `structured_output`, `long_form_writing` and
+   `technical_reasoning` at tier `strong`, and gates `schema`; `script` running `baton programs
+   rulings --result`; a `review` by a different vendor (`independence: { from_step: <this step>, level:
+   different_vendor }`) with `rubric: static/spec-by-example/review_rubric.md`, blocking on critical
+   and high; and a `human` gate, "Do these examples say what you mean?". The step that builds to the
+   examples is `independence`-bound to this one at `different_vendor`.
+7. For each worker step, declare what it may change, when that is clear from what it does: `effect:
    none` for a step that only reads and writes its result, `effect: reversible` for one that changes
    only files in the project (kept in git), `effect: irreversible` for one that spends money, sends
    something or changes something outside the project. Leave `effect` out when you cannot tell (for
    example a step that searches the web or calls another service). A step with `effect: none` whose
    gates can be run again safely also gets `repeatable: true`. Baton tries cheaper models only on
    steps declared `none` or `reversible`.
-7. Write the `walkthrough` artifact (markdown) for the owner: what the process does, who does each
+8. Write the `walkthrough` artifact (markdown) for the owner: what the process does, who does each
    stage, what they decide, what happens when something fails, and what it covers and does not.
    Say plainly when and how the owner will choose how the work is done (decided now, in what they
    approved, or at a stage of the process before the work that depends on it), and what the process
-   will do to find the options. Then two lists:
+   will do to find the options. Then these lists:
    - **Small programs in this process:** each program, what it does, what it needs installed (Python,
      nothing else, or the packages a program built to your examples needs) and what it may touch
      (for example "does not open your files and does not use the internet"). Say which programs will
@@ -78,6 +92,9 @@ You work in the project; commit your work.
    - **Parts an AI helper does that a program could do:** each one, what a program would have given
      (the same result every time, no cost each run, no AI service needed), what it would have cost,
      and why it was not used (your limit on programs, your choice, or too big for a small program).
+   - **Examples you will work out with an expert:** for each stage built on the spec-by-example kit,
+     what it turns into examples, that an expert will ask you only the decisions that are yours, and
+     that you confirm each example in your own words before anything is built to it.
    Leave out a list that would be empty. Mark the parts where letting your own AI assistant act for
    you would be risky, and say why. No file names, no jargon.
 

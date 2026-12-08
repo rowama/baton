@@ -171,7 +171,7 @@
               "output",
               "reach"
             ],
-            "description": "The script that does a program stage (§5.9), within the program budget: simple (written in one pass to drafted examples) or engineered (built later to the owner's examples, Decision 0164)",
+            "description": "The script that does a program stage (\u00a75.9), within the program budget: simple (written in one pass to drafted examples) or engineered (built later to the owner's examples, Decision 0164)",
             "properties": {
               "id": {
                 "type": "string",
@@ -493,6 +493,12 @@
                 "description": "Why, in the owner's terms"
               }
             }
+          },
+          "kit": {
+            "enum": [
+              "spec-by-example"
+            ],
+            "description": "A stage that turns what the owner means into examples or tests (acceptance criteria into tests, for example) is built on the spec-by-example kit Baton ships: it asks the owner's rulings first, writes examples that each cite them, is reviewed by another vendor and ends with the owner's walk-through (Decision 0200)"
           }
         },
         "additionalProperties": false,
@@ -712,6 +718,20 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "kit"
+              ]
+            },
+            "then": {
+              "properties": {
+                "done_by": {
+                  "const": "ai"
                 }
               }
             }

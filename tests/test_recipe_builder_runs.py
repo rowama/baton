@@ -1468,3 +1468,50 @@ def test_with_nothing_guided_the_guided_step_is_skipped_and_asks_nothing(project
     assert not any("guided_examples" in s_ for s_, _ in d.dispatches)
     [skip] = [e for e in run_events(project, run) if e["type"] == "step_skipped" and e["step_path"] == "guided_examples"]
     assert skip["data"] == {"cause": "only_if", "only_if": "steps.example_plan.output.guided"}
+
+
+# -- Recipe builder places the kit in recipes it designs (change 2026-12-example-guidance, Slice 4) --
+
+KIT = ROOT / "examples" / "kits" / "spec-by-example"
+KIT_STEP = (
+    "  - id: cases\n    title: Work out the cases with the owner\n"
+    "    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong }\n"
+    "    prompt: static/spec-by-example/prompt.md\n    output_schema: static/spec-by-example/result.schema.json\n"
+    "    inputs:\n      - { name: guide, from: static.spec-by-example/guide.md, required: true }\n"
+    "    gates:\n      - { type: schema }\n      - { type: script, run: \"baton programs rulings --result\", timeout_s: 60 }\n"
+    "      - type: review\n        block_on: [critical, high]\n"
+    "        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong }\n"
+    "        independence: { from_step: cases, level: different_vendor }\n        rubric: static/spec-by-example/review_rubric.md\n"
+    "      - { type: human, prompt: \"Do these examples say what you mean?\" }\n"
+)
+
+
+def generated_with_kit(ledger: list[dict], edit: str | None = None) -> dict:
+    """``generated``, with a step built on the spec-by-example kit and the kit copied whole (or one file edited)."""
+    out = generated(ledger)
+    files = out["commit_files"]
+    files[f"recipes/drafts/{SLUG}/recipe.yaml"] = PACKAGE["recipe.yaml"] + KIT_STEP
+    for f in KIT.iterdir():
+        text = f.read_text(encoding="utf-8")
+        files[f"recipes/drafts/{SLUG}/static/spec-by-example/{f.name}"] = text + ("\nA friendlier line.\n" if f.name == edit else "")
+    return out
+
+
+@pytest.mark.slow
+def test_a_designed_recipe_carries_the_kit_whole_and_an_edited_copy_is_refused(project_with):
+    ledger = [GOAL, BED]
+    cli, project, _ = project_with({"profile": profile("simple", ledger), "design": design(ledger), "audit": CLEAN,
+                                    "generate": [generated_with_kit(ledger, edit="guide.md"), generated_with_kit(ledger)]})
+    run = cli.run("start", "recipe-builder", "--inputs", json.dumps(INPUTS))["run_id"]
+    st = Director(cli, project, run, route=route).drive()
+    assert st["state"] == "completed"
+    evs = run_events(project, run)
+    failed = [e for e in evs if e["type"] == "gate_failed" and e["step_path"] == "generate"]
+    assert len(failed) == 1 and "kit.modified: static/spec-by-example/guide.md differs from kit spec-by-example@1" in json.dumps(failed[0]["data"])
+    draft = project / "recipes" / "drafts" / SLUG
+    assert recipe_check.kit_problems(draft) == []
+    for f in KIT.iterdir():
+        assert (draft / "static" / "spec-by-example" / f.name).read_bytes() == f.read_bytes()
+    # generate was given the kit's files to copy.
+    manifest = json.loads((packet_dir(project, run, "generate", 1) / "manifest.json").read_text(encoding="utf-8"))
+    assert {"kit_manifest", "kit_prompt", "kit_guide", "kit_owner", "kit_schema", "kit_rubric"} <= {i["name"] for i in manifest["inputs"]}

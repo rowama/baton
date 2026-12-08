@@ -104,7 +104,7 @@ baton programs examples path/to/recipe --run <run>
 
 Each engineered program needs at least three examples, one of them marked as the awkward case. Every file copied from the owner must be byte for byte the document the run bound to the role `examples`. A guided example must rest on answers the owner gave in that run, and carry their confirmation. The report lists the examples the builder drafted, the guided ones, and those whose expected result was written from the owner's words, so the owner can approve them.
 
-The guided examples come from the **spec-by-example kit**, which Baton ships for any recipe whose step turns what the owner means into examples or tests. A recipe copies the kit whole into `static/spec-by-example/`, and `baton recipe check` refuses a copy that was edited. A step built on it asks the owner's decisions first, then writes examples that each name the answers they rest on, which this gate helper checks:
+The guided examples come from the **spec-by-example kit**, which Baton ships for any recipe whose step turns what the owner means into examples or tests. A recipe copies the kit whole into `static/spec-by-example/`, and `baton recipe check` refuses a copy that was edited, or a step on it that drops part of its pattern: the kit's prompt and result format, the check below, a review by another provider, and the owner's walk-through. The recipe builder places the kit in the recipes it designs wherever a part turns what the owner means into examples or tests. A step built on it asks the owner's decisions first, then writes examples that each name the answers they rest on, which this gate helper checks:
 
 ```baton
 baton programs rulings --result

@@ -468,4 +468,45 @@ def kit_problems(package: Path) -> list[str]:
             rel = f.relative_to(folder).as_posix()
             if f.is_file() and rel != KIT_MANIFEST and rel not in files:
                 out.append(f"kit.modified: {where}/{rel} is not part of kit {name}")
+        if kit.get("id") == "spec-by-example":
+            out += _spec_by_example_steps(package, where)
+    return out
+
+
+def _spec_by_example_steps(package: Path, where: str) -> list[str]:
+    """Each step built on the spec-by-example kit keeps its pattern (``kit.step_pattern``; Decision 0200): the kit's
+    prompt and output schema, the rulings gate, a review by another vendor against the kit's rubric, and a human gate
+    for the owner's walk-through."""
+    import yaml
+
+    try:
+        doc = yaml.safe_load((package / "recipe.yaml").read_text(encoding="utf-8")) or {}
+    except (OSError, yaml.YAMLError):  # expected: the loader reports an unreadable recipe.yaml
+        return []
+
+    def steps(nodes: Any, prefix: str = "") -> list[tuple[str, dict]]:
+        found = []
+        for n in nodes or []:
+            if isinstance(n, dict):
+                found.append((prefix + str(n.get("id")), n))
+                found += steps(n.get("steps"), f"{prefix}{n.get('id')}/")
+        return found
+
+    out = []
+    for path, step in steps(doc.get("steps")):
+        if step.get("prompt") != f"{where}/prompt.md":
+            continue
+        gates = [g for g in step.get("gates") or [] if isinstance(g, dict)]
+        missing = []
+        if step.get("output_schema") != f"{where}/result.schema.json":
+            missing.append(f"output_schema {where}/result.schema.json")
+        if not any(g.get("type") == "script" and str(g.get("run", "")).strip() == "baton programs rulings --result" for g in gates):
+            missing.append("a script gate running `baton programs rulings --result`")
+        if not any(g.get("type") == "review" and g.get("rubric") == f"{where}/review_rubric.md"
+                   and (g.get("independence") or {}).get("level") in ("different_model", "different_vendor") for g in gates):
+            missing.append(f"a review by another model or vendor with rubric {where}/review_rubric.md")
+        if not any(g.get("type") == "human" for g in gates):
+            missing.append("a human gate for the owner's walk-through")
+        if missing:
+            out.append(f"kit.step_pattern: step {path} uses the spec-by-example kit but lacks " + "; ".join(missing))
     return out

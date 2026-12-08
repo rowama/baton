@@ -19,6 +19,12 @@ stage give:
   (`mechanical`, `source`, `judgment`).
 - `done_by`: the simplest means that can do it, by pattern 10: `program`, `automatic_check`, `person`
   or `ai`. Software before an AI worker.
+- `kit: spec-by-example` for an `ai` stage that turns what the owner means into examples or tests
+  (acceptance criteria into tests, a policy into worked cases). Baton ships a kit for that work: the
+  stage asks the owner's rulings first, all at once, writes examples that each cite the answers they
+  rest on, is reviewed by another vendor, and ends with the owner confirming each example in their
+  own words. Use it instead of designing your own; the owner then needs no knowledge of how tests are
+  written.
 - `acceptance`: the check on its output and what it establishes (`kind`: `format`, `rule`,
   `source` or `judgment`; `what`, in one line).
 - what it needs, what it hands on, any decision the owner makes there, and what happens when it
