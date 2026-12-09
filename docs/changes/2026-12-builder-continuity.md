@@ -1,7 +1,7 @@
 ---
 id: 2026-12-builder-continuity
 title: "Recipe builder finds whether a process is terminal, a feeder or continuing, and designs what each run hands to the next"
-status: user-testing
+status: user-testing        # ON HOLD (owner, 2026-12-08): its profile question is to be replaced; see docs/catchall/project-continuity-and-recipe-upgrades.md
 level: major
 decisions: ["0195", "0196", "0203", "0198", "0184", "0186", "0161", "0155"]
 touches: [design/recipes.md]
@@ -175,3 +175,6 @@ Three slices. The version moves to `@15` in Slice 1, with `@14` frozen as a fixt
 - **Review:** self-review.
 - **Accepted:** not yet.
 
+### On hold (owner, 2026-12-08)
+
+The owner stopped user testing at the profile's continuity question. "Feeder" reads as a producer, so it is ambiguous for a run that consumes, and a process can combine carrying work forward, consuming and producing in more ways than "both" covers. The direction under discussion (`docs/catchall/project-continuity-and-recipe-upgrades.md`) moves the choice of which records apply from the recipe to the project's use of it (a workstream), with producer and consumer naming the two sides of a handoff. The Baton-side contract (2026-12-handoff-contract) carries forward. This change stays built but is not accepted; its profile question and the recipe-level `continuity` declaration are expected to be replaced.
