@@ -1,7 +1,7 @@
 ---
 id: 2026-12-bundles
 title: "A codebase, manuscript or other set of files is a bundle: accepted together, handed on like any record, written only by its steward, and recoverable when a writer stalls"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0207", "0210", "0212", "0204", "0205", "0206", "0196", "0010"]
 touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/platform-and-security.md, design/gates-and-reviews.md]
@@ -392,3 +392,13 @@ Request and Design approved by the owner on 2026-12-10, with B1 to B8 accepted a
   Fixes found by the trials: `baton bind` printed a document binding's line for a bundle (a `KeyError`); it now names the bundle, version, file and tree. `baton submit` had no text for a `refused` outcome; it now says so and exits 1. The refused outcome carries `reasons`, `ready` and `run_completed` like any other.
 
   The director skill (§13.3) gains reading a bundle (copies, `@n`, `newer_version`, `bundle.objects_missing`). Design: §5.7 (the trials' fixtures), §13.3. Manual: no change beyond Slices 3 to 5.
+
+### Ready for the owner to try
+
+All seven slices are built, and the full suite is green on each slice's commit. To try it, use a project with a folder of files that belong together, such as a book's chapters:
+
+1. Name two bodies of work on one recipe that keeps the folder as a bundle (the `manuscript` fixture is one). Run a job in the first and approve it, then `handover` the folder to the second.
+2. Bind a reading job to version 1. Let the writing accept a new version, and see that the reader still gets the old one, with the newer one reported.
+3. Stop a writing job mid-edit. Look at `bundles` (the grant), `recover`, then `revoke --stopped`, and hand in the old job's result to see it refused. Then decide its leftover commit with `decide ... bundle:<id>`, and dispose of the recovered copies with `recovery`.
+
+Pushing `refs/baton/*` is the owner's to do; `doctor` says when the remote lacks a version.
