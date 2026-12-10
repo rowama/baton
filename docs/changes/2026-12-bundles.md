@@ -382,3 +382,13 @@ Request and Design approved by the owner on 2026-12-10, with B1 to B8 accepted a
   Tests: `tests/test_bundles.py` (the schema accepts and refuses bundle records and reads, ledger and design schemas agree, prompts and rubric say it; the package check case by case); the builder tests name `@17` and load the frozen `@16`.
 
   Design: §5.3 (`--require-handoff`), §5.7 (*Bundle records*). Manual: `recipe-sources/recipe-builder.md`, rebuilt `recipes/recipe-builder.md`. Departure: `check-handoff` adds nothing for bundles, since the design schema already holds a bundle record to standing and `serialize`, and the design has no notion of a stage's workspace to check against.
+
+### Slice 7: the trials
+
+- **Summary:** fixtures `tests/fixtures/recipes/manuscript` (the bundle, written by `draft`, with the owner's check of the first outline, `when_unbound`) and `tests/fixtures/recipes/manuscript-review` (the whole manuscript, plus `outline.md` as one `file`). In `tests/test_bundle_trials.py`, over the CLI:
+  - *The manuscript*: concept development establishes the outline and two chapters; the owner approves the first outline; `handover` gives it to writing; the concept work is refused at `start`. An editor pinned to version 1 keeps receiving draft one while writing accepts draft two and is half-way through the next, and `status` reports the newer version.
+  - *The interrupted writer*: the writer stops mid-edit. `bundles` shows the grant (writer `unknown`, the edited file). `revoke` without `--stopped` is refused; `recover` keeps a copy; `revoke --stopped` restores the folder. The old job then commits and hands in: refused (`bundle.grant_revoked`), its edits under `<ref>-returned`. The next job's dispatch waits for the owner, who accepts the landed commit as version 2. The recovered copies are discarded, and the next job writes version 3 under a grant recording `successor_of`.
+
+  Fixes found by the trials: `baton bind` printed a document binding's line for a bundle (a `KeyError`); it now names the bundle, version, file and tree. `baton submit` had no text for a `refused` outcome; it now says so and exits 1. The refused outcome carries `reasons`, `ready` and `run_completed` like any other.
+
+  The director skill (§13.3) gains reading a bundle (copies, `@n`, `newer_version`, `bundle.objects_missing`). Design: §5.7 (the trials' fixtures), §13.3. Manual: no change beyond Slices 3 to 5.

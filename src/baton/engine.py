@@ -5908,7 +5908,8 @@ class Api:
 
             st = ctx.log.state().step(step_path)
             if st.state not in ("running", "waiting") and st.attempt and (refused := revoked_return(ctx, step_path, st.attempt)) is not None:
-                return {"run_id": ctx.run_id, "step_path": step_path, "attempt": st.attempt, "outcome": "refused", **refused}
+                return {"run_id": ctx.run_id, "step_path": step_path, "attempt": st.attempt, "outcome": "refused", "reasons": [refused["message"]],
+                        "ready": [p for p, s in ctx.log.state().steps.items() if s.state == "ready"], "run_completed": False, **refused}
             if st.state not in ("running", "waiting"):
                 raise EngineError("engine.not_running", f"{step_path} is {st.state}; only a running or waiting attempt can be submitted")
             target = ctx.attempt_dir(step_path, st.attempt) / "result"

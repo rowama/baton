@@ -1,0 +1,46 @@
+# A book's manuscript as a bundle (change 2026-12-bundles, Slice 7: the manuscript and interrupted-writer trials).
+# The outline and chapters in the book's folder are one record, accepted together as one version of the folder.
+# Concept development and writing are two bodies of work using this recipe; the owner hands the manuscript from one
+# to the other. Only the body of work that keeps it writes it, one job at a time.
+id: manuscript
+version: 1
+format: baton-recipe/1
+capabilities_vocab: baton-capabilities/1
+description: Write or revise a book's outline and chapters, kept together as one manuscript.
+scope:
+  covers: ["developing a book's concept and outline", "drafting and revising its chapters"]
+  not_for:
+    - { job: "publishing the book" }
+  varies_by: ["how much of the book a draft changes"]
+parent: null
+
+run_inputs:
+  schema: schemas/run_inputs.json
+
+project_inputs:
+  - role: manuscript
+    description: "The book's outline and chapters, as last accepted"
+    required: false
+    bundle: true
+
+project_outputs:
+  - role: manuscript
+    description: "The book's outline and chapters"
+    from: steps.draft.workspace
+    path: "{{ paths.book }}"
+    standing: true
+    concurrency: serialize
+    bundle: true
+
+steps:
+  - id: draft
+    title: Draft the manuscript
+    workspace: write
+    requires: { capabilities: [structured_output, repo_workspace] }
+    prompt: prompts/draft.md
+    inputs:
+      - { name: manuscript, from: project.manuscript, required: false }
+    output_schema: schemas/out.json
+    gates:
+      - { type: schema }
+      - { type: human, prompt: "Is the first outline right?", when_unbound: [manuscript] }   # establishes it

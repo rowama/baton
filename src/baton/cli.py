@@ -575,6 +575,12 @@ def bind_cmd(
 ) -> None:
     """Bind a role of a run's recipe to project documents, as the owner confirmed (owner-approved)."""
     out = _call(as_json, lambda: _api().bind(run, role, paths, note))
+    if out.get("bundle"):  # a bundle, pinned at one accepted version (§8.6)
+        b = out["bundle"]
+        what = f"{b['id']} version {b['version']}" + (f", file {b['file']}" if b.get("file") else "") + f" (tree {b['tree'][:12]})"
+        _done(out, as_json, f"{'Rebound' if out.get('rebound') else 'Bound'} {role} to {what}"
+              + (f"\nStale: {', '.join(out['stale'])}" if out.get("stale") else ""))
+        return
     edited = [d["path"] for d in out["documents"] if d["edited_since_accepted"]]
     _done(out, as_json, f"{'Rebound' if out.get('rebound') else 'Bound'} {role} to {', '.join(d['path'] for d in out['documents'])}"
           + (f" (edited since accepted: {', '.join(edited)})" if edited else "")
@@ -689,6 +695,7 @@ def _outcome_text(out: dict) -> str:
         "confirmed": f"{out['step_path']} confirmed unchanged by the owner; its earlier result stands",
         "retriage_requested": f"{out['step_path']} is ready to re-triage; the new level then waits on the owner",
         "retriage_rejected": f"{out['step_path']}: the owner kept the current level; the earlier triage result stands",
+        "refused": f"{out['step_path']} attempt {out['attempt']} was refused; nothing of it is accepted",
     }[o]
     lines = [head] + [f"  - {r.splitlines()[0]}" for r in out["reasons"] if o != "needs_human"]
     if out["ready"]:
@@ -730,7 +737,7 @@ def submit(
 ) -> None:
     """Hand in a manual or external worker's result: intake and gates run now."""
     out = _call(as_json, lambda: _api().submit(run, step, result))
-    code = EXIT_PROBLEM if out["outcome"] == "retry" and not out["needs_owner"] else None
+    code = EXIT_PROBLEM if (out["outcome"] == "retry" and not out["needs_owner"]) or out["outcome"] == "refused" else None
     _done(out, as_json, _outcome_text(out), code)
 
 

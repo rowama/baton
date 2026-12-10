@@ -1,0 +1,36 @@
+# Reading a manuscript another body of work keeps (change 2026-12-bundles, Slice 7). The editor reads one accepted
+# version of the whole manuscript, and the outline approved with it, as copies: the writing goes on meanwhile.
+id: manuscript-review
+version: 1
+format: baton-recipe/1
+capabilities_vocab: baton-capabilities/1
+description: Review one accepted draft of a book against its outline.
+scope:
+  covers: ["an editor's review of a draft"]
+  not_for:
+    - { job: "changing the manuscript" }
+  varies_by: ["which draft is reviewed"]
+parent: null
+
+run_inputs:
+  schema: schemas/run_inputs.json
+
+project_inputs:
+  - role: manuscript
+    description: "The draft to review: the whole manuscript, as accepted"
+    bundle: true
+  - role: outline
+    description: "The outline approved with that draft"
+    bundle: true
+    file: outline.md
+
+steps:
+  - id: review
+    title: Review the draft
+    requires: { capabilities: [structured_output] }
+    prompt: prompts/review.md
+    inputs:
+      - { name: manuscript, from: project.manuscript }
+      - { name: outline, from: project.outline }
+    output_schema: schemas/out.json
+    gates: [ { type: schema } ]
