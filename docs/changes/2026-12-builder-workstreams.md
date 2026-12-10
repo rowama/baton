@@ -1,7 +1,7 @@
 ---
 id: 2026-12-builder-workstreams
 title: "Recipe builder designs the records a process can keep, supply or read, and asks about the kind of work instead of classifying the process"
-status: proposed
+status: accepted
 level: major
 decisions: ["0204", "0205", "0209", "0195", "0203"]
 touches: [design/recipes.md]
@@ -78,6 +78,6 @@ Decided 2026-12-09, all as suggested: Decision [0209](../decisions/0209-builder-
 
 ## Plan
 
-To be written after the owner approves the Request and Design.
+Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0209). To be written.
 
 ## Log

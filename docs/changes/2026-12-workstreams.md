@@ -1,7 +1,7 @@
 ---
 id: 2026-12-workstreams
 title: "A project names its bodies of work as workstreams, and each workstream selects which of its recipe's records it maintains, supplies and reads"
-status: proposed
+status: accepted
 level: major
 decisions: ["0204", "0205", "0206", "0208", "0195", "0196", "0142", "0143"]
 touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/versioning.md]
@@ -158,6 +158,6 @@ workstreams:
 
 ## Plan
 
-To be written after the owner approves the Request and Design.
+Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0208). To be written.
 
 ## Log
