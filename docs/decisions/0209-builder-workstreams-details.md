@@ -3,7 +3,7 @@ id: "0209"
 title: "Builder workstream details: records are designed and approved in design, builder-continuity is superseded once this lands, and the software recipe's records become optional"
 status: accepted
 date: 2026-12-09
-source: 'Owner, 2026-12-09, answering change 2026-12-builder-workstreams'' open questions Q1-Q3 in one batch with 2026-12-workstreams and 2026-12-bundles: "Accept all as suggested." Owner, 2026-12-09, on the Request and Design (including a workstream pinning an optional recipe version, `default` as a recommendation only, and the rubric-content check moved to recipe-builders audit): "I accept both, however only record the approvals."'
+source: 'Owner, 2026-12-09, answering change 2026-12-builder-workstreams'' open questions Q1-Q3 in one batch with 2026-12-workstreams and 2026-12-bundles: "Accept all as suggested." Owner, 2026-12-09, on the Request and Design (including a workstream pinning an optional recipe version, `default` as a recommendation only, and the rubric-content check moved to recipe-builder''s audit): "I accept both, however only record the approvals."'
 sections: ["§5.7"]
 ---
 
