@@ -56,6 +56,20 @@ For each record that a process keeps up to date, `baton documents` also shows wh
 
 If a document changes after a piece of work started using it, for example you edit the plan or a later piece produces a new version, nothing changes for the work under way. It keeps using the version you confirmed, and `baton status` and `baton board` tell you a newer one exists. Whether to switch to it is your choice; see [changing your mind about a document](user.answer-questions-and-decide#documents). When one body of work reads another's record, for example the app reading the protocol the firmware keeps, each new job of the app starts from the firmware's latest approved version; a newer version that appears while a job is under way is shown beside the one that job uses, and nothing switches on its own.
 
+## Sets of files kept together {#bundles}
+
+Some work keeps many files that only make sense together, such as a book's outline and chapters, or an app's source. Baton keeps such a set as one *bundle*: one body of work writes it, and each version it approves is the whole set exactly as it was then. Changes elsewhere in your project don't count as a change to it.
+
+```baton
+baton bundles
+```
+
+shows each set, which body of work keeps it, how many versions it has, and whether its folder still matches the approved version.
+
+Other work can read a bundle: all of it, or one file of it, at an approved version. An editor reading chapter two against the outline gets both exactly as they were approved together, even while the next draft is being written. If a newer version is approved meanwhile, `baton status` says so beside the one in use, and nothing switches on its own. Your assistant binds it with your say-so (`baton bind <run> <role> <bundle>[@<version>] --note "<your words>"`).
+
+Approved versions are kept in your repository under `refs/baton/`. Baton never pushes them; to read them on another machine, push them once in a while (`git push origin 'refs/baton/*:refs/baton/*'`). `baton doctor` says when your remote is missing any.
+
 ## Bodies of work {#bodies-of-work}
 
 When your project has named bodies of work, such as the firmware and the app, `baton status` and `baton board` show which one each piece of work belongs to, by your name for it. `baton workstreams` describes each one from what it actually keeps: the records it keeps up to date from job to job, what it hands on and to whom, and what it works from and where that comes from. For example: "the firmware keeps the architecture as built and the device protocol up to date from job to job; hands on the device protocol to the app". A body of work that keeps nothing and hands nothing on is described as done job by job. Nobody declares these descriptions; they follow from the records you chose to keep. `baton documents` lists the bodies of work too, and says which one produced each document.

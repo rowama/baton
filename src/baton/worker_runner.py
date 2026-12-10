@@ -135,6 +135,14 @@ def build_messages(packet_dir: Path, context_tokens: int | None = None) -> list[
     extra = []
     for item in manifest.get("inputs", []):
         path = packet_dir / item["path"]
+        if item.get("kind") == "dir":  # a bundle (§8.6): each of its files, in order
+            for f in sorted(p for p in path.rglob("*") if p.is_file()):
+                rel = f.relative_to(packet_dir).as_posix()
+                try:
+                    extra.append(f"### Contents of `{rel}` (input `{item['name']}`)\n\n````\n{f.read_bytes().decode('utf-8').rstrip()}\n````\n")
+                except UnicodeDecodeError:
+                    problems.append(f"input {item['name']!r} ({rel}) is not UTF-8 text")
+            continue
         data = path.read_bytes()
         if item.get("kind") == "json" and len(data) <= INSTRUCTIONS_INLINE_LIMIT:
             continue  # already inlined in INSTRUCTIONS.md

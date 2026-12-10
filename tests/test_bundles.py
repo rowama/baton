@@ -205,3 +205,148 @@ def test_a_bundle_is_accepted_as_one_tree_and_carried_on(tmp_path):
     # The living directory against the accepted tree.
     (root / "book" / "ch2.md").write_text("# Two\n", encoding="utf-8")
     assert api.bundles()["bundles"][0]["state"] == "edited"
+
+
+# ---------------------------------------------------------------------------
+# Slice 2: consumers pin a version (criteria 3, 11; B7)
+# ---------------------------------------------------------------------------
+
+WHOLE = {"role": "manuscript", "description": "The book to edit", "bundle": True}
+ONE = {"role": "outline", "description": "The outline approved with it", "bundle": True, "file": "outline.md"}
+
+
+def _reader(root: Path) -> Path:
+    """read (no workspace) reads the whole manuscript and its outline, pinned."""
+    step = {"id": "read", "output_schema": "schemas/out.json",
+            "inputs": [{"name": "manuscript", "from": "project.manuscript"}, {"name": "outline", "from": "project.outline"}]}
+    return make_recipe(root, [step], schemas={"out.json": OBJ}, id="reader", project_inputs=[WHOLE, ONE],
+                       run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+
+
+def _manifest(root: Path, run: str, step: str, n: int) -> dict:
+    import json
+
+    from projectkit import packet_dir
+
+    return json.loads((packet_dir(root, run, step, n) / "manifest.json").read_text(encoding="utf-8"))
+
+
+@pytest.mark.slow
+def test_a_reader_gets_exactly_the_version_it_pinned(tmp_path, monkeypatch):
+    """Criterion 3: a whole bundle, or one file of it, bound at an accepted version, reaches the step exactly, from git,
+    whatever is being written meanwhile. Criterion 11: a newer version is reported, never applied."""
+    from baton import bundles
+    from baton.packet import EngineError
+    from projectkit import git, packet_dir
+
+    api, root = _api(tmp_path)
+    api.vendor(str(_reader(tmp_path / "reader")))
+    api.workstream_set("writing", NOTE, name="the writing", recipe="book")
+    w1 = api.start(None, {"title": "Draft one"}, workstream="writing")["run_id"]
+    assert _write(api, root, w1, {"book/outline.md": "# Outline v1\n", "book/ch1.md": "# One v1\n"})["outcome"] == "passed"
+    tree1 = git(root, "rev-parse", "HEAD:book").strip()
+
+    rd = api.start("reader", {"title": "Edit draft one"})["run_id"]
+    with pytest.raises(EngineError) as e:
+        api.bind(rd, "manuscript", ["book@2"], NOTE)
+    assert e.value.code == "bind.bundle_version"
+    with pytest.raises(EngineError) as e:
+        api.bind(rd, "manuscript", ["nowhere"], NOTE)
+    assert e.value.code == "bind.not_a_bundle"
+    whole = api.bind(rd, "manuscript", ["book"], "Edit the first draft.")
+    assert whole["bundle"]["version"] == 1 and whole["bundle"]["tree"] == tree1
+    one = api.bind(rd, "outline", ["manuscript@1"], "Against the outline approved with it.")
+    assert one["bundle"]["file"] == "outline.md" and len(one["bundle"]["sha256"]) == 64
+
+    # The writer accepts draft two and is midway through draft three: the reader still gets draft one.
+    w2 = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    assert _write(api, root, w2, {"book/ch1.md": "# One v2\n", "book/outline.md": "# Outline v2\n"})["outcome"] == "passed"
+    (root / "book" / "ch1.md").write_text("# One, half-way to v3\n", encoding="utf-8")
+    n = api.dispatch(rd, "read", "owner")["attempt"]
+    pdir = packet_dir(root, rd, "read", n)
+    assert (pdir / "inputs/manuscript/ch1.md").read_text(encoding="utf-8") == "# One v1\n"
+    assert (pdir / "inputs/manuscript/outline.md").read_text(encoding="utf-8") == "# Outline v1\n"
+    assert (pdir / "inputs/outline.md").read_text(encoding="utf-8") == "# Outline v1\n"
+    inputs = {i["name"]: i for i in _manifest(root, rd, "read", n)["inputs"]}
+    assert inputs["manuscript"]["kind"] == "dir" and inputs["manuscript"]["files"] == 2
+    assert inputs["manuscript"]["source"]["tree"] == tree1 and inputs["manuscript"]["source"]["version"] == 1
+    assert inputs["outline"]["kind"] == "file" and inputs["outline"]["source"]["file"] == "outline.md"
+    text = (pdir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+    assert "Folder: `inputs/manuscript/` (2 files)" in text and "this is a copy, and changes to it go nowhere" in text
+
+    changes = {c["role"]: c for c in api.status(rd)["upstream_changes"]}
+    assert changes["manuscript"]["change"] == "newer_version" and changes["manuscript"]["bundle"] == "manuscript"
+    assert (changes["manuscript"]["bound_version"], changes["manuscript"]["current_version"]) == (1, 2)
+    assert changes["outline"]["file"] == "outline.md"
+    assert [b["version"] for b in api.status(rd)["project_inputs"][0]["bound"]] == [1]  # reported only
+
+    # A version whose objects this repository lacks is refused, naming the ref to fetch.
+    monkeypatch.setattr(bundles, "has_object", lambda root, sha: False)
+    rd2 = api.start("reader", {"title": "Again"})["run_id"]
+    api.bind(rd2, "manuscript", ["book"], NOTE)
+    api.bind(rd2, "outline", ["book"], NOTE)
+    with pytest.raises(EngineError) as e:
+        api.dispatch(rd2, "read", "owner")
+    assert e.value.code == "bundle.objects_missing" and "refs/baton/bundles/manuscript/v2" in str(e.value)
+
+
+@pytest.mark.slow
+def test_a_body_of_work_reads_another_ones_bundle(tmp_path):
+    """Criteria 3, 11: a standing binding from the steward's bundle binds its latest version at each start; a newer one
+    is shown beside the one used."""
+    api, root = _api(tmp_path)
+    api.vendor(str(_reader(tmp_path / "reader")))
+    api.workstream_set("writing", NOTE, name="the writing", recipe="book")
+    w1 = api.start(None, {"title": "Draft one"}, workstream="writing")["run_id"]
+    assert _write(api, root, w1, {"book/outline.md": "# Outline v1\n", "book/ch1.md": "# One\n"})["outcome"] == "passed"
+    api.workstream_set("editing", NOTE, name="the editing", recipe="reader",
+                       bind={"manuscript": {"from": "writing.manuscript"}, "outline": {"from": "writing.manuscript"}})
+    ed = api.start(None, {"title": "Edit"}, workstream="editing")["run_id"]
+    roles = {r["role"]: r for r in api.status(ed)["project_inputs"]}
+    assert roles["manuscript"]["bound_by"] == "workstream" and roles["manuscript"]["bound"][0]["version"] == 1
+    assert roles["outline"]["bound"][0]["file"] == "outline.md"
+    (consumes, _) = api.workstreams()["workstreams"][0]["consumes"]
+    assert consumes["newer"] is False and consumes["latest"]["bundle"] == "manuscript"
+    w2 = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    assert _write(api, root, w2, {"book/ch1.md": "# One, revised\n"})["outcome"] == "passed"
+    (consumes, _) = api.workstreams()["workstreams"][0]["consumes"]
+    assert consumes["newer"] is True and (consumes["used"]["version"], consumes["latest"]["version"]) == (1, 2)
+
+
+@pytest.mark.slow
+def test_doctor_says_when_the_remote_lacks_a_bundle_version(tmp_path):
+    """B7: Baton never pushes; `doctor` says what the remote lacks, and the refspec to push it with. `check` needs no
+    network (§13.5), so it does not ask."""
+    from baton.check import check
+    from projectkit import git
+
+    api, root = _api(tmp_path)
+    api.workstream_set("writing", NOTE, name="the writing", recipe="book")
+    w1 = api.start(None, {"title": "Draft one"}, workstream="writing")["run_id"]
+    assert _write(api, root, w1, {"book/ch1.md": "# One\n"})["outcome"] == "passed"
+    assert "bundle_refs_unpushed" not in api.doctor(run_noop=False)  # no remote: nothing to say
+    bare = tmp_path / "remote.git"
+    git(tmp_path, "init", "-q", "--bare", str(bare))
+    git(root, "remote", "add", "origin", str(bare))
+    out = api.doctor(run_noop=False)
+    assert out["bundle_refs_unpushed"] == {"remote": "origin", "refs": ["refs/baton/bundles/manuscript/v1"]}
+    assert any("refs/baton/*:refs/baton/*" in w for w in out["warnings"])
+    assert not any(i.code.startswith("bundle.") for i in check(root))
+    git(root, "push", "-q", "origin", "refs/baton/*:refs/baton/*")
+    assert "bundle_refs_unpushed" not in api.doctor(run_noop=False)
+
+
+@pytest.mark.not_slow("builds messages from a packet on disk")
+def test_an_api_worker_reads_each_file_of_a_bundle(tmp_path):
+    import json
+
+    from baton.worker_runner import build_messages
+
+    pdir = tmp_path / "packet"
+    (pdir / "inputs/manuscript/chapters").mkdir(parents=True)
+    (pdir / "inputs/manuscript/outline.md").write_text("# Outline\n", encoding="utf-8")
+    (pdir / "inputs/manuscript/chapters/one.md").write_text("# One\n", encoding="utf-8")
+    (pdir / "INSTRUCTIONS.md").write_text("Do it.\n", encoding="utf-8")
+    (pdir / "manifest.json").write_text(json.dumps({"inputs": [{"name": "manuscript", "kind": "dir", "path": "inputs/manuscript/"}]}), encoding="utf-8")
+    user = build_messages(pdir)[1]["content"]
+    assert "Contents of `inputs/manuscript/chapters/one.md`" in user and "# Outline" in user

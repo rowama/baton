@@ -280,7 +280,7 @@ def profile_sha256(profile: WorkerProfile) -> str:
 class _Resolved:
     name: str
     ref: str
-    kind: str  # "json" | "file"
+    kind: str  # "json" | "file" | "dir" (a whole bundle, §8.6)
     filename: str
     content: bytes
     media_type: str | None = None
@@ -288,6 +288,7 @@ class _Resolved:
     revision: dict[str, Any] | None = None  # a human revision given in place of the recorded artifact (§10.5)
     source: dict[str, Any] | None = None  # where a bound project document came from (§7.1, §8.6)
     index: int | None = None  # its place in a ``many`` role's list, from 1
+    files: dict[str, bytes] | None = None  # a "dir": each file of the bundle, by its path inside it
 
 
 class _Unresolvable(Exception):
@@ -541,7 +542,7 @@ def _project_input(ctx: RunContext, record: RunRecord, name: str, raw: str, role
             raise _NotApplicable(f"no project document is bound to role {role_name!r}")
         raise _Unresolvable(f"role {role_name!r} is not bound to a project document (the owner confirms one with `bind`)")
     if ev.data.get("bundle"):
-        raise _Unresolvable(f"role {role_name!r} is a bundle, which is not yet delivered to a step as an input")
+        return [_bundle_input(ctx, name, raw, ev)]
     out = []
     docs = ev.data.get("documents") or []
     many = bool(ev.data.get("many"))
@@ -554,6 +555,28 @@ def _project_input(ctx: RunContext, record: RunRecord, name: str, raw: str, role
         filename = f"{name}/{i}{suffix}" if many else f"{name}{suffix}"
         out.append(_Resolved(name, raw, "file", filename, ctx.log.cas.read(d["sha256"]), d.get("media_type"), source=src, index=i if many else None))
     return out
+
+
+def _bundle_input(ctx: RunContext, name: str, raw: str, ev: Any) -> _Resolved:
+    """A bound bundle at its pinned version (§8.6; criterion 3): the whole tree as a folder, or one file, read from git's
+    objects (never the working tree, so a write in progress changes nothing here) and checked against the binding."""
+    import hashlib
+
+    from . import bundles
+
+    b = ev.data["bundle"]
+    root = ctx.store.root
+    src = {"kind": "bundle", "bundle": b["id"], "path": b["path"], "version": b["version"], "tree": b["tree"], "commit": b["commit"],
+           "bound_by": ev.data.get("bound_by") or ev.data.get("decision_id"), **({"file": b["file"]} if b.get("file") else {})}
+    if not bundles.has_object(root, b["tree"]):
+        raise EngineError("bundle.objects_missing", f"bundle {b['id']} version {b['version']} (tree {b['tree']}) is not in this repository; "
+                                                    f"fetch it (`git fetch <remote> {bundles.ref_name(b['id'], b['version'])}`) and try again")
+    if b.get("file"):
+        content = bundles.read_blob(root, b["blob"])
+        if hashlib.sha256(content).hexdigest() != b["sha256"]:
+            raise EngineError("bundle.objects_missing", f"{b['file']} of bundle {b['id']} version {b['version']} does not match its binding")
+        return _Resolved(name, raw, "file", f"{name}{PurePosixPath(b['file']).suffix}", content, None, source=src)
+    return _Resolved(name, raw, "dir", name, b"", None, source=src, files=bundles.read_tree(root, b["tree"]))
 
 
 def _revision(ctx: RunContext, name: str, raw: str, rev: Any, filename: str) -> _Resolved:
@@ -661,8 +684,19 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
     for r in inputs:
         lines.append(f"### `{r.name}`")
         lines.append("")
-        lines.append(f"File: `inputs/{r.filename}`" + (f" ({r.media_type})" if r.media_type else ""))
+        if r.kind == "dir":
+            lines.append(f"Folder: `inputs/{r.filename}/` ({len(r.files or {})} files)")
+        else:
+            lines.append(f"File: `inputs/{r.filename}`" + (f" ({r.media_type})" if r.media_type else ""))
         lines.append("")
+        if r.source is not None and r.source.get("kind") == "bundle":  # a set of files accepted together (§8.6)
+            what = f"`{r.source['file']}` from the bundle" if r.source.get("file") else "The bundle"
+            own = r.source.get("bound_by") == "continuity"
+            lines += [f"{what} `{r.source['bundle']}` (`{r.source['path']}/`), version {r.source['version']}, exactly as accepted "
+                      f"(tree `{r.source['tree']}` at commit `{r.source['commit']}`). "
+                      + ("It is what this process keeps; you change it in the workspace, at its directory, not here." if own
+                         else "Read it as it is: this is a copy, and changes to it go nowhere."), ""]
+            continue
         if r.revision is not None:
             by = "an expert's answer the owner promoted" if r.revision.get("source") == "sme" else "the owner's edit of the published file"
             lines += [f"This is revision {r.revision['revision']} of `{r.revision['artifact']}` from `{r.revision['step_path']}`: {by}, ingested by the owner.", ""]
@@ -1211,8 +1245,18 @@ def build_packet(
     entries = []
     for r in inputs:
         rel = f"inputs/{r.filename}"
-        if rel in files:
+        if rel in files or any(f.startswith(rel + "/") for f in files):
             raise EngineError("packet.input_collision", f"{step_path}: two inputs write {rel}")
+        if r.kind == "dir":  # a bundle's files under inputs/<name>/; its hash is over their paths and hashes, in order
+            listing = "".join(f"{p}\0{hashlib.sha256(c).hexdigest()}\n" for p, c in sorted((r.files or {}).items()))
+            for p, c in (r.files or {}).items():
+                files[f"{rel}/{p}"] = c
+            entry = {"name": r.name, "from": r.ref, "kind": "dir", "path": f"{rel}/", "sha256": hashlib.sha256(listing.encode()).hexdigest(),
+                     "files": len(r.files or {})}
+            if r.source is not None:
+                entry["source"] = r.source
+            entries.append(entry)
+            continue
         files[rel] = r.content
         entry = {"name": r.name, "from": r.ref, "kind": r.kind, "path": rel, "sha256": hashlib.sha256(r.content).hexdigest()}
         if r.media_type:

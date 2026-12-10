@@ -205,3 +205,135 @@ def check_paths(reg: dict[str, Bundle], targets: dict[str, str], who: str) -> No
         if other is not None:
             raise EngineError("bundle.overlap", f"{who} would keep its {role} at {path}, which overlaps the bundle {other.id} at {other.path}; "
                                                 "bundles never nest or overlap")
+
+
+# ---------------------------------------------------------------------------
+# Reading a pinned version (§8.6): from git objects, never the working tree
+# ---------------------------------------------------------------------------
+
+
+def has_object(root: Path, sha: str) -> bool:
+    return _git(root, "cat-file", "-e", sha).returncode == 0
+
+
+def blob_in(root: Path, tree: str, file: str) -> str | None:
+    """The blob of ``file`` in ``tree``, or None."""
+    proc = _git(root, "rev-parse", "--verify", "-q", f"{tree}:{file}")
+    sha = proc.stdout.strip()
+    if proc.returncode != 0 or not sha or _git(root, "cat-file", "-t", sha).stdout.strip() != "blob":
+        return None
+    return sha
+
+
+def read_blob(root: Path, sha: str) -> bytes:
+    import subprocess
+
+    return subprocess.run([*gitops.GIT, "-C", str(root), "cat-file", "blob", sha], capture_output=True, check=True).stdout
+
+
+def read_tree(root: Path, tree: str) -> dict[str, bytes]:
+    """Every file of ``tree`` (relative path -> bytes), read from git's objects, which git addresses by hash: what is
+    read is exactly what was accepted. Submodules are left out."""
+    import subprocess
+
+    listing = _git(root, "ls-tree", "-r", "-z", "--full-tree", tree).stdout
+    entries = []
+    for line in filter(None, listing.split("\0")):
+        meta, path = line.split("\t", 1)
+        _mode, kind, sha = meta.split()
+        if kind == "blob":
+            entries.append((path, sha))
+    if not entries:
+        return {}
+    proc = subprocess.run([*gitops.GIT, "-C", str(root), "cat-file", "--batch"], input="".join(f"{s}\n" for _, s in entries).encode(),
+                          capture_output=True, check=True)
+    out, data, pos = {}, proc.stdout, 0
+    for path, _sha in entries:
+        header_end = data.index(b"\n", pos)
+        size = int(data[pos:header_end].split()[2])
+        start = header_end + 1
+        out[path] = data[start:start + size]
+        pos = start + size + 1
+    return out
+
+
+def find(reg: dict[str, Bundle], raw: str) -> tuple[Bundle | None, int | None]:
+    """A bundle named by id or path, optionally ``@<version>``: ``(bundle, version or None for the latest)``."""
+    name, _, ver = raw.strip().partition("@")
+    b = reg.get(name) or by_path(reg, name)
+    if not ver:
+        return b, None
+    return b, int(ver) if ver.isdigit() else -1
+
+
+def pin(b: Bundle, version: int | None, file: str | None, root: Path) -> dict[str, Any]:
+    """What a binding records (§8.6): the bundle, the version, exactly which tree and commit, and for one file its blob
+    and sha256. ``EngineError`` when that version or file does not exist."""
+    import hashlib
+
+    if not b.versions:
+        raise EngineError("bind.bundle_no_version", f"bundle {b.id} has no accepted version yet")
+    n = len(b.versions) if version is None else version
+    if not 1 <= n <= len(b.versions):
+        raise EngineError("bind.bundle_version", f"bundle {b.id} has versions 1 to {len(b.versions)}, not {version}")
+    v = b.versions[n - 1]
+    out: dict[str, Any] = {"id": b.id, "path": b.path, "version": n, "tree": v["tree"], "commit": v["commit"]}
+    if file:
+        blob = blob_in(root, v["tree"], file)
+        if blob is None:
+            raise EngineError("bind.bundle_file", f"bundle {b.id} version {n} has no file {file}")
+        out.update(file=file, blob=blob, sha256=hashlib.sha256(read_blob(root, blob)).hexdigest())
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Retrievable elsewhere (B7): Baton never pushes; it says when a remote lacks a ref
+# ---------------------------------------------------------------------------
+
+PUSH_REFSPEC = "refs/baton/*:refs/baton/*"
+
+
+def local_refs(root: Path) -> dict[str, str]:
+    """``refs/baton/...`` (bundle versions and recovered edits) -> commit."""
+    if not gitops.is_repo(root):
+        return {}
+    out = {}
+    for line in _git(root, "for-each-ref", "--format=%(refname) %(objectname)", "refs/baton/").stdout.splitlines():
+        name, _, sha = line.partition(" ")
+        out[name] = sha
+    return out
+
+
+def unpushed(root: Path, timeout: float = 15.0) -> dict[str, Any] | None:
+    """``{remote, refs}``: the Baton refs the repository's remote lacks (its first remote, ``origin`` when there is one),
+    or None when there are no Baton refs or no remote. ``refs`` is None when the remote could not be asked."""
+    import os
+    import subprocess
+
+    mine = local_refs(root)
+    remotes = _git(root, "remote").stdout.split() if mine else []
+    if not remotes:
+        return None
+    remote = "origin" if "origin" in remotes else remotes[0]
+    try:
+        proc = subprocess.run([*gitops.GIT, "-C", str(root), "ls-remote", "--refs", remote, "refs/baton/*"], capture_output=True, text=True,
+                              timeout=timeout, env={**os.environ, "GIT_TERMINAL_PROMPT": "0"}, check=False)
+    except subprocess.TimeoutExpired:  # expected: an unreachable remote; the caller says it could not check
+        return {"remote": remote, "refs": None}
+    if proc.returncode != 0:
+        return {"remote": remote, "refs": None}
+    theirs = {}
+    for line in proc.stdout.splitlines():
+        sha, _, name = line.partition("\t")
+        theirs[name] = sha
+    missing = sorted(n for n, sha in mine.items() if theirs.get(n) != sha)
+    return {"remote": remote, "refs": missing} if missing else None
+
+
+def unpushed_message(u: dict[str, Any]) -> str:
+    if u["refs"] is None:
+        return (f"could not ask {u['remote']} whether it holds the accepted bundle versions; to keep them retrievable on another machine, "
+                f"push them: git push {u['remote']} '{PUSH_REFSPEC}'")
+    shown = ", ".join(u["refs"][:5]) + (f" and {len(u['refs']) - 5} more" if len(u["refs"]) > 5 else "")
+    return (f"{u['remote']} lacks {len(u['refs'])} accepted bundle version or recovery ref(s) ({shown}); another machine can't retrieve "
+            f"them until they are pushed: git push {u['remote']} '{PUSH_REFSPEC}'")

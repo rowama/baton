@@ -228,6 +228,8 @@ def check_binding(store: Store, recipe: Any, role_name: str, raw_paths: list[str
     if role.optional and active is not None and role_name not in active:  # never bound or waited on (Decision 0205)
         raise EngineError("bind.record_inactive", f"{role_name} is an optional record this work does not keep; "
                           "it is chosen for the body of work, from its next job (§8.6)")
+    if role.bundle:
+        return role, [{"bundle": check_bundle(store, role, raw_paths)}]
     paths = [project_path(store.root, p) for p in raw_paths]
     if not paths:
         raise EngineError("bind.no_document", f"binding {role_name} needs a project document (see `documents`)")
@@ -252,6 +254,19 @@ def check_binding(store: Store, recipe: Any, role_name: str, raw_paths: list[str
     return role, out
 
 
+def check_bundle(store: Store, role: Any, raw: list[str]) -> dict[str, Any]:
+    """A bundle role binds one bundle, by id or path, at its latest version or ``@<n>`` (§8.6; criterion 3), and with
+    ``file`` one file of that version: what to record, or ``EngineError``."""
+    from . import bundles
+
+    if len(raw) != 1:
+        raise EngineError("bind.one_document", f"role {role.role} takes exactly one bundle, got {len(raw)}")
+    b, version = bundles.find(bundles.register(store), raw[0])
+    if b is None:
+        raise EngineError("bind.not_a_bundle", f"{raw[0]} is not a bundle of this project (see `bundles`)")
+    return bundles.pin(b, version, role.file, store.root)
+
+
 def record_binding(ctx: Any, role: Any, entries: list[dict[str, Any]], note: str, *, actor: str = "human",
                    recorded_by: str | None = None) -> dict[str, Any]:
     """Record the owner's binding of a role in this run: ``human_decision {kind: bind}`` then ``project_input_bound``.
@@ -263,6 +278,15 @@ def record_binding(ctx: Any, role: Any, entries: list[dict[str, Any]], note: str
 
     if not (note or "").strip():
         raise EngineError("bind.note_required", "binding a document is the owner's decision; give their words with --note")
+    if entries and "bundle" in entries[0]:  # a bundle at a version (§8.6): its tree and commit, read from git when used
+        b = entries[0]["bundle"]
+        decision_id = f"d{ctx.log.state().last_seq + 1}"
+        ctx.log.append("human_decision", actor=actor, data={
+            "kind": "bind", "decision": "bind", "role": role.role, "paths": [f"{b['id']}@{b['version']}"], "note": note,
+            "decision_id": decision_id, **({"recorded_by": recorded_by} if recorded_by else {})})
+        ctx.log.append("project_input_bound", actor=actor, data={"role": role.role, "many": False, "documents": [], "bundle": b,
+                                                                  "decision_id": decision_id})
+        return {"role": role.role, "bundle": b, "decision_id": decision_id}
     docs = []
     for e in entries:
         info, content = e["info"], e["content"]
@@ -389,6 +413,12 @@ def record_workstream_binding(ctx: Any, role: Any, entries: list[dict[str, Any]]
     decision is in the project log (``workstream_set``), so none is recorded in the run. Documents named in the binding
     are bound as they are now, as an owner's binding binds them; ``from: <workstream>.<role>`` binds that workstream's
     latest accepted version (Q5), whose bytes the caller gives."""
+    extra = {"from": from_} if from_ else {}
+    if entries and "bundle" in entries[0]:
+        ctx.log.append("project_input_bound", actor="runtime", data={"role": role.role, "many": False, "documents": [],
+                                                                     "bundle": entries[0]["bundle"], "bound_by": "workstream",
+                                                                     "workstream": workstream, **extra})
+        return {"role": role.role, "bundle": entries[0]["bundle"], "bound_by": "workstream", "workstream": workstream, **extra}
     docs = []
     for e in entries:
         info, content = e["info"], e["content"]
@@ -440,7 +470,22 @@ def upstream_changes(store: Store, run_id: str, events: list[Any], docs: dict[st
         return []
     docs = collect(store) if docs is None else docs
     out = []
+    reg = None
     for role, ev in sorted(bindings.items()):
+        if ev.data.get("bundle"):  # a newer accepted version of a bound bundle is reported, never applied (Decision 0206)
+            from . import bundles
+
+            reg = bundles.register(store) if reg is None else reg
+            pinned = ev.data["bundle"]
+            b = reg.get(pinned.get("id"))
+            if b is not None and len(b.versions) > (pinned.get("version") or 0):
+                latest = b.accepted or {}
+                out.append({"run": run_id, "role": role, "path": pinned.get("path"), "bundle": b.id, "change": "newer_version",
+                            **({"from": ev.data["from"]} if ev.data.get("from") else {}),
+                            **({"file": pinned["file"]} if pinned.get("file") else {}),
+                            "bound_version": pinned.get("version"), "bound_tree": pinned.get("tree"),
+                            "current_version": len(b.versions), "current_tree": latest.get("tree")})
+            continue
         for d in ev.data.get("documents") or []:
             doc = docs.get(d["path"])
             living = file_sha(store.root / d["path"])

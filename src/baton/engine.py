@@ -3003,8 +3003,9 @@ def project_inputs_status(ctx: RunContext, ready: list[str]) -> tuple[list[dict[
         roles.append({"role": r.role, "description": r.description, "required": r.required, "many": r.many,
                       **({"active": False} if r.optional and active is not None and r.role not in active else {}),
                       **({"media_type": r.media_type} if r.media_type else {}),
+                      **({"bundle": True} if r.bundle else {}), **({"file": r.file} if r.file else {}),
                       "bound": ([{k: d.get(k) for k in ("path", "sha256", "version", "kind", "edited_since_accepted")} for d in ev.data.get("documents") or []]
-                                if ev else None),
+                                if ev and not ev.data.get("bundle") else [ev.data["bundle"]] if ev else None),
                       **({"decision_id": ev.data.get("decision_id")} if ev and ev.data.get("decision_id") else {}),
                       **({"bound_by": ev.data["bound_by"]} if ev and ev.data.get("bound_by") else {}),
                       **({"from": ev.data["from"]} if ev and ev.data.get("from") else {}),
@@ -3506,6 +3507,14 @@ class Api:
         for role, src in wanted:
             wid, _, out_role = src.partition(".")
             lt = latest.get((wid, out_role))
+            r = loaded.recipe.role(role)
+            if lt and lt.get("bundle") and r is not None and r.bundle:  # that workstream's bundle at its latest version (§8.6)
+                from . import bundles
+
+                b = bundles.register(self.project.store).get(lt["bundle"])
+                if b is not None and b.versions:
+                    out.append((r, [{"bundle": bundles.pin(b, None, r.file, self.project.root)}], src))
+                continue
             doc = docs.get(lt["path"]) if lt else None
             content = documents.accepted_bytes(self.project.store, doc.latest) if doc is not None else None
             r = loaded.recipe.role(role)
@@ -5526,6 +5535,12 @@ class Api:
                     out.setdefault("warnings", []).append(f"{len(waiting)} step(s) waiting ({where}): {note}")
                 out["waits"] = {"waiting": waiting, "scheduled": sched["scheduled"], "platform": sched["platform"],
                                 **({"notice": note} if note else {})}
+            from . import bundles
+
+            u = bundles.unpushed(self.project.root)  # B7: Baton never pushes; it says when the remote lacks a bundle version
+            if u is not None:
+                out["bundle_refs_unpushed"] = u
+                out.setdefault("warnings", []).append(bundles.unpushed_message(u))
         return out
 
     def diag(self, since: str | int | None = None, code: str | None = None, run: str | None = None, records: bool = False,
@@ -6318,7 +6333,7 @@ class Api:
         for rid, events in sorted((x for x in logs if x[1]), key=lambda x: (x[1][0].ts, x[0])):  # the latest run's binding wins
             ws = workstreams.of_run(events[0].data, rid, names)
             for role, ev in documents.bound(events).items():
-                d = (ev.data.get("documents") or [{}])[0]
+                d = ev.data.get("bundle") or (ev.data.get("documents") or [{}])[0]
                 used[(ws["id"], role)] = {"run": rid, "path": d.get("path"), "version": d.get("version")}
         for w in items:
             consumes = []

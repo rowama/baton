@@ -390,6 +390,9 @@ def _inputs(ctx: RunContext, step_path: str, n: int) -> list[str]:
 
 def _document_text(src: dict[str, Any]) -> str:
     """A bound project document's provenance, in a record (§10.6)."""
+    if src.get("kind") == "bundle":
+        what = f"`{src['file']}` of " if src.get("file") else ""
+        return f"{what}bundle `{src.get('bundle')}` version {src.get('version')}, tree `{src.get('tree')}`"
     if src.get("kind") == "attested":
         how = f"attested by the owner ({src.get('decision_id')})"
     else:

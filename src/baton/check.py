@@ -175,6 +175,7 @@ def check(root: Path, *, strict: bool = False, home: Path | None = None) -> list
     if cfg is not None:
         issues += _check_policy(root, cfg, strict)
 
+
     # programs not ready on this machine (§5.9; 2026-11-tool-steps criterion 6)
     if lock:
         issues += _program_readiness(baton, lock, home)

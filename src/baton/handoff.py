@@ -785,13 +785,17 @@ def published_by_workstream(store: Any) -> dict[tuple[str, str], dict[str, Any]]
         if ws["implicit"]:
             continue
         for e in events:
-            if e.type == "artifact_published" and e.data.get("role") and not e.data.get("kept") and e.data.get("path"):
+            if (e.type == "artifact_published" and e.data.get("role") and not e.data.get("kept") and e.data.get("path")) \
+                    or e.type == "bundle_accepted":
                 key = (ws["id"], e.data["role"])
                 if key not in best or (e.ts, rid) >= (best[key][0].ts, best[key][1]):
                     best[key] = (e, rid, e.data["path"])
     docs = collect(store)
     out = {}
-    for key, (_e, rid, path) in best.items():
+    for key, (e, rid, path) in best.items():
+        if e.type == "bundle_accepted":  # a bundle's version is its own count (§10.4)
+            out[key] = {"path": path, "version": e.data.get("version"), "run": rid, "bundle": e.data.get("bundle")}
+            continue
         doc = docs.get(path)
         out[key] = {"path": path, "version": len(doc.versions) if doc is not None else None, "run": rid}
     return out

@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0207", "0210", "0212", "0204", "0205", "0206", "0196", "0010"]
 touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/platform-and-security.md, design/gates-and-reviews.md]
-manual: [admin/recipes-and-vendoring.md, admin/director-commands.md, reference/commands.md, context.yaml, anchors.yaml]
+manual: [admin/recipes-and-vendoring.md, admin/director-commands.md, reference/commands.md, context.yaml, anchors.yaml, user/check-on-your-work.md]
 ---
 
 # A codebase, manuscript or other set of files is a bundle: accepted together, handed on like any record, written only by its steward, and recoverable when a writer stalls
@@ -291,3 +291,24 @@ Request and Design approved by the owner on 2026-12-10, with B1 to B8 accepted a
   - `state: edited`.
 
   Design: `principles.md` §1.4 (item 14) and §2 (*Bundle*); §4.3; §5.1 and §5.3; §8.2; §10.4; §13.1. Manual: `admin/recipes-and-vendoring.md#bundles`, `admin/director-commands.md#bundles`, the generated `reference/commands.md`. One departure from the Design: `bundle_established` is in the run's log, beside the acceptance it belongs to, not in the project log.
+
+### Slice 2: consumers pin a version
+
+- **Summary:** `bundles.py`:
+  - `find` (by id or path, `@<version>`) and `pin` (the binding: id, path, version, tree, commit, and for a `file` its blob and sha256);
+  - `has_object`, `blob_in`, `read_blob` and `read_tree` (every file of a tree, from git's objects through `cat-file --batch`);
+  - `local_refs`, `unpushed` and `unpushed_message` (B7).
+
+  `documents.py`: `check_binding` takes a bundle role through `check_bundle` (`bind.not_a_bundle`, `bind.bundle_no_version`, `bind.bundle_version`, `bind.bundle_file`). `record_binding` and `record_workstream_binding` record `project_input_bound {bundle}`. `upstream_changes` reports a bundle's newer version (`bundle`, `bound_version`, `bound_tree`, `current_version`, `current_tree`, `file?`, `from?`). `handoff.published_by_workstream` counts `bundle_accepted`, so `engine._bound_from` binds a workstream's `from` bundle at its latest version and `_add_consumes` compares bundle versions; `status.project_inputs` shows `bundle`, `file` and the pinned version.
+
+  `packet.py`: `_bundle_input` delivers a whole bundle as a `dir` input under `inputs/<name>/` (`files`, and a `sha256` over its paths and hashes), or one file checked against its sha256, with `source {kind: bundle, …}` and INSTRUCTIONS wording. A missing tree refuses dispatch (`bundle.objects_missing`, naming the ref to fetch). `worker_runner.build_messages` inlines each file of a `dir` input for an API worker. `docs.py` shows a bundle's provenance. `engine.doctor` adds `bundle_refs_unpushed` and a warning.
+
+  Tests in `tests/test_bundles.py`:
+  - a reader binds the whole bundle and the outline file at version 1, and gets exactly version 1 while the writer accepts version 2 and is midway through 3, with `upstream_changes` reporting it, `bind` refusals, and `bundle.objects_missing`;
+  - a workstream bound `from` the steward's bundle, with `consumes` newer only after version 2;
+  - `doctor` with and without a remote, and after the push;
+  - an API worker's messages for a `dir` input.
+
+  Design: §8.6 (*Bundles*), §5.2 (`project.<role>`), §13.1 (`bind`), §13.4, §15.2. Manual: `user/check-on-your-work.md#bundles`, `admin/director-commands.md#bundles`. Two departures from the Design:
+  - B7's warning is in `doctor` only. §13.5 says `check` needs no network, and asking a remote does.
+  - A newer bundle version is reported in the existing `upstream_changes`, with a `bundle` key, rather than in a new `bundle_newer` list.
