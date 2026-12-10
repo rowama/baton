@@ -284,9 +284,11 @@ published:
 - reference.commands#baton-explain
 - reference.commands#baton-feedback
 - reference.commands#baton-frame
+- reference.commands#baton-grant
 - reference.commands#baton-guides
 - reference.commands#baton-guides-check
 - reference.commands#baton-guides-copy
+- reference.commands#baton-handover
 - reference.commands#baton-help
 - reference.commands#baton-ingest-revision
 - reference.commands#baton-init
@@ -318,6 +320,7 @@ published:
 - reference.commands#baton-recipe-check-handoff
 - reference.commands#baton-recipes
 - reference.commands#baton-record
+- reference.commands#baton-recovery
 - reference.commands#baton-release-lease
 - reference.commands#baton-report
 - reference.commands#baton-resume

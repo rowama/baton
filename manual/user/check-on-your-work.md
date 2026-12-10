@@ -70,6 +70,10 @@ Other work can read a bundle: all of it, or one file of it, at an approved versi
 
 Only the body of work that keeps a bundle changes it, one piece of work at a time. Work from anywhere else that changes those files by mistake is stopped and shown to you, and its changes are kept aside where you can look at them (`refs/baton/recovery/...`), so the files go back to how they were. No file inside a bundle is published or vouched for on its own; it's approved with the rest of the set.
 
+You can hand a bundle from one body of work to another, for example from the concept work to the writing once the outline is settled: your assistant confirms it with you and records your words (`baton handover`). From then on only the new body of work changes it; the previous one can still read it.
+
+If the job writing a bundle stops partway (a program crashed, a laptop closed), your assistant tells you what it can see: who was writing, when they were last active, and which files changed. You choose: let it carry on, keep a copy of its edits to look at, or stop it and free the files for the next job. Nothing is stopped until you say, and nothing is lost: the edits are kept aside until you discard them or put them back. Work that was stopped can't be approved afterwards.
+
 If someone edits a bundle's files directly, outside any piece of work, the next work that writes waits for you: keep the edits as the set's next approved version, or set them aside. Your assistant asks you in your own terms.
 
 Approved versions are kept in your repository under `refs/baton/`. Baton never pushes them; to read them on another machine, push them once in a while (`git push origin 'refs/baton/*:refs/baton/*'`). `baton doctor` says when your remote is missing any.

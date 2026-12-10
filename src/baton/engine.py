@@ -25,7 +25,7 @@ import json
 import re
 import socket
 from dataclasses import dataclass, field, replace
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path, PurePosixPath
 from typing import Any, Callable
 
@@ -844,7 +844,7 @@ def _bundle_dispatch_problem(ctx: RunContext, step_path: str) -> None:
         if bundles.norm(b.path) in mine or not b.versions:
             continue
         edited = bundles.drift(ctx.store.root, b)
-        if edited and bundles.holder(ctx.store, b) is None:
+        if edited and bundles.holder(ctx.store, b) is None and bundles.restore_pending(ctx.store, b) is None:
             raise EngineError("dispatch.bundle_edited", f"{step_path} cannot start: " + bundles.edited_message(b, edited))
 
 
@@ -1010,6 +1010,31 @@ def _after_protected(ctx: RunContext, step: Step, step_path: str, n: int) -> Out
     if held is not None:
         return held
     return _run_gates(ctx, step, step_path, n, 0)
+
+
+def revoked_return(ctx: RunContext, step_path: str, n: int) -> dict[str, Any] | None:
+    """A result or exit of an attempt whose write grant the owner revoked (criterion 9, §15.2): refused
+    (``bundle.grant_revoked``). Its edits to the bundle, as they are now, are kept under ``<its recovery ref>-returned``;
+    nothing is accepted and nothing is put back (a successor may be writing). Edits it committed are found by the next
+    dispatch as a change outside any grant (B4). None when the attempt was not revoked."""
+    from . import bundles
+
+    events = ctx.log.events()
+    rev = next((e for e in events if e.type == "attempt_revoked" and e.step_path == step_path and e.attempt == n), None)
+    if rev is None:
+        return None
+    granted = next((e for e in events if e.type == "grant_revoked" and e.data.get("decision_id") == rev.data.get("decision_id")), None)
+    b = bundles.register(ctx.store).get(rev.data.get("bundle"))
+    base = (granted.data.get("recovery_ref") if granted else None) or f"{bundles.RECOVERY_PREFIX}/{ctx.run_id}/{n}"
+    rref, commit = f"{base}-returned", None
+    if b is not None and not any(e.type == "bundle_recovered" and e.data.get("ref") == rref for e in events):
+        commit = bundles.save_recovery(ctx.store.root, rref, b, f"baton: {ctx.run_id} {step_path} attempt {n} returned after its grant was revoked")
+        ctx.log.append("bundle_recovered", step_path=step_path, attempt=n, data={
+            "bundle": b.id, "ref": rref, "commit": commit, "files": list(bundles.drift(ctx.store.root, b)), "base_tree": b.accepted["tree"],
+            "cause": "grant_revoked", "decision_id": rev.data.get("decision_id"), "restored": []})
+    message = (f"{step_path} attempt {n} of run {ctx.run_id} came back after the owner revoked its write grant on {rev.data.get('bundle')} "
+               f"({rev.data.get('decision_id')}); nothing of it is accepted" + (f", and its edits are kept under {rref}" if commit else ""))
+    return {"code": "bundle.grant_revoked", "message": message, "ref": rref if commit else None}
 
 
 def _bundle_gate(ctx: RunContext, step_path: str, n: int) -> Outcome | None:
@@ -2534,7 +2559,7 @@ def _bundle_pending(ctx: RunContext) -> list[dict[str, Any]]:
         if not b.versions:
             continue
         edited = bundles.drift(ctx.store.root, b)
-        if not edited or bundles.holder(ctx.store, b) is not None:
+        if not edited or bundles.holder(ctx.store, b) is not None or bundles.restore_pending(ctx.store, b) is not None:
             continue
         shown = ", ".join(list(edited)[:20]) + (f" and {len(edited) - 20} more" if len(edited) > 20 else "")
         out.append({
@@ -3930,6 +3955,8 @@ class Api:
                    if st.get("waiting") else {}),
                 **({"waiting_on_binding": st["waiting_on_binding"]} if st.get("waiting_on_binding") else {}),
                 **({"waiting_on_lease": st["waiting_on_lease"]} if st.get("waiting_on_lease") else {}),
+                **({"grants": [{k: g[k] for k in ("bundle", "holder", "since", "last_activity", "writer", "stalled")} for g in st["grants"]]}
+                   if st.get("grants") else {}),
                 **({"output_held": st["output_held"]} if st.get("output_held") else {}),
                 # a standing record whose producer is done but handed nothing on holds completion (§8.7)
                 **({"handoff_missing": stuck} if (stuck := [m for m in st.get("handoff_missing") or []
@@ -4061,6 +4088,8 @@ class Api:
                     project_inputs["output_held"] = holds
                 if active and (held := handoff.held_leases(events)):
                     project_inputs["role_leases"] = [{"role": r, "step": e.step_path, "since": e.ts} for r, e in sorted(held.items())]
+                    if any(e.data.get("grant") for e in held.values()) and (grants := self._grants_of(run_id)):
+                        project_inputs["grants"] = grants  # the bundles this run writes, and whether its writer stalled (§8.9)
         from . import file_locks
 
         lock_rows = file_locks.status(events, self.project.root)
@@ -5455,8 +5484,10 @@ class Api:
             ctx = self._ctx(run_id)
             st = ctx.log.state().step(step_path)
             if ctx.log.state().state != "active" or st.state not in ("dispatched", "running") or st.attempt != attempt:
-                # Someone recorded this attempt first (a reconcile that judged this supervisor dead, an abandon):
-                # say so, since a result written here is not taken in (§8.7).
+                # Someone recorded this attempt first (a reconcile that judged this supervisor dead, an abandon, a revoked
+                # grant): say so, since a result written here is not taken in (§8.7, §8.9).
+                if ctx.log.state().state == "active":
+                    revoked_return(ctx, step_path, attempt)  # its edits kept, nothing accepted (bundle_recovered {cause: grant_revoked})
                 diag.note("supervisor.late_completion", "engine:complete", run=run_id, step_path=step_path, attempt=attempt,
                           dispatch_id=dispatch_id, run_state=ctx.log.state().state, step_state=st.state, step_attempt=st.attempt,
                           result_written=(ctx.attempt_dir(step_path, attempt) / "result" / "result.json").is_file(),
@@ -5760,6 +5791,20 @@ class Api:
                                 **({"notice": note} if note else {})}
             from . import bundles
 
+            stalled = [g for b in bundles.register(self.project.store).values() if (g := self._grant_block(b)) and g["stalled"]]
+            if stalled:  # B8: shown, never acted on without the owner
+                out["grants_stalled"] = stalled
+                for g in stalled:
+                    h = g["holder"]
+                    out.setdefault("warnings", []).append(
+                        f"the write grant on bundle {g['bundle']} looks stalled: run {h['run']} holds it, its writer is {g['writer']}, last "
+                        f"active {g['last_activity']}, {len(g['edits_since_accepted'])} file(s) edited since version {g['version']}. "
+                        f"The owner decides: `grant {g['bundle']} resume|recover|revoke --note ...`")
+            waiting = bundles.recoveries(self.project.store)
+            if waiting:
+                out["recovery_pending"] = waiting
+                out.setdefault("warnings", []).append(f"{len(waiting)} set(s) of recovered edits wait for the owner ({', '.join(r['ref'] for r in waiting)}): "
+                                                      "`recovery <ref> discard|restore --note ...`")
             u = bundles.unpushed(self.project.root)  # B7: Baton never pushes; it says when the remote lacks a bundle version
             if u is not None:
                 out["bundle_refs_unpushed"] = u
@@ -5862,6 +5907,8 @@ class Api:
             from .program_runner import NOT_MET_FILE
 
             st = ctx.log.state().step(step_path)
+            if st.state not in ("running", "waiting") and st.attempt and (refused := revoked_return(ctx, step_path, st.attempt)) is not None:
+                return {"run_id": ctx.run_id, "step_path": step_path, "attempt": st.attempt, "outcome": "refused", **refused}
             if st.state not in ("running", "waiting"):
                 raise EngineError("engine.not_running", f"{step_path} is {st.state}; only a running or waiting attempt can be submitted")
             target = ctx.attempt_dir(step_path, st.attempt) / "result"
@@ -6274,7 +6321,268 @@ class Api:
         from . import bundles
 
         names = {wid: w["name"] for wid, w in self.project.workstream_state().in_force.items()}
-        return {"bundles": bundles.listing(self.project.store, names)}
+        reg = bundles.register(self.project.store)
+        rows = bundles.listing(self.project.store, names)
+        waiting = bundles.recoveries(self.project.store)
+        for row in rows:
+            row["grant"] = self._grant_block(reg[row["id"]], names)
+            row["recovery"] = [{k: r[k] for k in ("ref", "run", "attempt", "files", "cause", "at")} for r in waiting if r["bundle"] == row["id"]]
+            if (rp := bundles.restore_pending(self.project.store, reg[row["id"]])) is not None:
+                row["restore_pending"] = rp["ref"]
+        return {"bundles": rows}
+
+    # -- write grants: stalled writers and recovery (§8.7, §8.9; criteria 7-9; Decisions 0210 Q1/Q5, 0212 B8) --------
+
+    #: Step states in which an attempt is open and its worker may still be writing.
+    _WRITING = ("dispatched", "running", "waiting")
+
+    def _grant_block(self, b: Any, names: dict[str, str] | None = None) -> dict[str, Any] | None:
+        """What a bundle's write grant shows (criterion 7): who holds it, the attempt writing under it, whether that
+        writer is ``running``, ``exited`` or ``unknown`` (the running marker and its processes), its last activity, the
+        edits since acceptance, and whether it is ``stalled`` (B8). Being stalled is only shown; nothing acts on it."""
+        import os
+
+        from . import bundles, supervisor
+
+        g = bundles.holder(self.project.store, b)
+        if g is None:
+            return None
+        ctx = self._ctx(g["run"])
+        events = ctx.log.events()
+        rs = ctx.log.state()
+        open_steps = []
+        for p, s in rs.steps.items():
+            if s.state not in self._WRITING + ("submitted", "verifying", "awaiting_human"):
+                continue
+            try:
+                node = node_for(ctx.recipe, p)
+            except Exception:  # expected: a path no longer in the plan writes nothing
+                continue
+            if isinstance(node, Step) and node.workspace == "write":
+                open_steps.append((s.last_seq, p, s))
+        ws = ctx.record().started.get("workstream") or {}
+        holder: dict[str, Any] = {"workstream": ws.get("id"), "run": g["run"], "step": g["step"], "attempt": None}
+        if names and ws.get("id") in names:
+            holder["name"] = names[ws["id"]]
+        last = [events[-1].ts] if events else []
+        writer, attempt_open, effort = "exited", False, self.project.config.effort.default
+        if open_steps:
+            _, p, s = max(open_steps)
+            holder.update(step=p, attempt=s.attempt)
+            disp = _last_data(events, "dispatched", p, s.attempt)
+            effort = disp.get("effort") or effort
+            attempt_open = s.state in self._WRITING
+            if attempt_open:
+                if disp.get("adapter") == "manual" or not disp.get("dispatch_id"):
+                    writer = "unknown"  # a person, or a worker Baton did not start: nothing here to judge
+                else:
+                    lv = supervisor.liveness(self.project.baton, disp["dispatch_id"])
+                    if lv.elsewhere or lv.unreadable:
+                        writer = "unknown"
+                    elif lv.supervisor_alive or lv.worker_alive:
+                        writer = "running"
+                    if lv.marker and lv.marker.get("heartbeat"):
+                        last.append(lv.marker["heartbeat"])
+            logf = self.project.home / "logs" / g["run"] / p / f"attempt-{s.attempt}.log"
+            if logf.is_file():
+                last.append(supervisor.fmt(datetime.fromtimestamp(os.path.getmtime(logf), timezone.utc)))
+        last_activity = max(last) if last else g["since"]
+        age = (ctx.log.clock() - supervisor.parse(last_activity)).total_seconds()
+        stalled = (writer == "exited" and attempt_open) or age > self.project.config.effort.seconds(effort)
+        return {"bundle": b.id, "path": b.path, "version": len(b.versions), "holder": holder, "mode": "write", "since": g["since"],
+                "last_activity": last_activity, "writer": writer, "attempt_open": attempt_open,
+                "edits_since_accepted": list(bundles.drift(self.project.root, b)), "stalled": stalled}
+
+    def _grants_of(self, run_id: str) -> list[dict[str, Any]]:
+        """The grant blocks of the bundles this run holds (``status``, ``board``)."""
+        from . import bundles
+
+        out = []
+        for b in sorted(bundles.register(self.project.store).values(), key=lambda x: x.id):
+            g = bundles.holder(self.project.store, b)
+            if g is not None and g["run"] == run_id:
+                out.append(self._grant_block(b))
+        return [x for x in out if x]
+
+    def grant(self, bundle: str, action: str, note: str, *, stopped: bool = False) -> dict[str, Any]:
+        """The owner's choice about a bundle's write grant (criterion 8): ``resume`` (the holder keeps it), ``recover``
+        (its edits are kept under a recovery ref, nothing else changes) or ``revoke`` (only with evidence the writer has
+        stopped: it ``exited``, or the owner says so with ``stopped``; its edits are kept, the bundle put back, the grant
+        and the workspace released, and its open attempt ends without counting). Recorded with the owner's words."""
+        from . import bundles
+
+        if action not in ("resume", "recover", "revoke"):
+            raise EngineError("grant.bad_action", f"action must be resume, recover or revoke, got {action!r}")
+        if not (note or "").strip():
+            raise EngineError("grant.note_required", "a grant's fate is the owner's decision; give their words with --note")
+        b, _ = bundles.find(bundles.register(self.project.store), bundle)
+        if b is None:
+            raise EngineError("grant.invalid", f"{bundle} is not a bundle of this project (see `bundles`)")
+        block = self._grant_block(b)
+        if block is None:
+            raise EngineError("grant.not_held", f"no run holds the write grant on {b.id}")
+        h = block["holder"]
+        if action == "revoke" and block["writer"] == "running":
+            raise EngineError("grant.writer_running", f"the worker writing {b.id} ({h['step']}, attempt {h['attempt']} of run {h['run']}) is "
+                                                      "still running on this machine; stop it first (`cancel`, or end its process), then revoke")
+        if action == "revoke" and block["writer"] == "unknown" and not stopped:
+            raise EngineError("grant.writer_unknown", f"Baton cannot tell whether the worker writing {b.id} ({h['step']}, attempt "
+                                                      f"{h['attempt']} of run {h['run']}) has stopped: it runs elsewhere or by hand. "
+                                                      "Revoke only when the owner confirms it has stopped (--stopped)")
+        attempt_ref = h["attempt"] if h["attempt"] is not None else f"grant-{bundles.holder(self.project.store, b)['seq']}"
+        rref = f"{bundles.RECOVERY_PREFIX}/{h['run']}/{attempt_ref}"
+        dispatch_id: list[str] = []
+
+        def body(ctx: RunContext) -> dict[str, Any]:
+            log = ctx.log
+            decision_id = f"d{log.state().last_seq + 1}"
+            log.append("human_decision", actor="human", data={
+                "ref": f"grant:{b.id}", "kind": "grant", "decision": action, "bundle": b.id, "note": note, "decision_id": decision_id,
+                "writer": block["writer"], **({"stopped": True} if stopped else {}), "recorded_by": self.director.actor})
+            out: dict[str, Any] = {"bundle": b.id, "run_id": h["run"], "action": action, "decision_id": decision_id, "grant": block}
+            if action == "resume":
+                return out
+            root = self.project.root
+            commit = bundles.save_recovery(root, rref, b, f"baton: edits to bundle {b.id} by {h['run']} ({action}, {decision_id})")
+            if commit is not None:
+                log.append("bundle_recovered", step_path=h["step"] if h["attempt"] else None, attempt=h["attempt"], data={
+                    "bundle": b.id, "ref": rref, "commit": commit, "files": block["edits_since_accepted"], "base_tree": b.accepted["tree"],
+                    "cause": action, "decision_id": decision_id, "restored": []})
+                out["recovery_ref"] = rref
+            if action == "recover":
+                return out
+            restored = bundles.restore(root, b)
+            from .handoff import held_leases
+
+            held = next(r for r, e in held_leases(log.events()).items() if e.data.get("grant") and bundles.norm(e.data.get("path") or "") == bundles.norm(b.path))
+            log.append("grant_revoked", actor="human", data={"bundle": b.id, "run": h["run"], "step": h["step"], "attempt": h["attempt"],
+                                                           "decision_id": decision_id, "recovery_ref": rref if commit else None,
+                                                           "restored": restored})
+            log.append("role_lease_released", actor="human", data={"role": held, "cause": "revoked", "decision_id": decision_id})
+            if h["attempt"] is not None and block["attempt_open"]:
+                st = log.state().step(h["step"])
+                disp = _last_data(log.events(), "dispatched", h["step"], st.attempt)
+                if disp.get("dispatch_id"):
+                    dispatch_id.append(disp["dispatch_id"])
+                if st.state == "waiting":
+                    from . import waits
+
+                    waits.forget(self.project.baton, ctx.run_id, h["step"], st.attempt)
+                log.append("attempt_revoked", actor="human", step_path=h["step"], attempt=st.attempt, data={"bundle": b.id, "decision_id": decision_id})
+                log.append("step_ready", step_path=h["step"], data={"retry_of": st.attempt, "not_counted": True, "after": "revoked"})
+            return out
+
+        out = self._mutate(h["run"], body)
+        if action == "revoke":
+            if dispatch_id:
+                self._release_workspace(dispatch_id=dispatch_id[0])
+            self._release_workspace(run_id=h["run"])
+            self.start_queued()
+        return out
+
+    def recovery(self, ref: str, action: str, note: str) -> dict[str, Any]:
+        """Dispose of recovered edits (``refs/baton/recovery/...``): ``discard`` deletes the ref (the record keeps its
+        commit); ``restore`` puts the edits back into the bundle for the steward's next grant to start from, allowed
+        only while no run holds the grant. ``recovery_disposed`` in the project log, with the owner's words."""
+        from . import bundles
+        from .locks import project_lock
+
+        if action not in ("discard", "restore"):
+            raise EngineError("recovery.bad_action", f"action must be discard or restore, got {action!r}")
+        if not (note or "").strip():
+            raise EngineError("recovery.note_required", "recovered edits are the owner's to dispose of; give their words with --note")
+        store = self.project.store
+        full = ref if ref.startswith("refs/") else f"{bundles.RECOVERY_PREFIX}/{ref}"
+        with project_lock(self.project.baton):
+            rec = next((r for r in bundles.recoveries(store) if r["ref"] == full), None)
+            if rec is None:
+                raise EngineError("recovery.unknown", f"{ref} is not recovered edits waiting for the owner (see `bundles`)")
+            b = bundles.register(store).get(rec["bundle"])
+            if action == "restore":
+                if b is None or b.accepted is None:
+                    raise EngineError("recovery.unknown", f"{ref}: its bundle {rec['bundle']} has no accepted version")
+                g = bundles.holder(store, b)
+                if g is not None:
+                    raise EngineError("recovery.grant_held", f"run {g['run']} holds the write grant on {b.id}; recovered edits are put "
+                                                             "back only while the steward's next grant is being taken")
+                if bundles.drift(self.project.root, b):
+                    raise EngineError("dispatch.bundle_edited", bundles.edited_message(b, bundles.drift(self.project.root, b)))
+            plog = store.project_log()
+            decision_id = f"d{len(plog.events()) + 1}"
+            plog.append("human_decision", actor="human", data={
+                "ref": f"recovery:{full}", "kind": "recovery", "decision": action, "bundle": rec["bundle"], "note": note,
+                "decision_id": decision_id, "recorded_by": self.director.actor})
+            written: list[str] = []
+            if action == "restore":
+                written = bundles.restore(self.project.root, b, bundles.recovered_files(self.project.root, b, rec["commit"]))
+            plog.append("recovery_disposed", actor="human", data={
+                "ref": full, "bundle": rec["bundle"], "commit": rec["commit"], "decision": action, "decision_id": decision_id,
+                **({"written": written} if action == "restore" else {})})
+            if action == "discard":
+                bundles.delete_ref(self.project.root, full)
+        out = {"ref": full, "bundle": rec["bundle"], "action": action, "decision_id": decision_id,
+               **({"written": written} if action == "restore" else {})}
+        cp = self._project_checkpoint(f"{action} recovered edits {full}")
+        if cp is not None:
+            out["checkpoint"] = cp.as_dict()
+        return out
+
+    def handover(self, bundle: str, to: str, note: str) -> dict[str, Any]:
+        """Hand a bundle's stewardship to another workstream, with the owner's words (criterion 6; Decision 0210, Q4).
+        Recorded in the project log as ``human_decision {kind: handover}`` and ``bundle_handed_over {bundle, from, to}``;
+        afterwards only the new steward's runs write it. Refused while a run holds its write grant."""
+        from . import bundles, documents, workstreams
+        from .locks import project_lock
+
+        if not (note or "").strip():
+            raise EngineError("handover.note_required", "handing a bundle over is the owner's decision; give their words with --note")
+        store = self.project.store
+        with project_lock(self.project.baton):
+            reg = bundles.register(store)
+            b, _ = bundles.find(reg, bundle)
+            if b is None:
+                raise EngineError("handover.invalid", f"{bundle} is not a bundle of this project (see `bundles`)")
+            current = bundles.steward(store, b)
+            in_force = self.project.workstream_state().in_force
+            entry = in_force.get(to)
+            if entry is None:
+                known = ", ".join(f"{w} ({e['name']})" for w, e in in_force.items()) or "none"
+                raise EngineError("handover.invalid", f"there is no body of work {to!r} to hand {b.id} to (recorded: {known}); "
+                                                      "the owner sets one with `workstream set`")
+            if to == current:
+                raise EngineError("handover.invalid", f"{entry['name']} ({to}) already keeps {b.id}")
+            g = bundles.holder(store, b)
+            if g is not None:
+                raise EngineError("handover.grant_held", f"run {g['run']} holds the write grant on {b.id} (since {g['since']}); it finishes "
+                                                         "first, or the owner releases or revokes the grant, before the bundle changes hands")
+            waiting = [r["ref"] for r in bundles.recoveries(store) if r["bundle"] == b.id]
+            if waiting:
+                raise EngineError("handover.recovery_pending", f"recovered edits of {b.id} wait for the owner ({', '.join(waiting)}); "
+                                                               "discard or restore them (`recovery`) before the bundle changes hands")
+            loaded = self.project.recipe(entry["recipe"])
+            r = loaded.recipe.with_records(workstreams.active_records(loaded.recipe, entry))
+            variables = {"paths": workstreams.paths_for(self.project.config.paths, entry), "project": self.project.config.project}
+            keeps = [o.role for o in r.bundle_outputs() if bundles.norm(documents.standing_path(r, o, variables, self.project.root) or "") == bundles.norm(b.path)]
+            if not keeps:
+                raise EngineError("handover.invalid", f"{entry['name']} ({to}) keeps no bundle at {b.path}/: its process must keep a bundle "
+                                                      "record whose path is that folder (`workstream set --record ... --path ...`) first")
+            plog = store.project_log()
+            decision_id = f"d{len(plog.events()) + 1}"
+            plog.append("human_decision", actor="human", data={
+                "kind": "handover", "decision": "handover", "bundle": b.id, "from": current, "to": to, "note": note,
+                "decision_id": decision_id, "recorded_by": self.director.actor})
+            plog.append("bundle_handed_over", actor="human", data={"bundle": b.id, "path": b.path, "from": current, "to": to,
+                                                                   "role": keeps[0], "decision_id": decision_id})
+        out: dict[str, Any] = {"bundle": b.id, "from": current, "to": to, "decision_id": decision_id}
+        previous = in_force.get(current)
+        if previous is not None:  # B6: nothing changes in the previous steward; the Director offers what may
+            out["previous_keeps"] = {"workstream": current, "name": previous["name"],
+                                     "notice": f"{previous['name']} still lists {b.id} as a record it keeps; its runs can no longer write it. "
+                                               "Switch the record off there, or have it read the bundle instead (`workstream set`)"}
+        cp = self._project_checkpoint(f"handed {b.id} to {to}")
+        if cp is not None:
+            out["checkpoint"] = cp.as_dict()
+        return out
 
     def attest(self, path: str, note: str) -> dict[str, Any]:
         """The owner's attestation of a project file (their words in ``note``): recorded with its hash, kept
@@ -6643,6 +6951,8 @@ class Api:
             variables = {"paths": workstreams.paths_for(self.project.config.paths, entry), "project": self.project.config.project}
             out = {}
             for o in r.standing_outputs():
+                if o.bundle:  # a bundle has one history whoever keeps it, written only by its steward (§8.9): shared by handover
+                    continue
                 p = documents.standing_path(r, o, variables, self.project.root)
                 if p is not None:
                     out[o.role] = p

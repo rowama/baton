@@ -184,11 +184,12 @@ def listing(store: Any, names: dict[str, str] | None = None) -> list[dict[str, A
     out = []
     for b in sorted(register(store).values(), key=lambda x: x.id):
         acc = b.accepted
-        steward: dict[str, Any] = {"workstream": b.steward}
-        if names and b.steward in names:
-            steward["name"] = names[b.steward]
+        sid = steward(store, b)
+        steward_out: dict[str, Any] = {"workstream": sid}
+        if names and sid in names:
+            steward_out["name"] = names[sid]
         out.append({
-            "id": b.id, "path": b.path, "role": b.role, "steward": steward, "versions": len(b.versions),
+            "id": b.id, "path": b.path, "role": b.role, "steward": steward_out, "versions": len(b.versions),
             "accepted": ({k: acc[k] for k in ("version", "tree", "commit", "run", "step", "at")} if acc else None),
             "state": state(root, b),
         })
@@ -414,9 +415,16 @@ def recovery_refs(root: Path) -> dict[str, str]:
     return {k: v for k, v in local_refs(root).items() if k.startswith(RECOVERY_PREFIX + "/")}
 
 
+def handovers(store: Any) -> list[Any]:
+    """Every ``bundle_handed_over`` in the project log, oldest first."""
+    plog = store.project_log()
+    return [e for e in plog.events() if e.type == "bundle_handed_over"] if plog.path.is_file() else []
+
+
 def steward(store: Any, b: Bundle) -> str:
-    """The bundle's steward workstream now (its establishing workstream until a handover)."""
-    return b.steward
+    """The bundle's steward workstream now: its establishing workstream, or the latest handover's (criterion 6)."""
+    last = next((e for e in reversed(handovers(store)) if e.data.get("bundle") == b.id), None)
+    return last.data["to"] if last is not None else b.steward
 
 
 def edited_message(b: Bundle, edited: dict[str, str | None]) -> str:
@@ -439,3 +447,89 @@ def holder(store: Any, b: Bundle) -> dict[str, Any] | None:
             if ev.data.get("grant") and norm(ev.data.get("path") or "") == norm(b.path):
                 return {"run": rid, "step": ev.step_path, "since": ev.ts, "seq": ev.seq, "role": role}
     return None
+
+
+# ---------------------------------------------------------------------------
+# Revocation and recovered edits (criteria 7-9; Decision 0210, Q1 and Q5)
+# ---------------------------------------------------------------------------
+
+
+def _run_events(store: Any) -> list[tuple[str, Any]]:
+    out = []
+    for rid in store.run_ids():
+        try:
+            out += [(rid, e) for e in store.run(rid).events()]
+        except Exception:  # expected: an unreadable run log contributes nothing; its own commands report it
+            continue
+    return out
+
+
+def _project_events(store: Any) -> list[Any]:
+    plog = store.project_log()
+    return plog.events() if plog.path.is_file() else []
+
+
+def successor_of(store: Any, b: Bundle) -> dict[str, Any] | None:
+    """The latest revocation of the bundle's grant that no later grant has taken over: ``{run, attempt, decision_id}``,
+    recorded on the next grant (criterion 8), or None."""
+    revoked, taken = [], set()
+    for rid, e in _run_events(store):
+        if e.type == "grant_revoked" and e.data.get("bundle") == b.id:
+            revoked.append((e.ts, {"run": rid, "attempt": e.data.get("attempt"), "decision_id": e.data.get("decision_id")}))
+        elif e.type == "role_lease_acquired" and e.data.get("grant") and e.data.get("successor_of"):
+            s = e.data["successor_of"]
+            taken.add((s.get("run"), s.get("decision_id")))
+    for _, r in sorted(revoked, key=lambda x: x[0], reverse=True):
+        return None if (r["run"], r["decision_id"]) in taken else r
+    return None
+
+
+def recoveries(store: Any) -> list[dict[str, Any]]:
+    """Recovered edits that still wait for the owner: each ``bundle_recovered`` whose ref is still there and has not been
+    disposed of (``recovery_disposed`` in the project log). Newest last."""
+    root = Path(store.root)
+    refs = recovery_refs(root)
+    disposed = {e.data.get("ref"): e for e in _project_events(store) if e.type == "recovery_disposed"}
+    out: dict[str, dict[str, Any]] = {}
+    for rid, e in _run_events(store):
+        if e.type != "bundle_recovered":
+            continue
+        ref = e.data.get("ref")
+        if ref not in refs or ref in disposed or refs[ref] != e.data.get("commit"):
+            continue
+        out[ref] = {"ref": ref, "bundle": e.data.get("bundle"), "run": rid, "step": e.step_path, "attempt": e.attempt,
+                    "commit": e.data.get("commit"), "files": e.data.get("files") or [], "cause": e.data.get("cause"), "at": e.ts}
+    return sorted(out.values(), key=lambda r: r["at"])
+
+
+def restore_pending(store: Any, b: Bundle) -> dict[str, Any] | None:
+    """A recovery the owner put back into the bundle for its next grant to start from (``recovery_disposed {decision:
+    restore}``), until a grant records ``restored_from`` it; its edits are not edits outside a grant meanwhile."""
+    restores = [e for e in _project_events(store) if e.type == "recovery_disposed" and e.data.get("decision") == "restore"
+                and e.data.get("bundle") == b.id]
+    if not restores:
+        return None
+    last = restores[-1]
+    for _, e in _run_events(store):
+        if e.type == "role_lease_acquired" and e.data.get("restored_from") == last.data.get("ref") and e.ts >= last.ts:
+            return None
+    return {"ref": last.data["ref"], "commit": last.data.get("commit"), "decision_id": last.data.get("decision_id")}
+
+
+def recovered_files(root: Path, b: Bundle, commit: str) -> dict[str, str | None]:
+    """The bundle's files as a recovery commit holds them, where they differ from the accepted version: path -> blob, or
+    None when the recovery has it deleted."""
+    acc = b.accepted
+    if acc is None:
+        return {}
+    d = norm(b.path)
+    names = _git(root, "diff", "--relative", "--name-only", "--no-renames", "-z", acc["commit"], commit, "--", f"./{d}").stdout.split("\0")
+    out: dict[str, str | None] = {}
+    for p in sorted(x for x in names if x):
+        line = _git(root, "ls-tree", commit, "--", p).stdout.strip()
+        out[p] = line.split()[2] if line else None
+    return out
+
+
+def delete_ref(root: Path, ref: str) -> None:
+    gitops.git(root, "update-ref", "-d", ref)

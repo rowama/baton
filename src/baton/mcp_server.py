@@ -412,6 +412,23 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         return t.call(lambda api: api.bundles())
 
     @tool
+    def grant(bundle: str, action: str, note: str, stopped: bool = False) -> dict[str, Any]:
+        """The owner's choice about a bundle's write grant: resume, recover (keep its edits under a recovery ref) or
+        revoke (only when the writer has exited, or the owner confirms it stopped: stopped=true). Owner-approved."""
+        return t.call(lambda api: api.grant(bundle, action, note, stopped=stopped))
+
+    @tool
+    def recovery(ref: str, action: str, note: str) -> dict[str, Any]:
+        """Dispose of recovered edits to a bundle: discard, or restore them for the steward's next grant. Owner-approved."""
+        return t.call(lambda api: api.recovery(ref, action, note))
+
+    @tool
+    def handover(bundle: str, to: str, note: str) -> dict[str, Any]:
+        """Hand a bundle's stewardship to another workstream, with the owner's words (owner-approved). Refused while a
+        run holds its write grant; afterwards the previous steward's runs cannot write it."""
+        return t.call(lambda api: api.handover(bundle, to, note))
+
+    @tool
     def attest(path: str, note: str) -> dict[str, Any]:
         """Record the owner's attestation of a project file (note = their words) so processes can build on it."""
         return t.call(lambda api: api.attest(path, note))

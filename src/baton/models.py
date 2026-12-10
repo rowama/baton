@@ -1001,7 +1001,7 @@ EVENT_TYPES_BY_AREA: dict[str, tuple[str, ...]] = {
         "step_ready", "dispatch_queued", "dispatch_dequeued", "worker_selected", "packet_built", "dispatched", "step_running",
         "result_submitted", "verification_started", "result_rejected", "gate_passed",
         "gate_failed", "human_gate_opened", "step_passed", "step_escalated", "step_abandoned",
-        "step_timed_out", "attempt_orphaned", "failure_classified", "deadline_extended",
+        "step_timed_out", "attempt_orphaned", "attempt_revoked", "failure_classified", "deadline_extended",
     ),
     "tailoring": ("complexity_set", "step_skipped", "step_unskipped", "retriage_requested", "retriage_applied", "rating_signal_recorded"),
     "waits": ("wait_started", "wait_met", "wait_expired"),
@@ -1012,7 +1012,8 @@ EVENT_TYPES_BY_AREA: dict[str, tuple[str, ...]] = {
     "human": ("human_decision", "human_revision_ingested"),
     "project_documents": ("project_input_bound",),
     "deliverables": ("artifact_published", "drift_detected", "output_unchanged", "output_held", "role_lease_acquired", "role_lease_released",
-                     "waiting_on_lease", "bundle_established", "bundle_accepted", "bundle_recovered"),
+                     "waiting_on_lease", "bundle_established", "bundle_accepted", "bundle_recovered",
+                     "grant_revoked"),
     "assessment": ("trial_failed", "model_standing_changed", "shadow_dispatched", "shadow_result"),
     "adoption": ("situation_detected", "research_recorded", "step_imported", "baseline_established"),
     "framing": ("framing_selected", "framing_started_later"),
@@ -1024,7 +1025,7 @@ EVENT_TYPES_BY_AREA: dict[str, tuple[str, ...]] = {
     "project_log": (
         "platform_fact_recorded", "platform_incident_opened", "platform_incident_resolved",
         "process_feedback", "step_skip_recorded", "note_recorded", "capability_observed", "document_attested",
-        "policy_changed", "workstream_set",
+        "policy_changed", "workstream_set", "bundle_handed_over", "recovery_disposed",
     ),
 }
 EVENT_TYPES: frozenset[str] = frozenset(t for ts in EVENT_TYPES_BY_AREA.values() for t in ts)

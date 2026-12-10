@@ -342,3 +342,32 @@ Request and Design approved by the owner on 2026-12-10, with B1 to B8 accepted a
   - a publication inside a bundle and an attestation of a file in one, both refused.
 
   Design: §8.9 (*Bundles: one steward, short write grants*), §8.2, §9.1 (`bundle`), §10.4 (*a document inside a bundle*), §13.1 (`decide bundle:`). Manual: `user/check-on-your-work.md#bundles`, `admin/director-commands.md#bundles`. Departure: the grant check happens at the first write step's dispatch, and `start` checks the steward too (both as designed). `bundle.no_grant` and `bundle.base_moved` have no API test yet; Slice 5's revocation exercises them.
+
+### Slice 4: handover
+
+- **Summary:** `engine.Api.handover(bundle, to, note)`, plus CLI `handover <bundle> --to <id> --note …` and MCP `handover`. It records `human_decision {kind: handover}` and `bundle_handed_over {bundle, path, from, to, role, decision_id}` in the project log (a project-log event type), then a project checkpoint. Refusals: `handover.note_required`, `handover.invalid` (no such bundle, an unknown target, the steward already, or a target with no bundle record at the folder) and `handover.grant_held`. The result's `previous_keeps` is the notice for B6; the previous workstream's configuration is untouched. `bundles.steward` reads the latest handover, and `bundles()` and every steward check follow it. Intake also refuses `bundle.not_steward` when the bundle was established or handed over while the run held its grant. Bundle records are left out of `workstream.path_shared`, so a handover's target can keep the same folder. The director skill (§13.3, mirrored in `skills/baton-director/SKILL.md`) gains *Sets of files kept together*.
+
+  Tests in `tests/test_bundles.py`: refusals for an unknown target, the current steward and a held grant. The handover is then recorded with the owner's words and the steward shown by name, with the previous workstream untouched. The previous steward is refused at `start`, and the new steward writes version 2.
+
+  Design: §8.9, §8.2, §10.4 (*One history per workstream*, the bundle exception), §13.1 (`handover`), §13.3. Manual: `admin/director-commands.md#bundles`, `user/check-on-your-work.md#bundles`, the generated `reference/commands.md`. Deferred to Slice 5: `handover.recovery_pending`, which needs a way to dispose of recovered edits first.
+
+### Slice 5: stalled writers and recovery
+
+- **Summary:** `engine.Api`:
+  - `_grant_block`: the grant block (criterion 7). `writer` comes from the running marker (`supervisor.liveness`): `running`, `exited`, or `unknown` for a manual worker or another host's marker. `last_activity` is the latest of the run's last event, the heartbeat and the worker log's mtime. `stalled` is an exited writer with an open attempt, or an age past the effort band (B8).
+  - The block appears in `bundles()` (`grant`, `recovery`, `restore_pending`), `status` (`grants`), `board` (`grants`) and `doctor` (`grants_stalled`, `recovery_pending`, warnings).
+  - `grant(bundle, resume|recover|revoke, note, stopped)` (criterion 8). The evidence rule refuses `grant.writer_running` and `grant.writer_unknown`. Revoke runs the recovery ref, restore, `grant_revoked`, `role_lease_released {cause: revoked}`, the workspace release, and `attempt_revoked` followed by `step_ready {not_counted, after: revoked}`.
+  - `recovery(ref, discard|restore, note)` writes `recovery_disposed` to the project log.
+  - `handover` refuses `handover.recovery_pending`.
+  - `revoked_return` (criterion 9): `submit` answers `outcome: refused, code: bundle.grant_revoked`, and a supervisor's late completion goes the same way. The edits are kept under `<ref>-returned`, and nothing is accepted.
+
+  `bundles.py`: `successor_of`, `recoveries`, `restore_pending`, `recovered_files` and `delete_ref`. `handoff.acquire` records `successor_of` and `restored_from`, and a pending restore is not treated as edits outside a grant (`_check_grants`, `_bundle_dispatch_problem`, `_bundle_pending`). `state.py`: `attempt_revoked` (from `dispatched`, `running` or `waiting` to `orphaned`). New event types: `attempt_revoked`, `grant_revoked`, and `recovery_disposed` (project log). CLI `grant` and `recovery`; MCP `grant` and `recovery`.
+
+  Tests in `tests/test_bundles.py`:
+  - the grant block, with a stall from time alone that changes nothing;
+  - recover, then revoke with the owner's `--stopped`: the step is ready again without counting the attempt, the bundle is restored, the returning writer is refused with its edits kept, the late edits are set aside by the owner, and the next grant records `successor_of`;
+  - `handover.recovery_pending`, a restore that the next grant starts from (`restored_from`), and a discard that deletes the ref.
+
+  Design: §8.2, §8.7 (*A stalled write grant*), §8.9 (*Revoking and reassigning*), §13.1 (`grant`, `recovery`, `bundles()`), §13.3, §15.2. Manual: `admin/director-commands.md#bundles`, `user/check-on-your-work.md#bundles`, `reference/commands.md`.
+
+  Departure: Slices 4 and 5 are one commit. Slice 4 was built and quick-gated, but it waited on Slice 3's full run, which was re-run after an unrelated flaky failure (`test_harness_tools.py::test_a_denied_tool_reroutes_without_spending_an_attempt`, which also failed on three earlier commits and passes on its own), and Slice 5's edits went into the same files meanwhile. The `writer: exited` path, a supervised worker that died, has no API test here; Slice 7's interrupted-writer trial covers it with real processes.

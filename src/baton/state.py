@@ -96,6 +96,9 @@ TRANSITIONS: Mapping[str, Mapping[str, str]] = {
     "step_passed": {"verifying": "passed", "stale": "passed"},  # stale: confirmed by decision
     "step_timed_out": {"running": "timed_out"},
     "attempt_orphaned": {"dispatched": "orphaned", "running": "orphaned"},
+    # the owner revoked the run's write grant on a bundle while this attempt was open (§8.9): it ends as lost, then
+    # step_ready {not_counted} makes it ready again without spending an attempt
+    "attempt_revoked": {"dispatched": "orphaned", "running": "orphaned", "waiting": "orphaned"},
     "step_escalated": {
         "ready": "escalated",  # no eligible worker (§8.4)
         "verifying": "escalated",
@@ -146,6 +149,7 @@ ATTEMPT_CURRENT = frozenset(
         "step_passed",
         "step_timed_out",
         "attempt_orphaned",
+        "attempt_revoked",
         "failure_classified",
         "step_escalated",
         "deadline_extended",

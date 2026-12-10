@@ -311,6 +311,20 @@ Explained in the manual: [Start with a goal](user.start-with-a-goal#here-now).
 | `--note <str>` | The owner's goal, in their own words (recorded verbatim). |
 | `--json` | Machine-readable output. |
 
+## baton grant {#baton-grant}
+
+The owner's choice about the job writing a bundle (owner-approved): resume, recover its edits, or revoke.
+
+Explained in the manual: [The commands an assistant uses](admin.director-commands#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `bundle <str>` | The bundle, by id or folder (see baton bundles). |
+| `action <str>` | resume (the job keeps writing), recover (keep its edits aside) or revoke. |
+| `--note <str>` | The owner's words, recorded verbatim. |
+| `--stopped` | The owner confirms the writer has stopped (needed to revoke when Baton cannot tell). |
+| `--json` | Machine-readable output. |
+
 ## baton guides {#baton-guides}
 
 Guidance documents a quick run follows: shipped and the project's own.
@@ -342,6 +356,19 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 | Argument or option | What it does |
 |---|---|
 | `guide_id <str>` | A shipped guide's id, as `baton guides` lists it. |
+| `--note <str>` | The owner's words, recorded verbatim. |
+| `--json` | Machine-readable output. |
+
+## baton handover {#baton-handover}
+
+Hand a bundle to another body of work (owner-approved): only its jobs write it from now on.
+
+Explained in the manual: [The commands an assistant uses](admin.director-commands#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `bundle <str>` | The bundle, by id or folder (see baton bundles). |
+| `--to <str>` | The body of work that keeps it from now on. |
 | `--note <str>` | The owner's words, recorded verbatim. |
 | `--json` | Machine-readable output. |
 
@@ -706,6 +733,19 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 |---|---|
 | `run <str>` | Run id. |
 | `step <str>` | Step path. |
+| `--json` | Machine-readable output. |
+
+## baton recovery {#baton-recovery}
+
+Dispose of recovered edits to a bundle (owner-approved): discard them, or restore them for the next job.
+
+Explained in the manual: [The commands an assistant uses](admin.director-commands#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `ref <str>` | Recovered edits, as `baton bundles` lists them (refs/baton/recovery/...). |
+| `action <str>` | discard, or restore (put them back for the next job that writes the bundle). |
+| `--note <str>` | The owner's words, recorded verbatim. |
 | `--json` | Machine-readable output. |
 
 ## baton release-lease {#baton-release-lease}

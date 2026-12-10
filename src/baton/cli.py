@@ -1264,7 +1264,18 @@ def _bundle_line(b: dict) -> str:
     who = b["steward"].get("name") or b["steward"]["workstream"]
     acc = b.get("accepted")
     ver = f"version {acc['version']} (tree {acc['tree'][:12]}, commit {acc['commit'][:12]})" if acc else "no version yet"
-    return f"{b['id']}: {b['path']}/, kept by {who}; {ver}; {b['state']}"
+    lines = [f"{b['id']}: {b['path']}/, kept by {who}; {ver}; {b['state']}"]
+    g = b.get("grant")
+    if g:
+        h = g["holder"]
+        at = f"{h['step']} attempt {h['attempt']}" if h.get("attempt") else h["step"]
+        lines.append(f"  being written by run {h['run']} ({at}) since {g['since']}; writer {g['writer']}, last active {g['last_activity']}, "
+                     f"{len(g['edits_since_accepted'])} file(s) edited" + ("; STALLED: the owner decides (baton grant ...)" if g["stalled"] else ""))
+    for r in b.get("recovery") or []:
+        lines.append(f"  recovered edits {r['ref']} ({r['cause']}, {len(r['files'])} file(s)): baton recovery <ref> discard|restore")
+    if b.get("restore_pending"):
+        lines.append(f"  holds the edits put back from {b['restore_pending']}; the next job that writes starts from them")
+    return "\n".join(lines)
 
 
 @app.command()
@@ -1272,6 +1283,45 @@ def bundles(as_json: JsonOpt = False) -> None:
     """The project's bundles: sets of files accepted together, who keeps each, and its accepted version."""
     out = _call(as_json, lambda: _api().bundles())
     _done(out, as_json, "\n".join(_bundle_line(b) for b in out["bundles"]) or "No bundles yet.")
+
+
+@app.command()
+def grant(
+    bundle: Annotated[str, typer.Argument(help="The bundle, by id or folder (see baton bundles).")],
+    action: Annotated[str, typer.Argument(help="resume (the job keeps writing), recover (keep its edits aside) or revoke.")],
+    note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
+    stopped: Annotated[bool, typer.Option("--stopped", help="The owner confirms the writer has stopped (needed to revoke when Baton cannot tell).")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """The owner's choice about the job writing a bundle (owner-approved): resume, recover its edits, or revoke."""
+    out = _call(as_json, lambda: _api().grant(bundle, action, note, stopped=stopped))
+    extra = f"; edits kept under {out['recovery_ref']}" if out.get("recovery_ref") else ""
+    _done(out, as_json, f"{action.capitalize()}: the grant on {out['bundle']} held by run {out['run_id']} ({out['decision_id']}){extra}.")
+
+
+@app.command()
+def recovery(
+    ref: Annotated[str, typer.Argument(help="Recovered edits, as `baton bundles` lists them (refs/baton/recovery/...).")],
+    action: Annotated[str, typer.Argument(help="discard, or restore (put them back for the next job that writes the bundle).")],
+    note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Dispose of recovered edits to a bundle (owner-approved): discard them, or restore them for the next job."""
+    out = _call(as_json, lambda: _api().recovery(ref, action, note))
+    _done(out, as_json, f"{action.capitalize()}d {out['ref']} ({out['decision_id']}).")
+
+
+@app.command()
+def handover(
+    bundle: Annotated[str, typer.Argument(help="The bundle, by id or folder (see baton bundles).")],
+    to: Annotated[str, typer.Option("--to", help="The body of work that keeps it from now on.")],
+    note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Hand a bundle to another body of work (owner-approved): only its jobs write it from now on."""
+    out = _call(as_json, lambda: _api().handover(bundle, to, note))
+    extra = f"\n{out['previous_keeps']['notice']}" if out.get("previous_keeps") else ""
+    _done(out, as_json, f"Handed {out['bundle']} from {out['from']} to {out['to']} ({out['decision_id']}).{extra}")
 
 
 @app.command()

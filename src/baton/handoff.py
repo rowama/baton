@@ -306,6 +306,10 @@ def acquire(ctx: RunContext, step_path: str) -> list[dict[str, Any]]:
 
             b = bundles.by_path(bundles.register(ctx.store), target) if target else None
             data.update(grant=True, **({"bundle": b.id, "version": len(b.versions)} if b is not None else {}))
+            if b is not None and (succ := bundles.successor_of(ctx.store, b)) is not None:  # the first grant after a revoke
+                data["successor_of"] = succ
+            if b is not None and (rp := bundles.restore_pending(ctx.store, b)) is not None:  # starts from recovered edits
+                data["restored_from"] = rp["ref"]
         if m is not None:  # the record moved on since this run bound it: this run starts from the newer version
             data.update(current_version=m["current_version"], current_sha256=m["current_sha256"])
         ctx.log.append("role_lease_acquired", step_path=step_path, data=data)
@@ -339,7 +343,7 @@ def _check_grants(ctx: RunContext, roles: list[str]) -> None:
                                                     "its steward's runs write it. The owner may hand it over (`handover`), or this work "
                                                     "can read it instead")
         edited = bundles.drift(project_root(ctx), b)
-        if edited:
+        if edited and bundles.restore_pending(ctx.store, b) is None:  # put back by the owner for this grant to start from
             raise EngineError("dispatch.bundle_edited", bundles.edited_message(b, edited))
 
 
@@ -414,6 +418,10 @@ def intake_problems(ctx: RunContext, step: Any, step_path: str, artifacts: dict[
                                     "accept a version of it")
                     continue
                 b = bundles.by_path(bundles.register(ctx.store), target)
+                if b is not None and bundles.steward(ctx.store, b) != run_workstream(ctx):  # established or handed over meanwhile
+                    problems.append(f"bundle.not_steward: bundle {b.id} is kept by {bundles.steward(ctx.store, b)}, not this run's body of "
+                                    "work, so this run cannot accept a version of it")
+                    continue
                 if b is not None and grant.data.get("version") is not None and len(b.versions) != grant.data["version"]:
                     problems.append(f"bundle.base_moved: bundle {b.id} was at version {grant.data['version']} when this run's grant "
                                     f"began and is at version {len(b.versions)} now; this run's work is not built on it")

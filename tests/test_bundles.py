@@ -467,3 +467,171 @@ def test_a_document_inside_a_bundle_has_no_producer_of_its_own(tmp_path):
     with pytest.raises(EngineError) as e:
         api.attest("book/ch1.md", "This chapter is good.")
     assert e.value.code == "attest.in_bundle"
+
+
+# ---------------------------------------------------------------------------
+# Slice 4: handover (criterion 6; B6)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.slow
+def test_the_owner_hands_a_bundle_to_another_body_of_work(tmp_path):
+    """Criterion 6: recorded with the owner's words; refused while a grant is held; afterwards the previous steward's
+    runs cannot write it, and nothing else changes in that workstream (B6)."""
+    import json
+
+    from baton.packet import EngineError
+
+    api, root = _established(tmp_path)
+    api.workstream_set("editing", NOTE, name="the editing", recipe="book")  # the same folder: a bundle is shared by handover
+    with pytest.raises(EngineError) as e:
+        api.handover("manuscript", "nobody", "Give it away.")
+    assert e.value.code == "handover.invalid"
+    with pytest.raises(EngineError) as e:
+        api.handover("manuscript", "writing", "Keep it.")
+    assert e.value.code == "handover.invalid" and "already keeps" in str(e.value)
+
+    busy = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    api.dispatch(busy, "write", "owner")  # holds the grant
+    with pytest.raises(EngineError) as e:
+        api.handover("manuscript", "editing", "Editing takes over.")
+    assert e.value.code == "handover.grant_held" and busy in str(e.value)
+    api.abandon(busy, "Not now.")  # its grant goes with it
+
+    out = api.handover("book", "editing", "Editing takes over from concept development.")
+    assert (out["from"], out["to"]) == ("writing", "editing") and out["previous_keeps"]["name"] == "the writing"
+    lines = (root / ".baton" / "project" / "events.jsonl").read_text(encoding="utf-8").splitlines()
+    events = [json.loads(x) for x in lines]
+    (dec,) = [e for e in events if e["type"] == "human_decision" and e["data"]["kind"] == "handover"]
+    assert dec["data"]["note"] == "Editing takes over from concept development."
+    (ho,) = [e for e in events if e["type"] == "bundle_handed_over"]
+    assert ho["data"] == {"bundle": "manuscript", "path": "book", "from": "writing", "to": "editing", "role": "manuscript",
+                          "decision_id": dec["data"]["decision_id"]}
+    assert api.bundles()["bundles"][0]["steward"] == {"workstream": "editing", "name": "the editing"}
+    assert api.workstreams()["workstreams"][1]["records"] == []  # B6: the previous steward's configuration is untouched
+
+    with pytest.raises(EngineError) as e:
+        api.start(None, {"title": "Draft three"}, workstream="writing")
+    assert e.value.code == "bundle.not_steward"
+    ed = api.start(None, {"title": "Edit pass"}, workstream="editing")["run_id"]
+    assert _write(api, root, ed, {"book/ch1.md": "# One, edited\n"})["outcome"] == "passed"
+    assert api.bundles()["bundles"][0]["versions"] == 2
+
+
+# ---------------------------------------------------------------------------
+# Slice 5: stalled writers and recovery (criteria 7, 8, 9; B8)
+# ---------------------------------------------------------------------------
+
+
+def _writing(tmp_path: Path):
+    """An established manuscript, and a second draft's write step under way by hand with an edit not yet handed in."""
+    api, root = _established(tmp_path)
+    w2 = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    api.dispatch(w2, "write", "owner")
+    (root / "book" / "ch2.md").write_text("# Two, half done\n", encoding="utf-8")
+    return api, root, w2
+
+
+@pytest.mark.slow
+def test_a_grant_shows_its_writer_and_stalls_on_the_effort_band_alone(tmp_path):
+    """Criterion 7, B8: the grant block in bundles and status; a stale timestamp marks it stalled and changes nothing."""
+    from datetime import timedelta
+
+    api, root, w2 = _writing(tmp_path)
+    (g,) = [b["grant"] for b in api.bundles()["bundles"]]
+    assert g["holder"]["run"] == w2 and g["holder"]["step"] == "write" and g["holder"]["attempt"] == 1
+    assert g["holder"]["name"] == "the writing" and g["version"] == 1 and g["mode"] == "write"
+    assert g["writer"] == "unknown"  # a person writes it: Baton cannot see whether they stopped
+    assert g["edits_since_accepted"] == ["book/ch2.md"] and g["stalled"] is False
+    assert api.status(w2)["grants"][0]["bundle"] == "manuscript"
+    assert api.board()["runs"][0]["grants"][0]["writer"] == "unknown"
+
+    api._ctx(w2).log.clock.t += timedelta(hours=3)  # past effort M's two hours
+    (g,) = [b["grant"] for b in api.bundles()["bundles"]]
+    assert g["stalled"] is True
+    doc = api.doctor(run_noop=False)
+    assert doc["grants_stalled"][0]["bundle"] == "manuscript" and any("looks stalled" in w for w in doc["warnings"])
+    assert api.status(w2)["state"] == "active" and _events(root, w2, "grant_revoked") == []  # shown, never acted on
+
+
+@pytest.mark.slow
+def test_the_owner_recovers_then_revokes_a_stalled_grant_and_the_old_writer_cannot_publish(tmp_path):
+    """Criteria 8 and 9: recover keeps the edits; revoke needs evidence the writer stopped, keeps the edits, puts the bundle
+    back, frees the grant without spending the attempt; the returning writer is refused; the next grant names what it
+    succeeds."""
+    from baton.packet import EngineError
+    from projectkit import git, packet_dir, write_result
+
+    api, root, w2 = _writing(tmp_path)
+    for action, code in (("revoke", "grant.writer_unknown"), ("pause", "grant.bad_action")):
+        with pytest.raises(EngineError) as e:
+            api.grant("manuscript", action, "Stop it.")
+        assert e.value.code == code
+
+    rec = api.grant("manuscript", "recover", "Let me see what it has so far.")
+    ref = f"refs/baton/recovery/{w2}/1"
+    assert rec["recovery_ref"] == ref and git(root, "show", f"{ref}:book/ch2.md") == "# Two, half done\n"
+    assert (root / "book" / "ch2.md").is_file() and api.bundles()["bundles"][0]["grant"]["holder"]["run"] == w2  # nothing else changed
+    assert api.bundles()["bundles"][0]["recovery"][0]["ref"] == ref
+
+    out = api.grant("manuscript", "revoke", "The writer's laptop died; it has stopped.", stopped=True)
+    (dec,) = [e for e in _events(root, w2, "human_decision") if e["data"].get("kind") == "grant" and e["data"]["decision"] == "revoke"]
+    assert dec["data"]["note"] == "The writer's laptop died; it has stopped." and dec["data"]["stopped"] is True
+    (rv,) = _events(root, w2, "grant_revoked")
+    assert rv["data"]["recovery_ref"] == ref and rv["data"]["attempt"] == 1 and rv["data"]["decision_id"] == out["decision_id"]
+    assert _events(root, w2, "role_lease_released")[-1]["data"]["cause"] == "revoked"
+    assert _events(root, w2, "attempt_revoked")[0]["attempt"] == 1
+    st = api._ctx(w2).log.state().step("write")
+    assert st.state == "ready" and st.attempt - st.budget_base == 0  # not counted
+    assert not (root / "book" / "ch2.md").exists() and api.bundles()["bundles"][0]["grant"] is None
+
+    # the old writer comes back and hands in a result: refused, its edits kept, nothing accepted
+    (root / "book" / "ch2.md").write_text("# Two, finished late\n", encoding="utf-8")
+    write_result(packet_dir(root, w2, "write", 1), {})
+    late = api.submit(w2, "write")
+    assert late["outcome"] == "refused" and late["code"] == "bundle.grant_revoked"
+    assert git(root, "show", f"{ref}-returned:book/ch2.md") == "# Two, finished late\n"
+    assert api.bundles()["bundles"][0]["versions"] == 1 and _events(root, w2, "bundle_accepted") == []
+
+    with pytest.raises(EngineError) as e:  # the late edits are outside any grant now (B4)
+        api.dispatch(w2, "write", "owner")
+    assert e.value.code == "dispatch.bundle_edited"
+    api.decide(w2, "bundle:manuscript", "set_aside", "Not those.")
+    api.dispatch(w2, "write", "owner")  # the grant again, after the revoke
+    (succ,) = [e for e in _events(root, w2, "role_lease_acquired") if "successor_of" in e["data"]]
+    assert succ["data"]["successor_of"] == {"run": w2, "attempt": 1, "decision_id": out["decision_id"]}
+    assert api._ctx(w2).log.state().step("write").attempt == 2
+
+
+@pytest.mark.slow
+def test_recovered_edits_are_discarded_or_put_back_for_the_next_grant(tmp_path):
+    """Recovery refs are listed until the owner disposes of them; restore only while no grant is held, and the next grant
+    starts from the edits put back (``restored_from``)."""
+    from baton.packet import EngineError
+    from projectkit import git
+
+    api, root, w2 = _writing(tmp_path)
+    api.grant("manuscript", "revoke", "It stopped.", stopped=True)
+    ref = f"refs/baton/recovery/{w2}/1"
+    api.workstream_set("editing", NOTE, name="the editing", recipe="book")
+    with pytest.raises(EngineError) as e:
+        api.handover("manuscript", "editing", "Editing takes over.")
+    assert e.value.code == "handover.recovery_pending" and ref in str(e.value)
+
+    out = api.recovery(ref, "restore", "Keep going from where it got to.")
+    assert out["written"] == ["book/ch2.md"] and (root / "book" / "ch2.md").read_text(encoding="utf-8") == "# Two, half done\n"
+    assert api.bundles()["bundles"][0]["recovery"] == [] and api.bundles()["bundles"][0]["restore_pending"] == ref
+    assert api.status(w2)["pending_decisions"] == [] or all(d["kind"] != "bundle_edited" for d in api.status(w2)["pending_decisions"])
+    api.dispatch(w2, "write", "owner")  # not refused: the owner put these edits back
+    grant = _events(root, w2, "role_lease_acquired")[-1]["data"]
+    assert grant["restored_from"] == ref and "successor_of" in grant
+    with pytest.raises(EngineError) as e:
+        api.recovery(ref, "discard", "Done with it.")
+    assert e.value.code == "recovery.unknown"  # already disposed of
+
+    api.grant("manuscript", "revoke", "Stopped again.", stopped=True)
+    ref2 = f"refs/baton/recovery/{w2}/2"
+    api.recovery(ref2, "discard", "Throw that away.")
+    assert ref2 not in git(root, "for-each-ref", "--format=%(refname)", "refs/baton/recovery")
+    assert api.bundles()["bundles"][0]["recovery"] == []
+    api.handover("manuscript", "editing", "Editing takes over.")  # nothing waits now
