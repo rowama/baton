@@ -25,6 +25,7 @@ from jsonschema import Draft202012Validator
 
 from . import diag, tailoring
 from .packet import EngineError
+from .models import role_listing as _role_listing
 
 FRAME_RECIPE = "baton-frame@2"  # new framing runs; a run started on baton-frame@1 keeps it
 FRAME_STEP = "frame"
@@ -103,7 +104,7 @@ def _summary(loaded: Any, vendored: bool, with_scope: bool = False, with_axes: b
         if mark_retired and r.retired is not None:  # never proposed: its replacement is (§5.3; Decision 0173)
             out["retired"] = {"replaced_by": r.retired.replaced_by, "note": f"Retired: propose {r.retired.replaced_by} instead."}
         if r.project_inputs:  # and the project documents it can build on, by role (Decisions 0142, 0148)
-            out["project_inputs"] = [p.model_dump(mode="json", exclude_none=True) for p in r.project_inputs]
+            out["project_inputs"] = [_role_listing(p) for p in r.project_inputs]
         if with_outputs and r.continuity is not None:  # what it hands on (§5.2; Decision 0195)
             out["continuity"] = r.continuity
         if with_outputs and r.project_outputs:
@@ -328,7 +329,7 @@ def _check_bind(project: Any, loaded: Any, bind: dict[str, list[str]]) -> tuple[
     out = []
     for role, paths in bind.items():
         try:
-            out.append(check_binding(project.store, loaded.recipe, role, list(paths)))
+            out.append(check_binding(project.store, loaded.recipe, role, list(paths), loaded.recipe.intrinsic_roles()))
         except EngineError as e:
             return [], f"the proposed document for {role} ({', '.join(paths)}) cannot be used: {e}"
     return out, None

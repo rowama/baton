@@ -205,7 +205,8 @@ def media_fits(want: str | None, have: str | None) -> bool:
     return have == want
 
 
-def check_binding(store: Store, recipe: Any, role_name: str, raw_paths: list[str]) -> tuple[Any, list[dict[str, Any]]]:
+def check_binding(store: Store, recipe: Any, role_name: str, raw_paths: list[str],
+                  active: set[str] | None = None) -> tuple[Any, list[dict[str, Any]]]:
     """The role and the documents to bind to it, with their living bytes, or ``EngineError``. Writes nothing.
 
     Each path must be a project document whose file exists now (the binding takes
@@ -216,6 +217,9 @@ def check_binding(store: Store, recipe: Any, role_name: str, raw_paths: list[str
     if role is None:
         declared = ", ".join(r.role for r in recipe.project_inputs) or "none"
         raise EngineError("bind.unknown_role", f"{recipe.ref} declares no project document role {role_name!r} (declared: {declared})")
+    if role.optional and active is not None and role_name not in active:  # never bound or waited on (Decision 0205)
+        raise EngineError("bind.record_inactive", f"{role_name} is an optional record this work does not keep; "
+                          "it is chosen for the body of work, from its next job (§8.6)")
     paths = [project_path(store.root, p) for p in raw_paths]
     if not paths:
         raise EngineError("bind.no_document", f"binding {role_name} needs a project document (see `documents`)")
@@ -314,7 +318,7 @@ def continuity_bindings(store: Store, recipe: Any, variables: dict[str, Any], ow
     """(standing role -> its document entry, standing roles to establish) for a continuing recipe's start (§8.6;
     Decision 0196, Q1): each standing role the owner is not binding at start is bound to its latest accepted version;
     one with no document at its path is to be established by this run."""
-    if recipe.continuity_kind != "continuing":
+    if not recipe.continuing:
         return {}, []
     docs = collect(store)
     bound_now: dict[str, Any] = {}

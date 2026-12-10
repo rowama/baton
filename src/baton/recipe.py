@@ -172,6 +172,7 @@ class _Checker:
         self._check_project_inputs()
         self._check_project_outputs()
         self._check_when_unbound()
+        self._check_records()
         if self.recipe.retired is not None and self.recipe.retired.replaced_by == self.recipe.id:
             self.error("recipe.retired_by_itself", "retired.replaced_by", "a recipe cannot be replaced by itself")
         for node, place in self._walk():
@@ -1230,7 +1231,7 @@ class _Checker:
         r = self.recipe
         outs = r.project_outputs
         _dupes(self, [o.role for o in outs], "project_outputs.duplicate_role", "project_outputs", "role")
-        if outs and r.continuity_kind == "terminal":
+        if outs and r.continuity == "terminal":  # declared so; absent, continuity is derived from the records (Decision 0205)
             self.error("project_outputs.terminal", "project_outputs",
                        "a terminal recipe hands nothing on; declare continuity: feeder or continuing (§5.1)")
         others = sorted(known_recipe_ids() - {r.id}, key=len, reverse=True) if outs else []
@@ -1327,6 +1328,111 @@ class _Checker:
                                    f"{role!r} is not a project_inputs role (declared: {', '.join(sorted(declared)) or 'none'})")
             if node.id == triage and node.when_unbound is not None:
                 self.error("when_unbound.on_triage", f"{node.id}.when_unbound", "the triage step must always run")
+
+    # -- optional records and for: (§5.1, §5.3, §5.5; Decisions 0205, 0208) --------------------------------
+
+    def _record_closure(self, role: str) -> set[str]:
+        """``role`` and every optional record it is active only together with, transitively (``requires``)."""
+        out, todo = set(), [role]
+        while todo:
+            r = todo.pop()
+            if r not in out:
+                out.add(r)
+                todo += self.recipe.record_requires(r)
+        return out
+
+    def _fors(self, node: Node) -> list[list[str]]:
+        """The ``for`` lists that condition a node: its own and its enclosing groups'. It applies when each has an active record."""
+        place = self.places.get(node.id)
+        chain = place.chain if place is not None else ()
+        return [list(n.for_) for n in (*chain, node) if n.for_]
+
+    def _covered(self, reader: list[list[str]], source: list[list[str]]) -> bool:
+        """Whether a node conditioned by ``reader`` applies only where one conditioned by ``source`` does: for each source
+        list, some reader list whose every record brings (itself or through ``requires``) a record of the source list."""
+        return all(any(all(self._record_closure(r) & set(s) for r in rl) for rl in reader) for s in source)
+
+    def _check_records(self) -> None:
+        """Each optional record is self-contained (criterion 6): its input and output agree, its ``requires`` and every
+        ``for`` name optional records, no unconditioned node needs it, and its producer runs whenever it is active."""
+        r = self.recipe
+        optional = r.optional_roles()
+        declared = {p.role for p in r.project_inputs} | {o.role for o in r.project_outputs}
+        for i, o in enumerate(r.project_outputs):
+            inp = r.role(o.role)
+            if inp is not None and inp.optional != o.optional:
+                self.error("records.optional_mismatch", f"project_outputs[{i}].optional",
+                           f"record {o.role!r} is {'optional' if o.optional else 'intrinsic'} as an output but "
+                           f"{'optional' if inp.optional else 'intrinsic'} as an input; mark both the same (§5.1)")
+        entries = [(f"project_inputs[{i}]", p) for i, p in enumerate(r.project_inputs)] + \
+                  [(f"project_outputs[{i}]", o) for i, o in enumerate(r.project_outputs)]
+        for where, e in entries:
+            for req in e.requires:
+                if req not in optional or req == e.role:
+                    self.error("records.requires_unknown", f"{where}.requires",
+                               f"{req!r} is not another optional record (optional: {', '.join(sorted(optional - {e.role})) or 'none'})")
+            if not e.optional and (e.requires or e.default is not None or e.default_reason is not None):
+                self.error("records.requires_unknown" if e.requires else "records.default_not_optional", where,
+                           f"record {e.role!r} is intrinsic (always active); requires, default and default_reason are for an optional record")
+        triage = r.complexity.triage_step if r.complexity else None
+        for node, _place in self._walk():
+            uses = [(self.where(node), node.for_)]
+            if not isinstance(node, Group):
+                uses += [(f"{self.where(node)}.gates[{i}]", g.for_) for i, g in enumerate(node.gates)]
+            for where, roles in uses:
+                for role in roles or []:
+                    if role not in declared:
+                        self.error("for.unknown_role", f"{where}.for",
+                                   f"{role!r} is not a record this recipe declares (declared: {', '.join(sorted(declared)) or 'none'})")
+                    elif role not in optional:
+                        self.error("for.not_optional", f"{where}.for",
+                                   f"{role!r} is intrinsic, always active; for names optional records (mark it optional: true)")
+            if node.id == triage and node.for_ is not None:
+                self.error("for.on_triage", f"{node.id}.for", "the triage step must always run")
+        if not optional:
+            return
+        for node, place in self._walk():
+            if isinstance(node, Group):
+                continue
+            mine = self._fors(node)
+            for inp in node.inputs:
+                if not inp.required:
+                    continue
+                try:
+                    ref = refs.parse(inp.from_)
+                except refs.RefSyntaxError:  # expected: _check_ref already reported the malformed reference
+                    continue
+                if ref.kind == "project":
+                    role = r.role(ref.name or "")
+                    if role is not None and role.optional and role.required and not self._covered(mine, [[role.role]]):
+                        self.error("records.unconditioned_reader", f"{self.where(node)}.inputs.{inp.name}",
+                                   f"{inp.from_!r} is optional record {role.role!r}, which may be inactive; condition this "
+                                   f"step on it (for: [{role.role}]) or make the input required: false")
+                    continue
+                src = self.top.nodes.get(ref.step or "") if ref.kind in (
+                    "step_output", "step_artifact", "group_outputs", "human_revision", "step_approvals", "step_answers") else (
+                    place.scope.nodes.get(ref.step or "") if ref.kind in ("sibling_output", "sibling_artifact") else None)
+                theirs = self._fors(src) if src is not None else []
+                if theirs and not self._covered(mine, theirs):
+                    self.error("records.unconditioned_reader", f"{self.where(node)}.inputs.{inp.name}",
+                               f"{inp.from_!r} comes from {src.id!r}, which runs only for record(s) "
+                               f"{' and '.join(', '.join(f) for f in theirs)}; condition this step the same way or make the input required: false")
+        for i, o in enumerate(r.project_outputs):
+            if not o.optional:
+                continue
+            sid = o.from_.removeprefix("steps.").split(".", 1)[0]
+            node = self.top.nodes.get(sid)
+            if node is None or isinstance(node, Group):
+                continue
+            theirs = self._fors(node)
+            if theirs and not self._covered([[o.role]], theirs):
+                self.error("records.producer_unconditioned", f"project_outputs[{i}].from",
+                           f"step {sid!r} runs only for record(s) {' and '.join(', '.join(f) for f in theirs)}, so it may not run "
+                           f"when {o.role!r} is active; add {o.role!r} to its for")
+            elif not theirs and not o.from_.endswith(".workspace"):
+                self.error("records.producer_unconditioned", f"project_outputs[{i}].from",
+                           f"step {sid!r} produces optional record {o.role!r} but runs for every workstream; condition it "
+                           f"(for: [{o.role}]). Only shared workspace work may produce an optional record unconditioned")
 
     def _check_only_if(self, node: Node, place: _Place) -> None:
         """``only_if`` names one ancestor's output, of a step the owner answers: a person's step or the triage step

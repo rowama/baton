@@ -1,11 +1,11 @@
 ---
 id: 2026-12-workstreams
 title: "A project names its bodies of work as workstreams, and each workstream selects which of its recipe's records it maintains, supplies and reads"
-status: accepted
+status: in-progress
 level: major
 decisions: ["0204", "0205", "0206", "0208", "0211", "0195", "0196", "0142", "0143"]
 touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/versioning.md]
-manual: []
+manual: [admin/recipes-and-vendoring.md]
 ---
 
 # A project names its bodies of work as workstreams, and each workstream selects which of its recipe's records it maintains, supplies and reads
@@ -147,7 +147,7 @@ workstreams:
 - `manual/admin/director-commands.md` and `manual/reference/commands.md`: `workstreams`, `workstream set`, `start --workstream`.
 - `manual/user/check-on-your-work.md`: how status names each body of work and what it keeps, supplies and reads.
 - `manual/user/start-with-a-goal.md`: starting work in an existing body of work.
-- `manual/reference/diagnostics.md`: the new load errors and `workstream.path_shared`.
+- `manual/admin/recipes-and-vendoring.md` lists the new load errors (the diagnostics page lists only the diagnostics channel's codes); `workstream.path_shared` is described with `workstream set`.
 - `manual/anchors.yaml`: new anchors.
 
 ### Decisions
@@ -170,14 +170,14 @@ Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0208)
   - 5: an active record is held to the handoff contract as today (the existing handoff tests pass unchanged).
   - 6: the new load errors (`records.optional_mismatch`, `records.requires_unknown`, `for.unknown_role`, `for.not_optional`, `records.unconditioned_reader`, `records.producer_unconditioned`).
   - Q6: `for:` combines with `applies_to`, `when_unbound` and `only_if` by AND.
-- **Docs:** `design/recipes.md` §5.1, §5.3, §5.5; `design/runtime.md` §8.9 (active records only). **Manual:** `admin/recipes-and-vendoring.md`, `reference/diagnostics.md`.
+- **Docs:** `design/recipes.md` §5.1, §5.3, §5.5; `design/runtime.md` §8.6, §8.9 (active records only). **Manual:** `admin/recipes-and-vendoring.md`.
 - **Effort:** L
 
 ### Slice 2: workstreams in project.yaml, set by owner decision
 
 - **Outcome:** `project.yaml` holds a `workstreams:` block (id, `name`, `recipe` with optional version, `records`, `bind`, `paths`). `baton workstreams` (MCP `workstreams()`) lists each with the decision that set it; `baton workstream set` records `human_decision {kind: workstream}` and `workstream_set` in the project log and rewrites the block, as policy does. A hand edit is reported until confirmed. `set` refuses unknown records, records whose `requires:` is not met, unknown bind roles, and two workstreams resolving one standing path (`workstream.path_shared`, naming both).
 - **Criteria:** 1, 7 (at configuration).
-- **Docs:** `design/layouts.md` §4.3, `design/director-interface.md` §13.1, `design/persistence.md` §10.4 (the refusal). **Manual:** `admin/project-settings.md`, `admin/director-commands.md`, `reference/commands.md`, `reference/diagnostics.md`.
+- **Docs:** `design/layouts.md` §4.3, `design/director-interface.md` §13.1, `design/persistence.md` §10.4 (the refusal). **Manual:** `admin/project-settings.md`, `admin/director-commands.md`, `reference/commands.md`.
 - **Effort:** M
 
 ### Slice 3: each run belongs to one workstream
@@ -202,3 +202,11 @@ Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0208)
 - **Effort:** M
 
 ## Log
+
+### Slice 1: records a recipe offers, and inactive records cost nothing
+
+- **Commit:** `2026-12-workstreams: Slice 1, records a recipe offers, and inactive records cost nothing`
+- **Summary:** `models.py`: `optional`, `default`, `default_reason` and `requires` on `ProjectInput` and `ProjectOutput`; `for` (field `for_`) on steps, groups and gates; `Recipe.optional_roles()`, `intrinsic_roles()`, `record_requires()`, `continuing` (derived: a standing record is declared, or in a run's view active) and `with_records(active)` (the recipe as a run sees it: only its active records' outputs). `recipe.py`: `_check_records` (`records.optional_mismatch`, `records.requires_unknown`, `records.default_not_optional`, `for.unknown_role`, `for.not_optional`, `for.on_triage`, `records.unconditioned_reader` for project roles and for step outputs, `records.producer_unconditioned`); `project_outputs.terminal` only for a declared `continuity: terminal`. `engine.start` records `run_started.records_active` (the intrinsic records, until workstreams select) for a recipe offering an optional record; `RunContext` then sees `with_records(active)`, so continuity binding, establishing, leases, holds, `unchanged` and the close check owe active records only, with no change to `handoff.py`'s rules. `packet.py`: `RunRecord.records_active()`, `for_applies`, and `gate_included`/`exit_criteria` take the active records; `_advance` skips a `for` node (`step_skipped {cause: record_inactive, roles}`), and re-triage, gate runs, waivers and the scratch-copy script gates honor it. `bind` refuses an inactive record (`bind.record_inactive`); `status` marks it `active: false` and never waits on it. The continuity checks in `adopt.py`, `docs.py`, `documents.py` and `handoff.py` use the derived `continuing`. `formats/baton-recipe-1.schema.json` regenerated. Tests: `tests/test_workstreams.py` (loading and the derived properties; today's declarations stay intrinsic; each new load error; a reader covered through `requires`; `for` on triage; AND with `when_unbound` and `applies_to`; a run with its optional records inactive skips their work and check, binds and waits on none though documents exist, refuses binding one, and completes owing nothing). Design: §5.1 (records a recipe offers), §5.3 (load errors), §5.5 (`for`), §8.6 (active records, `records_active`), §8.9 (active records only). Manual: `admin/recipes-and-vendoring.md#optional-records`. One addition to the Design: `for.on_triage` and `records.default_not_optional`, by analogy with `when_unbound.on_triage`. The step-skip event says `cause`, as every other skip does, where the Design said `reason`.
+- **Review:** clean. The full suite was red on the two docs-only commits before this one (`2ba7da3`, `71a4d6f`), both in `test_real_use.py::test_remote_director_completes_a_multi_slice_work_item_across_sessions` ("the work item did not finish"). The two ran at the same time; the test passes on its own with this slice's code (162 s), so it timed out under load and nothing needed fixing.
+- **Accepted:** pending
+

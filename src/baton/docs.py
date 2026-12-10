@@ -503,7 +503,7 @@ def summary(ctx: RunContext, events: list[Event] | None = None) -> str:
 def _handoff_lines(ctx: RunContext, events: list[Event]) -> list[str]:
     """What a continuing run handed to the next (§8.7): each standing record updated or left unchanged, and why."""
     r = ctx.recipe.recipe
-    if r.continuity_kind != "continuing" or not r.standing_outputs():
+    if not r.continuing:
         return []
     from .handoff import is_workspace
 

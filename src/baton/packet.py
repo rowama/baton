@@ -27,6 +27,8 @@ the caller supplies, so the same state and profile give the same hash.
 
 from __future__ import annotations
 
+import dataclasses
+
 import hashlib
 import json
 import os
@@ -103,6 +105,15 @@ class RunContext:
     def record(self) -> RunRecord:
         return RunRecord(self.log.events())
 
+    def __post_init__(self) -> None:
+        # A run sees only its active records (§5.1; Decision 0205): its recipe's inactive optional outputs are dropped
+        # here, once, so the handoff contract (binding, leases, intake, close) never owes them.
+        r = self.recipe.recipe
+        if r.optional_roles() and self.store.run_dir(self.run_id).exists():
+            active = self.record().records_active()
+            if active is not None:
+                self.recipe = dataclasses.replace(self.recipe, recipe=r.with_records(active))
+
 
 class RunRecord:
     """Queries over a run's events. The events are the only source of truth."""
@@ -123,6 +134,13 @@ class RunRecord:
         run that did not record them (its recipe uses no ``when_unbound`` and is not continuing)."""
         roles = self.started.get("roles_unbound")
         return set(roles) - self._baseline_roles() if isinstance(roles, list) else None
+
+    def records_active(self) -> set[str] | None:
+        """The records active in this run, as its start recorded them (§5.1; Decision 0205): its intrinsic records and
+        the optional ones its workstream selected. ``None`` for a run that did not record them (its recipe offers no
+        optional record), where every record is active."""
+        roles = self.started.get("records_active")
+        return set(roles) if isinstance(roles, list) else None
 
     def roles_to_establish(self) -> list[str]:
         """A continuing run's standing roles that had no record at its start, which this run establishes (§8.6); a record
@@ -200,11 +218,19 @@ def revision_of(record: RunRecord, step_path: str) -> tuple[Event, Event] | None
     return None
 
 
-def gate_included(gate: Any, ratings: dict[str, str] | None, unbound: set[str] | None = None) -> bool:
+def gate_included(gate: Any, ratings: dict[str, str] | None, unbound: set[str] | None = None,
+                  active: set[str] | None = None) -> bool:
     """A gate with ``applies_to`` runs only at those ratings (any listed axis matching); before triage sets them, it runs.
-    One with ``when_unbound`` runs only when one of its roles had no document at the run's start (``unbound``), and
-    both must hold (§5.5; Decision 0196, Q2). Where the run's unbound roles are unknown (``None``), it runs."""
-    return when_unbound_applies(gate, unbound) and tailoring.applies(gate.applies_to, ratings)
+    One with ``when_unbound`` runs only when one of its roles had no document at the run's start (``unbound``), one
+    with ``for`` only when one of its records is ``active``, and all must hold (§5.5; Decisions 0196 Q2, 0208 Q6).
+    Where the run's unbound roles or active records are unknown (``None``), that condition holds."""
+    return when_unbound_applies(gate, unbound) and for_applies(gate, active) and tailoring.applies(gate.applies_to, ratings)
+
+
+def for_applies(node: Any, active: set[str] | None) -> bool:
+    """Whether a step, group or gate's ``for`` lets it apply: absent, or one of its records active in the run (§5.5)."""
+    roles = getattr(node, "for_", None)
+    return roles is None or active is None or bool(set(roles) & active)
 
 
 def when_unbound_applies(node: Any, unbound: set[str] | None) -> bool:
@@ -565,7 +591,8 @@ def _handoff_exit(ctx: RunContext, step: Step, step_path: str) -> list[str]:
     return exit_lines(ctx, step, step_path)
 
 
-def exit_criteria(step: Step, level: dict[str, str] | None, unbound: set[str] | None = None) -> list[str]:
+def exit_criteria(step: Step, level: dict[str, str] | None, unbound: set[str] | None = None,
+                  active: set[str] | None = None) -> list[str]:
     """What "done" means for this step, rendered from its output contract and gates."""
     out = ["Write result/result.json (status, output, artifacts), echoing packet_sha256 from manifest.json."]
     if step.output_schema:
@@ -575,7 +602,7 @@ def exit_criteria(step: Step, level: dict[str, str] | None, unbound: set[str] | 
             mt = f" ({a.media_type})" if a.media_type else ""
             out.append(f"Artifact `{a.name}`{mt} is written under result/artifacts/ and listed in `artifacts`.")
     for g in step.gates:
-        if not gate_included(g, level, unbound):
+        if not gate_included(g, level, unbound, active):
             continue
         adv = " (advisory)" if g.advisory else ""
         if isinstance(g, ScriptGate):
@@ -1235,7 +1262,7 @@ def build_packet(
         "effort": effort or node.effort,
         "deadline": deadline,
         "workspace": node.workspace,
-        "exit_criteria": exit_criteria(node, level, record.unbound_roles()) + _handoff_exit(ctx, node, step_path),
+        "exit_criteria": exit_criteria(node, level, record.unbound_roles(), record.records_active()) + _handoff_exit(ctx, node, step_path),
         **({"ratings": level} if tailoring.is_multi(loaded.recipe.complexity) else {}),  # one axis: unchanged packets
         **({"roles_to_establish": record.roles_to_establish()} if record.roles_to_establish() else {}),  # only then (§7.1)
         **({"reconcile": reconcile} if reconcile else {}),  # only then (§7.1)

@@ -160,9 +160,42 @@ project_outputs:
 
 - a record that names no top-level step, names an artifact the step doesn't publish, or names a coding step that doesn't write the workspace;
 - a standing record whose path changes per run, or that the recipe doesn't also read;
-- `project_outputs` in a recipe that isn't a feeder or continuing.
+- `project_outputs` in a recipe that declares `continuity: terminal`.
 
 A recipe without these keys works as before.
+
+### Records a project may choose {#optional-records}
+
+Not every use of a recipe needs every record. A one-time utility built with the software recipe doesn't need an architecture record kept up to date, while the product it ships with does. A recipe can offer a record as `optional`, and each body of work in the project chooses whether to keep it. A record that isn't kept costs nothing: no run binds it, waits for it, updates it or checks it.
+
+```yaml
+project_inputs:
+  - { role: architecture, description: "The architecture as built", required: false, optional: true,
+      default: active, default_reason: "Maintained software needs the next job to know how it is built" }
+project_outputs:
+  - { role: architecture, description: "The architecture as built", from: steps.code.workspace,
+      path: "{{ paths.docs }}/architecture.md", standing: true, optional: true }
+steps:
+  - id: code
+    workspace: write
+    gates:
+      - { type: human, prompt: "Does it behave as the spec says?" }
+      - { type: human, prompt: "Is the architecture record true?", for: [architecture] }
+```
+
+- **`optional: true`** on a record, in both `project_inputs` and `project_outputs` when it's in both. A record not marked optional is always kept, so recipes written before this work as they did.
+- **`default`** and **`default_reason`** are your recommendation. The assistant offers it to the owner when the record first matters, in the owner's terms. Nothing is switched on by itself: a new body of work starts with every optional record off.
+- **`requires: [other]`** when a record makes no sense without another one, such as a device protocol that describes the architecture.
+- **`for: [record]`** on a step, group or check means it runs only when one of those records is kept. Put it on the work done only for the record, never on shared work: the behavior check above runs either way, and the record's own check is a separate gate.
+- **Leave `continuity` out** of a new recipe. Whether work carries forward, supplies others or uses others' work now follows from the records it keeps, so say `standing: true` on a living record.
+
+`baton vendor` also refuses an optional record that isn't self-contained:
+
+- a record marked optional as an input but not as an output, or the other way round;
+- `requires` naming something other than another optional record, or `requires` or `default` on a record that's always kept;
+- `for` naming an undeclared record, a record that's always kept, or put on the triage step;
+- a step that can't do without an optional record (a required input of it, or of a step that runs only for it) but isn't conditioned the same way;
+- an optional record whose producing step might not run when the record is kept. Only shared coding work may produce one without `for`.
 
 ## Rating work on several axes {#axes}
 

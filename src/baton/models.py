@@ -105,6 +105,7 @@ class _GateBase(_Strict):
     advisory: bool = False
     applies_to: AppliesTo | None = None
     when_unbound: list[str] | None = Field(default=None, min_length=1)  # roles; applies only if one had no document (§5.5)
+    for_: list[str] | None = Field(default=None, min_length=1, alias="for")  # optional records; applies only if one is active (§5.5)
 
 
 class SchemaGate(_GateBase):
@@ -193,6 +194,9 @@ class Step(_Strict):
     #: Project document roles: the node applies only when one of them had no document at the run's start, ANDed with
     #: ``applies_to`` (§5.5; Decision 0196, Q2). How a continuing recipe establishes a missing record.
     when_unbound: list[str] | None = Field(default=None, min_length=1)
+    #: Optional records (§5.1): the node applies only when one of them is active in the run's workstream, ANDed with the
+    #: other conditions (§5.5; Decisions 0205, 0208 Q6). Work done only for a record.
+    for_: list[str] | None = Field(default=None, min_length=1, alias="for")
     #: ``steps.<id>.output[.<path>]`` of a person's step or the triage step: the node runs only when that value is truthy
     #: (§5.5; Decision 0201). One reference, no expressions.
     only_if: str | None = None
@@ -272,6 +276,7 @@ class Group(_Strict):
     #: Project document roles: the node applies only when one of them had no document at the run's start, ANDed with
     #: ``applies_to`` (§5.5; Decision 0196, Q2). How a continuing recipe establishes a missing record.
     when_unbound: list[str] | None = Field(default=None, min_length=1)
+    for_: list[str] | None = Field(default=None, min_length=1, alias="for")  # as a step's (Decisions 0205, 0208 Q6)
     only_if: str | None = None  # as a step's (Decision 0201)
     foreach: str | None = None
     foreach_if_source_skipped: Literal["once", "skip"] | None = None
@@ -364,6 +369,16 @@ class Parent(_Strict):
     version: int = Field(ge=1)
 
 
+def role_listing(entry: Any) -> dict[str, Any]:
+    """A ``project_inputs`` or ``project_outputs`` entry as listings show it: an intrinsic record's lists stay as they
+    were before optional records (Decision 0205), so ``optional`` and ``requires`` appear only when set."""
+    out = entry.model_dump(mode="json", exclude_none=True, by_alias=True)
+    for k in ("optional", "requires"):
+        if not out.get(k):
+            out.pop(k, None)
+    return out
+
+
 class ProjectInput(_Strict):
     """A project document the recipe would like, by role (§5.1; Decisions 0142, 0146, 0148).
 
@@ -376,6 +391,11 @@ class ProjectInput(_Strict):
     media_type: str | None = None
     required: bool = True
     many: bool = False
+    #: An optional record (§5.1; Decision 0205): active only where the run's workstream selects it. Absent or false: intrinsic.
+    optional: bool = False
+    default: Literal["active", "inactive"] | None = None  # an optional record's recommendation to the Director, never applied
+    default_reason: str | None = None  # why, in the owner's terms
+    requires: list[str] = Field(default_factory=list)  # optional records this one is active only together with
 
 
 #: A process's continuity (§5.1; Decision 0195): its output is used and done, feeds other processes, or is a standing
@@ -398,6 +418,10 @@ class ProjectOutput(_Strict):
     path: str | None = None  # a workspace source's file, a template over paths.* and project.*
     standing: bool | None = None  # absent: true in a continuing recipe, else false
     concurrency: Literal["reconcile", "serialize", "append"] | None = None  # a standing role only; absent: reconcile
+    optional: bool = False  # as a project input's; must agree with the project_inputs entry of the same role (§5.3)
+    default: Literal["active", "inactive"] | None = None
+    default_reason: str | None = None
+    requires: list[str] = Field(default_factory=list)
 
 
 class Recipe(_Strict):
@@ -431,6 +455,33 @@ class Recipe(_Strict):
 
     def standing_outputs(self) -> list[ProjectOutput]:
         return [o for o in self.project_outputs if self.is_standing(o)]
+
+    @property
+    def continuing(self) -> bool:
+        """Whether runs build on a standing record (Decision 0205: continuity is derived): one is declared and, in a run's
+        view of the recipe (``with_records``), active."""
+        return bool(self.standing_outputs())
+
+    def with_records(self, active: set[str]) -> "Recipe":
+        """This recipe as one run sees it: only the ``project_outputs`` of its ``active`` records (§5.1; Decision 0205).
+        An inactive record is owed by no one, so the handoff contract never sees it. ``project_inputs`` keep every role,
+        so a reference to an inactive one stays valid and is simply unbound."""
+        return self.model_copy(update={"project_outputs": [o for o in self.project_outputs if o.role in active]})
+
+    def optional_roles(self) -> set[str]:
+        """The records a workstream may leave inactive (§5.1; Decision 0205): every role marked optional, input or output."""
+        return {r.role for r in self.project_inputs if r.optional} | {o.role for o in self.project_outputs if o.optional}
+
+    def intrinsic_roles(self) -> set[str]:
+        """The records every run of this recipe keeps active: every declared role not marked optional (Decision 0208, Q3)."""
+        return ({r.role for r in self.project_inputs} | {o.role for o in self.project_outputs}) - self.optional_roles()
+
+    def record_requires(self, role: str) -> list[str]:
+        """The optional records ``role`` is active only together with (its input's and output's ``requires``, merged)."""
+        out: list[str] = []
+        for entry in [*(r for r in self.project_inputs if r.role == role), *(o for o in self.project_outputs if o.role == role)]:
+            out += [x for x in entry.requires if x not in out]
+        return out
 
     def output_concurrency(self, out: ProjectOutput) -> str:
         return out.concurrency or "reconcile"

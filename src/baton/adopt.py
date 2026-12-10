@@ -771,8 +771,8 @@ def missing_records(project: Any, loaded: LoadedRecipe, project_yaml: dict[str, 
     to make the file now at ``path`` the record's first version when the baseline is established."""
     from .documents import collect, standing_path
 
-    r = loaded.recipe
-    if r.continuity_kind != "continuing":
+    r = loaded.recipe.with_records(loaded.recipe.intrinsic_roles())  # a new body of work keeps its intrinsic records (Decision 0205, item 7)
+    if not r.continuing:
         return []
     variables = {"paths": {**project.config.paths, **(project_yaml.get("paths") or {})},
                  "project": {**project.config.project, **(project_yaml.get("project") or {})}}

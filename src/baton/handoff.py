@@ -508,7 +508,7 @@ def _commit_sha(ctx: RunContext, ev: Any) -> str | None:
 def missing(ctx: RunContext) -> list[dict[str, Any]]:
     """Each standing role of a continuing run with neither a publication nor an ``output_unchanged`` from this run."""
     recipe = ctx.recipe.recipe
-    if recipe.continuity_kind != "continuing":
+    if not recipe.continuing:
         return []
     events = ctx.log.events()
     rs = ctx.log.state()
@@ -700,7 +700,7 @@ def producer_hints(project: Any, loaded: Any, bound_roles: set[str] | None = Non
     from .frame import recipe_listing
 
     r = loaded.recipe
-    own = {o.role for o in r.standing_outputs()} if r.continuity_kind == "continuing" else set()
+    own = {o.role for o in r.with_records(r.intrinsic_roles()).standing_outputs()}
     wanted = [p.role for p in r.project_inputs or [] if p.role not in (bound_roles or set()) and p.role not in own]
     if not wanted:
         return []

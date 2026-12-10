@@ -190,6 +190,22 @@
           "default": null,
           "title": "Block On"
         },
+        "for": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "For"
+        },
         "type": {
           "const": "findings",
           "title": "Type",
@@ -258,6 +274,22 @@
           },
           "title": "Depends On",
           "type": "array"
+        },
+        "for": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "For"
         },
         "foreach": {
           "anyOf": [
@@ -422,6 +454,22 @@
           ],
           "default": null,
           "title": "Applies To"
+        },
+        "for": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "For"
         },
         "interaction": {
           "anyOf": [
@@ -632,6 +680,34 @@
       "additionalProperties": false,
       "description": "A project document the recipe would like, by role (\u00a75.1; Decisions 0142, 0146, 0148).\n\nSteps reference it as ``project.<role>``. A run binds the role to a project\ndocument with the owner's confirmation; ``many`` roles take one or more.",
       "properties": {
+        "default": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "inactive"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "default_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default Reason"
+        },
         "description": {
           "minLength": 1,
           "title": "Description",
@@ -654,10 +730,22 @@
           "default": null,
           "title": "Media Type"
         },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
         "required": {
           "default": true,
           "title": "Required",
           "type": "boolean"
+        },
+        "requires": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requires",
+          "type": "array"
         },
         "role": {
           "pattern": "^[a-z][a-z0-9_]*$",
@@ -693,6 +781,34 @@
           "default": null,
           "title": "Concurrency"
         },
+        "default": {
+          "anyOf": [
+            {
+              "enum": [
+                "active",
+                "inactive"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default"
+        },
+        "default_reason": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Default Reason"
+        },
         "description": {
           "minLength": 1,
           "title": "Description",
@@ -714,6 +830,11 @@
           "default": null,
           "title": "Media Type"
         },
+        "optional": {
+          "default": false,
+          "title": "Optional",
+          "type": "boolean"
+        },
         "path": {
           "anyOf": [
             {
@@ -725,6 +846,13 @@
           ],
           "default": null,
           "title": "Path"
+        },
+        "requires": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Requires",
+          "type": "array"
         },
         "role": {
           "pattern": "^[a-z][a-z0-9_]*$",
@@ -901,6 +1029,22 @@
           "default": null,
           "title": "Block On"
         },
+        "for": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "For"
+        },
         "independence": {
           "anyOf": [
             {
@@ -994,6 +1138,22 @@
           ],
           "default": null,
           "title": "Applies To"
+        },
+        "for": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "For"
         },
         "type": {
           "const": "schema",
@@ -1128,6 +1288,22 @@
           ],
           "default": null,
           "title": "Cwd"
+        },
+        "for": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "For"
         },
         "run": {
           "minLength": 1,
@@ -1326,6 +1502,22 @@
           ],
           "default": null,
           "title": "Effort From"
+        },
+        "for": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "For"
         },
         "gates": {
           "items": {
