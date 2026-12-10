@@ -1,9 +1,9 @@
 ---
 id: "0212"
 title: "Bundle mechanics: a bundle is a directory below the root, its steward a named workstream, edits outside a grant decided by the owner, stray writes set aside, handover leaves records alone, refs keep versions retrievable, and the effort band marks a grant stalled"
-status: proposed
+status: accepted
 date: 2026-12-10
-source: 'Raised while writing the Design of change 2026-12-bundles, 2026-12-10 (questions B1-B8).'
+source: 'Raised while writing the Design of change 2026-12-bundles, 2026-12-10 (questions B1-B8). Owner, 2026-12-10: "Approved and concur with all suggestions."'
 sections: ["§4.3", "§8.7", "§8.9", "§9", "§10.4", "§13.1"]
 ---
 
@@ -15,7 +15,7 @@ Decisions [0207](0207-bundles.md) and [0210](0210-bundles-details.md) settle wha
 
 ## Decision
 
-Open. Suggested:
+Accepted as suggested:
 
 - **B1.** A bundle is a directory below the project root; the root is not a bundle in this change.
 - **B2.** A bundle's steward is a named workstream; an unnamed run that would establish or write one is refused at `start`, and the Director offers to name the work.

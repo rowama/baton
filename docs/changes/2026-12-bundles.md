@@ -1,7 +1,7 @@
 ---
 id: 2026-12-bundles
 title: "A codebase, manuscript or other set of files is a bundle: accepted together, handed on like any record, written only by its steward, and recoverable when a writer stalls"
-status: proposed            # Design written 2026-12-10; waiting for the owner to approve it and answer 0212
+status: in-progress
 level: major
 decisions: ["0207", "0210", "0212", "0204", "0205", "0206", "0196", "0010"]
 touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/platform-and-security.md, design/gates-and-reviews.md]
@@ -66,7 +66,7 @@ Decided 2026-12-09, all as suggested: Decision [0210](../decisions/0210-bundles-
 
 ## Design
 
-Written 2026-12-10 against the built workstream mechanics (2026-12-workstreams done; 2026-12-builder-workstreams built, in user-testing). Decided by 0207 and 0210. The new questions it raises are Decision [0212](../decisions/0212-bundle-mechanics.md) (proposed), listed below as B1 to B8; the design shows each suggested answer.
+Written 2026-12-10 against the built workstream mechanics (2026-12-workstreams done; 2026-12-builder-workstreams built, in user-testing). Decided by 0207 and 0210. The questions it raised are Decision [0212](../decisions/0212-bundle-mechanics.md), listed below as B1 to B8; the owner accepted each as suggested on 2026-12-10.
 
 ### Shape of the design
 
@@ -169,7 +169,7 @@ A bundle is **one directory of the project repository, accepted as a git tree**.
 ### Decisions
 
 - [0207](../decisions/0207-bundles.md): the direction. [0210](../decisions/0210-bundles-details.md): Q1 to Q5. [0010](../decisions/0010-workspace-lock-only.md): kept.
-- [0212](../decisions/0212-bundle-mechanics.md) (proposed): B1 to B8 below.
+- [0212](../decisions/0212-bundle-mechanics.md) (accepted 2026-12-10): B1 to B8 below.
 
 ### Questions raised by this design (Decision 0212)
 
@@ -184,6 +184,91 @@ A bundle is **one directory of the project repository, accepted as a git tree**.
 
 ## Plan
 
-To be written after the owner approves the Request and Design.
+Request and Design approved by the owner on 2026-12-10, with B1 to B8 accepted as suggested (Decision [0212](../decisions/0212-bundle-mechanics.md)). There are seven slices. Each one edits the design docs and manual files it changes. `manual:` is filled in as slices land.
+
+### Slice 1: bundle roles, snapshots and the register
+
+- **Outcome:** a recipe can declare a bundle record. The steward's step that writes the directory is accepted as a snapshot (a tree hash and a commit, kept by a ref). `bundles` lists each bundle with its versions and state.
+- **Criteria:**
+  - 1, 10: `bundle: true` and `file:` on `ProjectInput`/`ProjectOutput`. The load errors from Design §1. A bundle is standing and `serialize`.
+  - 10, B1: `start` and `workstream set` refuse a bundle path that is the root, contains `.baton/`, or overlaps another bundle (`bundle.path`, `bundle.overlap`).
+  - B2: an unnamed run whose active records include a bundle output is refused at `start` (`bundle.needs_workstream`).
+  - 2: at acceptance, `bundle.uncommitted` (a counted retry). An unchanged tree must be declared `unchanged`; an edit elsewhere in the repository is not a change. `bundle_established` (in the project log, id per B3), and `bundle_accepted {version, tree, commit, base_tree, passed_seq}`. `refs/baton/bundles/<id>/v<n>`.
+  - `bundles()` / CLI `bundles` / MCP: id, path, steward, versions, accepted, state (`unchanged`, `edited`, `deleted`).
+  - 12: the `principles.md` §2 *Bundle* row and §1.4.
+- **Docs:** `principles.md` §1.4, §2; `layouts.md` §4.3; `recipes.md` §5.1, §5.3; `runtime.md` §8.2; `persistence.md` §10.4; `director-interface.md` §13.1 (`bundles`).
+- **Manual:** a recipe-authoring topic on bundle records; `admin/director-commands.md` (`bundles`); a regenerated `reference/commands.md`.
+- **Effort:** L
+
+### Slice 2: consumers pin a version
+
+- **Outcome:** a run binds a whole bundle, or one file from it, at an accepted version. Its steps receive exactly those bytes, exported from git and verified. A newer version is reported only.
+- **Criteria:**
+  - 3: `project_input_bound {bundle, version, tree, commit, file?, sha256?}` through `bind`, a workstream binding `from`, and continuity auto-binding. The `project.<role>` directory input is exported with `git archive` and verified against the tree; a single file is checked by sha256. `bundle.objects_missing` refuses dispatch and names the ref.
+  - A reader is unaffected by a later write: a test writes the bundle after binding, and the packet is unchanged.
+  - 11: `status.bundle_newer` and workstream `consumes` include bundles (0206).
+  - B7: `doctor` and `check` warn `bundle.refs_unpushed` when the remote lacks a ref.
+- **Docs:** `runtime.md` §8.6; `recipes.md` §5.2; `director-interface.md` §13.1, §13.4, §13.5; `platform-and-security.md` §15.2 (read-only export).
+- **Manual:** the binding section of the guide topic; the push refspec in `admin/`.
+- **Effort:** M
+
+### Slice 3: one steward, write grants, and the bundle gate
+
+- **Outcome:** only the steward's runs write a bundle, each under a grant. Stray writes are caught and set aside. Edits found outside any grant wait for the owner. No document inside a bundle has a producer of its own.
+- **Criteria:**
+  - 4: `start` refuses `bundle.not_steward`. The grant is the role lease, taken at the run's first `workspace: write` dispatch (`role_lease_acquired {bundle, grant: true}`), with `waiting_on_lease` while another run holds it.
+  - B5: the implicit `bundle` gate (`bundle_path_modified`) escalates; the change goes under a recovery ref and the directory is restored.
+  - B4: `dispatch.bundle_edited` and a pending `bundle:<id>` decision with `accept` (`bundle_accepted {source: owner}`) or `set_aside`.
+  - 5: `bundle.document_inside` at `start` for any output or `publish.to` inside a bundle; `attest.in_bundle`.
+  - Snapshot acceptance verifies `grant_seq` and `base_tree` (the half of criterion 9 that this slice can test).
+- **Docs:** `runtime.md` §8.9; `gates-and-reviews.md` §9.1; `persistence.md` §10.4.
+- **Manual:** the guide topic (who may change a bundle; what happens to edits found outside a step).
+- **Effort:** L
+
+### Slice 4: handover
+
+- **Outcome:** the owner hands a bundle's stewardship to another workstream, in their own words. Afterwards the previous steward cannot write it.
+- **Criteria:**
+  - 6: `handover` / CLI / MCP records `human_decision {kind: handover}` and `bundle_handed_over`.
+  - Refusals: `handover.grant_held`, `handover.recovery_pending` and `handover.invalid`.
+  - The old steward's active run is refused the grant, and its new run is refused at `start`.
+  - B6: nothing changes in the old workstream. The Director's offer is in `skills/baton-director`.
+- **Docs:** `director-interface.md` §13.1, §13.3.
+- **Manual:** `admin/director-commands.md` (`handover`); the guide topic (handing work on).
+- **Effort:** M
+
+### Slice 5: stalled writers and recovery
+
+- **Outcome:** a stalled grant is visible with its evidence. The owner can resume it, recover its edits, or revoke and reassign it. A revoked writer can never publish.
+- **Criteria:**
+  - 7, B8: the `grant` block in `bundles`, `status`, `board` and `doctor`, with `writer` (`running`, `exited` or `unknown`) taken from the running marker and pid, `last_activity`, `edits_since_accepted` and `stalled`. A stale timestamp alone revokes nothing.
+  - 8: `grant <bundle> resume|recover|revoke --note [--stopped]`. Revoke is refused without evidence the writer stopped (`grant.writer_running`, `grant.writer_unknown`). The recovery ref is written before the directory is restored. Records `grant_revoked`, `role_lease_released {cause: revoked}`, the workspace lock released, `attempt_revoked` (the step is ready again, not counted) and `successor_of` on the next grant.
+  - `recovery <ref> discard|restore --note`. Recovery refs are listed until disposed. The refs are written with a temporary index, so the branch, index and working tree are untouched.
+  - 9: a returning revoked attempt is refused at intake (`bundle.grant_revoked`), its edits are preserved and nothing is accepted. Its commit landing in the bundle is found at the next dispatch (B4).
+- **Docs:** `runtime.md` §8.7, §8.9; `director-interface.md` §13.1, §13.3; `platform-and-security.md` §15.2.
+- **Manual:** the guide topic (when a writer stops); `admin/director-commands.md` (`grant`, `recovery`).
+- **Effort:** L
+
+### Slice 6: recipe-builder designs bundle records
+
+- **Outcome:** `recipe-builder@17` can design a bundle record (a directory written by a workspace stage), generate it, and check it against the design.
+- **Criteria:**
+  - `@16` frozen as a fixture. `handoff.records[].bundle` and `reads[].file`.
+  - `check-handoff` and `recipe check --require-handoff` hold bundle records to the design: workspace source, standing, `serialize`.
+  - A readiness check for bundles.
+- **Docs:** `recipes.md` §5.3, §5.7.
+- **Manual:** `recipe-sources/recipe-builder.md`; a rebuilt `recipes/recipe-builder.md`.
+- **Effort:** M
+
+### Slice 7: the trials
+
+- **Outcome:** version 2's two trials run end to end over the CLI, as fixtures.
+- **Criteria:**
+  - Manuscript: concept development establishes an outline and two chapters, then hands them to writing. A reader is pinned to draft one while writing accepts a revision. The reader still receives draft one, and the newer version is reported.
+  - Interrupted writer: the writer stops mid-edit; the owner inspects the grant, recovers and revokes with `--stopped`, and reassigns. The old attempt then returns and is refused, and its landed commit is decided by the owner.
+  - All criteria hold, and the director skill's wording is complete.
+- **Docs:** `recipes.md` §5.7 (the fixtures).
+- **Manual:** the guide topic is final.
+- **Effort:** M
 
 ## Log
