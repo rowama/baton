@@ -1,7 +1,7 @@
 ---
 id: 2026-12-builder-workstreams
 title: "Recipe builder designs the records a process can keep, supply or read, and asks about the kind of work instead of classifying the process"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0204", "0205", "0209", "0195", "0203"]
 touches: [design/recipes.md]
@@ -164,3 +164,8 @@ Once the owner accepts this change, 2026-12-builder-continuity becomes `abandone
     - `tests/test_builder_workstreams.py`: the fixture as a one-off (`keep_brief` skipped, no brief owed) and as a monthly series. The first meeting establishes the brief with the owner's check. The second meeting's packet carries the first brief; it changes the venue, keeps the accessibility arrangements, and hands on the new version with no publish conflict.
 - **Review:** self-review.
 - **Accepted:** not yet.
+
+### Ready for the owner to try
+
+All three slices are built. The full suite was green on Slice 1, and it runs again on this commit, which covers Slices 2 and 3. To try it, start a recipe-builder run (`@16`) for a process that can be used once or kept up, such as the event brief. The profile asks nothing about continuity. The design's document lists the records the process can keep, one line each, and the walkthrough says which are kept by default. Once the owner accepts this change, 2026-12-builder-continuity becomes `abandoned` (0209 Q2).
+
