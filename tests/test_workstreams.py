@@ -378,3 +378,173 @@ def test_a_hand_edit_is_noticed_and_held_until_confirmed(tmp_path):
     assert out["state"] == "recorded" and out["workstreams"][0]["records"] == ["architecture"]
     assert "workstreams" not in cli.run("board")
     assert cli("workstream", "confirm", "--note", NOTE, expect=1).payload["error"] == "workstream.nothing_to_confirm"
+
+
+# ---------------------------------------------------------------------------
+# Slice 3: each run belongs to one workstream (criteria 2, 4, 5, 7; Q3, Q4; Decision 0211)
+# ---------------------------------------------------------------------------
+
+NOTES_IN = {"role": "notes", "description": "The notes as they stand", "required": False}
+NOTES_OUT = {"role": "notes", "description": "The notes as they stand", "from": "steps.draft.artifacts.doc", "standing": True}
+
+
+def _keeper(root: Path) -> Path:
+    """A continuing recipe written before workstreams: one intrinsic standing record, `notes`, at docs/notes.md."""
+    draft = {"id": "draft", "output_schema": "schemas/out.json",
+             "inputs": [{"name": "notes", "from": "project.notes", "required": False}],
+             "artifacts": [{"name": "doc", "required": True, "media_type": "text/markdown",
+                            "publish": {"to": "{{ paths.docs }}/notes.md"}}]}
+    return make_recipe(root, [draft], schemas={"out.json": OBJ}, project_inputs=[NOTES_IN], project_outputs=[NOTES_OUT],
+                       id="keeper", run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+
+
+@pytest.mark.not_slow("pure functions over loaded recipes")
+def test_which_runs_share_an_implicit_workstream(tmp_path):
+    """Decision 0211: unnamed runs of a recipe whose intrinsic records include a standing one share `~<recipe>`; any
+    other unnamed run has its own. A run from before workstreams follows the same rule; naming moves its runs."""
+    from baton import workstreams
+    from baton.recipe import load_recipe
+
+    keeper = load_recipe(_keeper(tmp_path / "k")).recipe
+    device = load_recipe(_device(tmp_path / "d")).recipe
+    assert workstreams.implicit_id(keeper, "r1") == "~keeper"
+    assert workstreams.implicit_id(device, "r1") == "~r1"  # its standing records are all optional
+    assert workstreams.pin("", None, keeper, "r1") == {"id": "~keeper", "implicit": True}
+    entry = dict(FW)
+    pin = workstreams.pin("firmware", entry, device, "r1")
+    assert pin == {"id": "firmware", "implicit": False, "name": "the firmware", "config_sha256": workstreams.sha256(entry),
+                   "paths": {"docs": "fw"}}
+    # Runs from before workstreams (Q3): a continuing one recorded roles_to_establish.
+    assert workstreams.legacy_id({"recipe": "keeper@1", "roles_to_establish": []}, "r1") == "~keeper"
+    assert workstreams.legacy_id({"recipe": "toy@1"}, "r2") == "~r2"
+    names = {"r1": ("notes", "the notes")}
+    assert workstreams.of_run({"workstream": {"id": "~keeper", "implicit": True}}, "r1", names) == \
+        {"id": "notes", "implicit": False, "name": "the notes"}
+    assert workstreams.of_run({"workstream": {"id": "~keeper", "implicit": True}}, "r3", names) == {"id": "~keeper", "implicit": True}
+    assert workstreams.of_run({"workstream": pin}, "r4", {}) == {"id": "firmware", "implicit": False, "name": "the firmware"}
+
+
+@pytest.mark.not_slow("in-process run over a bare store")
+def test_a_run_keeps_its_workstreams_records_paths_and_bindings(store, tmp_path):
+    """Criteria 2, 4 and 5 driven by the workstream: its optional records are active, its standing record is found over
+    its own paths and bound, its own `bind` binds at start, and the packet says which body of work it is. Reopened
+    under other project paths (a later configuration), the run keeps the paths it started with (Q4)."""
+    from baton import documents, engine, workstreams
+    from baton.packet import RunContext
+    from baton.recipe import load_recipe
+    from runkit import WRITER
+
+    spec = _attest(store, "docs/spec.md", "# Spec\n")["document"]["path"]
+    _attest(store, "fw/architecture.md", "# Firmware architecture\n")
+    _attest(store, "docs/out/architecture.md", "# Someone else's architecture\n")
+    loaded = load_recipe(_recipe(tmp_path / "r"))
+    entry = {**FW, "records": ["architecture", "protocol"], "bind": {"spec": {"documents": [spec]}}}
+    role, entries = documents.check_binding(store, loaded.recipe, "spec", [spec], workstreams.active_records(loaded.recipe, entry))
+    variables = {"paths": workstreams.paths_for(PROJECT["paths"], entry)}
+    ctx = engine.start(store, loaded, {}, project=variables, workstream=("firmware", entry), standing=[(role, entries)])
+    started = ctx.record().started
+    assert started["workstream"]["id"] == "firmware" and started["workstream"]["paths"] == {"docs": "fw"}
+    assert started["records_active"] == ["architecture", "protocol", "spec"]
+    assert started["roles_to_establish"] == ["protocol"]                      # no protocol at fw/protocol.md yet
+    bound = {e.data["role"]: e.data for e in ctx.log.events() if e.type == "project_input_bound"}
+    assert bound["spec"]["bound_by"] == "workstream" and bound["spec"]["workstream"] == "firmware"
+    assert bound["architecture"]["bound_by"] == "continuity"
+    assert bound["architecture"]["documents"][0]["path"] == "fw/architecture.md"  # its own history, not docs/out's
+    assert not [e for e in ctx.log.events() if e.type == "step_skipped"]       # `record` runs: protocol is kept
+
+    later = RunContext(store, ctx.run_id, loaded, {"paths": {"docs": "elsewhere"}})
+    assert later.project["paths"]["docs"] == "fw"
+    p = engine.begin_attempt(later, "record", "owner", WRITER)
+    man = json.loads((p.dir / "manifest.json").read_text(encoding="utf-8"))
+    assert man["workstream"] == {"id": "firmware", "name": "the firmware"}
+    assert man["records_active"] == ["architecture", "protocol", "spec"]
+
+
+@pytest.mark.not_slow("in-process run over a bare store")
+def test_an_unnamed_run_gets_an_implicit_workstream_never_shown(store, tmp_path):
+    from baton import engine
+    from baton.recipe import load_recipe
+    from runkit import WRITER
+
+    ctx = engine.start(store, load_recipe(_keeper(tmp_path / "k")), {}, project=PROJECT)
+    assert ctx.record().started["workstream"] == {"id": "~keeper", "implicit": True}
+    assert "records_active" not in ctx.record().started  # the recipe offers no choice
+    p = engine.begin_attempt(ctx, "draft", "owner", WRITER)
+    man = json.loads((p.dir / "manifest.json").read_text(encoding="utf-8"))
+    assert "workstream" not in man and "records_active" not in man  # packets of such runs are unchanged
+    other = _start(store, _recipe(tmp_path / "r"))
+    assert other.record().started["workstream"] == {"id": f"~{other.run_id}", "implicit": True}
+
+
+def _keeper_project(tmp_path: Path):
+    from projectkit import OWNER_PROFILE, Cli, git, make_git_project, make_home
+
+    project = make_git_project(tmp_path / "proj")
+    cli = Cli(project, make_home(tmp_path / "home", OWNER_PROFILE))
+    cli.run("init", str(project), "--bare")
+    import yaml
+
+    py = project / ".baton" / "project.yaml"
+    cfg = yaml.safe_load(py.read_text(encoding="utf-8"))
+    cfg.setdefault("paths", {})["docs"] = "docs"
+    py.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    cli.run("vendor", str(_keeper(tmp_path / "keeper")))
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "Adopt Baton")
+    return cli, project
+
+
+def _by_hand(cli, project: Path, run: str, text: str) -> dict:
+    from projectkit import packet_dir, write_result
+
+    d = cli.run("dispatch", run, "draft", "--worker", "owner")
+    pdir = packet_dir(project, run, "draft", d["attempt"])
+    (pdir.parent / "result" / "artifacts").mkdir(parents=True, exist_ok=True)
+    (pdir.parent / "result" / "artifacts" / "doc.md").write_text(text, encoding="utf-8")
+    write_result(pdir, {}, artifacts=[{"name": "doc", "path": "artifacts/doc.md"}])
+    out = cli("submit", run, "draft").payload
+    return {**out, "manifest": json.loads((pdir / "manifest.json").read_text(encoding="utf-8"))}
+
+
+def _started(project: Path, run: str) -> dict:
+    f = project / ".baton" / "runs" / run / "events.jsonl"
+    return json.loads(f.read_text(encoding="utf-8").splitlines()[0])["data"]
+
+
+@pytest.mark.slow
+def test_naming_an_implicit_workstream_and_starting_runs_in_it(tmp_path):
+    """Q2 and Decision 0211: unnamed runs of a continuing recipe share an implicit workstream; `--from-run` names it and
+    its runs and documents are attributed to the name; a later unnamed run would share the named one's path and is
+    refused (criterion 7 at start); `start --workstream` pins the named configuration, which a later change never
+    alters (Q4)."""
+    cli, project = _keeper_project(tmp_path)
+    first = cli.run("start", "keeper", "--inputs", json.dumps({"title": "First"}))["run_id"]
+    assert _started(project, first)["workstream"] == {"id": "~keeper", "implicit": True}
+    _by_hand(cli, project, first, "# Notes v1\n")
+    (doc,) = cli.run("documents")["documents"]
+    assert doc["path"] == "docs/notes.md" and "workstream" not in doc["source"]  # an implicit one is never shown
+
+    out = cli.run("workstream", "set", "notes", "--from-run", first, "--name", "the notes", "--note", NOTE)
+    (ws,) = out["workstreams"]
+    assert ws["recipe"] == "keeper" and ws["records"] == [] and ws["paths"] == {}
+    (ev,) = _project_events(project, "workstream_set")
+    assert ev["data"]["named_from"] == {"implicit": "~keeper", "run": first, "runs": [first]}
+    assert cli.run("documents")["documents"][0]["source"]["workstream"] == "notes"
+    assert cli("workstream", "set", "again", "--from-run", first, "--name", "x", "--note", NOTE,
+               expect=1).payload["error"] == "workstream.already_named"
+
+    refused = cli("start", "keeper", "--inputs", json.dumps({"title": "Stray"}), expect=1).payload
+    assert refused["error"] == "workstream.path_shared" and "--workstream notes" in refused["message"]
+    assert cli("start", "--workstream", "nobody", expect=1).payload["error"] == "workstream.unknown"
+
+    second = cli.run("start", "--workstream", "notes", "--inputs", json.dumps({"title": "Second"}))["run_id"]
+    pin = _started(project, second)["workstream"]
+    assert pin["id"] == "notes" and pin["implicit"] is False and pin["name"] == "the notes" and pin["config_sha256"]
+    # Q4: a change made now applies from the next run; this one keeps the paths it started with.
+    cli.run("workstream", "set", "notes", "--path", "docs=elsewhere", "--note", NOTE)
+    done = _by_hand(cli, project, second, "# Notes v2\n")
+    assert done["manifest"]["workstream"] == {"id": "notes", "name": "the notes"}
+    assert (project / "docs" / "notes.md").read_text(encoding="utf-8") == "# Notes v2\n"
+    assert not (project / "elsewhere").exists()
+    (doc,) = cli.run("documents")["documents"]
+    assert doc["version"] == 2 and doc["source"] == {**doc["source"], "run": second, "workstream": "notes"}

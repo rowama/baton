@@ -416,7 +416,9 @@ def _project_document_lines(ctx: RunContext, events: list[Event]) -> list[str]:
             for d in e.data.get("documents") or []:
                 src = {"kind": d.get("kind"), "path": d.get("path"), "version": d.get("version"), **(d.get("source") or {}),
                        **({"edited_since_accepted": True} if d.get("edited_since_accepted") else {})}
-                by = "carried forward: this process's own record" if e.data.get("bound_by") == "continuity" else e.data.get("decision_id")
+                by = ("carried forward: this process's own record" if e.data.get("bound_by") == "continuity"
+                      else "bound for this body of work, as the owner set it" if e.data.get("bound_by") == "workstream"
+                      else e.data.get("decision_id"))
                 lines.append(f"  - {e.ts}: {_document_text(src)}, `{d.get('sha256')}` ({by}){note}")
     return lines
 

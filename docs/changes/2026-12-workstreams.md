@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0204", "0205", "0206", "0208", "0211", "0195", "0196", "0142", "0143"]
 touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/versioning.md]
-manual: [admin/recipes-and-vendoring.md, admin/project-settings.md, admin/director-commands.md, reference/commands.md, reference/project-settings.md, reference-notes.yaml, context.yaml, anchors.yaml]
+manual: [admin/recipes-and-vendoring.md, admin/project-settings.md, admin/director-commands.md, reference/commands.md, reference/project-settings.md, reference-notes.yaml, context.yaml, anchors.yaml, user/start-with-a-goal.md]
 ---
 
 # A project names its bodies of work as workstreams, and each workstream selects which of its recipe's records it maintains, supplies and reads
@@ -154,12 +154,12 @@ workstreams:
 
 - [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-records-selected-per-workstream.md), [0206](../decisions/0206-coordination-stops-at-reporting.md): the direction.
 - [0208](../decisions/0208-workstreams-details.md): the open questions.
-- [0211](../decisions/0211-implicit-workstream-scope.md) (proposed): which runs share an implicit workstream.
+- [0211](../decisions/0211-implicit-workstream-scope.md) (accepted 2026-12-10): which runs share an implicit workstream.
 - [0195](../decisions/0195-continuity-and-handoff.md) item 1 is amended by 0205, and [0196](../decisions/0196-handoff-contract-details.md) Q10 by 0208 Q5. Both are noted in those records.
 
 ## Plan
 
-Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0208). Planning raised one more question: which runs share an implicit workstream (Decision [0211](../decisions/0211-implicit-workstream-scope.md), proposed). Slices 1 and 2 don't depend on it; slice 3 waits for the answer.
+Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0208). Planning raised one more question: which runs share an implicit workstream (Decision [0211](../decisions/0211-implicit-workstream-scope.md)); the owner accepted it as suggested on 2026-12-10.
 
 ### Slice 1: records a recipe offers, and inactive records cost nothing
 
@@ -217,3 +217,9 @@ Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0208)
 - **Review:** clean
 - **Accepted:** pending
 
+### Slice 3: each run belongs to one workstream
+
+- **Commit:** `2026-12-workstreams: Slice 3, each run belongs to one workstream`
+- **Summary:** Decision [0211](../decisions/0211-implicit-workstream-scope.md) accepted by the owner, 2026-12-10, as suggested. `workstreams.py`: `implicit_id` (`~<recipe id>` when the recipe's intrinsic records include a standing one, else `~<run id>`), `pin` (`run_started.workstream {id, implicit, name?, config_sha256?, paths?}`), `legacy_id` (a run from before workstreams: its recipe's shared implicit workstream when it recorded `roles_to_establish`, else its own; Q3), `named_runs` and `of_run` (a run's workstream now, after any naming). `engine.start` takes `workstream=(id, entry)` and `standing` bindings: it pins the workstream (always; an implicit one without), keeps the intrinsic plus the selected optional records in `records_active`, and binds the workstream's own `documents` bindings (`project_input_bound {bound_by: workstream, workstream}`, `documents.record_workstream_binding`). `Api.start(workstream=)` (CLI `start --workstream`, MCP `start(workstream=)`) uses the workstream in force: its recipe and version (`workstream.unknown`, `workstream.recipe_mismatch`), its paths over the project's (publish check included), its bindings (an owner's `--bind` wins), and refuses an active standing path another workstream resolves (`workstream.path_shared`; an unnamed run is told which workstream to start it in). `RunContext` overlays the pinned paths when a run is reopened (`EventLog.first_data` reads `run_started` from the first line), so a later change never alters a started run (Q4). `workstream_set(from_run=)` (CLI `--from-run`) names a run's implicit workstream: recipe and kept optional records default from the run, `workstream_set.named_from {implicit, run, runs}` (`workstream.already_named`, `workstream.exists`). `documents.collect` adds `source.workstream` for a deliverable of a named workstream, after naming too; implicit ids are never shown. Packets carry `workstream {id, name}` (named only) and `records_active` (only for a recipe offering an optional record), so other packets are unchanged. The run record names a workstream binding. Tests in `tests/test_workstreams.py`: which runs share an implicit workstream, the pin, legacy runs and naming (unit); a run of a named workstream keeping its optional records, binding its standing record from its own paths and its own `bind`, its packet, and reopened under other paths keeping its own; an unnamed run's implicit workstream and unchanged packet; over the CLI, an unnamed run's document, naming it with `--from-run` (its runs and document attributed), a later unnamed run refused with the workstream to use, `start --workstream` pinning the configuration, and a later `--path` change not moving the started run's publication. Design: §8.6 (a run's workstream), the run events table, §10.4 (refused at start; versions attributed), §7.1 (`workstream`, `records_active`, `bound_by: workstream`), §13.1 (`start(workstream)`, `from_run`), §14.1 (a workstream pins a recipe version). Manual: `admin/director-commands.md#workstreams`, `user/start-with-a-goal.md#build-on`, the generated `reference/commands.md`. Two departures from the Plan: `records_active` stays the top-level `run_started` field slice 1 added, not repeated inside `workstream`; and a framing part's `workstream:` moves to slice 4, where framing and proposing steps first receive the project's workstreams (a part cannot name one it is not shown). The start-time check compares the run against the named workstreams in force, not against other implicit ones, which is today's behavior between recipes.
+- **Review:** clean
+- **Accepted:** pending

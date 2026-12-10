@@ -30,6 +30,8 @@ What one piece of work settles, later pieces can use. Once your business plan is
 
 Some processes run again and again on the same work, such as one job after another on the same product. Such a process keeps records that each run updates, for example how the product's code is laid out. A run starts from the latest approved version of its own records without asking you, and its record says so ("carried forward"). The first time a record doesn't exist yet, that run sets it up: it may do extra work for that, and ask you to check the new record. You can still point a run at a different document, as for any other.
 
+When one project holds several such bodies of work, for example the firmware for a device and the app that talks to it, each keeps its own records and its own history. Your assistant uses your names for them and asks which one a job belongs to; once a job's records would be useful to later jobs, it offers to give the work a name. A job keeps the settings it started with: a change you make to a body of work applies from its next job.
+
 When another process makes what a piece of work could start from, such as a product brief from your business planning for the next software job, your assistant mentions it as a suggestion: which document, and which process wrote it. Nothing is used until you say yes.
 
 A document can also be one you wrote yourself, such as a plan or a set of policies. Tell your assistant it is settled and it records that you vouch for it, with your words, so later work can use it. See [confirming a document](user.answer-questions-and-decide#documents).

@@ -255,6 +255,17 @@ class EventLog:
         except FileNotFoundError:  # expected: a log that does not exist yet is empty
             return 0
 
+    def first_data(self) -> dict[str, Any]:
+        """The first event's ``data`` (a run's ``run_started``), read from the first line alone; ``{}`` when there is
+        none or it cannot be read (the full read, ``events()``, reports why)."""
+        try:
+            with self.path.open("rb") as f:
+                line = f.readline().removeprefix(b"\xef\xbb\xbf")
+            data = json.loads(line).get("data") if line.endswith(b"\n") else None
+        except (OSError, ValueError, AttributeError):  # expected: no log yet, or a damaged one that events() reports
+            return {}
+        return data if isinstance(data, dict) else {}
+
     def _lines(self) -> Iterator[tuple[int, bytes, bool]]:
         """(line number, raw bytes without LF, complete?)."""
         if not self.path.is_file():

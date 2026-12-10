@@ -542,12 +542,14 @@ def start(
     from_plan: Annotated[Optional[str], typer.Option("--from-plan", help="A part of a process plan (<part> or <framing run>/<part>), started as proposed.")] = None,
     bind_: Annotated[Optional[list[str]], typer.Option("--bind", help="<role>=<path>: bind a project document to a role the recipe declares (repeat for each role, and for each document of a role that takes several). Needs --note.")] = None,
     note: Annotated[Optional[str], typer.Option("--note", help="With --bind, or --from-plan for a part that builds on project documents: the owner's confirmation, in their words (recorded verbatim).")] = None,
+    workstream: Annotated[Optional[str], typer.Option("--workstream", help="The body of work it belongs to (see `workstreams`): its recipe, records, paths and bindings apply. Without one, the job gets one of its own.")] = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Start a run (a work item) and claim its lease."""
     values = _parse_inputs(inputs, as_json) if inputs is not None else None
     binds = _parse_binds(bind_ or [], as_json)
-    out = _call(as_json, lambda: _api().start(recipe, values, title=title, from_plan=from_plan, bind=binds or None, note=note))
+    out = _call(as_json, lambda: _api().start(recipe, values, title=title, from_plan=from_plan, bind=binds or None, note=note,
+                                              workstream=workstream))
     _warn(out, as_json)
     _done(out, as_json, f"Started {out['run_id']}\n" + _status_text(out))
 
@@ -1553,6 +1555,7 @@ def workstream_set(
     path: Annotated[Optional[list[str]], typer.Option("--path", help="KEY=VALUE: overlays paths.KEY for its jobs.")] = None,
     remove_path: Annotated[Optional[list[str]], typer.Option("--remove-path", help="KEY")] = None,
     remove: Annotated[bool, typer.Option("--remove", help="Remove the workstream from the configuration.")] = False,
+    from_run: Annotated[Optional[str], typer.Option("--from-run", help="RUN: name the work that run belongs to; its earlier jobs join the new workstream.")] = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Create or change a workstream with the owner's words; recorded, written to project.yaml and committed."""
@@ -1564,7 +1567,7 @@ def workstream_set(
     paths.update({k: None for k in remove_path or []})
     out = _call(as_json, lambda: _api().workstream_set(workstream, note, name=name, recipe=recipe, records_on=record or None,
                                                        records_off=no_record or None, bind=binds or None, paths=paths or None,
-                                                       remove=remove))
+                                                       remove=remove, from_run=from_run))
     _done(out, as_json, _workstreams_text(out))
 
 

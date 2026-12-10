@@ -108,11 +108,17 @@ class RunContext:
     def __post_init__(self) -> None:
         # A run sees only its active records (§5.1; Decision 0205): its recipe's inactive optional outputs are dropped
         # here, once, so the handoff contract (binding, leases, intake, close) never owes them.
+        # A named workstream's paths overlay the project's for its runs (§8.6; Decision 0208), as pinned at the start.
+        if not self.store.run_dir(self.run_id).exists():
+            return
+        started = self.log.first_data()
+        ws = started.get("workstream")
+        if isinstance(ws, dict) and ws.get("paths"):
+            self.project = {**self.project, "paths": {**(self.project.get("paths") or {}), **ws["paths"]}}
         r = self.recipe.recipe
-        if r.optional_roles() and self.store.run_dir(self.run_id).exists():
-            active = self.record().records_active()
-            if active is not None:
-                self.recipe = dataclasses.replace(self.recipe, recipe=r.with_records(active))
+        active = started.get("records_active")
+        if r.optional_roles() and isinstance(active, list):
+            self.recipe = dataclasses.replace(self.recipe, recipe=r.with_records(set(active)))
 
 
 class RunRecord:
@@ -1118,6 +1124,19 @@ def task_digest(manifest: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(body, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()
 
 
+def _workstream_keys(record: RunRecord) -> dict[str, Any]:
+    """``workstream {id, name}`` for a run of a named workstream, and ``records_active`` for a recipe that offers optional
+    records (§7.1; Decision 0208). Other packets are unchanged: an implicit workstream is never named (Decision 0211)."""
+    ws = record.started.get("workstream")
+    out: dict[str, Any] = {}
+    if isinstance(ws, dict) and not ws.get("implicit") and ws.get("id"):
+        out["workstream"] = {"id": ws["id"], "name": ws.get("name")}
+    active = record.records_active()
+    if active is not None:
+        out["records_active"] = sorted(active)
+    return out
+
+
 def build_packet(
     ctx: RunContext,
     step_path: str,
@@ -1264,6 +1283,7 @@ def build_packet(
         "workspace": node.workspace,
         "exit_criteria": exit_criteria(node, level, record.unbound_roles(), record.records_active()) + _handoff_exit(ctx, node, step_path),
         **({"ratings": level} if tailoring.is_multi(loaded.recipe.complexity) else {}),  # one axis: unchanged packets
+        **_workstream_keys(record),  # a named workstream, and the kept records when the recipe offers a choice (§7.1)
         **({"roles_to_establish": record.roles_to_establish()} if record.roles_to_establish() else {}),  # only then (§7.1)
         **({"reconcile": reconcile} if reconcile else {}),  # only then (§7.1)
         "protected_paths": node.protect_paths(),

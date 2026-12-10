@@ -88,7 +88,8 @@ A project can name the bodies of work it keeps going, such as "the firmware" and
 | Command | What it does |
 |---|---|
 | `workstreams` | Each body of work: its name, process, the optional records it keeps, the documents bound to it, its own paths, and the owner's decision that last changed it; `unconfirmed` when `project.yaml` was edited by hand |
-| `workstream set <id> --note "<words>"` | Create one (`--name "<the owner's term>" --recipe RECIPE[@VERSION]`) or change it: `--record`, `--no-record`, `--bind ROLE=PATH[,PATH]`, `--bind-from ROLE=OTHER.ROLE`, `--unbind ROLE`, `--path KEY=VALUE`, `--remove-path KEY`, `--remove`; records it, rewrites `project.yaml` and commits both. A change applies from its next job |
+| `workstream set <id> --note "<words>"` | Create one (`--name "<the owner's term>" --recipe RECIPE[@VERSION]`) or change it: `--record`, `--no-record`, `--bind ROLE=PATH[,PATH]`, `--bind-from ROLE=OTHER.ROLE`, `--unbind ROLE`, `--path KEY=VALUE`, `--remove-path KEY`, `--remove`; records it, rewrites `project.yaml` and commits both. A change applies from its next job. `--from-run RUN --name "<term>"` names the work that run belongs to: its earlier jobs and their documents join the new one |
+| `start --workstream <id>` | Start a job in that body of work: its process and version, records, paths and bound documents apply, so no recipe is needed. A job started without one gets one of its own (or, for a process that keeps records, shares one with the other unnamed jobs of that process). `start` refuses a job that would keep a record where another body of work keeps it (`workstream.path_shared`) and says which one to start it in |
 | `workstream confirm --note "<words>"` | Record a hand edit of the workstreams as the owner's decision |
 
 ## Experts {#experts}

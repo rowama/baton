@@ -7,7 +7,7 @@
 | Runtime | `baton.lock` (`runtime`) | project |
 | Packet protocol (`baton-packet/N`) | manifests, results | run |
 | Event schema (`baton-events/N`) | `run_started`, project log | run |
-| Recipe format (`baton-recipe/N`) and recipe version | `recipe.yaml`, lockfile, `run_started` | project; run |
+| Recipe format (`baton-recipe/N`) and recipe version | `recipe.yaml`, lockfile, `run_started` | project; workstream (`recipe: id@version`, an approved vendored version, else the newest vendored, §4.3; Decision: [0208](../decisions/0208-workstreams-details.md)); run |
 | Capability vocabulary (`baton-capabilities/N`) | recipe, lockfile | project |
 | Skills | vendored with the runtime version | project |
 | Interaction requests (`baton-interaction/1`) | each request (`format`), built when asked for and never stored; schema in `formats/baton-interaction-1.schema.json` (§13.1; Decisions: [0169](../decisions/0169-interaction-requests.md), [0170](../decisions/0170-interaction-requests-details.md)) | runtime |

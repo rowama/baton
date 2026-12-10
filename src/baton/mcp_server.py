@@ -173,10 +173,13 @@ def build_server(project: str | Path | None = None, director: str | None = None)
 
     @tool
     def start(recipe: str | None = None, inputs: dict[str, Any] | None = None, title: str | None = None,
-              from_plan: str | None = None, bind: dict[str, list[str]] | None = None, note: str | None = None) -> dict[str, Any]:
+              from_plan: str | None = None, bind: dict[str, list[str]] | None = None, note: str | None = None,
+              workstream: str | None = None) -> dict[str, Any]:
         """Start a run (a work item) of a vendored recipe with its run inputs, or a process plan's part as proposed (from_plan); claims its lease.
-        bind maps a role the recipe declares to its project document paths, as the owner confirmed (note: their words)."""
-        return t.call(lambda api: api.start(recipe, inputs, title=title, from_plan=from_plan, bind=bind or None, note=note))
+        bind maps a role the recipe declares to its project document paths, as the owner confirmed (note: their words).
+        workstream: the body of work it belongs to (see workstreams; its recipe applies, so recipe may be omitted)."""
+        return t.call(lambda api: api.start(recipe, inputs, title=title, from_plan=from_plan, bind=bind or None, note=note,
+                                            workstream=workstream))
 
     @tool
     def status(run: str) -> dict[str, Any]:
@@ -506,11 +509,13 @@ def build_server(project: str | Path | None = None, director: str | None = None)
     def workstream_set(workstream: str, note: str, name: str | None = None, recipe: str | None = None,
                        records_on: list[str] | None = None, records_off: list[str] | None = None,
                        bind: dict[str, dict[str, Any] | None] | None = None, paths: dict[str, str | None] | None = None,
-                       remove: bool = False) -> dict[str, Any]:
+                       remove: bool = False, from_run: str | None = None) -> dict[str, Any]:
         """Create or change one workstream (note = the owner's words, after confirming the change back to them). bind {role:
-        {documents: [paths]} | {from: "<workstream>.<role>"} | null}; paths {key: value | null}. Applies from its next job."""
+        {documents: [paths]} | {from: "<workstream>.<role>"} | null}; paths {key: value | null}. Applies from its next job.
+        from_run names the work a run belongs to (its earlier jobs join the new workstream)."""
         return t.call(lambda api: api.workstream_set(workstream, note, name=name, recipe=recipe, records_on=records_on,
-                                                     records_off=records_off, bind=bind, paths=paths, remove=remove))
+                                                     records_off=records_off, bind=bind, paths=paths, remove=remove,
+                                                     from_run=from_run))
 
     @tool
     def workstream_confirm(note: str) -> dict[str, Any]:

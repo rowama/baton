@@ -100,12 +100,20 @@ def start(
     actor: str = "director",
     work_item: dict[str, Any] | None = None,
     owner_roles: set[str] | frozenset[str] = frozenset(),
+    workstream: tuple[str, dict[str, Any]] | None = None,
+    standing: list[tuple[Any, list[dict[str, Any]]]] | None = None,
 ) -> RunContext:
     """Validate run inputs, open a run pinned to this recipe, and ready its first steps.
 
     ``work_item`` adds the project-level facts of ``run_started`` (§8.9):
     ``kind``, ``slug``, ``branch``. ``owner_roles``: the roles the owner binds
     as the run starts (recorded by the caller just after), which count as bound.
+
+    ``workstream``: ``(id, entry)``, the named workstream in force the run belongs to; without it the run gets its
+    implicit one (Decision 0211). Either way ``run_started.workstream`` pins it, and the run keeps its intrinsic records
+    plus the optional ones the workstream selected (§8.6; Decisions 0205, 0208). ``project`` is then already overlaid
+    with the workstream's paths. ``standing``: the workstream's own ``bind`` entries, checked by the caller, bound here
+    (``bound_by: workstream``).
 
     A continuing recipe's standing roles are bound here, without asking, to their latest accepted version
     (``bound_by: continuity``); those with no record are ``roles_to_establish``. A recipe that is continuing or uses
@@ -139,19 +147,27 @@ def start(
         data["policy_sha256"] = policy_sha
     from . import documents
 
+    from . import workstreams
+
     r = recipe.recipe
-    if r.optional_roles():  # the records this run keeps (§5.1, §8.6; Decision 0205): until workstreams select, the intrinsic ones
-        active = r.intrinsic_roles()
+    run_id = run_id or store.new_run_id()
+    wid, entry = workstream if workstream is not None else ("", None)
+    data["workstream"] = workstreams.pin(wid, entry, r, run_id)
+    if r.optional_roles():  # the records this run keeps (§5.1, §8.6; Decision 0205): intrinsic, and those its workstream selected
+        active = workstreams.active_records(r, entry)
         data["records_active"] = sorted(active)
         r = r.with_records(active)
-    auto, establish = documents.continuity_bindings(store, r, project or {}, set(owner_roles))
+    pre_bound = set(owner_roles) | {role.role for role, _ in standing or []}
+    auto, establish = documents.continuity_bindings(store, r, project or {}, pre_bound)
     if r.continuing or uses_when_unbound(r):
-        data["roles_unbound"] = sorted({p.role for p in r.project_inputs} - set(owner_roles) - set(auto))
+        data["roles_unbound"] = sorted({p.role for p in r.project_inputs} - pre_bound - set(auto))
     if r.continuing:
         data["roles_to_establish"] = establish
     log = store.start_run(data, actor=actor, run_id=run_id)
     log.cas.put(blob)  # the run directory exists only once the run has started
     ctx = RunContext(store, log.run_id, recipe, project or {})
+    for role, entries in standing or []:
+        documents.record_workstream_binding(ctx, role, entries, wid)
     for role_name, entry in auto.items():
         role = r.role(role_name)
         assert role is not None  # a standing role is a project_inputs role (§5.3)
@@ -3381,15 +3397,27 @@ class Api:
     # -- runs ---------------------------------------------------------------
 
     def start(self, recipe: str | None, inputs: dict[str, Any] | None = None, *, title: str | None = None, run_id: str | None = None,
-              from_plan: str | None = None, bind: dict[str, list[str]] | None = None, note: str | None = None) -> dict[str, Any]:
+              from_plan: str | None = None, bind: dict[str, list[str]] | None = None, note: str | None = None,
+              workstream: str | None = None) -> dict[str, Any]:
+        """Start a run. ``workstream``: the body of work it belongs to (§8.6; Decision 0208), whose recipe version,
+        records, paths and standing bindings it starts under; without one it gets its implicit one (Decision 0211)."""
         if from_plan is not None:
-            if bind:
+            if bind or workstream:
                 raise EngineError("start.from_plan_alone", "--from-plan starts the part's recorded proposal; bind its documents with `bind` once it has started")
             return self._start_from_plan(from_plan, recipe, inputs, title, note or "")
+        entry = self._workstream_entry(workstream, recipe) if workstream is not None else None
+        if entry is not None:
+            recipe = entry["recipe"]
         if not recipe:
-            raise EngineError("start.no_recipe", "start needs a recipe, or --from-plan <part>")
+            raise EngineError("start.no_recipe", "start needs a recipe, --workstream <id>, or --from-plan <part>")
         inputs = inputs if inputs is not None else {}
         loaded = self.project.recipe(recipe)
+        from . import workstreams
+
+        variables = self.project.variables()
+        variables["paths"] = workstreams.paths_for(variables["paths"], entry)
+        active = workstreams.active_records(loaded.recipe, entry)
+        self._check_start_paths(workstream, entry, loaded)
         limit = self.project.config.limits.active_runs
         if limit is not None:
             active = [r for r in self.project.store.run_ids() if self.project.store.run(r).state().state == "active"]
@@ -3397,7 +3425,7 @@ class Api:
                 raise EngineError("limits.active_runs", f"{len(active)} runs are active and project.yaml limits.active_runs is {limit}; finish or abandon one first ({', '.join(active)})")
         from . import publish
 
-        missing = publish.missing_path_keys(loaded.recipe, self.project.config.paths)
+        missing = publish.missing_path_keys(loaded.recipe, variables["paths"])
         if missing:
             raise EngineError("configuration.publish_path", f"{loaded.recipe.ref} publishes to paths.{', paths.'.join(missing)}, which project.yaml does not map; add them under paths:")
         from . import documents
@@ -3407,7 +3435,15 @@ class Api:
             if not (note or "").strip():
                 raise EngineError("bind.note_required", "binding a document is the owner's decision; give their words with --note")
             for role, paths in bind.items():
-                checked.append(documents.check_binding(self.project.store, loaded.recipe, role, list(paths), loaded.recipe.intrinsic_roles()))
+                checked.append(documents.check_binding(self.project.store, loaded.recipe, role, list(paths), active))
+        standing = []
+        for role, b in ((entry or {}).get("bind") or {}).items():  # the workstream's own bindings; the owner's --bind wins
+            if "documents" in b and role not in (bind or {}):
+                try:
+                    standing.append(documents.check_binding(self.project.store, loaded.recipe, role, list(b["documents"]), active))
+                except EngineError as e:
+                    raise EngineError(e.code, f"{entry['name']} binds {role} to {', '.join(b['documents'])}, which can't be bound now: {e}; "
+                                              "change the body of work's binding (`workstream set`), or bind another document with --bind") from e
         title = title if title is not None else (inputs.get("title") if isinstance(inputs, dict) else None)
         work_item = {
             "kind": inputs.get("kind") if isinstance(inputs, dict) else None,
@@ -3415,8 +3451,9 @@ class Api:
             "branch": self.project.branch(),
         }
         ctx = start(
-            self.project.store, loaded, inputs, title=title, run_id=run_id, project=self.project.variables(),
+            self.project.store, loaded, inputs, title=title, run_id=run_id, project=variables,
             actor=self.director.actor, work_item=work_item, owner_roles={r.role for r, _ in checked},
+            workstream=(workstream, entry) if workstream is not None and entry is not None else None, standing=standing,
         )
         leases = self._leases(ctx)
         leases.ensure()
@@ -3441,6 +3478,45 @@ class Api:
                 out.setdefault("warnings", []).extend(
                     f"program {t['program']} (for {', '.join(t['steps'])}) is not ready on this machine: {'; '.join(t['reasons'])}" for t in pending)
         return out
+
+    def _workstream_entry(self, workstream: str, recipe: str | None) -> dict[str, Any]:
+        """The named workstream in force (the recorded one, never an unconfirmed hand edit), or ``EngineError``."""
+        st = self.project.workstream_state()
+        entry = st.in_force.get(workstream)
+        if entry is None:
+            known = ", ".join(f"{w} ({e['name']})" for w, e in st.in_force.items()) or "none"
+            raise EngineError("workstream.unknown", f"there is no body of work {workstream!r} (recorded: {known}); "
+                                                    "the owner sets one with `workstream set`")
+        if recipe and recipe not in (entry["recipe"], entry["recipe"].split("@", 1)[0]):
+            raise EngineError("workstream.recipe_mismatch", f"{entry['name']} ({workstream}) uses {entry['recipe']}, not {recipe}; "
+                                                            "give no recipe, or change the body of work (`workstream set --recipe`)")
+        return entry
+
+    def _check_start_paths(self, workstream: str | None, entry: dict[str, Any] | None, loaded: Any) -> None:
+        """``workstream.path_shared`` at start (criterion 7): the run's standing records must not resolve the path of
+        another workstream's. An implicit workstream is checked against the named ones."""
+        st = self.project.workstream_state()
+        if not st.in_force:
+            return
+        wid = workstream or ""
+        own = self._workstream_standing_paths({wid: entry} if entry is not None else {})(wid, loaded)
+        if not own:
+            return
+        standing_paths = self._workstream_standing_paths(st.in_force)
+        for other, e in st.in_force.items():
+            if other == wid:
+                continue
+            try:
+                theirs = standing_paths(other, self.project.recipe(e["recipe"]))
+            except EngineError:  # expected: a workstream whose recipe is gone; `workstreams` and `check` report it
+                continue
+            for role, path in own.items():
+                if path in theirs.values():
+                    this = f"{entry['name']} ({wid})" if entry is not None else "this work, started without a body of work,"
+                    hint = (f"start it in {e['name']} (`--workstream {other}`), or " if entry is None and e["recipe"].split("@", 1)[0] == loaded.recipe.id
+                            else "")
+                    raise EngineError("workstream.path_shared", f"{this} would keep its {role} at {path}, where {e['name']} ({other}) keeps "
+                                                                f"its record; {hint}give one of them its own paths (`workstream set --path`)")
 
     def bind(self, run_id: str, role: str, paths: list[str], note: str) -> dict[str, Any]:
         """Bind a role of the run's recipe to project documents (owner-approved, their words in ``note``)."""
@@ -6109,11 +6185,15 @@ class Api:
     def workstream_set(self, workstream: str, note: str, *, name: str | None = None, recipe: str | None = None,
                        records_on: list[str] | None = None, records_off: list[str] | None = None,
                        bind: dict[str, dict[str, Any] | None] | None = None, paths: dict[str, str | None] | None = None,
-                       remove: bool = False) -> dict[str, Any]:
+                       remove: bool = False, from_run: str | None = None) -> dict[str, Any]:
         """Create or change one workstream with the owner's words (Decision 0208, Q1). ``records_on``/``records_off``
         switch optional records, ``bind`` maps an input role to ``{documents: [...]}`` or ``{from: "<ws>.<role>"}`` (or
         ``None`` to remove), ``paths`` overlays ``paths.*`` (``None`` removes a key). Recorded as ``human_decision {kind:
-        workstream}`` and ``workstream_set``; project.yaml is rewritten and committed. Applies from each run's start (Q4)."""
+        workstream}`` and ``workstream_set``; project.yaml is rewritten and committed. Applies from each run's start (Q4).
+
+        ``from_run`` names the implicit workstream that run belongs to (Q2; Decision 0211): the new workstream takes the
+        run's recipe and kept records unless told otherwise, and every run that implicit workstream held is attributed
+        to it (``workstream_set.named_from``). Later runs started without a workstream get a new implicit one."""
         from . import workstreams
 
         self._workstream_note(note)
@@ -6122,12 +6202,33 @@ class Api:
             raise EngineError("workstream.unconfirmed_edit",
                               "project.yaml's workstreams were edited by hand and not confirmed: confirm them first "
                               "(`baton workstream confirm`), or restore the file, then make this change")
+        named_from = None
+        if from_run is not None:
+            if remove:
+                raise EngineError("workstream.invalid", "--from-run names a body of work; it can't be given with --remove")
+            if workstream in st.in_force:
+                raise EngineError("workstream.exists", f"{workstream!r} is already a body of work ({st.in_force[workstream]['name']}); "
+                                                       "name the run's work with a new id")
+            started = self._ctx(from_run).record().started
+            names = workstreams.named_runs(st.changes)
+            held = workstreams.of_run(started, from_run, names)
+            if not held["implicit"]:
+                raise EngineError("workstream.already_named", f"run {from_run} already belongs to {held.get('name')} ({held['id']})")
+            store = self.project.store
+            runs = [rid for rid in store.run_ids()
+                    if workstreams.of_run(store.run(rid).first_data(), rid, names) == held]
+            recipe = recipe or str(started.get("recipe") or "").split("@", 1)[0]
+            optional = self.project.recipe(str(started.get("recipe"))).recipe.optional_roles()
+            kept = sorted(set(started.get("records_active") or []) & optional)
+            records_on = sorted(set(kept) | set(records_on or []))
+            named_from = {"implicit": held["id"], "run": from_run, "runs": runs}
         after = workstreams.apply(st.in_force, workstream, name=name, recipe=recipe, records_on=records_on,
                                   records_off=records_off, bind=bind, paths=paths, remove=remove)
         if workstreams.sha256(after) == st.sha256:
             raise EngineError("workstream.unchanged", "the workstream already says that; nothing to change")
         self._workstreams_checked(after)
-        return self._record_workstreams(st.in_force if st.recorded is not None else None, after, note, "set", workstream)
+        return self._record_workstreams(st.in_force if st.recorded is not None else None, after, note, "set", workstream,
+                                        named_from=named_from)
 
     def workstream_confirm(self, note: str) -> dict[str, Any]:
         """Record project.yaml's workstreams, edited by hand, as the owner's decision (their words)."""
@@ -6173,7 +6274,7 @@ class Api:
             raise EngineError(code, "; ".join(found))
 
     def _record_workstreams(self, before: dict[str, Any] | None, after: dict[str, Any], note: str, decision: str,
-                            workstream: str | None, *, write: bool = True) -> dict[str, Any]:
+                            workstream: str | None, *, write: bool = True, named_from: dict[str, Any] | None = None) -> dict[str, Any]:
         from . import workstreams
         from .locks import project_lock
         from .project import PROJECT_FILE
@@ -6191,7 +6292,7 @@ class Api:
                 **({"workstream": workstream} if workstream else {}), "changes": changes, "recorded_by": self.director.actor})
             plog.append("workstream_set", actor="human", data={
                 "workstream": workstream, "before": before, "after": after, "sha256": sha, "decision_id": decision_id,
-                "changes": changes})
+                "changes": changes, **({"named_from": named_from} if named_from else {})})
         self.project.reload_config()
         out = {**self.workstreams(), "decision_id": decision_id, "changes": changes}
         cp = self._project_checkpoint(f"workstreams {'changed' if decision == 'set' else 'confirmed'} ({decision_id})", extra=[path])

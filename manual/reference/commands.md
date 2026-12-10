@@ -844,6 +844,7 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 | `--from-plan <str>` | A part of a process plan (`<part>` or `<framing run>`/`<part>`), started as proposed. |
 | `--bind <str>` | `<role>`=`<path>`: bind a project document to a role the recipe declares (repeat for each role, and for each document of a role that takes several). Needs --note. |
 | `--note <str>` | With --bind, or --from-plan for a part that builds on project documents: the owner's confirmation, in their words (recorded verbatim). |
+| `--workstream <str>` | The body of work it belongs to (see `workstreams`): its recipe, records, paths and bindings apply. Without one, the job gets one of its own. |
 | `--json` | Machine-readable output. |
 
 ## baton status {#baton-status}
@@ -1221,6 +1222,7 @@ Explained in the manual: [Project settings](admin.project-settings#here-now).
 | `--path <str>` | KEY=VALUE: overlays paths.KEY for its jobs. |
 | `--remove-path <str>` | KEY |
 | `--remove` | Remove the workstream from the configuration. |
+| `--from-run <str>` | RUN: name the work that run belongs to; its earlier jobs join the new workstream. |
 | `--json` | Machine-readable output. |
 
 ## baton workstreams {#baton-workstreams}

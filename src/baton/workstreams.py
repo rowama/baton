@@ -263,3 +263,54 @@ def write(path: Any, value: Mapping[str, Any]) -> None:
             e["paths"] = dict(w["paths"])
         block[wid] = e
     replace_blocks(path, {"workstreams": block})
+
+
+# -- runs (§8.6; Decisions 0208 Q2, 0211) -------------------------------------
+
+
+def implicit_id(recipe: Any, run_id: str) -> str:
+    """The implicit workstream of a run started without one (Decision 0211): ``~<recipe id>``, shared by every unnamed
+    run of the recipe, when its intrinsic records include a standing one; otherwise ``~<run id>``, its own."""
+    kept = recipe.with_records(recipe.intrinsic_roles())
+    return f"~{recipe.id}" if kept.standing_outputs() else f"~{run_id}"
+
+
+def pin(wid: str, entry: Mapping[str, Any] | None, recipe: Any, run_id: str) -> dict[str, Any]:
+    """``run_started.workstream``: the run's workstream and the configuration it starts under (criterion 2). A named
+    one carries its ``name``, its entry's hash (``config_sha256``) and its ``paths``; an implicit one only its id."""
+    if entry is None:
+        return {"id": implicit_id(recipe, run_id), "implicit": True}
+    return {"id": wid, "implicit": False, "name": entry["name"], "config_sha256": sha256(entry),
+            **({"paths": dict(entry["paths"])} if entry.get("paths") else {})}
+
+
+def legacy_id(started: Mapping[str, Any], run_id: str) -> str:
+    """The implicit workstream of a run started before workstreams (Decision 0208 Q3, 0211): a continuing run, which
+    recorded ``roles_to_establish``, shares its recipe's; any other run has its own."""
+    rid = str(started.get("recipe") or "").split("@", 1)[0]
+    return f"~{rid}" if "roles_to_establish" in started and rid else f"~{run_id}"
+
+
+def named_runs(changes: list[Any]) -> dict[str, tuple[str, str]]:
+    """``run id -> (workstream id, name)`` for the runs an implicit workstream held when ``workstream set --from-run``
+    named it (Decision 0211): they are attributed to the name from then on."""
+    out: dict[str, tuple[str, str]] = {}
+    for e in changes:
+        nf = e.data.get("named_from")
+        if nf:
+            wid = e.data["workstream"]
+            for rid in nf.get("runs") or []:
+                out[rid] = (wid, e.data["after"][wid]["name"])
+    return out
+
+
+def of_run(started: Mapping[str, Any], run_id: str, names: Mapping[str, tuple[str, str]]) -> dict[str, Any]:
+    """The workstream a run belongs to now: ``{id, implicit, name?}``. Its pinned one, unless that implicit workstream
+    was named since; a run from before workstreams gets its legacy implicit one."""
+    if run_id in names:
+        wid, name = names[run_id]
+        return {"id": wid, "implicit": False, "name": name}
+    ws = started.get("workstream")
+    if isinstance(ws, dict) and ws.get("id"):
+        return {"id": ws["id"], "implicit": bool(ws.get("implicit")), **({"name": ws["name"]} if ws.get("name") else {})}
+    return {"id": legacy_id(started, run_id), "implicit": True}

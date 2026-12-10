@@ -1,9 +1,9 @@
 ---
 id: "0211"
 title: "Which runs share an implicit workstream: each run has its own, except that unnamed runs of a recipe with intrinsic standing records share one per recipe"
-status: proposed
-date: 2026-12-09
-source: 'Raised while planning change 2026-12-workstreams, 2026-12-09.'
+status: accepted
+date: 2026-12-10
+source: 'Raised while planning change 2026-12-workstreams, 2026-12-09. Owner, 2026-12-10: "Accept 0211."'
 sections: ["§8.6", "§10.4"]
 ---
 
@@ -17,7 +17,7 @@ The two rules meet when a recipe has an intrinsic (not optional) standing record
 
 ## Decision
 
-Open. Suggested:
+Accepted as suggested:
 
 - An unnamed run on a recipe whose intrinsic records include a standing one belongs to that recipe's one implicit workstream (id `~<recipe id>`), shared by every unnamed run of the recipe. This keeps today's behavior for continuing recipes and is Q3's "one workstream".
 - Any other unnamed run has an implicit workstream of its own (id `~<run id>`), as Q2 says. With no active standing record it has no history to share.

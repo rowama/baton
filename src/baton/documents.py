@@ -69,15 +69,24 @@ def _registered_media_type(events: list[Any], passed_seq: Any, artifact: str) ->
 
 
 def collect(store: Store) -> dict[str, Document]:
-    """Every project document by path, with its versions in order (oldest first)."""
+    """Every project document by path, with its versions in order (oldest first). A deliverable's source names the
+    workstream that produced it (§10.4) when that workstream is named; an implicit one is never shown (Decision 0211)."""
+    from .workstreams import named_runs, of_run
+
     found: dict[str, list[Version]] = {}
+    plog = store.project_log()
+    pevents = plog.events() if plog.path.is_file() else []
+    names = named_runs([e for e in pevents if e.type == "workstream_set"])
     for rid in store.run_ids():
         events = store.run(rid).events()
+        ws = of_run(events[0].data, rid, names) if events else {"implicit": True}
         for e in events:
             d = e.data
             if e.type == "artifact_published" and not d.get("kept") and d.get("path") and d.get("sha256"):
                 mt = _registered_media_type(events, d.get("passed_seq"), d.get("artifact") or "")
                 src = {"kind": "deliverable", "run": rid, "step": e.step_path, "artifact": d.get("artifact")}
+                if not ws["implicit"]:
+                    src["workstream"] = ws["id"]
                 if d.get("decision_id"):
                     src["decision_id"] = d["decision_id"]
                 if d.get("revision"):
@@ -88,9 +97,8 @@ def collect(store: Store) -> dict[str, Document]:
                 src = {"kind": "deliverable", "run": rid, "step": e.step_path, "artifact": d.get("artifact"),
                        "revision": d.get("revision"), "decision_id": d.get("decision_id")}
                 found.setdefault(d["path"], []).append(Version(d["path"], d["sha256"], "deliverable", src, e.ts, (e.ts, rid, e.seq)))
-    plog = store.project_log()
-    if plog.path.is_file():
-        for e in plog.events():
+    if pevents:
+        for e in pevents:
             if e.type == "document_attested":
                 d = e.data
                 src = {"kind": "attested", "decision_id": d.get("decision_id"), "note": d.get("note")}
@@ -350,6 +358,24 @@ def record_continuity_binding(ctx: Any, role: Any, entry: dict[str, Any]) -> dic
     ctx.log.append("project_input_bound", actor="runtime", data={"role": role.role, "many": role.many, "documents": [doc],
                                                                  "bound_by": "continuity"})
     return {"role": role.role, "documents": [doc], "bound_by": "continuity"}
+
+
+def record_workstream_binding(ctx: Any, role: Any, entries: list[dict[str, Any]], workstream: str) -> dict[str, Any]:
+    """``project_input_bound {bound_by: workstream, workstream}``: one of the workstream's own standing ``bind`` entries,
+    bound at the run's start (§8.6; Decision 0208). The owner decided it once, when the workstream was set; the
+    decision is in the project log (``workstream_set``), so none is recorded in the run. The living bytes are bound,
+    as an owner's binding binds them."""
+    docs = []
+    for e in entries:
+        info, content = e["info"], e["content"]
+        sha = ctx.log.cas.put(content)
+        src = {k: v for k, v in info["source"].items() if k != "note"}
+        docs.append({"path": info["path"], "sha256": sha, "accepted_sha256": info["accepted_sha256"], "version": info["version"],
+                     "kind": info["kind"], "source": src, "edited_since_accepted": sha != info["accepted_sha256"],
+                     **({"media_type": info["media_type"]} if info["media_type"] else {})})
+    ctx.log.append("project_input_bound", actor="runtime", data={"role": role.role, "many": role.many, "documents": docs,
+                                                                 "bound_by": "workstream", "workstream": workstream})
+    return {"role": role.role, "documents": docs, "bound_by": "workstream", "workstream": workstream}
 
 
 def record_baseline_binding(ctx: Any, role: Any, store: Store, path: str, decision_id: str) -> dict[str, Any] | None:
