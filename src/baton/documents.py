@@ -178,6 +178,12 @@ def attest(store: Store, raw_path: str, note: str, *, actor: str = "human", reco
     full = root / rel
     if not full.is_file():
         raise EngineError("attest.no_file", f"{rel} is not a file in the project" if full.exists() else f"{rel} does not exist")
+    from . import bundles
+
+    inside = next((b for b in bundles.register(store).values() if bundles.inside(rel, b.path)), None)
+    if inside is not None:  # a file in a bundle is accepted only with the bundle (criterion 5)
+        raise EngineError("attest.in_bundle", f"{rel} is inside the bundle {inside.id} ({inside.path}/), whose versions are accepted "
+                                              "as a whole; bind the bundle, or one file of it, instead")
     content = full.read_bytes()
     sha = store.project_cas.put(content)
     plog = store.project_log()

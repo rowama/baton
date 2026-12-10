@@ -350,3 +350,120 @@ def test_an_api_worker_reads_each_file_of_a_bundle(tmp_path):
     (pdir / "manifest.json").write_text(json.dumps({"inputs": [{"name": "manuscript", "kind": "dir", "path": "inputs/manuscript/"}]}), encoding="utf-8")
     user = build_messages(pdir)[1]["content"]
     assert "Contents of `inputs/manuscript/chapters/one.md`" in user and "# Outline" in user
+
+
+# ---------------------------------------------------------------------------
+# Slice 3: one steward, write grants and the bundle gate (criteria 4, 5; B4, B5)
+# ---------------------------------------------------------------------------
+
+
+def _notes(root: Path, publish_to: str | None = None) -> Path:
+    """jot (workspace: write) keeps no bundle; it may publish a note."""
+    step = {"id": "jot", "output_schema": "schemas/out.json", "workspace": "write",
+            "requires": {"capabilities": ["structured_output", "repo_workspace"]}}
+    if publish_to:
+        step["artifacts"] = [{"name": "note", "publish": {"to": publish_to}}]
+    return make_recipe(root, [step], schemas={"out.json": OBJ}, id="notes" if not publish_to else "notes-pub",
+                       run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+
+
+def _established(tmp_path: Path):
+    api, root = _api(tmp_path)
+    api.workstream_set("writing", NOTE, name="the writing", recipe="book")
+    w1 = api.start(None, {"title": "Draft one"}, workstream="writing")["run_id"]
+    assert _write(api, root, w1, {"book/outline.md": "# Outline\n", "book/ch1.md": "# One\n"})["outcome"] == "passed"
+    return api, root
+
+
+@pytest.mark.slow
+def test_only_the_steward_writes_a_bundle_under_a_grant(tmp_path):
+    """Criterion 4: the steward's run takes a write grant at its first write step; another workstream's run is refused."""
+    from baton.packet import EngineError
+
+    api, root = _established(tmp_path)
+    w2 = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    api.dispatch(w2, "write", "owner")
+    (grant,) = _events(root, w2, "role_lease_acquired")
+    assert grant["data"] == {"role": "manuscript", "path": "book", "grant": True, "bundle": "manuscript", "version": 1}
+    w3 = api.start(None, {"title": "Draft three"}, workstream="writing")["run_id"]
+    out = api.dispatch(w3, "write", "owner")  # one writer at a time
+    assert out["waiting_on_lease"][0]["run"] == w2
+
+    api.workstream_set("writing", NOTE, remove=True)
+    api.workstream_set("rival", NOTE, name="the rival", recipe="book")
+    with pytest.raises(EngineError) as e:
+        api.start(None, {"title": "Rewrite"}, workstream="rival")
+    assert e.value.code == "bundle.not_steward" and "writing" in str(e.value)
+
+
+@pytest.mark.slow
+def test_a_stray_write_into_a_bundle_is_set_aside(tmp_path):
+    """B5: another run's write step that changes the bundle escalates; its change is kept under a recovery ref, and the
+    bundle is put back."""
+    from projectkit import git, packet_dir, write_result
+
+    api, root = _established(tmp_path)
+    api.vendor(str(_notes(tmp_path / "notes")))
+    run = api.start("notes", {"title": "Jot"})["run_id"]
+    n = api.dispatch(run, "jot", "owner")["attempt"]
+    (root / "book" / "ch1.md").write_text("# One, scribbled on\n", encoding="utf-8")
+    (root / "scratch.md").write_text("mine\n", encoding="utf-8")
+    write_result(packet_dir(root, run, "jot", n), {})
+    out = api.submit(run, "jot")
+    assert out["outcome"] == "escalated" and "holds no write grant" in out["reasons"][0]
+    (mod,) = _events(root, run, "bundle_path_modified")
+    assert mod["data"]["changed"] == ["book/ch1.md"]
+    (rec,) = _events(root, run, "bundle_recovered")
+    ref = rec["data"]["ref"]
+    assert ref == f"refs/baton/recovery/{run}/{n}" and rec["data"]["cause"] == "no_grant"
+    assert git(root, "show", f"{ref}:book/ch1.md") == "# One, scribbled on\n"
+    assert (root / "book" / "ch1.md").read_text(encoding="utf-8") == "# One\n" and (root / "scratch.md").is_file()
+    assert api.bundles()["bundles"][0]["state"] == "unchanged"
+
+
+@pytest.mark.slow
+def test_edits_outside_any_grant_wait_for_the_owner(tmp_path):
+    """B4: a change to a bundle with no grant covering it holds work that writes until the owner keeps it as a version or
+    sets it aside."""
+    from baton.packet import EngineError
+    from projectkit import git
+
+    api, root = _established(tmp_path)
+    (root / "book" / "ch1.md").write_text("# One, edited by hand\n", encoding="utf-8")
+    w2 = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    with pytest.raises(EngineError) as e:
+        api.dispatch(w2, "write", "owner")
+    assert e.value.code == "dispatch.bundle_edited" and "book/ch1.md" in str(e.value)
+    assert _events(root, w2, "role_lease_acquired") == []  # no grant taken
+    (p,) = [d for d in api.status(w2)["pending_decisions"] if d["kind"] == "bundle_edited"]
+    assert p["ref"] == "bundle:manuscript" and [o["decision"] for o in p["options"]] == ["accept", "set_aside"]
+
+    api.decide(w2, "bundle:manuscript", "set_aside", "Not mine to keep.")
+    (rec,) = _events(root, w2, "bundle_recovered")
+    assert rec["data"]["ref"] == "refs/baton/recovery/outside/manuscript/1"
+    assert git(root, "show", "refs/baton/recovery/outside/manuscript/1:book/ch1.md") == "# One, edited by hand\n"
+    assert (root / "book" / "ch1.md").read_text(encoding="utf-8") == "# One\n"
+
+    (root / "book" / "ch2.md").write_text("# Two, by hand\n", encoding="utf-8")
+    api.decide(w2, "bundle:manuscript", "accept", "Keep my chapter two.")
+    (acc,) = _events(root, w2, "bundle_accepted")
+    assert acc["data"]["source"] == "owner" and acc["data"]["version"] == 2
+    assert git(root, "rev-parse", "HEAD:book").strip() == acc["data"]["tree"]
+    assert api.bundles()["bundles"][0]["versions"] == 2
+    api.dispatch(w2, "write", "owner")  # nothing holds it now
+    assert _events(root, w2, "role_lease_acquired")[0]["data"]["version"] == 2
+
+
+@pytest.mark.slow
+def test_a_document_inside_a_bundle_has_no_producer_of_its_own(tmp_path):
+    """Criterion 5: no publication or record inside a bundle, and no attestation of a file in one."""
+    from baton.packet import EngineError
+
+    api, root = _established(tmp_path)
+    api.vendor(str(_notes(tmp_path / "notes-pub", "{{ paths.book }}/notes/{{ run.slug }}.md")))
+    with pytest.raises(EngineError) as e:
+        api.start("notes-pub", {"title": "Margin"})
+    assert e.value.code == "bundle.document_inside" and "book/notes/margin.md" in str(e.value)
+    with pytest.raises(EngineError) as e:
+        api.attest("book/ch1.md", "This chapter is good.")
+    assert e.value.code == "attest.in_bundle"

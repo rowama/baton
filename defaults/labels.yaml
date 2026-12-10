@@ -20,6 +20,9 @@ locked:                    # a part of the work changed files the owner approved
   reject:  { label: "Undo that change", effect: "The change is not accepted; it is reverted and the part is redone." }
 locked_change:             # files the owner approved were changed outside the process
   accept:  { label: "Keep the change", effect: "The files you approved are recorded again as they are now, and the work carries on." }
+bundle_edited:             # a set of files kept together was changed with no write grant covering it (B4)
+  accept:    { label: "Keep them as a new version", effect: "The changed files are committed and become the set's next approved version, which later work builds on." }
+  set_aside: { label: "Set them aside", effect: "The changes are kept where you can look at them later, and the files go back to the approved version." }
 frame:                     # choosing which parts of a goal to start on
   select:  { label: "Include these", effect: "Each part you choose gets a first look, or starts its process if one fits; the others stay listed in your plan for later." }
   reject:  { label: "That's not quite it", effect: "The breakdown of your goal is redone with what you said." }

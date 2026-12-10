@@ -337,3 +337,105 @@ def unpushed_message(u: dict[str, Any]) -> str:
     shown = ", ".join(u["refs"][:5]) + (f" and {len(u['refs']) - 5} more" if len(u["refs"]) > 5 else "")
     return (f"{u['remote']} lacks {len(u['refs'])} accepted bundle version or recovery ref(s) ({shown}); another machine can't retrieve "
             f"them until they are pushed: git push {u['remote']} '{PUSH_REFSPEC}'")
+
+
+# ---------------------------------------------------------------------------
+# Edits against the accepted tree, recovery refs and restoring (§8.9; Decisions 0210 Q5, 0212 B4, B5)
+# ---------------------------------------------------------------------------
+
+RECOVERY_PREFIX = "refs/baton/recovery"
+
+
+def drift(root: Path, b: Bundle) -> dict[str, str | None]:
+    """Each file under the bundle that differs from its accepted version in the working tree (committed or not):
+    path -> the git blob of its current bytes (written to git's objects, so it can be put back), or None if deleted."""
+    acc = b.accepted
+    if acc is None or not gitops.is_repo(root):
+        return {}
+    d = f"./{norm(b.path)}"
+    changed = set(_git(root, "diff", "--relative", "--name-only", "--no-renames", "-z", acc["commit"], "--", d).stdout.split("\0"))
+    changed |= set(_git(root, "ls-files", "--others", "--exclude-standard", "-z", "--", d).stdout.split("\0"))
+    out: dict[str, str | None] = {}
+    for p in sorted(x for x in changed if x):
+        f = root / p
+        out[p] = _git(root, "hash-object", "-w", "--", p).stdout.strip() if f.is_file() else None
+    return out
+
+
+def save_recovery(root: Path, ref: str, b: Bundle, message: str) -> str | None:
+    """Preserve the bundle's working state as a commit on ``ref`` (its parent the accepted commit), without touching the
+    branch, the index or the working tree. Returns the commit, or None when nothing differs."""
+    import os
+    import subprocess
+    import tempfile
+
+    acc = b.accepted
+    if acc is None or not drift(root, b):
+        return None
+    with tempfile.TemporaryDirectory() as tmp:
+        env = {**os.environ, "GIT_INDEX_FILE": str(Path(tmp) / "index")}
+
+        def run(*args: str) -> str:
+            return subprocess.run([*gitops.GIT, "-C", str(root), *args], capture_output=True, text=True, check=True, env=env).stdout.strip()
+
+        run("read-tree", acc["commit"])
+        run("add", "-A", "--", f"./{norm(b.path)}")
+        tree = run("write-tree")
+        commit = run("-c", "user.name=Baton", "-c", "user.email=baton@localhost", "commit-tree", tree, "-p", acc["commit"], "-m", message)
+    gitops.git(root, "update-ref", ref, commit)
+    return commit
+
+
+def restore(root: Path, b: Bundle, keep: dict[str, str | None] | None = None) -> list[str]:
+    """Put the bundle's files back as accepted, except those in ``keep`` (path -> blob, or None for absent), which are put
+    back as they were then. Only the working tree changes. Returns the paths written or removed."""
+    acc = b.accepted
+    if acc is None:
+        return []
+    keep = keep or {}
+    done = []
+    for p in sorted(set(drift(root, b)) | set(keep)):
+        f = root / p
+        want = keep.get(p) if p in keep else blob_in(root, acc["tree"], p[len(norm(b.path)) + 1:])
+        now = _git(root, "hash-object", "--", p).stdout.strip() if f.is_file() else None
+        if want == now:
+            continue
+        if want is None:
+            if f.is_file():
+                f.unlink()
+        else:
+            f.parent.mkdir(parents=True, exist_ok=True)
+            f.write_bytes(read_blob(root, want))
+        done.append(p)
+    return done
+
+
+def recovery_refs(root: Path) -> dict[str, str]:
+    return {k: v for k, v in local_refs(root).items() if k.startswith(RECOVERY_PREFIX + "/")}
+
+
+def steward(store: Any, b: Bundle) -> str:
+    """The bundle's steward workstream now (its establishing workstream until a handover)."""
+    return b.steward
+
+
+def edited_message(b: Bundle, edited: dict[str, str | None]) -> str:
+    shown = ", ".join(list(edited)[:10]) + (f" and {len(edited) - 10} more" if len(edited) > 10 else "")
+    return (f"bundle {b.id} ({b.path}/) was changed outside any write grant since version {len(b.versions)} was accepted ({shown}); "
+            f"the owner decides first: keep the edits as a new version (`decide <run> bundle:{b.id} accept`) or set them aside "
+            f"(`decide <run> bundle:{b.id} set_aside`)")
+
+
+def holder(store: Any, b: Bundle) -> dict[str, Any] | None:
+    """The active run holding the bundle's write grant: ``{run, step, since, seq}``, or None."""
+    from .handoff import held_leases
+
+    for rid in store.run_ids():
+        try:
+            events = store.run(rid).events()
+        except Exception:  # expected: an unreadable run log holds nothing here; its own commands report it
+            continue
+        for role, ev in held_leases(events).items():
+            if ev.data.get("grant") and norm(ev.data.get("path") or "") == norm(b.path):
+                return {"run": rid, "step": ev.step_path, "since": ev.ts, "seq": ev.seq, "role": role}
+    return None

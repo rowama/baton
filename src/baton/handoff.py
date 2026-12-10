@@ -218,6 +218,20 @@ def lease_roles(recipe: Any, step_id: str) -> list[str]:
     return [o.role for o in produced_by(recipe, step_id) if recipe.output_concurrency(o) == "serialize"]
 
 
+def grant_roles(ctx: RunContext, step_path: str) -> list[str]:
+    """The bundles a step's dispatch takes a write grant on (§8.9; Decision 0210, Q3): every bundle the run keeps, at its
+    first ``workspace: write`` step, at any depth; one writer per working tree means any write step can change it."""
+    from . import groups
+    from .models import Step
+
+    bundled = ctx.recipe.recipe.bundle_outputs()
+    if not bundled:
+        return []
+    loc = groups.locate(ctx.recipe, step_path)
+    node = loc.node if loc is not None else None
+    return [o.role for o in bundled] if isinstance(node, Step) and node.workspace == "write" else []
+
+
 def held_leases(events: list[Any]) -> dict[str, Any]:
     """role -> the ``role_lease_acquired`` event of a lease a run still holds (closed runs hold none)."""
     if any(e.type in ("run_completed", "run_abandoned") for e in events):
@@ -249,19 +263,26 @@ def lease_holder(ctx: RunContext, role: str, target: str | None) -> dict[str, An
 def acquire(ctx: RunContext, step_path: str) -> list[dict[str, Any]]:
     """Take the leases a producing step needs before its dispatch (the caller holds the project lock). Returns the
     leases held by other runs, each recorded once as ``waiting_on_lease``; empty when the step may go."""
-    if "/" in step_path:
-        return []
     recipe = ctx.recipe.recipe
-    roles = lease_roles(recipe, step_path)
+    roles = [] if "/" in step_path else lease_roles(recipe, step_path)
+    roles += [r for r in grant_roles(ctx, step_path) if r not in roles]
     if not roles:
         return []
     mine = held_leases(ctx.log.events())
+    _check_grants(ctx, [r for r in roles if r not in mine])
     blocked = []
     for role in roles:
         if role in mine:
             continue
-        target = role_target(ctx, output_for(recipe, role))
+        o = output_for(recipe, role)
+        target = role_target(ctx, o)
         holder = lease_holder(ctx, role, target)
+        if holder is None and o is not None and o.bundle and target:  # a bundle's grant, whatever role names it elsewhere
+            from . import bundles
+
+            g = bundles.holder(ctx.store, bundles.Bundle("", target, role, "", {}))
+            if g is not None and g["run"] != ctx.run_id:
+                holder = {"run": g["run"], "step": g["step"], "since": g["since"]}
         if holder is not None:
             blocked.append({"role": role, **holder})
     if blocked:
@@ -280,10 +301,46 @@ def acquire(ctx: RunContext, step_path: str) -> list[dict[str, Any]]:
         target = role_target(ctx, o)
         m = moved_on(ctx, o)
         data: dict[str, Any] = {"role": role, "path": target}
+        if o.bundle:  # a write grant on a bundle (Decision 0210, Q3), on the version it starts from
+            from . import bundles
+
+            b = bundles.by_path(bundles.register(ctx.store), target) if target else None
+            data.update(grant=True, **({"bundle": b.id, "version": len(b.versions)} if b is not None else {}))
         if m is not None:  # the record moved on since this run bound it: this run starts from the newer version
             data.update(current_version=m["current_version"], current_sha256=m["current_sha256"])
         ctx.log.append("role_lease_acquired", step_path=step_path, data=data)
     return []
+
+
+def run_workstream(ctx: RunContext) -> str:
+    """The workstream a run belongs to (its pinned id; an implicit one starts with ``~``)."""
+    return (ctx.record().started.get("workstream") or {}).get("id") or ""
+
+
+def _check_grants(ctx: RunContext, roles: list[str]) -> None:
+    """Before a run takes write grants: its workstream is each bundle's steward (criterion 4), and nothing in the bundle
+    has changed since it was accepted with no grant covering it (B4). ``EngineError`` otherwise; nothing is recorded."""
+    from . import bundles
+
+    recipe = ctx.recipe.recipe
+    reg = None
+    for role in roles:
+        o = output_for(recipe, role)
+        if o is None or not o.bundle:
+            continue
+        target = role_target(ctx, o)
+        reg = bundles.register(ctx.store) if reg is None else reg
+        b = bundles.by_path(reg, target) if target else None
+        if b is None:
+            continue
+        steward = bundles.steward(ctx.store, b)
+        if steward != run_workstream(ctx):
+            raise EngineError("bundle.not_steward", f"bundle {b.id} ({b.path}/) is kept by {steward}, not this run's body of work; only "
+                                                    "its steward's runs write it. The owner may hand it over (`handover`), or this work "
+                                                    "can read it instead")
+        edited = bundles.drift(project_root(ctx), b)
+        if edited:
+            raise EngineError("dispatch.bundle_edited", bundles.edited_message(b, edited))
 
 
 def waiting(ctx: RunContext) -> list[dict[str, Any]]:
@@ -351,6 +408,16 @@ def intake_problems(ctx: RunContext, step: Any, step_path: str, artifacts: dict[
             if o.bundle and (target := _workspace_target(ctx, o)) is not None:
                 from . import bundles
 
+                grant = held_leases(ctx.log.events()).get(o.role)
+                if grant is None or not grant.data.get("grant"):  # publication verifies the current grant (criterion 9)
+                    problems.append(f"bundle.no_grant: this run holds no write grant on bundle {o.role!r} ({target}/), so it cannot "
+                                    "accept a version of it")
+                    continue
+                b = bundles.by_path(bundles.register(ctx.store), target)
+                if b is not None and grant.data.get("version") is not None and len(b.versions) != grant.data["version"]:
+                    problems.append(f"bundle.base_moved: bundle {b.id} was at version {grant.data['version']} when this run's grant "
+                                    f"began and is at version {len(b.versions)} now; this run's work is not built on it")
+                    continue
                 dirty = bundles.uncommitted(project_root(ctx), target)
                 if dirty:  # a snapshot is a commit's tree, so everything in the bundle is committed first (§10.4)
                     shown = ", ".join(dirty[:10]) + (f" and {len(dirty) - 10} more" if len(dirty) > 10 else "")

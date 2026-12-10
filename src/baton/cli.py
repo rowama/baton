@@ -173,7 +173,7 @@ def _pending_lines(payload: dict) -> list[str]:
             lines.append(f"Owner decision owed: {p['prompt']}  [{p['options'][0].get('command') or p['options'][0]['decision']}]")
         elif p["kind"] == "skip_notice":
             lines.append(f"Owner notice {p['ref']}: {p['prompt']}  [acknowledge]")
-        elif p["kind"] in ("publish_conflict", "drift", "locked_change"):
+        elif p["kind"] in ("publish_conflict", "drift", "locked_change", "bundle_edited"):
             lines.append(f"Owner decision owed on {p['ref']}: {p['prompt']}  [{' | '.join(_names(p['options']))}]")
         else:
             why = "; ".join(p.get("reasons") or [f"{q['id']}: {q['ask']}" for q in p.get("questions") or []]) or p.get("reason") or ""

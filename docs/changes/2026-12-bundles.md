@@ -312,3 +312,33 @@ Request and Design approved by the owner on 2026-12-10, with B1 to B8 accepted a
   Design: §8.6 (*Bundles*), §5.2 (`project.<role>`), §13.1 (`bind`), §13.4, §15.2. Manual: `user/check-on-your-work.md#bundles`, `admin/director-commands.md#bundles`. Two departures from the Design:
   - B7's warning is in `doctor` only. §13.5 says `check` needs no network, and asking a remote does.
   - A newer bundle version is reported in the existing `upstream_changes`, with a `bundle` key, rather than in a new `bundle_newer` list.
+
+### Slice 3: one steward, write grants, and the bundle gate
+
+- **Summary:** `handoff.py`:
+  - `grant_roles`: every bundle the run keeps, at its first `workspace: write` step at any depth;
+  - `acquire` takes them as `role_lease_acquired {grant: true, bundle, version}`, finds another run's grant by directory, and first `_check_grants`: steward (`bundle.not_steward`) and no edits outside a grant (`dispatch.bundle_edited`);
+  - intake verifies the grant (`bundle.no_grant`) and the version it began at (`bundle.base_moved`).
+
+  `bundles.py`:
+  - `drift`: edits since acceptance, as git blobs;
+  - `save_recovery`: a commit on a recovery ref, through a temporary index, touching nothing else;
+  - `restore`: put back as accepted, or as recorded;
+  - `recovery_refs`, `steward`, `holder` and `edited_message`.
+
+  `engine.py`:
+  - `begin_attempt` refuses a write step while a bundle nobody holds was edited (`_bundle_dispatch_problem`), and records `dispatched.bundles` for each bundle the run holds no grant on (`_guarded_bundles`);
+  - the implicit `bundle` gate after `locked` (`_bundle_gate`): `bundle_path_modified`, a recovery ref, a restore, `bundle_recovered {cause: no_grant}`, then escalation (`bundle_modified`);
+  - a `bundle_edited` pending decision on every active run that writes (`_bundle_pending`);
+  - `decide bundle:<id> accept | set_aside` (`_decide_bundle_edited`: commits and records `bundle_accepted {source: owner}`, or a recovery ref and a restore);
+  - `start` refuses `bundle.not_steward` and `bundle.document_inside` (records and publish targets, rendered with the run's slug).
+
+  `documents.attest` refuses `attest.in_bundle`. New labels `bundle_edited` (`defaults/labels.yaml`), its interaction title, and the CLI's pending line.
+
+  Tests in `tests/test_bundles.py`:
+  - the grant on the first write step, a second steward run waiting, another workstream refused;
+  - a stray write by an unnamed run's step escalated, kept under its recovery ref, and the file put back;
+  - a hand edit holding dispatch, then set aside, then a second hand edit accepted as version 2, with the next grant on version 2;
+  - a publication inside a bundle and an attestation of a file in one, both refused.
+
+  Design: §8.9 (*Bundles: one steward, short write grants*), §8.2, §9.1 (`bundle`), §10.4 (*a document inside a bundle*), §13.1 (`decide bundle:`). Manual: `user/check-on-your-work.md#bundles`, `admin/director-commands.md#bundles`. Departure: the grant check happens at the first write step's dispatch, and `start` checks the steward too (both as designed). `bundle.no_grant` and `bundle.base_moved` have no API test yet; Slice 5's revocation exercises them.

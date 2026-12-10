@@ -47,6 +47,7 @@ TITLES: dict[str, str] = {
     "protected": "A change to files that are protected",
     "locked": "A change to files you approved",
     "locked_change": "Files you approved were changed",
+    "bundle_edited": "Files kept together were changed outside the work",
     "frame": "Which parts to start",
     "escalation": "Some work stopped and needs you",
     "blocked": "Questions for you",

@@ -82,6 +82,10 @@ A bundle is a set of files accepted together, such as a book's chapters or an ap
 | `bundles` | Each bundle: its directory, the body of work that keeps it, how many versions it has, the accepted version's tree and commit, and whether the directory still holds it (`unchanged`, `edited`, `deleted`). `start` refuses a job that would keep a bundle outside a named body of work (`bundle.needs_workstream`), at the project's root (`bundle.path`), or in or around another bundle (`bundle.overlap`); `workstream set` refuses the last two |
 | `bind <run> <role> <bundle>[@<version>] --note "<words>"` | For a role that reads a bundle: bind it by id or folder, at its latest version or the one named; with the recipe's `file`, just that file of it. A version whose files this repository lacks is refused at dispatch (`bundle.objects_missing`), naming the ref to fetch |
 
+| `decide <run> bundle:<id> accept\|set_aside --note "<words>"` | A bundle was changed with no piece of work holding it (`bundle_edited` in `status`; work that writes waits): keep the changes as its next version (Baton commits them), or set them aside under `refs/baton/recovery/outside/<id>/<n>` and put the files back |
+
+Only the body of work that keeps a bundle writes it: `start` refuses another (`bundle.not_steward`), and its first writing step takes the bundle's write grant (shown like a hold on a record, `role_leases`), so a second piece of work waits. A step of other work that changes a bundle stops for the owner (`bundle_modified`); its change is kept under `refs/baton/recovery/<run>/<attempt>` and the files are put back. A job that would publish or keep a record inside a bundle is refused (`bundle.document_inside`), and so is vouching for a file in one (`attest.in_bundle`).
+
 Approved versions live in git refs, `refs/baton/bundles/<id>/v<n>`, which Baton never pushes. `doctor` warns when the remote lacks any (`bundle_refs_unpushed`); push them with `git push origin 'refs/baton/*:refs/baton/*'`.
 
 ## Project policy {#policy}

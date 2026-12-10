@@ -776,6 +776,7 @@ def begin_attempt(
     lock_refs, locked_why = file_locks.dispatch_problem(ctx.log.events(), ctx.store.root)
     if locked_why:  # a change to approved files made outside any step: the owner decides before work goes on (§9.4)
         raise EngineError("dispatch.locked_files_changed", f"{step_path} cannot start: {locked_why}")
+    _bundle_dispatch_problem(ctx, step_path)
     built = build_packet(ctx, step_path, profile_name, profile, deadline=deadline, guidance=guidance, effort=effort)
     if preflight is not None:
         problems = preflight(built)
@@ -792,6 +793,10 @@ def begin_attempt(
         dispatch_data["protected"] = reviews.protected_snapshot(ctx.store.root, node.protect_paths())
     if lock_refs and "locks" not in dispatch_data:
         dispatch_data["locks"] = lock_refs  # the approved sets this attempt is bound by, checked at its intake (§9.4)
+    if isinstance(node, Step) and node.workspace == "write" and "bundles" not in dispatch_data:
+        guarded = _guarded_bundles(ctx, step_path)  # bundles this attempt may not change, as they are now (§8.9, B5)
+        if guarded:
+            dispatch_data["bundles"] = guarded
     if reviews.is_reviewer(node) or (isinstance(node, Step) and node.workspace == "write"):
         head = reviews.repo_head(ctx.store.root)
         if head:
@@ -816,6 +821,41 @@ def begin_attempt(
     log.append("dispatched", actor=actor, step_path=step_path, attempt=n, data=disp)
     log.append("step_running", step_path=step_path, attempt=n)
     return built
+
+
+def _granted_paths(ctx: RunContext) -> set[str]:
+    """The bundle directories this run holds a write grant on."""
+    from . import bundles
+    from .handoff import held_leases
+
+    return {bundles.norm(ev.data.get("path") or "") for ev in held_leases(ctx.log.events()).values() if ev.data.get("grant")}
+
+
+def _bundle_dispatch_problem(ctx: RunContext, step_path: str) -> None:
+    """B4: a write step does not start while a bundle it does not hold holds edits no grant covers (made by hand, or by a
+    writer since revoked); the owner decides them first (``bundle:<id>``)."""
+    from . import bundles
+
+    node = node_for(ctx.recipe, step_path)
+    if not (isinstance(node, Step) and node.workspace == "write"):
+        return
+    mine = _granted_paths(ctx)
+    for b in bundles.register(ctx.store).values():
+        if bundles.norm(b.path) in mine or not b.versions:
+            continue
+        edited = bundles.drift(ctx.store.root, b)
+        if edited and bundles.holder(ctx.store, b) is None:
+            raise EngineError("dispatch.bundle_edited", f"{step_path} cannot start: " + bundles.edited_message(b, edited))
+
+
+def _guarded_bundles(ctx: RunContext, step_path: str) -> dict[str, dict[str, str | None]]:
+    """``{bundle id: its edits since acceptance, as blobs}`` for every bundle this run holds no grant on: what intake
+    compares, so a change this attempt makes to one is caught (§9, the implicit ``bundle`` gate)."""
+    from . import bundles
+
+    mine = _granted_paths(ctx)
+    return {b.id: bundles.drift(ctx.store.root, b) for b in bundles.register(ctx.store).values()
+            if b.versions and bundles.norm(b.path) not in mine}
 
 
 def _reasked(ctx: RunContext, step_path: str, n: int, questions: list[Any]) -> None:
@@ -962,11 +1002,54 @@ def submit(
 
 
 def _after_protected(ctx: RunContext, step: Step, step_path: str, n: int) -> Outcome:
-    """The implicit ``locked`` gate, then the declared gates."""
+    """The implicit ``locked`` and ``bundle`` gates, then the declared gates."""
     held = _locked_gate(ctx, step_path, n)
     if held is not None:
         return held
+    held = _bundle_gate(ctx, step_path, n)
+    if held is not None:
+        return held
     return _run_gates(ctx, step, step_path, n, 0)
+
+
+def _bundle_gate(ctx: RunContext, step_path: str, n: int) -> Outcome | None:
+    """The implicit ``bundle`` gate (§9.1; B5): an attempt that changed a bundle it holds no write grant on escalates.
+    Its change is preserved under ``refs/baton/recovery/<run>/<attempt>`` and the bundle put back as it was at dispatch,
+    so the steward is not blocked by a mistake that is not its own."""
+    from . import bundles
+
+    guarded = _last_data(ctx.log.events(), "dispatched", step_path, n).get("bundles")
+    if not guarded:
+        return None
+    reg = bundles.register(ctx.store)
+    hits = []
+    for bid, before in sorted(guarded.items()):
+        b = reg.get(bid)
+        if b is None:
+            continue
+        now = bundles.drift(ctx.store.root, b)
+        changed = sorted(p for p in set(before) | set(now) if before.get(p) != now.get(p))
+        if changed:
+            hits.append((b, before, changed))
+    base = {"gate": "bundle", "type": "bundle", "implicit": True}
+    if not hits:
+        ctx.log.append("gate_passed", step_path=step_path, attempt=n, data=base)
+        return None
+    reasons = []
+    for b, before, changed in hits:
+        ref = f"{bundles.RECOVERY_PREFIX}/{ctx.run_id}/{n}" + (f"-{b.id}" if len(hits) > 1 else "")
+        commit = bundles.save_recovery(ctx.store.root, ref, b, f"baton: {ctx.run_id} {step_path} attempt {n} changed bundle {b.id} without a grant")
+        ctx.log.append("bundle_path_modified", step_path=step_path, attempt=n, data={"bundle": b.id, "path": b.path, "changed": changed})
+        restored = bundles.restore(ctx.store.root, b, before)
+        ctx.log.append("bundle_recovered", step_path=step_path, attempt=n, data={
+            "bundle": b.id, "ref": ref, "commit": commit, "files": changed, "base_tree": b.accepted["tree"] if b.accepted else None,
+            "cause": "no_grant", "restored": restored})
+        shown = ", ".join(changed[:10]) + (f" and {len(changed) - 10} more" if len(changed) > 10 else "")
+        reasons.append(f"{step_path} changed bundle {b.id} ({b.path}/), which this run holds no write grant on: {shown}; the change is "
+                       f"kept under {ref} and the bundle was put back as it was")
+    ctx.log.append("gate_failed", step_path=step_path, attempt=n, data={**base, "changed": [p for _, _, c in hits for p in c], "reasons": reasons})
+    ctx.log.append("step_escalated", step_path=step_path, attempt=n, data={"reason": "bundle_modified", "reasons": reasons})
+    return Outcome(step_path, n, "escalated", reasons)
 
 
 def _locked_gate(ctx: RunContext, step_path: str, n: int) -> Outcome | None:
@@ -1965,6 +2048,7 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
         from . import file_locks
 
         out += file_locks.pending(ctx)
+        out += _bundle_pending(ctx)
     return out
 
 
@@ -1993,6 +2077,10 @@ def decide(
         if path is not None:
             raise EngineError("decide.bad_decision", "--path is only for a publish conflict (alternate)")
         return _decide_locked_change(ctx, ref, decision, note, actor, extra)
+    if ref.startswith("bundle:"):
+        if path is not None:
+            raise EngineError("decide.bad_decision", "--path is only for a publish conflict (alternate)")
+        return _decide_bundle_edited(ctx, ref, decision, note, actor, extra)
     if path is not None:
         raise EngineError("decide.bad_decision", "--path is only for a publish conflict (alternate)")
     if decision == "answer":
@@ -2423,6 +2511,84 @@ def _decide_locked_gate(ctx: RunContext, step: Step, ref: str, n: int, decision:
     reasons = [f"the owner did not accept the change to approved files: {note}" if note else "the owner did not accept the change to approved files"]
     log.append("gate_failed", step_path=ref, attempt=n, data={**base, "reasons": reasons})
     return _gate_failed(ctx, ref, n, "locked", reasons)
+
+
+def _writes(recipe: Any) -> bool:
+    """Whether a recipe has a ``workspace: write`` step anywhere."""
+    def any_write(nodes: list[Any]) -> bool:
+        return any((isinstance(n, Step) and n.workspace == "write") or (not isinstance(n, Step) and any_write(getattr(n, "steps", [])))
+                   for n in nodes)
+
+    return any_write(recipe.steps)
+
+
+def _bundle_pending(ctx: RunContext) -> list[dict[str, Any]]:
+    """B4: a ``bundle_edited`` decision for each bundle changed with no write grant covering it, shown on every active run
+    that writes the workspace (whose next write step waits for it)."""
+    from . import bundles, labels
+
+    if ctx.log.state().state != "active" or not _writes(ctx.recipe.recipe):
+        return []
+    out = []
+    for b in sorted(bundles.register(ctx.store).values(), key=lambda x: x.id):
+        if not b.versions:
+            continue
+        edited = bundles.drift(ctx.store.root, b)
+        if not edited or bundles.holder(ctx.store, b) is not None:
+            continue
+        shown = ", ".join(list(edited)[:20]) + (f" and {len(edited) - 20} more" if len(edited) > 20 else "")
+        out.append({
+            "ref": f"bundle:{b.id}", "step_path": None, "kind": "bundle_edited", "reason": "bundle_edited", "bundle": b.id,
+            "changed": list(edited), "reasons": [f"bundle {b.id} ({b.path}/) was changed with no write grant covering it: {shown}"],
+            "prompt": f"The files kept together in {b.path}/ were changed outside the work since version {len(b.versions)} was approved "
+                      f"({shown}). Keep the changes as its next version, or set them aside? (Work that writes waits until then.)",
+            "options": labels.options("bundle_edited", ("accept", "set_aside")),
+        })
+    return out
+
+
+def _decide_bundle_edited(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any]) -> Outcome:
+    """``bundle:<id> accept | set_aside`` (B4): edits found in a bundle with no write grant covering them. ``accept``
+    commits them and records them as the bundle's next version (``bundle_accepted {source: owner}``); ``set_aside``
+    preserves them under a recovery ref and puts the bundle back as accepted. Recorded in this run, with the owner's words."""
+    from . import bundles, gitops
+    from .locks import project_lock
+
+    log = ctx.log
+    b = bundles.register(ctx.store).get(ref.removeprefix("bundle:"))
+    if b is None:
+        raise EngineError("decide.nothing_pending", f"{ref} is not a bundle of this project")
+    if decision not in ("accept", "set_aside"):
+        raise EngineError("decide.bad_decision", f"decision must be accept or set_aside, got {decision!r}")
+    root = ctx.store.root
+    edited = bundles.drift(root, b)
+    if not edited:
+        raise EngineError("decide.nothing_pending", f"{ref}: the bundle holds its accepted version")
+    if bundles.holder(ctx.store, b) is not None:
+        raise EngineError("decide.nothing_pending", f"{ref}: a run holds its write grant; the edits are that run's work in progress")
+    decision_id = f"d{log.state().last_seq + 1}"
+    log.append("human_decision", actor=actor, data={"ref": ref, "kind": "bundle_edited", "decision": decision, "note": note,
+                                                    "decision_id": decision_id, "bundle": b.id, "changed": list(edited), **extra})
+    if decision == "set_aside":
+        n = sum(1 for k in bundles.recovery_refs(root) if k.startswith(f"{bundles.RECOVERY_PREFIX}/outside/{b.id}/")) + 1
+        rref = f"{bundles.RECOVERY_PREFIX}/outside/{b.id}/{n}"
+        commit = bundles.save_recovery(root, rref, b, f"baton: edits to bundle {b.id} set aside by the owner ({decision_id})")
+        restored = bundles.restore(root, b)
+        log.append("bundle_recovered", data={"bundle": b.id, "ref": rref, "commit": commit, "files": list(edited),
+                                             "base_tree": b.accepted["tree"], "cause": "set_aside", "decision_id": decision_id,
+                                             "restored": restored})
+        return Outcome(ref, None, "recorded", [f"set aside under {rref}: {', '.join(edited)}"], refresh(ctx), _completed(ctx))
+    with project_lock(ctx.store.baton):
+        top = gitops.toplevel(root)
+        rel = (root / b.path).resolve().relative_to(top).as_posix()
+        gitops.commit(top, [rel], f"baton: owner's edits to bundle {b.id}", [f"decision {decision_id} in {ctx.run_id}: {note}"])
+    head = bundles.head(root)
+    tree = bundles.tree_at(root, head, b.path)
+    version = len(b.versions) + 1
+    log.append("bundle_accepted", data={"bundle": b.id, "role": b.role, "path": b.path, "version": version, "tree": tree, "commit": head,
+                                        "base_tree": b.accepted["tree"], "source": "owner", "decision_id": decision_id})
+    bundles.write_ref(root, bundles.ref_name(b.id, version), head)
+    return Outcome(ref, None, "recorded", [f"accepted as version {version}: {', '.join(edited)}"], refresh(ctx), _completed(ctx))
 
 
 def _decide_locked_change(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any]) -> Outcome:
@@ -3422,6 +3588,7 @@ class Api:
         active = workstreams.active_records(loaded.recipe, entry)
         self._check_start_paths(workstream, entry, loaded)
         self._check_start_bundles(workstream, entry, loaded)
+        self._check_documents_inside(workstream, entry, loaded, inputs or {}, title)
         limit = self.project.config.limits.active_runs
         if limit is not None:
             active = [r for r in self.project.store.run_ids() if self.project.store.run(r).state().state == "active"]
@@ -3598,6 +3765,51 @@ class Api:
                     out.append(f"{name} ({wid}) would keep its {role} at {path}, which overlaps the {orole} of {oname} ({ow}) at {opath} (bundle.overlap)")
         return out
 
+    def _check_documents_inside(self, workstream: str | None, entry: dict[str, Any] | None, loaded: Any, inputs: dict[str, Any],
+                                title: str | None) -> None:
+        """Criterion 5 (Decision 0207, item 4): a document inside a bundle has no producer of its own. A run whose records or
+        published artifacts would land inside a bundle (one established, or one a workstream in force keeps) is refused."""
+        import jinja2
+
+        from . import bundles, documents, workstreams
+        from .publish import check_target, with_defaults
+
+        dirs = {b.path: b.id for b in bundles.register(self.project.store).values()}
+        for wid, name, role, path in self._bundle_targets(self.project.workstream_state().in_force):
+            if path:
+                dirs.setdefault(path, f"{role} of {name}")
+        if not dirs:
+            return
+        r = loaded.recipe.with_records(workstreams.active_records(loaded.recipe, entry))
+        variables = {"paths": workstreams.paths_for(self.project.config.paths, entry), "project": self.project.config.project}
+        targets: list[tuple[str, str]] = []
+        for o in r.project_outputs:
+            if not o.bundle and (p := documents.standing_path(r, o, variables, self.project.root)):
+                targets.append((f"record {o.role}", p))
+        env = jinja2.Environment(undefined=jinja2.StrictUndefined, autoescape=False)
+        run = {"id": "run", "slug": self.project.render_slug(inputs, title), "title": title, "kind": inputs.get("kind"), "inputs": inputs}
+
+        def visit(nodes: list[Any]) -> None:
+            for n in nodes:
+                for a in getattr(n, "artifacts", []) or []:
+                    if a.publish is None:
+                        continue
+                    try:
+                        text = env.from_string(a.publish.to).render(paths=with_defaults(variables["paths"]), project=variables["project"] or {}, run=run)
+                        targets.append((f"{n.id}.{a.name}", check_target(self.project.root, text)))
+                    except Exception:  # expected: unrenderable before the run starts; the publish check names it
+                        continue
+                visit(getattr(n, "steps", []) or [])
+
+        visit(r.steps)
+        for what, p in targets:
+            for d, bid in dirs.items():
+                if bundles.inside(p, d):
+                    raise EngineError("bundle.document_inside", f"{loaded.recipe.ref} would write {what} at {p}, inside the bundle {bid} "
+                                                                f"({d}/); a file in a bundle is changed only as part of the bundle, by its "
+                                                                "steward. Give it another path (`workstream set --path`), or read the file "
+                                                                "from the bundle (`file:`)")
+
     def _check_start_bundles(self, workstream: str | None, entry: dict[str, Any] | None, loaded: Any) -> None:
         """A run that keeps a bundle (Decision 0212): only in a named workstream (B2), at a directory below the root that
         overlaps no other bundle (B1)."""
@@ -3611,6 +3823,17 @@ class Api:
             raise EngineError("bundle.needs_workstream", f"{loaded.recipe.ref} keeps {roles} as a set of files accepted together, which "
                                                          "belongs to a named body of work; name one (`workstream set <id> --name ... "
                                                          "--recipe ...`) and start the work in it (`--workstream <id>`)")
+        from . import bundles, documents
+
+        reg = bundles.register(self.project.store)
+        variables = {"paths": workstreams.paths_for(self.project.config.paths, entry), "project": self.project.config.project}
+        for o in r.bundle_outputs():  # criterion 4: only the steward's runs write a bundle
+            target = documents.standing_path(r, o, variables, self.project.root)
+            b = bundles.by_path(reg, target) if target else None
+            if b is not None and bundles.steward(self.project.store, b) != workstream:
+                raise EngineError("bundle.not_steward", f"{entry['name']} ({workstream}) would write the bundle {b.id} ({b.path}/), which "
+                                                        f"{bundles.steward(self.project.store, b)} keeps; only its steward's runs write it. The "
+                                                        "owner may hand it over (`handover`), or this work can read it instead")
         found = self._bundle_problems({workstream: entry, **{w: e for w, e in self.project.workstream_state().in_force.items() if w != workstream}})
         mine = [f for f in found if f"({workstream})" in f]
         if mine:
@@ -4618,7 +4841,7 @@ class Api:
         """Take the role leases a producing step needs; ``None`` to go on, else the answer for a step that waits."""
         from . import handoff, locks
 
-        if not ctx.recipe.recipe.project_outputs or not handoff.lease_roles(ctx.recipe.recipe, step_path):
+        if not ctx.recipe.recipe.project_outputs or not (handoff.lease_roles(ctx.recipe.recipe, step_path) or handoff.grant_roles(ctx, step_path)):
             return None
         if ctx.log.state().step(step_path).state not in ("ready", "stale"):
             return None  # building the packet says why it cannot start
