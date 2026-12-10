@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0207", "0210", "0212", "0204", "0205", "0206", "0196", "0010"]
 touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/platform-and-security.md, design/gates-and-reviews.md]
-manual: [admin/recipes-and-vendoring.md, admin/director-commands.md, reference/commands.md, context.yaml, anchors.yaml, user/check-on-your-work.md]
+manual: [admin/recipes-and-vendoring.md, admin/director-commands.md, reference/commands.md, context.yaml, anchors.yaml, user/check-on-your-work.md, recipe-sources/recipe-builder.md, recipes/recipe-builder.md]
 ---
 
 # A codebase, manuscript or other set of files is a bundle: accepted together, handed on like any record, written only by its steward, and recoverable when a writer stalls
@@ -371,3 +371,14 @@ Request and Design approved by the owner on 2026-12-10, with B1 to B8 accepted a
   Design: §8.2, §8.7 (*A stalled write grant*), §8.9 (*Revoking and reassigning*), §13.1 (`grant`, `recovery`, `bundles()`), §13.3, §15.2. Manual: `admin/director-commands.md#bundles`, `user/check-on-your-work.md#bundles`, `reference/commands.md`.
 
   Departure: Slices 4 and 5 are one commit. Slice 4 was built and quick-gated, but it waited on Slice 3's full run, which was re-run after an unrelated flaky failure (`test_harness_tools.py::test_a_denied_tool_reroutes_without_spending_an_attempt`, which also failed on three earlier commits and passes on its own), and Slice 5's edits went into the same files meanwhile. The `writer: exited` path, a supervised worker that died, has no API test here; Slice 7's interrupted-writer trial covers it with real processes.
+
+### Slice 6: recipe-builder designs bundle records
+
+- **Summary:** `recipe-builder@17` (`@16` frozen in `tests/fixtures/recipes/recipe-builder-v16`).
+  - `design_out.json` and `ledger_file.json` (still identical in `handoff`): a record may say `bundle: true`, which the schema holds to `standing: true` and `concurrency.strategy: serialize`; a read may say `bundle: true` and `file` (relative, no `..`), and `file` needs `bundle`.
+  - The design prompt says when a record is a bundle; generate writes `bundle: true` on both roles, `from: steps.<id>.workspace` of a `workspace: write` step, a folder `path` and `serialize`, with nothing published inside. Pattern 11 gains *A set of files kept together*; readiness check 38 audits it.
+  - `recipe_check.package_handoff_problems` (`recipe check --require-handoff`): `_bundle_record_problems` (bundle in the recipe exactly when in the design, its `project_inputs` entry a bundle too, from a workspace, a `workspace: write` producer, a `path`) and `_bundle_read_problems` (`bundle` and `file` as designed). Standing and `serialize` are checked as for any record.
+
+  Tests: `tests/test_bundles.py` (the schema accepts and refuses bundle records and reads, ledger and design schemas agree, prompts and rubric say it; the package check case by case); the builder tests name `@17` and load the frozen `@16`.
+
+  Design: §5.3 (`--require-handoff`), §5.7 (*Bundle records*). Manual: `recipe-sources/recipe-builder.md`, rebuilt `recipes/recipe-builder.md`. Departure: `check-handoff` adds nothing for bundles, since the design schema already holds a bundle record to standing and `serialize`, and the design has no notion of a stage's workspace to check against.

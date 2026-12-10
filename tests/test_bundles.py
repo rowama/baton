@@ -635,3 +635,76 @@ def test_recovered_edits_are_discarded_or_put_back_for_the_next_grant(tmp_path):
     assert ref2 not in git(root, "for-each-ref", "--format=%(refname)", "refs/baton/recovery")
     assert api.bundles()["bundles"][0]["recovery"] == []
     api.handover("manuscript", "editing", "Editing takes over.")  # nothing waits now
+
+
+# ---------------------------------------------------------------------------
+# Slice 6: recipe-builder@17 designs bundle records
+# ---------------------------------------------------------------------------
+
+BUILDER = Path(__file__).resolve().parents[1] / "examples" / "recipes" / "recipe-builder"
+MS = {"role": "manuscript", "holds": "The book's outline and chapters", "standing": True, "produced_by": "write", "optional": False,
+      "bundle": True, "update": "Each draft revises chapters", "truth": {"level": "shape", "reason": "The owner reads it"},
+      "concurrency": {"strategy": "serialize", "reason": "Two drafts cannot be merged", "decided_by": "builder"},
+      "establish": {"how": "An outline first", "proportion": "A page of outline"}}
+OUTLINE = {"role": "outline", "from": "the writing", "optional": False, "bundle": True, "file": "outline.md"}
+
+
+def _handoff_valid(records, reads=()) -> bool:
+    import json
+
+    import jsonschema
+
+    full = json.loads((BUILDER / "schemas" / "design_out.json").read_text(encoding="utf-8"))
+    part = {"$schema": full["$schema"], "type": "object", "properties": {"handoff": full["properties"]["handoff"]}, "required": ["handoff"]}
+    doc = {"handoff": {"records": list(records), "reads": list(reads), "adoption": {"needs": "none", "reason": "r"}}}
+    return not list(jsonschema.Draft202012Validator(part).iter_errors(doc))
+
+
+@pytest.mark.not_slow("schema checks in process")
+def test_the_builder_designs_a_bundle_record_and_reads_one_file_of_another():
+    import json
+
+    assert _handoff_valid([MS], [OUTLINE]) and _handoff_valid([{k: v for k, v in MS.items() if k != "bundle"}])
+    assert not _handoff_valid([{**MS, "standing": False}])  # a bundle is standing
+    assert not _handoff_valid([{**MS, "concurrency": {**MS["concurrency"], "strategy": "reconcile"}}])  # and serialize
+    assert not _handoff_valid([MS], [{**OUTLINE, "bundle": False}])  # one file is read only from a bundle
+    assert not _handoff_valid([MS], [{**OUTLINE, "file": "../secrets.md"}])
+    ledger = json.loads((BUILDER / "schemas" / "ledger_file.json").read_text(encoding="utf-8"))
+    design = json.loads((BUILDER / "schemas" / "design_out.json").read_text(encoding="utf-8"))
+    assert ledger["properties"]["handoff"] == design["properties"]["handoff"]  # generate copies it exactly
+    for rel, phrase in (("prompts/design.md", "`bundle: true`"), ("prompts/generate.md", "`bundle: true`"),
+                        ("static/patterns.md", "A set of files kept together"), ("static/readiness.md", "| 38 |")):
+        assert phrase in (BUILDER / rel).read_text(encoding="utf-8"), rel
+
+
+def _generated(root: Path, out: dict | None = None, inp: dict | None = None, reads: list[dict] | None = None, workspace: str = "write") -> Path:
+    step = {"id": "write", "output_schema": "schemas/out.json", "workspace": workspace,
+            "requires": {"capabilities": ["structured_output", "repo_workspace"]},
+            "gates": [{"type": "human", "id": "first_outline", "prompt": "Is this outline right?", "when_unbound": ["manuscript"]}]}
+    o = {**OUT, "standing": True, "concurrency": "serialize", **(out or {})}
+    return make_recipe(root, [step], schemas={"out.json": OBJ}, id="book", project_outputs=[{k: v for k, v in o.items() if v is not None}],
+                       project_inputs=[{**IN, **(inp or {})}, *(reads or [])],
+                       run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+
+
+@pytest.mark.not_slow("reads a generated package in process")
+def test_the_package_check_holds_a_bundle_record_to_the_design(tmp_path):
+    from baton.recipe_check import package_handoff_problems
+
+    def problems(pkg: Path, records=(MS,), reads=()) -> list[str]:
+        raw = {"handoff": {"records": list(records), "reads": list(reads), "adoption": {"needs": "none", "reason": "r"}}}
+        return package_handoff_problems(raw, pkg, require=True)
+
+    assert problems(_generated(tmp_path / "ok")) == []
+    rd = {"role": "outline", "description": "The outline", "required": False, "bundle": True, "file": "outline.md"}
+    assert problems(_generated(tmp_path / "rd", reads=[rd]), reads=[OUTLINE]) == []
+    got = problems(_generated(tmp_path / "nb", out={"bundle": None}))
+    assert any("not a bundle in the recipe's `project_outputs`, a bundle in the design" in p for p in got), got
+    got = problems(_generated(tmp_path / "ni", inp={"bundle": False}))
+    assert any("`project_inputs` entry must say `bundle: true`" in p for p in got), got
+    got = problems(_generated(tmp_path / "ro", workspace="read"))
+    assert any("must work in the project's files (`workspace: write`)" in p for p in got), got
+    got = problems(_generated(tmp_path / "plain"), records=[{k: v for k, v in MS.items() if k != "bundle"}])
+    assert any("is a bundle in the recipe's `project_outputs`, not a bundle in the design" in p for p in got), got
+    got = problems(_generated(tmp_path / "wf", reads=[{**rd, "file": "chapter1.md"}]), reads=[OUTLINE])
+    assert any("reads 'chapter1.md' in the recipe, 'outline.md' in the design" in p for p in got), got

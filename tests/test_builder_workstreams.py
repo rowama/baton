@@ -43,7 +43,8 @@ def loaded():
 
 
 def test_v16_loads_and_v15_is_kept_as_a_fixture(loaded):
-    assert loaded.recipe.ref == "recipe-builder@16" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@17" and not loaded.warnings  # @17: change 2026-12-bundles
+    assert load_recipe(FIXTURES / "recipe-builder-v16").recipe.ref == "recipe-builder@16"
     v15 = load_recipe(FIXTURES / "recipe-builder-v15")
     assert v15.recipe.ref == "recipe-builder@15"
     assert "continuity" in (FIXTURES / "recipe-builder-v15" / "schemas" / "profile_out.json").read_text(encoding="utf-8")

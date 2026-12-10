@@ -610,6 +610,7 @@ def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> 
                            f"`when_unbound: [{role}]`)")
         if not legacy:
             out += _optional_problems(where, r, o, "project_outputs")
+        out += _bundle_record_problems(where, r, o, _input_entry(recipe, role), top.get(step_id) if step_id else None)
         step = top.get(step_id) if step_id else None
         if isinstance(step, dict):
             level = (r.get("truth") or {}).get("level") if isinstance(r.get("truth"), dict) else None
@@ -642,6 +643,47 @@ def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> 
             out.append(f"handoff read {rd.get('role')}: the recipe declares no `project_inputs` role {rd.get('role')!r}")
         elif isinstance(rd, dict) and not legacy:
             out += _optional_problems(f"handoff read {rd.get('role')}", rd, input_entries[rd.get("role")], "project_inputs")
+            out += _bundle_read_problems(f"handoff read {rd.get('role')}", rd, input_entries[rd.get("role")])
+    return out
+
+
+def _input_entry(recipe: dict[str, Any], role: Any) -> dict[str, Any] | None:
+    return next((r for r in recipe.get("project_inputs") or [] if isinstance(r, dict) and r.get("role") == role), None)
+
+
+def _bundle_record_problems(where: str, designed: dict[str, Any], declared: dict[str, Any], read: dict[str, Any] | None,
+                            step: dict[str, Any] | None) -> list[str]:
+    """A record the design keeps as a bundle (recipe-builder@17; change 2026-12-bundles) is one in the recipe: `bundle:
+    true` on its `project_outputs` entry and on its `project_inputs` entry, written by the workspace of a step that
+    writes the project's files (`from: steps.<id>.workspace`, `workspace: write`) to a folder (`path`). A record the
+    design does not keep as a bundle is not one in the recipe. Standing and `serialize` are checked as for any record."""
+    want, have = designed.get("bundle") is True, declared.get("bundle") is True
+    if want != have:
+        return [f"{where}: is {'a bundle' if have else 'not a bundle'} in the recipe's `project_outputs`, "
+                f"{'a bundle' if want else 'not a bundle'} in the design (set `bundle`)"]
+    if not want:
+        return []
+    out: list[str] = []
+    if read is not None and read.get("bundle") is not True:
+        out.append(f"{where}: its `project_inputs` entry must say `bundle: true` too, so each job reads the folder it left")
+    if not re.match(r"^steps\.[a-z][a-z0-9_]*\.workspace$", str(declared.get("from") or "")):
+        out.append(f"{where}: a bundle is the folder a step writes in the project, so it comes `from: steps.<id>.workspace`")
+    elif isinstance(step, dict) and step.get("workspace") != "write":
+        out.append(f"{where}: its producer, step {step.get('id')!r}, must work in the project's files (`workspace: write`)")
+    if not _text(declared.get("path")):
+        out.append(f"{where}: a bundle needs the folder it lives in (`path`, e.g. `{{{{ paths.<name> }}}}`)")
+    return out
+
+
+def _bundle_read_problems(where: str, designed: dict[str, Any], declared: dict[str, Any]) -> list[str]:
+    """A read the design takes from another process's bundle (whole, or one `file` of it) is declared so."""
+    out: list[str] = []
+    if (designed.get("bundle") is True) != (declared.get("bundle") is True):
+        out.append(f"{where}: is {'a bundle' if declared.get('bundle') is True else 'not a bundle'} in the recipe's "
+                   f"`project_inputs`, {'a bundle' if designed.get('bundle') is True else 'not a bundle'} in the design (set `bundle`)")
+    if designed.get("file") != declared.get("file"):
+        out.append(f"{where}: reads {declared.get('file') or 'the whole folder'!r} in the recipe, "
+                   f"{designed.get('file') or 'the whole folder'!r} in the design (set `file`)")
     return out
 
 

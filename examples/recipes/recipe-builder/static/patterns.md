@@ -191,6 +191,14 @@ Where the choice is obvious (a log is `append`), decide and say why. Otherwise i
 decision, with a brief that says what each option does to this record, with an example of two runs
 updating it at once, what each costs, and which you recommend.
 
+**A set of files kept together** (a bundle; Decision 0207). Some records are not one document but
+a folder of them approved as a whole: a manuscript's chapters, an app's source, a set of drawings.
+Such a record is a **bundle**: one version is the whole folder at once, written by a stage that works
+in the project's files, standing, and written by one job at a time (`serialize`: two jobs rewriting
+the same files cannot be merged). No file inside it is a record of its own. Work that reads it
+reads one approved version as a copy, the whole folder or one named file, while the next version is
+written. Do not make a bundle of a single document.
+
 **Establishing a record.** A job that keeps a standing record, on a project that has none yet, first
 establishes it, in proportion to the job: a few lines for the smallest, fuller at the top. Baton's own
 adoption of an existing project lists missing records and accepts a file the owner points to as a

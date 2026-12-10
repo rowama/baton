@@ -110,9 +110,15 @@ You work in the project; commit your work.
      rest of the work needs. Both come before the run's last owner approval.
    - Do not make a standing record's only producer depend on a rating, `only_if` or
      `when_unbound`, unless the design gives a `skippable_reason`.
+   - A bundle record (`bundle: true`) says `bundle: true` on both its `project_outputs` and its
+     `project_inputs` entry. It comes `from: steps.<id>.workspace` of a `workspace: write` step,
+     with a `path` that is the folder (`{{ paths.<name> }}`, never the project's root and never a
+     file), and `concurrency: serialize`. Publish no artifact and keep no other record inside that
+     folder.
    - Each record the design `reads` from other work is a `project_inputs` role of that name
      (`required: false`), with `optional: true`, `default` and `default_reason` when the design
-     marks it optional.
+     marks it optional, and `bundle: true` (with its `file`, when the design names one) for another
+     process's bundle.
    In the walkthrough, say which records the process can keep, which are kept unless the owner says
    otherwise and why, what each job leaves for the next, how it is kept true, and what happens when
    two jobs run at once, in the owner's words.

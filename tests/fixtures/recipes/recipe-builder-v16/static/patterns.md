@@ -1,0 +1,198 @@
+# Reusable process shapes
+
+Use these shapes when designing a process. A departure is allowed when `summary` says where and why.
+
+## 1. Research, options, decide, plan, execute, review
+
+For work where the right approach is not obvious. Learn how the work is usually done; set out two or
+three options with what each costs; the owner (or the role that owns the decision) decides; plan the
+work in pieces that can each be checked; do each piece; have a different worker review the result
+against what was decided.
+
+### Discovering implementation options
+
+Where the owner may not know how the work could be done (existing software, frameworks, standards, a
+set of procedures and training, custom work), the shape needs this stage in front of the choice:
+
+- A choice that changes the stages, workers, deliverables or checks is researched *while the process is being
+  designed*, and the owner settles it before the stages it affects are fixed.
+- A choice one process shape already accommodates becomes stages in the process: research the options
+  for the job (a worker that can read current sources), the owner decides, and the stages that use the
+  decision take it as an input. Nothing dependent starts before it.
+- The research compares a proportionate shortlist against criteria from the requirements, with sources
+  and the date each was read, tradeoffs, what was left out and why, what is uncertain, and a recommendation.
+  A recommendation is never the owner's decision.
+- Settled or simple work gets no comparison.
+
+## 2. Make, then check independently
+
+Whoever makes something does not check it. A check is another worker, or an automatic check, with a
+stated pass condition. Block on serious findings; let minor ones through with a note.
+
+## 3. A bounded improve loop
+
+When a check can send work back, say how many times (three is a good default), what the maker is
+given each time (the findings, and the owner's note if any), and what happens at the limit: the owner
+decides whether to try again, accept the risk, or stop. Never loop without a limit.
+
+## 4. One owner decision at each point of no return
+
+Before a step that spends money, changes something others depend on, or cannot be undone, the owner
+approves. Approvals ask a plain question with plain answers; saying no goes back to the stage that
+can change the answer.
+
+## 5. Failure dispositions
+
+Every stage that can fail has one of these, chosen in advance:
+
+| Disposition | Use when |
+|---|---|
+| retry | The failure is likely to be a one-off (a check was flaky, a worker ran out of time) |
+| revise | An earlier stage's output was wrong; return to it with what was learned |
+| escalate | Only the owner can resolve it (a missing decision, a worker that cannot do the work) |
+| stop | Continuing would do harm |
+| accepted risk | The owner knowingly goes on; record their words |
+
+## 6. Inputs from the job, not the process
+
+A process works on many jobs. What differs between jobs (sizes, names, dates, sites) is supplied
+when a job starts, never written into the process itself.
+
+## 7. Splitting a large idea
+
+When an idea holds independent parts with different end states, people or schedules, build one
+process per part and let each hand its result to the next as a document the next one reads. A part
+that is ongoing operations becomes a process that produces the operating material (procedures,
+templates, communication plans, and software where needed) when the owner asked for a process to
+be made; do not change what the owner asked for from running the work to making a process for it.
+The material may be meant to run elsewhere (a workflow tool, a diagram, a checklist).
+
+## 8. One kind of work per stage
+
+Split the process until each stage has one kind of work, one doer and one output that can be checked.
+Stop splitting when a further split would change neither who does the work nor how it is checked.
+Two stages that always run together, by the same doer, with one check, are one stage.
+
+## 9. Interpret, then enforce
+
+A stage that both reads open-ended material (a letter, a photo, what a client said) and applies rules
+(a price list, a limit, a schedule) is two stages. First a person or an AI worker turns the material
+into a structured proposal; then software or an automatic check validates the proposal against the
+rules and acts on it. The rules then hold every time, and only the reading is a judgment.
+
+## 10. The simplest means that can do the work
+
+For each stage, record what its work is like (`traits`), and give it to the first doer on this list
+that can do it:
+
+1. **A program** (small software the process ships) when complete rules can be written for every input
+   in scope and the input is structured: a calculation, a conversion, matching one list against
+   another, keeping a record. It gives the same result every time, costs nothing per run and needs no
+   AI service.
+2. **An automatic check** when the stage only checks something mechanically.
+3. **A person** when the work is in the physical world, needs authority, or is the owner's judgment.
+4. **An AI worker** when the input is open-ended or the rules are partial: reading, writing,
+   judging, researching.
+
+Software before an AI worker. When an AI worker does a stage software could do (`rules: complete` and
+`input: structured`, or `repeatable: required`), record why (`executor_choice`): the owner's ceiling
+on software, the owner's own choice (with their words in the ledger), or the work is over the program
+budget; what is given up (the same result every time, no cost per run, no dependence on an AI
+service); and what the software would cost (building it, and looking after it). Existing software
+the owner already has is not yet a doer: record it as a discovery and do the stage another way.
+
+**The program budget.** A program has one entry command, reads its inputs and writes its outputs, keeps no
+service running, holds no state beyond what it declares, fits one effort band, and can be tested from
+worked examples. At `software: simple` it is also one file, uses only the Python standard library,
+reaches no network and needs no secrets. Anything bigger is a separate software project: do the stage
+another way and say so.
+
+**Contract, examples, then code** (`software: engineered`). A program that needs real engineering (a real
+data format, rules with exceptions, a package) is built in that order: the design gives its contract
+(inputs, outputs, what it may touch, every package and why, why it is one program) and the examples the
+owner should supply; the owner supplies them, or approves drafted ones; another worker builds the
+program to them, and a reviewer from another vendor checks it against the contract. Examples the builder
+invents prove nothing about what the owner means, so the owner's own are asked for first. Prefer a
+simple program wherever one will do.
+
+**The check says what it establishes** (`acceptance.kind`): `format` (the output has the right shape),
+`rule` (it obeys stated rules), `source` (it matches a source) or `judgment` (a reviewer or the owner
+judges it). A stage with an effect, or whose result can be wrong about the world, needs more than
+`format`.
+
+**A point of no return has the owner's decision before it, whoever does the stage** (shape 4). A
+program that spends money or changes something others depend on runs only after the owner approves.
+
+**Delegation.** The owner may one day let their own AI assistant act for them. For each stage a person
+does and each owner decision, say whether that would be risky (`delegation`), and why in plain words:
+it is risky when the effect cannot be undone, or when the owner accepts a risk or waives a check there.
+
+## 11. The records a process offers
+
+**Records, not kinds of process** (Decisions 0205, 0209). The same process can be used once by one
+project and kept going by another: an event brief written for one evening, or kept for a monthly
+series. So a process is never classified as used once, feeding others or carried on. Instead it offers
+**records**, and each body of work that uses it chooses which it keeps:
+
+- a record a later job of the same work inherits, such as a log, the decisions made, or how it is built
+  (a **standing record**: one living document at a fixed place that every job reads and updates);
+- a record other work starts from, such as a plan, a list or a specification (handed on by role name;
+  the work that uses it names the same role);
+- a record this work takes from elsewhere (read by role name).
+
+Whether a body of work carries on, produces or consumes then follows from the records it keeps.
+
+**Intrinsic or optional.** A record the work makes no sense without (the brief an event notice is
+written from) is **intrinsic**: every job owes it. Any other record is **optional**, with a default (kept
+or not) and a reason in the owner's terms. The default is only what the Director recommends. A record
+that cannot exist without another `requires` it. Records are switched on one at a time; there are no
+named sets of them.
+
+**Work for a record is conditioned on it.** Work done only for an optional record is its own stage,
+conditioned on the record (`for`), so a body of work that does not keep the record pays nothing for it.
+Shared work is never conditioned: a review of the work itself is not switched off with a record. A
+record's truth check is a gate of its own, kept with the record and checking only the record.
+
+How a job iterates inside itself (once, in rounds, in slices) is a different question, answered by
+loops and groups. It does not decide whether a record is needed.
+
+**Records.** For each record, say: its role name, what it holds in the owner's terms, which stage
+produces or updates it, whether it is standing (one living document every job updates) or one per job,
+whether it is intrinsic or optional (with its default and reason), what it requires, and which records
+the process reads from other work, by role.
+
+**Updating the records is part of finishing the work.** Every run updates each standing record, or
+says it is unchanged and why. Baton holds runs to this shape: a run cannot finish with a standing
+record neither updated nor declared unchanged, and cannot overwrite an update it never saw. It does not
+know whether what a record says is true.
+
+**Truth levels.** Whether a record must also be shown to be true is the design's call, per record:
+
+- `shape`: Baton's checks only. Enough for a record people re-check before acting on it.
+- `review`: an independent reviewer compares the record with the work.
+- `program`: a program checks it against the work (every reference resolves, every total adds up). A
+  program like any other, held to the run's software limit.
+
+Rule of thumb: **a record that later work acts on without re-checking needs more than shape.** The
+check is a gate on the stage that updates the record, and comes before the run's last owner acceptance,
+so a stale or wrong record is caught while the work is fresh. Where the choice is consequential and not
+obvious, it is the owner's decision.
+
+**Two runs at once.** For each standing record, choose what happens when two runs update it at the same
+time:
+
+- `reconcile` (the default): the second run is shown the newer version and merges its change in. Suits
+  a record whose parts are mostly independent (a list of conventions).
+- `serialize`: a run that may update the record waits until the other has finished. Suits a record
+  that must stay consistent as a whole (a single plan both would rewrite).
+- `append`: runs only add to the end; nothing earlier may change. Suits a log or a history.
+
+Where the choice is obvious (a log is `append`), decide and say why. Otherwise it is the owner's
+decision, with a brief that says what each option does to this record, with an example of two runs
+updating it at once, what each costs, and which you recommend.
+
+**Establishing a record.** A job that keeps a standing record, on a project that has none yet, first
+establishes it, in proportion to the job: a few lines for the smallest, fuller at the top. Baton's own
+adoption of an existing project lists missing records and accepts a file the owner points to as a
+record's first version. Say whether the process needs anything more (a mapping from a known earlier
+process's files), or nothing, and why.

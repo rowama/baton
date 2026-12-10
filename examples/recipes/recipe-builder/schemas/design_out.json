@@ -933,6 +933,10 @@
                   "pattern": "^[a-z][a-z0-9_]*$"
                 },
                 "description": "The optional records this one cannot exist without: it is active only together with them"
+              },
+              "bundle": {
+                "type": "boolean",
+                "description": "true: a folder of files accepted together as one record (a manuscript, an app's source), written by a stage that works in the project's files; it is standing and one job writes it at a time (serialize). Decision 0207"
               }
             },
             "allOf": [
@@ -967,6 +971,32 @@
                     "default",
                     "default_reason"
                   ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "bundle": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "bundle"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "standing": {
+                      "const": true
+                    },
+                    "concurrency": {
+                      "properties": {
+                        "strategy": {
+                          "const": "serialize"
+                        }
+                      }
+                    }
+                  }
                 }
               }
             ]
@@ -1007,24 +1037,55 @@
                 "type": "string",
                 "minLength": 1,
                 "description": "For an optional record: why it might be wanted, in the owner's terms"
+              },
+              "bundle": {
+                "type": "boolean",
+                "description": "true: it is a folder of files another process keeps together (a bundle); the job reads one approved version of it, as a copy"
+              },
+              "file": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+                "description": "For a bundle: the one file of it the job reads, relative to the folder (e.g. outline.md); omitted, the whole folder"
               }
             },
-            "if": {
-              "properties": {
-                "optional": {
-                  "const": true
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "optional": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "optional"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "default",
+                    "default_reason"
+                  ]
                 }
               },
-              "required": [
-                "optional"
-              ]
-            },
-            "then": {
-              "required": [
-                "default",
-                "default_reason"
-              ]
-            }
+              {
+                "if": {
+                  "required": [
+                    "file"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "bundle"
+                  ],
+                  "properties": {
+                    "bundle": {
+                      "const": true
+                    }
+                  }
+                }
+              }
+            ]
           }
         },
         "adoption": {

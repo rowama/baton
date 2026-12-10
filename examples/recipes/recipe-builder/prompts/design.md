@@ -140,8 +140,16 @@ Return `handoff`, null when the answers find nothing:
     (a few lines for the smallest job, fuller for the largest).
   - When its only producer does not run in every job, `skippable_reason`: why that is acceptable.
     That job then records it unchanged.
+- A record that is a whole set of files kept together (a manuscript of chapters, an app's source,
+  a folder of drawings) is a bundle: say `bundle: true`. A bundle is approved as one version of the
+  whole folder, is written by a stage that works in the project's files, is `standing`, and one job
+  writes it at a time (`concurrency` `serialize`, decided by you: two jobs rewriting the same files
+  cannot be merged). No single file of it is a record of its own. Use one only when the files are
+  approved together; a single document stays an ordinary record.
 - In `reads`, each record the process takes from other work, by its role and the work it comes
-  `from`, and whether it is `optional` (with a `default` and `default_reason`, as above).
+  `from`, and whether it is `optional` (with a `default` and `default_reason`, as above). When it
+  is another process's bundle, say `bundle: true`, and `file` when the job needs only one file of
+  it (`outline.md`): the job then reads exactly that file of the version it was given.
 - When any record is standing, `adoption`: whether a project that predates the process needs more
   than Baton's own adoption (`none`), such as mapping a known earlier process's files onto the
   records (`crosswalk`) or a first-contact stage of its own (`activity`), with a `reason`. An

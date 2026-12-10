@@ -47,7 +47,7 @@ After checking whether a process you already have covers the work, recipe builde
 
 You choose; your first answer settles it. On a quick run, it adopts one of the guides that come with Baton, adapts one to your kind of work, or writes a new one, and shows it to you: **Use this guide?** The guide is kept in your project's `guides/` folder, and your assistant then offers the quick run that uses it. If one of Baton's guides already fits as it is, your assistant can copy it for you without recipe builder at all (`baton guides copy`).
 
-A project that is still using an earlier version of recipe builder keeps it, and asks its questions as before. Version 15 also asked, beside the first approval, whether the work is used once, feeds other work or carries on; later versions design the records instead.
+A project that is still using an earlier version of recipe builder keeps it, and asks its questions as before. Version 15 also asked, beside the first approval, whether the work is used once, feeds other work or carries on; later versions design the records instead. Versions before 17 do not design sets of files kept together.
 
 ## Work that carries on, and records it can keep {#continuity}
 
@@ -58,6 +58,8 @@ To find them, it thinks about the kind of work, not just this job: what a later 
 The design shows you the records in a short section of their own, one line each: what it holds, why you might want it, and whether it is kept by default. You review them with the rest of the design. You are asked about a record only when there is a real choice to make, such as a default it cannot judge from what you told it.
 
 For each record, the design also says, in plain words, which part of the work keeps it up to date and how it is kept true. A record that later work relies on without checking again gets more than a check of its shape: someone independent compares it with the work, or a program checks it. That check belongs to the record alone, so not keeping the record never switches off a check the rest of the work needs. It comes before you accept the job, while the work is fresh. The design also says what happens when two jobs run at once and both would change the same record (one waits, the second merges its change in, or each only adds to the end), and how a record is first set up on a project that doesn't have one yet, in proportion to the job. Where one of those choices is not obvious, it is yours, and you are asked with what each option means for that record. Work done only for an optional record is a part of its own, so work that doesn't keep the record doesn't pay for it.
+
+Some records are a whole set of files approved together rather than one document: a manuscript's chapters, an app's source, a folder of drawings. The design marks such a record as a set kept together (see [sets of files kept together](admin.recipes-and-vendoring#bundles)): one job at a time writes it, each approved version is the whole folder at once, and other work reads an approved version, or one named file of it, while the next is written. A single document is never made one.
 
 The process it builds does what the design says, and Baton checks that it does: each job updates each record it keeps, or says why it left it alone, and work that doesn't keep a record skips what is done only for it. The walkthrough tells you which records the process can keep, which are kept unless you say otherwise and why, and what each job leaves for the next.
 
