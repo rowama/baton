@@ -17,6 +17,8 @@ Baton today has only the consuming half of a handoff. A recipe declares the proj
 
 ## Decision
 
+*Item 1 amended by [0205](0205-records-selected-per-workstream.md): continuity is a property of a workstream's use of a recipe, selected per workstream and derived from its active records, not declared by the recipe. Producer and consumer replace feeder ([0204](0204-workstreams.md)).*
+
 1. **Continuity is a characterization of a process, separate from how it iterates inside a run.**
    - **Terminal:** the output is used and done.
    - **Feeder:** the output is input to other processes.
