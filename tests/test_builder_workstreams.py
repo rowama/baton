@@ -223,40 +223,99 @@ def test_the_prompt_patterns_and_rubric_carry_the_records(loaded):
     assert "continuity" not in rubric
 
 
-# -- Slice 1: the ledger file and the package check read a design with no classification -----
+# -- Slice 2: generating optional records, and the package check (criteria 4, 5) -------------
+
+GARDEN = FIXTURES / "garden-log"
 
 
-def _garden_without_continuity(tmp_path: Path, record_edit=None, recipe_edit=None) -> tuple[Path, Path]:
-    """The garden-log fixture with its recipe-builder@15 `continuity` removed, as @16 writes it."""
+def _garden(tmp_path: Path, recipe_edit=None, handoff_edit=None) -> tuple[Path, Path]:
+    """A copy of the generated garden-log fixture and its ledger file, each edited."""
     root = tmp_path / "garden-log"
-    shutil.copytree(FIXTURES / "garden-log", root)
-    doc = yaml.safe_load((root / "recipe.yaml").read_text(encoding="utf-8"))
-    del doc["continuity"]
-    doc["project_outputs"][0]["standing"] = True
+    shutil.copytree(GARDEN, root)
     if recipe_edit:
+        doc = yaml.safe_load((root / "recipe.yaml").read_text(encoding="utf-8"))
         recipe_edit(doc)
-    (root / "recipe.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+        (root / "recipe.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
     raw = json.loads((root / "ledger.json").read_text(encoding="utf-8"))
-    del raw["continuity"]
-    raw["ledger"] = [e for e in raw["ledger"] if e["id"] != "L-CONT"]
-    raw["handoff"]["records"][0]["optional"] = False
-    if record_edit:
-        record_edit(raw["handoff"]["records"][0])
+    if handoff_edit:
+        handoff_edit(raw)
     (root / "ledger.json").write_text(json.dumps(raw), encoding="utf-8")
     return root, root / "ledger.json"
 
 
-def test_a_ledger_file_with_no_classification_is_checked(tmp_path):
-    root, ledger = _garden_without_continuity(tmp_path / "a")
+def _step(doc: dict, sid: str) -> dict:
+    return next(s for s in doc["steps"] if s["id"] == sid)
+
+
+def _rec(raw: dict) -> dict:
+    return raw["handoff"]["records"][0]
+
+
+def _both(doc: dict, **kw) -> None:
+    """Set keys on the log's project_inputs and project_outputs entries alike."""
+    doc["project_inputs"][0].update(kw)
+    doc["project_outputs"][0].update(kw)
+
+
+def test_the_generated_recipe_offers_its_log_and_matches_its_design():
+    from baton.recipe import validate_recipe
+
+    loaded, issues = validate_recipe(GARDEN)
+    assert [i.code for i in issues] == []
+    assert loaded.recipe.continuity is None and loaded.recipe.optional_roles() == {"garden_log"}
+    assert package_check(GARDEN, GARDEN / "ledger.json", True, True) == []
+    assert _valid(json.loads((GARDEN / "ledger.json").read_text(encoding="utf-8")), _schema("ledger_file"))
+
+
+@pytest.mark.parametrize("recipe_edit, handoff_edit, expect", [
+    (lambda d: d.update(continuity="continuing"), None, "continuity: the recipe declares it, but it follows from the records"),
+    (lambda d: _both(d, optional=False, default=None, default_reason=None), None,
+     "is intrinsic in the recipe's `project_outputs`, optional in the design"),
+    (lambda d: _both(d, default="inactive"), None, "its default is 'inactive' in the recipe, 'active' in the design"),
+    (lambda d: d["project_outputs"][0].pop("default_reason"), None, "the recipe gives no `default_reason`"),
+    (None, lambda r: _rec(r).update(requires=["soil_report"]), "requires [] in the recipe, ['soil_report'] in the design"),
+    (lambda d: _step(d, "keep_log").update({"for": ["soil_report"]}), None,
+     "its producer, step 'keep_log', runs only for soil_report; add 'garden_log' to its `for`"),
+    (None, lambda r: _rec(r)["truth"].update(level="review"), "needs a `review` gate of its own with `for: [garden_log]`"),
+    (lambda d: _step(d, "keep_log")["gates"].append({"type": "review", "rubric": "prompts/keep_log.md"}),
+     lambda r: _rec(r)["truth"].update(level="review"), "never a shared review"),
+    (None, lambda r: r["handoff"]["reads"].append({"role": "garden_log2", "from": "x", "optional": False}),
+     "no `project_inputs` role 'garden_log2'"),
+    (lambda d: d["project_inputs"].append({"role": "soil_report", "description": "A lab's soil test", "required": False}),
+     lambda r: r["handoff"]["reads"].append({"role": "soil_report", "from": "the soil lab", "optional": True,
+                                              "default": "inactive", "default_reason": "Only after a lab test"}),
+     "handoff read soil_report: is intrinsic in the recipe's `project_inputs`, optional in the design"),
+])
+def test_the_package_check_holds_the_records_to_the_design(tmp_path, recipe_edit, handoff_edit, expect):
+    root, ledger = _garden(tmp_path, recipe_edit, handoff_edit)
+    got = package_check(root, ledger, True, True)
+    assert any(expect in p for p in got), got
+
+
+def test_an_intrinsic_record_is_produced_by_shared_work(tmp_path):
+    def intrinsic(d):
+        _both(d, optional=False, default=None, default_reason=None)
+        for e in (d["project_inputs"][0], d["project_outputs"][0]):
+            for k in ("optional", "default", "default_reason"):
+                e.pop(k)
+
+    def design(r):
+        for k in ("default", "default_reason"):
+            _rec(r).pop(k)
+        _rec(r)["optional"] = False
+
+    root, ledger = _garden(tmp_path, intrinsic, design)
+    got = package_check(root, ledger, True, True)
+    assert any("is intrinsic, but its producer, step 'keep_log', runs only for garden_log" in p for p in got), got
+    root, ledger = _garden(tmp_path / "ok", lambda d: (intrinsic(d), _step(d, "keep_log").pop("for")), design)
     assert package_check(root, ledger, True, True) == []
-    assert _valid(json.loads(ledger.read_text(encoding="utf-8")), _schema("ledger_file"))
-    root, ledger = _garden_without_continuity(tmp_path / "b", recipe_edit=lambda d: d.update(continuity="continuing"))
-    assert _has(package_check(root, ledger, True, True), "continuity: the recipe declares it, but it follows from the records")
-    def unestablished(d):
-        d["steps"][0].pop("when_unbound")
-        d["steps"][1]["gates"].pop()  # the owner's check of the first log
-    root, ledger = _garden_without_continuity(tmp_path / "c", recipe_edit=unestablished)
-    assert _has(package_check(root, ledger, True, True), "handoff record garden_log: nothing establishes it")
+
+
+def test_a_review_truth_check_of_its_own_passes(tmp_path):
+    def own_gate(d):
+        _step(d, "keep_log")["gates"].insert(1, {"type": "review", "for": ["garden_log"], "rubric": "prompts/keep_log.md"})
+    root, ledger = _garden(tmp_path, own_gate, lambda r: _rec(r)["truth"].update(level="review"))
+    assert package_check(root, ledger, True, True) == []
 
 
 def test_the_ledger_file_schema_follows_the_design():
@@ -265,6 +324,11 @@ def test_the_ledger_file_schema_follows_the_design():
     assert lf["properties"]["handoff"] == design["properties"]["handoff"]
     gen = _text("prompts/generate.md")
     assert '"handoff": <the design\'s handoff>' in gen and "Write no `continuity`" in gen and "continuity\":" not in gen
+    for phrase in ("8. Write the records the process offers", "`optional: true`", "`default`, `default_reason` and\n     `requires`",
+                   "on both its `project_outputs` and its `project_inputs` entry", "`for: [<role>]`",
+                   "a gate of its own", "never a criterion added to a\n     shared review", "An intrinsic record's producer has no `for`",
+                   "`when_unbound: [<role>]`", "`skippable_reason`", "keeping the stage's id as the step's id"):
+        assert phrase in gen, phrase
 
 
 def test_older_designs_are_still_checked_as_they_were():
@@ -274,3 +338,74 @@ def test_older_designs_are_still_checked_as_they_were():
     assert _has(handoff_problems(legacy), "continuity: ledger_id 'L-CONT' names no `decision` entry")
     legacy["ledger"] = [{"id": "L-CONT", "kind": "decision"}]
     assert handoff_problems(legacy) == []
+
+
+PROJECT = {"paths": {"docs": "docs/out"}}
+LOG_PATH = "docs/out/garden-log.md"
+TENDED = {"name": "my own garden", "recipe": "garden-log", "records": ["garden_log"]}
+
+
+@pytest.fixture
+def store(tmp_path: Path):
+    from baton.store import Store
+    from runkit import Clock
+
+    with Store(tmp_path / "project", clock=Clock()) as s:
+        yield s
+
+
+def _job(store, n: int, workstream=None):
+    from baton import engine
+
+    return engine.start(store, load_recipe(GARDEN), {}, project=PROJECT, run_id=f"r_20261210_{n:02d}00", workstream=workstream)
+
+
+def _do(ctx, step: str, artifacts=None, unchanged=None):
+    from baton import engine
+    from runkit import WRITER
+    from runkit import write_result as write
+
+    p = engine.begin_attempt(ctx, step, "owner", WRITER)
+    write(p, {}, artifacts=artifacts, **({"unchanged": unchanged} if unchanged is not None else {}))
+    return engine.submit(ctx, step)
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_one_recipe_serves_a_one_time_plan_and_a_garden_tended_season_after_season(store):
+    """The fixture in two bodies of work: one that keeps the log (three seasons), one that does not (a one-time
+    plan: no log owed, its step and its check skipped)."""
+    from baton import engine, publish
+
+    # A one-time garden plan: the log is not kept, so its work is skipped and nothing is owed.
+    once = _job(store, 1)
+    assert once.record().started["records_active"] == []
+    assert once.record().started.get("roles_to_establish", []) == []
+    assert _do(once, "survey").outcome == "passed" and _do(once, "plant").outcome == "passed"
+    assert once.log.state().step("keep_log").state == "skipped"
+    skipped = next(e for e in once.log.events() if e.type == "step_skipped" and e.step_path == "keep_log")
+    assert skipped.data == {"cause": "record_inactive", "roles": ["garden_log"]}
+    assert once.log.state().state == "completed" and not (store.root / LOG_PATH).exists()
+
+    # A garden tended season after season keeps it: the first season establishes it, and the owner checks it.
+    one = _job(store, 2, ("tended", TENDED))
+    assert one.record().started["records_active"] == ["garden_log"]
+    assert one.record().started["roles_to_establish"] == ["garden_log"]
+    _do(one, "survey"), _do(one, "plant")
+    _do(one, "keep_log", {"garden_log": ("garden-log.md", b"# Garden log\n- Bed 1: roses\n")})
+    engine.decide(one, "keep_log", "approve", "Yes, that's what is growing.")
+    assert one.log.state().state == "completed"
+
+    # The next season reads it without asking and adds to it, with no publish conflict and no check of a first log.
+    two = _job(store, 3, ("tended", TENDED))
+    assert two.record().started["roles_to_establish"] == []
+    _do(two, "survey"), _do(two, "plant")
+    out = _do(two, "keep_log", {"garden_log": ("garden-log.md", b"# Garden log\n- Bed 1: roses\n- Bed 2: tulips\n")})
+    assert out.outcome == "passed" and publish.pending(two) == [] and two.log.state().state == "completed"
+
+    # A season with no planting leaves it unchanged, with a reason.
+    three = _job(store, 4, ("tended", TENDED))
+    _do(three, "survey"), _do(three, "plant")
+    assert _do(three, "keep_log", unchanged=[{"role": "garden_log", "reason": "Nothing was planted this season."}]).outcome == "passed"
+    assert three.log.state().state == "completed"
+    assert (store.root / LOG_PATH).read_text(encoding="utf-8") == "# Garden log\n- Bed 1: roses\n- Bed 2: tulips\n"
+

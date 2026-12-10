@@ -351,7 +351,7 @@ import yaml  # noqa: E402
 
 from baton.recipe_check import check as package_check  # noqa: E402
 
-GARDEN = FIXTURES / "garden-log"
+GARDEN = FIXTURES / "garden-log-v1"  # as recipe-builder@15 wrote it; @16 rewrote garden-log
 
 
 def _garden(tmp_path: Path, recipe_edit=None, handoff_edit=None) -> tuple[Path, Path]:

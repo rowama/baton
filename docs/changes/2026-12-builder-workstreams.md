@@ -133,3 +133,21 @@ Once the owner accepts this change, 2026-12-builder-continuity becomes `abandone
   - Tests: `tests/test_builder_workstreams.py` covers `@16` and `@15`; the profile with no classification; the design schema's records, reads and stage `for`; `check-handoff` case by case, including a `@15` design; the prompt, patterns and rubric; and a ledger file with no classification against the package check. `tests/test_builder_continuity.py` now tests the frozen `@15`. The builder tests' profile and design results carry no `continuity`, and they name `@16`.
 - **Review:** self-review.
 - **Accepted:** not yet.
+
+### Slice 2: generating optional records, and the package check
+
+- **Commit:** `2026-12-builder-workstreams: Slice 2, generating optional records, and the package check`
+- **Summary:**
+  - Generate's item 8 writes `optional`, `default`, `default_reason` and `requires` on both entries of an optional record, `for` on each stage done only for records, and each optional record's truth check as a gate of its own with `for`. The walkthrough says which records can be kept, and which are kept by default and why.
+  - `package_handoff_problems` (`recipe check --require-handoff`), for a ledger file with no `continuity`, checks each record's and read's `optional`, `default`, `default_reason` and `requires` against the design (`_optional_problems`). It checks that a producing step's `for` names the record, and never names an intrinsic one. An optional record's `review` or `program` truth check must be a gate with `for` naming it: a shared review does not count. A `@15` ledger file is checked as before.
+  - `tests/fixtures/recipes/garden-log` is regenerated as `garden-log@2`. Its log is optional, kept by default, and written by a `keep_log` step with `for: [garden_log]`, which also holds the owner's check of the first log. The `@15` fixture is kept as `garden-log-v1` for `tests/test_builder_continuity.py`.
+  - Docs: §5.3 (what `--require-handoff` checks from `@16`), §5.7 (the `generate` row; *Records*: what `generate` writes, the fixture). Manual: `admin/recipes-and-vendoring.md` (`--require-handoff`), `recipe-sources/recipe-builder.md` (what the walkthrough says), `recipes/recipe-builder.md` rebuilt.
+  - Tests (`tests/test_builder_workstreams.py`):
+    - the fixture loads with no `continuity`, passes the check, and matches the ledger file schema;
+    - each rule fails on a mutated copy (10 cases);
+    - an intrinsic record's producer may not be a `for` step;
+    - a review gate of the record's own passes;
+    - the generate prompt;
+    - the fixture runs in two bodies of work. A one-time plan (the implicit workstream) keeps no log: `keep_log` is skipped as `record_inactive`, and nothing is written or owed. A tended garden's workstream establishes the log with the owner's check, adds to it in a second season with no publish conflict, and leaves it unchanged with a reason in a third.
+- **Review:** self-review.
+- **Accepted:** not yet.

@@ -544,7 +544,10 @@ def _nodes(steps: Any) -> list[dict[str, Any]]:
 
 def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> list[str]:
     """The generated recipe against the design's handoff, copied into the ledger file (Decisions 0195, 0196, 0203,
-    0205): the recipe declares no `continuity` (a recipe-builder@15 ledger file carries one, and it must match); each record is a `project_outputs` role from the stage that produces
+    0205, 0209): the recipe declares no `continuity` (a recipe-builder@15 ledger file carries one, and it must match);
+    each record's `optional`, `default`, `default_reason` and `requires` are the design's, its producing step is
+    conditioned (`for`) only on it or not at all, and an optional record's truth check is a gate of its own with
+    `for: [role]`; each record is a `project_outputs` role from the stage that produces
     it, standing and concurrency as designed, a standing one also read as a `project_inputs` role; nothing else is
     handed on; a standing record has a `when_unbound` node that establishes it; a `review` or `program` truth
     check is a `review` or `script` gate on the producing step; a standing record's producer runs in every job
@@ -605,13 +608,26 @@ def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> 
                                                 for n in nodes):
                 out.append(f"{where}: nothing establishes it on a project that has none (a step, group or gate with "
                            f"`when_unbound: [{role}]`)")
+        if not legacy:
+            out += _optional_problems(where, r, o, "project_outputs")
         step = top.get(step_id) if step_id else None
         if isinstance(step, dict):
             level = (r.get("truth") or {}).get("level") if isinstance(r.get("truth"), dict) else None
-            gate_types = {g.get("type") for g in step.get("gates") or [] if isinstance(g, dict)}
+            gates = [g for g in step.get("gates") or [] if isinstance(g, dict)]
             need = {"review": "review", "program": "script"}.get(str(level))
-            if need and need not in gate_types:
+            if need and not legacy and r.get("optional") is True:
+                if not any(g.get("type") == need and role in (g.get("for") or []) for g in gates):
+                    out.append(f"{where}: its truth level is {level!r}, so step {step_id!r} needs a `{need}` gate of its own "
+                               f"with `for: [{role}]`, which checks only the record (never a shared review)")
+            elif need and need not in {g.get("type") for g in gates}:
                 out.append(f"{where}: its truth level is {level!r}, so step {step_id!r} needs a `{need}` gate that checks it")
+            if not legacy and step.get("for"):
+                if r.get("optional") is not True:
+                    out.append(f"{where}: is intrinsic, but its producer, step {step_id!r}, runs only for "
+                               f"{', '.join(map(str, step['for']))}")
+                elif role not in step["for"]:
+                    out.append(f"{where}: its producer, step {step_id!r}, runs only for {', '.join(map(str, step['for']))}; "
+                               f"add {role!r} to its `for`, as the design has it")
             skippable = [k for k in ("applies_to", "only_if", "when_unbound") if step.get(k)]
             if r.get("standing") and skippable and not _text(r.get("skippable_reason")):
                 out.append(f"{where}: its only producer, step {step_id!r}, does not run in every job ({', '.join(skippable)}); "
@@ -620,9 +636,31 @@ def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> 
     for role in outputs:
         if role not in designed:
             out.append(f"project_outputs {role}: the design hands on no such record")
+    input_entries = {r.get("role"): r for r in recipe.get("project_inputs") or [] if isinstance(r, dict)}
     for rd in (handoff or {}).get("reads") or [] if isinstance(handoff, dict) else []:
         if isinstance(rd, dict) and rd.get("role") not in inputs:
             out.append(f"handoff read {rd.get('role')}: the recipe declares no `project_inputs` role {rd.get('role')!r}")
+        elif isinstance(rd, dict) and not legacy:
+            out += _optional_problems(f"handoff read {rd.get('role')}", rd, input_entries[rd.get("role")], "project_inputs")
+    return out
+
+
+def _optional_problems(where: str, designed: dict[str, Any], declared: dict[str, Any], key: str) -> list[str]:
+    """A record's `optional`, `default` and `requires` in the recipe (``declared``, its ``key`` entry) as the design
+    has them (Decision 0205): what the Director recommends and what the record cannot exist without are the design's."""
+    out: list[str] = []
+    want, have = designed.get("optional") is True, declared.get("optional") is True
+    if want != have:
+        out.append(f"{where}: is {'optional' if have else 'intrinsic'} in the recipe's `{key}`, "
+                   f"{'optional' if want else 'intrinsic'} in the design (set `optional`)")
+        return out
+    if want and declared.get("default") != designed.get("default"):
+        out.append(f"{where}: its default is {declared.get('default')!r} in the recipe, {designed.get('default')!r} in the design")
+    if want and not _text(declared.get("default_reason")):
+        out.append(f"{where}: the recipe gives no `default_reason`; copy the design's, so the Director can say why it is wanted")
+    if set(declared.get("requires") or []) != set(designed.get("requires") or []):
+        out.append(f"{where}: requires {sorted(declared.get('requires') or [])} in the recipe, "
+                   f"{sorted(designed.get('requires') or [])} in the design")
     return out
 
 

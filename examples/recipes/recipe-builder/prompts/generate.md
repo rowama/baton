@@ -92,20 +92,30 @@ You work in the project; commit your work.
    - A standing record is also a `project_inputs` role of the same name (`required: false`), which
      the producing step reads (`project.<role>`), and has the design's `concurrency` (leave it out
      for `reconcile`, the default).
+   - An optional record says `optional: true`, with the design's `default`, `default_reason` and
+     `requires`, copied exactly, on both its `project_outputs` and its `project_inputs` entry. An
+     intrinsic record says none of them.
+   - A stage the design does only for records keeps its `for` as the step's `for: [<role>]`. Shared
+     work has no `for`. An intrinsic record's producer has no `for`.
    - The producing step's prompt says to update each record as part of its work, or to declare it
      unchanged with a reason (`unchanged` in its result), as the design's `update` says.
-   - Establish each standing record as the design's `establish` says: a step
-     (or a gate, such as the owner checking the first version) with `when_unbound: [<role>]`, which
-     runs only when the project had no such record, sized as the design's `proportion` says.
+   - Establish each standing record as the design's `establish` says: a step (or a gate, such as
+     the owner checking the first version) with `when_unbound: [<role>]`, which runs only when the
+     project had no such record, sized as the design's `proportion` says.
    - A `review` truth level is a `review` gate on the producing step, with a rubric that compares
      the record with the work; a `program` truth level is a `script` gate on it running the
-     program that checks the record. Both come before the run's last owner approval.
+     program that checks the record. For an optional record it is a gate of its own with
+     `for: [<role>]`, checking only the record: never a criterion added to a
+     shared review, so a body of work that does not keep the record still gets every check the
+     rest of the work needs. Both come before the run's last owner approval.
    - Do not make a standing record's only producer depend on a rating, `only_if` or
      `when_unbound`, unless the design gives a `skippable_reason`.
-   - Each record the design `reads` from another process is a `project_inputs` role of that name
-     (`required: false`).
-   In the walkthrough, say what each run leaves for the next, how it is kept true, and what happens
-   when two jobs run at once, in the owner's words.
+   - Each record the design `reads` from other work is a `project_inputs` role of that name
+     (`required: false`), with `optional: true`, `default` and `default_reason` when the design
+     marks it optional.
+   In the walkthrough, say which records the process can keep, which are kept unless the owner says
+   otherwise and why, what each job leaves for the next, how it is kept true, and what happens when
+   two jobs run at once, in the owner's words.
 9. Write the `walkthrough` artifact (markdown) for the owner: what the process does, who does each
    stage, what they decide, what happens when something fails, and what it covers and does not.
    Say plainly when and how the owner will choose how the work is done (decided now, in what they

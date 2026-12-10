@@ -1,32 +1,42 @@
-# A continuing recipe as recipe-builder@15's generate writes it from a design's handoff
-# (change 2026-12-builder-continuity, Slice 3); its design's handoff is in ledger.json.
+# A recipe as recipe-builder@16's generate writes it from a design's handoff (change 2026-12-builder-workstreams,
+# Slice 2): the garden log is an optional standing record, kept by default. A body of work that keeps it gets the
+# keep_log step and the owner's check of the first log; one that does not (a one-time garden plan) pays nothing for
+# it. Its design's handoff is in ledger.json.
 id: garden-log
-version: 1
+version: 2
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
-description: Plant a bed each season, keeping a log of what went in where and how it did.
+description: Plant a bed, and keep a log of what went in where and how it did when the garden is tended season after season.
 scope:
-  covers: ["planting a garden bed, season after season"]
+  covers: ["planting a garden bed, once or season after season"]
   not_for:
     - { job: "designing a new garden" }
   varies_by: ["which bed is planted"]
 parent: null
-continuity: continuing
 
 project_inputs:
-  - { role: garden_log, description: "What was planted where, and how it did", media_type: text/markdown, required: false }
+  - role: garden_log
+    description: "What was planted where, and how it did"
+    media_type: text/markdown
+    required: false
+    optional: true
+    default: active
+    default_reason: "So next season starts from what grew where"
 
 project_outputs:
   - role: garden_log
     description: "What was planted where, and how it did"
-    from: steps.plant.artifacts.garden_log
+    from: steps.keep_log.artifacts.garden_log
+    standing: true
     concurrency: append
+    optional: true
+    default: active
+    default_reason: "So next season starts from what grew where"
 
 steps:
   - id: survey
     title: Survey the site
     effect: none
-    when_unbound: [garden_log]          # establishes the log on a garden that has none
     requires: { capabilities: [structured_output] }
     prompt: prompts/survey.md
     output_schema: schemas/out.json
@@ -37,6 +47,15 @@ steps:
     depends_on: [survey]
     requires: { capabilities: [structured_output] }
     prompt: prompts/plant.md
+    output_schema: schemas/out.json
+    gates: [ { type: schema } ]
+
+  - id: keep_log
+    title: Keep the garden log
+    for: [garden_log]                   # work done only for the log (Decision 0205, item 5)
+    depends_on: [plant]
+    requires: { capabilities: [structured_output] }
+    prompt: prompts/keep_log.md
     inputs:
       - { name: garden_log, from: project.garden_log, required: false }
     output_schema: schemas/out.json
@@ -44,4 +63,4 @@ steps:
       - { name: garden_log, media_type: text/markdown, publish: { to: "{{ paths.docs }}/garden-log.md" } }
     gates:
       - { type: schema }
-      - { type: human, prompt: "Is the first garden log right?", when_unbound: [garden_log] }
+      - { type: human, prompt: "Is the first garden log right?", when_unbound: [garden_log] }   # establishes it

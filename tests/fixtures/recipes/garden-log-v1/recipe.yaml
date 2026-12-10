@@ -1,0 +1,47 @@
+# A continuing recipe as recipe-builder@15's generate wrote it from a design's handoff, kept for @15's checks
+# (change 2026-12-builder-continuity, Slice 3); its design's handoff is in ledger.json.
+id: garden-log
+version: 1
+format: baton-recipe/1
+capabilities_vocab: baton-capabilities/1
+description: Plant a bed each season, keeping a log of what went in where and how it did.
+scope:
+  covers: ["planting a garden bed, season after season"]
+  not_for:
+    - { job: "designing a new garden" }
+  varies_by: ["which bed is planted"]
+parent: null
+continuity: continuing
+
+project_inputs:
+  - { role: garden_log, description: "What was planted where, and how it did", media_type: text/markdown, required: false }
+
+project_outputs:
+  - role: garden_log
+    description: "What was planted where, and how it did"
+    from: steps.plant.artifacts.garden_log
+    concurrency: append
+
+steps:
+  - id: survey
+    title: Survey the site
+    effect: none
+    when_unbound: [garden_log]          # establishes the log on a garden that has none
+    requires: { capabilities: [structured_output] }
+    prompt: prompts/survey.md
+    output_schema: schemas/out.json
+    gates: [ { type: schema } ]
+
+  - id: plant
+    title: Plant the bed
+    depends_on: [survey]
+    requires: { capabilities: [structured_output] }
+    prompt: prompts/plant.md
+    inputs:
+      - { name: garden_log, from: project.garden_log, required: false }
+    output_schema: schemas/out.json
+    artifacts:
+      - { name: garden_log, media_type: text/markdown, publish: { to: "{{ paths.docs }}/garden-log.md" } }
+    gates:
+      - { type: schema }
+      - { type: human, prompt: "Is the first garden log right?", when_unbound: [garden_log] }

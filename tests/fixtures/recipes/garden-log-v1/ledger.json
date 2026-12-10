@@ -1,0 +1,20 @@
+{
+  "ledger": [
+    {"id": "G1", "statement": "Plant a bed each season", "kind": "goal", "scope": "class", "status": "confirmed",
+     "basis": "the idea", "owner_words": "Every season I plant a bed"},
+    {"id": "L-CONT", "statement": "The process carries on season after season", "kind": "decision", "scope": "class",
+     "status": "confirmed", "basis": "the profile's continuity question", "owner_words": "Carried on, yes"}
+  ],
+  "discovery": [{"id": "D1", "question": "How should the planting be done?", "target_status": "none", "timing": "not_needed",
+                 "timing_reason": "Planting by hand needs no choice", "status": "closed"}],
+  "continuity": {"kinds": ["continuing"], "ledger_id": "L-CONT"},
+  "handoff": {
+    "records": [{"role": "garden_log", "holds": "What was planted where, and how it did", "standing": true,
+                 "produced_by": "plant", "update": "Each planting adds a line; a season with no planting leaves it unchanged",
+                 "truth": {"level": "shape", "reason": "The gardener reads it in the bed before acting on it"},
+                 "concurrency": {"strategy": "append", "reason": "A log only grows", "decided_by": "builder"},
+                 "establish": {"how": "From a survey of what is growing", "proportion": "A line per bed"}}],
+    "reads": [],
+    "adoption": {"needs": "none", "reason": "Baton's adoption lists a missing log, or takes one the owner keeps"}
+  }
+}
