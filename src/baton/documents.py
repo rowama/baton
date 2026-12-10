@@ -360,11 +360,13 @@ def record_continuity_binding(ctx: Any, role: Any, entry: dict[str, Any]) -> dic
     return {"role": role.role, "documents": [doc], "bound_by": "continuity"}
 
 
-def record_workstream_binding(ctx: Any, role: Any, entries: list[dict[str, Any]], workstream: str) -> dict[str, Any]:
-    """``project_input_bound {bound_by: workstream, workstream}``: one of the workstream's own standing ``bind`` entries,
-    bound at the run's start (§8.6; Decision 0208). The owner decided it once, when the workstream was set; the
-    decision is in the project log (``workstream_set``), so none is recorded in the run. The living bytes are bound,
-    as an owner's binding binds them."""
+def record_workstream_binding(ctx: Any, role: Any, entries: list[dict[str, Any]], workstream: str,
+                              from_: str | None = None) -> dict[str, Any]:
+    """``project_input_bound {bound_by: workstream, workstream, from?}``: one of the workstream's own standing ``bind``
+    entries, bound at the run's start (§8.6; Decision 0208). The owner decided it once, when the workstream was set; the
+    decision is in the project log (``workstream_set``), so none is recorded in the run. Documents named in the binding
+    are bound as they are now, as an owner's binding binds them; ``from: <workstream>.<role>`` binds that workstream's
+    latest accepted version (Q5), whose bytes the caller gives."""
     docs = []
     for e in entries:
         info, content = e["info"], e["content"]
@@ -373,9 +375,10 @@ def record_workstream_binding(ctx: Any, role: Any, entries: list[dict[str, Any]]
         docs.append({"path": info["path"], "sha256": sha, "accepted_sha256": info["accepted_sha256"], "version": info["version"],
                      "kind": info["kind"], "source": src, "edited_since_accepted": sha != info["accepted_sha256"],
                      **({"media_type": info["media_type"]} if info["media_type"] else {})})
+    extra = {"from": from_} if from_ else {}
     ctx.log.append("project_input_bound", actor="runtime", data={"role": role.role, "many": role.many, "documents": docs,
-                                                                 "bound_by": "workstream", "workstream": workstream})
-    return {"role": role.role, "documents": docs, "bound_by": "workstream", "workstream": workstream}
+                                                                 "bound_by": "workstream", "workstream": workstream, **extra})
+    return {"role": role.role, "documents": docs, "bound_by": "workstream", "workstream": workstream, **extra}
 
 
 def record_baseline_binding(ctx: Any, role: Any, store: Store, path: str, decision_id: str) -> dict[str, Any] | None:
@@ -429,6 +432,7 @@ def upstream_changes(store: Store, run_id: str, events: list[Any], docs: dict[st
             else:
                 continue
             out.append({"run": run_id, "role": role, "path": d["path"], "change": change,
+                        **({"from": ev.data["from"]} if ev.data.get("from") else {}),
                         "bound_version": d.get("version"), "bound_sha256": d["sha256"],
                         "current_version": current_version, "current_accepted_sha256": doc.latest.sha256 if doc else None,
                         "current_sha256": living})

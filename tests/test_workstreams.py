@@ -441,7 +441,7 @@ def test_a_run_keeps_its_workstreams_records_paths_and_bindings(store, tmp_path)
     entry = {**FW, "records": ["architecture", "protocol"], "bind": {"spec": {"documents": [spec]}}}
     role, entries = documents.check_binding(store, loaded.recipe, "spec", [spec], workstreams.active_records(loaded.recipe, entry))
     variables = {"paths": workstreams.paths_for(PROJECT["paths"], entry)}
-    ctx = engine.start(store, loaded, {}, project=variables, workstream=("firmware", entry), standing=[(role, entries)])
+    ctx = engine.start(store, loaded, {}, project=variables, workstream=("firmware", entry), standing=[(role, entries, None)])
     started = ctx.record().started
     assert started["workstream"]["id"] == "firmware" and started["workstream"]["paths"] == {"docs": "fw"}
     assert started["records_active"] == ["architecture", "protocol", "spec"]
@@ -548,3 +548,96 @@ def test_naming_an_implicit_workstream_and_starting_runs_in_it(tmp_path):
     assert not (project / "elsewhere").exists()
     (doc,) = cli.run("documents")["documents"]
     assert doc["version"] == 2 and doc["source"] == {**doc["source"], "run": second, "workstream": "notes"}
+
+
+# ---------------------------------------------------------------------------
+# Slice 4: standing bindings and producers found by workstream (criteria 8, 11; Q5)
+# ---------------------------------------------------------------------------
+
+BRIEF_IN = {"role": "brief", "description": "The brief this work follows", "required": True}
+BRIEF_OUT = {"role": "brief", "description": "The brief this work follows", "from": "steps.draft.artifacts.doc"}
+
+
+def _relay(root: Path) -> Path:
+    """Reads a brief and hands one on: one recipe can be both producer and consumer, in two workstreams."""
+    draft = {"id": "draft", "output_schema": "schemas/out.json", "inputs": [{"name": "brief", "from": "project.brief"}],
+             "artifacts": [{"name": "doc", "required": True, "media_type": "text/markdown",
+                            "publish": {"to": "{{ paths.docs }}/brief.md"}}]}
+    return make_recipe(root, [draft], schemas={"out.json": OBJ}, project_inputs=[BRIEF_IN], project_outputs=[BRIEF_OUT],
+                       id="relay", run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+
+
+def _relay_api(tmp_path: Path):
+    import yaml
+
+    from baton.engine import Api
+    from baton.project import init
+    from projectkit import OWNER_PROFILE, make_home
+    from runkit import Clock
+
+    root = tmp_path / "proj"
+    root.mkdir()
+    init(root)
+    py = root / ".baton" / "project.yaml"
+    cfg = yaml.safe_load(py.read_text(encoding="utf-8"))
+    cfg.setdefault("paths", {})["docs"] = "docs"
+    py.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    api = Api.open(root, director_id="alice@host1", home=make_home(tmp_path / "home", OWNER_PROFILE), clock=Clock())
+    api.vendor(str(_relay(tmp_path / "relay")))
+    (root / "seed.md").write_text("# Seed\n", encoding="utf-8")
+    api.attest("seed.md", "Our seed brief.")
+    return api, root
+
+
+def _publish_brief(api, root: Path, run: str, text: str) -> None:
+    from projectkit import packet_dir, write_result
+
+    n = api.dispatch(run, "draft", "owner")["attempt"]
+    pdir = packet_dir(root, run, "draft", n)
+    (pdir.parent / "result" / "artifacts").mkdir(parents=True, exist_ok=True)
+    (pdir.parent / "result" / "artifacts" / "doc.md").write_text(text, encoding="utf-8")
+    write_result(pdir, {}, artifacts=[{"name": "doc", "path": "artifacts/doc.md"}])
+    api.submit(run, "draft")
+
+
+@pytest.mark.slow
+def test_producers_are_found_by_workstream_and_bound_from_one(tmp_path):
+    """Criterion 8: a waiting role's producers are named by workstream, one on the consumer's own recipe included and
+    the consumer's own left out. Q5: a standing binding `from` another workstream binds its latest accepted version at
+    each start. Criterion 11: a newer version is shown beside the one used; nothing rebinds."""
+    api, root = _relay_api(tmp_path)
+    api.workstream_set("plans", NOTE, name="the plans", recipe="relay", paths={"docs": "plans"})
+    api.workstream_set("shop", NOTE, name="the shop", recipe="relay", paths={"docs": "shop"})
+
+    shop1 = api.start(None, {"title": "Shop 1"}, workstream="shop")["run_id"]
+    (wait,) = api.status(shop1)["waiting_on_binding"]
+    assert wait["role"] == "brief" and wait["producers"] == [{"workstream": "plans", "name": "the plans", "recipe": "relay@1"}]
+
+    plans1 = api.start(None, {"title": "Plans 1"}, workstream="plans", bind={"brief": ["seed.md"]}, note="Start from the seed.")["run_id"]
+    _publish_brief(api, root, plans1, "# Brief v1\n")
+    (wait,) = api.status(shop1)["waiting_on_binding"]
+    assert wait["producers"][0]["latest"] == {"path": "plans/brief.md", "version": 1, "run": plans1}
+
+    api.workstream_set("shop", NOTE, bind={"brief": {"from": "plans.brief"}})
+    shop2 = api.start(None, {"title": "Shop 2"}, workstream="shop")["run_id"]
+    st = api.status(shop2)
+    assert st["waiting_on_binding"] == []
+    (brief,) = st["project_inputs"]
+    assert brief["bound_by"] == "workstream" and brief["from"] == "plans.brief"
+    assert [(d["path"], d["version"]) for d in brief["bound"]] == [("plans/brief.md", 1)]
+    assert api.workstreams()["workstreams"][1]["consumes"] == [
+        {"role": "brief", "from": "plans.brief", "used": {"run": shop2, "path": "plans/brief.md", "version": 1},
+         "latest": {"path": "plans/brief.md", "version": 1, "run": plans1}, "newer": False}]
+
+    plans2 = api.start(None, {"title": "Plans 2"}, workstream="plans", bind={"brief": ["seed.md"]}, note="Again.")["run_id"]
+    _publish_brief(api, root, plans2, "# Brief v2\n")
+    api.decide(plans2, "publish:draft.doc", "overwrite", "Replace it.")  # not a standing record: the owner says replace
+    st = api.status(shop2)
+    (change,) = st["upstream_changes"]
+    assert change["change"] == "newer_version" and change["from"] == "plans.brief"
+    assert (change["bound_version"], change["current_version"]) == (1, 2)
+    assert [d["version"] for d in st["project_inputs"][0]["bound"]] == [1]  # reported only: nothing rebinds
+    (consumes,) = api.workstreams()["workstreams"][1]["consumes"]
+    assert consumes["newer"] is True and consumes["latest"]["version"] == 2 and consumes["used"]["version"] == 1
+    shop3 = api.start(None, {"title": "Shop 3"}, workstream="shop")["run_id"]  # the next run binds the newest
+    assert [d["version"] for d in api.status(shop3)["project_inputs"][0]["bound"]] == [2]

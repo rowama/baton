@@ -32,7 +32,7 @@ Some processes run again and again on the same work, such as one job after anoth
 
 When one project holds several such bodies of work, for example the firmware for a device and the app that talks to it, each keeps its own records and its own history. Your assistant uses your names for them and asks which one a job belongs to; once a job's records would be useful to later jobs, it offers to give the work a name. A job keeps the settings it started with: a change you make to a body of work applies from its next job.
 
-When another process makes what a piece of work could start from, such as a product brief from your business planning for the next software job, your assistant mentions it as a suggestion: which document, and which process wrote it. Nothing is used until you say yes.
+When another process makes what a piece of work could start from, such as a product brief from your business planning for the next software job, your assistant mentions it as a suggestion: which document, and which process or body of work wrote it. Nothing is used until you say yes. Once you say a body of work always reads another's record ("the app reads the protocol from the firmware"), each of its jobs starts from the latest approved version without asking again.
 
 A document can also be one you wrote yourself, such as a plan or a set of policies. Tell your assistant it is settled and it records that you vouch for it, with your words, so later work can use it. See [confirming a document](user.answer-questions-and-decide#documents).
 

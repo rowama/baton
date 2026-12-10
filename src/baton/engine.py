@@ -101,7 +101,7 @@ def start(
     work_item: dict[str, Any] | None = None,
     owner_roles: set[str] | frozenset[str] = frozenset(),
     workstream: tuple[str, dict[str, Any]] | None = None,
-    standing: list[tuple[Any, list[dict[str, Any]]]] | None = None,
+    standing: list[tuple[Any, list[dict[str, Any]], str | None]] | None = None,
 ) -> RunContext:
     """Validate run inputs, open a run pinned to this recipe, and ready its first steps.
 
@@ -112,8 +112,9 @@ def start(
     ``workstream``: ``(id, entry)``, the named workstream in force the run belongs to; without it the run gets its
     implicit one (Decision 0211). Either way ``run_started.workstream`` pins it, and the run keeps its intrinsic records
     plus the optional ones the workstream selected (§8.6; Decisions 0205, 0208). ``project`` is then already overlaid
-    with the workstream's paths. ``standing``: the workstream's own ``bind`` entries, checked by the caller, bound here
-    (``bound_by: workstream``).
+    with the workstream's paths. ``standing``: the workstream's own ``bind`` entries, checked or resolved by the caller,
+    as ``(role, documents, from)``, bound here (``bound_by: workstream``, with ``from: <workstream>.<role>`` for a
+    binding to another workstream's record).
 
     A continuing recipe's standing roles are bound here, without asking, to their latest accepted version
     (``bound_by: continuity``); those with no record are ``roles_to_establish``. A recipe that is continuing or uses
@@ -157,7 +158,7 @@ def start(
         active = workstreams.active_records(r, entry)
         data["records_active"] = sorted(active)
         r = r.with_records(active)
-    pre_bound = set(owner_roles) | {role.role for role, _ in standing or []}
+    pre_bound = set(owner_roles) | {role.role for role, _, _ in standing or []}
     auto, establish = documents.continuity_bindings(store, r, project or {}, pre_bound)
     if r.continuing or uses_when_unbound(r):
         data["roles_unbound"] = sorted({p.role for p in r.project_inputs} - pre_bound - set(auto))
@@ -166,8 +167,8 @@ def start(
     log = store.start_run(data, actor=actor, run_id=run_id)
     log.cas.put(blob)  # the run directory exists only once the run has started
     ctx = RunContext(store, log.run_id, recipe, project or {})
-    for role, entries in standing or []:
-        documents.record_workstream_binding(ctx, role, entries, wid)
+    for role, entries, src in standing or []:
+        documents.record_workstream_binding(ctx, role, entries, wid, src)
     for role_name, entry in auto.items():
         role = r.role(role_name)
         assert role is not None  # a standing role is a project_inputs role (§5.3)
@@ -3006,6 +3007,7 @@ def project_inputs_status(ctx: RunContext, ready: list[str]) -> tuple[list[dict[
                                 if ev else None),
                       **({"decision_id": ev.data.get("decision_id")} if ev and ev.data.get("decision_id") else {}),
                       **({"bound_by": ev.data["bound_by"]} if ev and ev.data.get("bound_by") else {}),
+                      **({"from": ev.data["from"]} if ev and ev.data.get("from") else {}),
                       **({"to_establish": True} if ev is None and r.role in establish else {})})
     waiting = []
     for p in ready:
@@ -3436,14 +3438,16 @@ class Api:
                 raise EngineError("bind.note_required", "binding a document is the owner's decision; give their words with --note")
             for role, paths in bind.items():
                 checked.append(documents.check_binding(self.project.store, loaded.recipe, role, list(paths), active))
-        standing = []
+        standing: list[tuple[Any, list[dict[str, Any]], str | None]] = []
         for role, b in ((entry or {}).get("bind") or {}).items():  # the workstream's own bindings; the owner's --bind wins
             if "documents" in b and role not in (bind or {}):
                 try:
-                    standing.append(documents.check_binding(self.project.store, loaded.recipe, role, list(b["documents"]), active))
+                    standing.append((*documents.check_binding(self.project.store, loaded.recipe, role, list(b["documents"]), active), None))
                 except EngineError as e:
                     raise EngineError(e.code, f"{entry['name']} binds {role} to {', '.join(b['documents'])}, which can't be bound now: {e}; "
                                               "change the body of work's binding (`workstream set`), or bind another document with --bind") from e
+        if entry is not None:
+            standing += self._bound_from(entry, bind, loaded)
         title = title if title is not None else (inputs.get("title") if isinstance(inputs, dict) else None)
         work_item = {
             "kind": inputs.get("kind") if isinstance(inputs, dict) else None,
@@ -3477,6 +3481,36 @@ class Api:
                 out["programs_not_ready"] = pending
                 out.setdefault("warnings", []).extend(
                     f"program {t['program']} (for {', '.join(t['steps'])}) is not ready on this machine: {'; '.join(t['reasons'])}" for t in pending)
+        return out
+
+    def _run_workstream(self, run_id: str, started: dict[str, Any]) -> dict[str, Any]:
+        """The workstream a run belongs to now (``{id, implicit, name?}``), after any naming (Decision 0211)."""
+        from . import workstreams
+
+        return workstreams.of_run(started, run_id, workstreams.named_runs(self.project.workstream_state().changes))
+
+    def _bound_from(self, entry: dict[str, Any], bind: dict[str, list[str]] | None, loaded: Any) -> list[tuple[Any, list[dict[str, Any]], str]]:
+        """The workstream's standing bindings ``from: <workstream>.<role>`` (Decision 0208, Q5): each bound to the latest
+        accepted version that workstream's runs handed on, unless the owner binds the role with ``--bind``. A role whose
+        producer has handed nothing on yet is left unbound, and ``status`` names the producer."""
+        from . import documents
+        from .handoff import published_by_workstream
+
+        wanted = [(role, b["from"]) for role, b in (entry.get("bind") or {}).items() if "from" in b and role not in (bind or {})]
+        if not wanted:
+            return []
+        latest = published_by_workstream(self.project.store)
+        docs = documents.collect(self.project.store)
+        out = []
+        for role, src in wanted:
+            wid, _, out_role = src.partition(".")
+            lt = latest.get((wid, out_role))
+            doc = docs.get(lt["path"]) if lt else None
+            content = documents.accepted_bytes(self.project.store, doc.latest) if doc is not None else None
+            r = loaded.recipe.role(role)
+            if doc is None or content is None or r is None:
+                continue
+            out.append((r, [{"info": documents.describe(doc, self.project.root), "content": content}], src))
         return out
 
     def _workstream_entry(self, workstream: str, recipe: str | None) -> dict[str, Any]:
@@ -3721,7 +3755,9 @@ class Api:
             if waiting:  # another process hands on a role of that name: a hint to propose, never a binding (Decision 0196, Q10)
                 from .handoff import producer_hints
 
-                hints = {h["role"]: h["from"] for h in producer_hints(self.project, ctx.recipe, {w["role"] for w in roles if w.get("bound")})}
+                own = self._run_workstream(run_id, events[0].data)
+                hints = {h["role"]: h["from"] for h in producer_hints(self.project, ctx.recipe, {w["role"] for w in roles if w.get("bound")},
+                                                                     workstream=own["id"], active=ctx.record().records_active())}
                 waiting = [{**w, **({"producers": hints[w["role"]]} if w["role"] in hints else {})} for w in waiting]
             project_inputs = {"project_inputs": roles, "waiting_on_binding": waiting,
                               "upstream_changes": documents.upstream_changes(self.project.store, run_id, events)}
@@ -6180,7 +6216,40 @@ class Api:
         when project.yaml's ``workstreams`` block was edited by hand."""
         from . import workstreams
 
-        return workstreams.listing(self.project.workstream_state())
+        st = self.project.workstream_state()
+        out = workstreams.listing(st)
+        if any("from" in b for w in out["workstreams"] for b in w["bind"].values()):
+            self._add_consumes(out["workstreams"], workstreams.named_runs(st.changes))
+        return out
+
+    def _add_consumes(self, items: list[dict[str, Any]], names: dict[str, tuple[str, str]]) -> None:
+        """Criterion 11 (Decision 0206): for each standing binding ``from`` another workstream, the version this one's
+        latest run bound beside the newest its producer handed on (``consumes [{role, from, used?, latest?, newer}]``).
+        Reported only: nothing starts, rebinds or reopens because of it."""
+        from . import documents, workstreams
+        from .handoff import published_by_workstream
+
+        latest = published_by_workstream(self.project.store)
+        used: dict[tuple[str, str], dict[str, Any]] = {}
+        store = self.project.store
+        logs = [(rid, store.run(rid).events()) for rid in store.run_ids()]
+        for rid, events in sorted((x for x in logs if x[1]), key=lambda x: (x[1][0].ts, x[0])):  # the latest run's binding wins
+            ws = workstreams.of_run(events[0].data, rid, names)
+            for role, ev in documents.bound(events).items():
+                d = (ev.data.get("documents") or [{}])[0]
+                used[(ws["id"], role)] = {"run": rid, "path": d.get("path"), "version": d.get("version")}
+        for w in items:
+            consumes = []
+            for role, b in sorted(w["bind"].items()):
+                if "from" not in b:
+                    continue
+                src, _, out_role = b["from"].partition(".")
+                u, lt = used.get((w["id"], role)), latest.get((src, out_role))
+                newer = bool(lt and (u is None or u.get("path") != lt["path"] or (lt["version"] or 0) > (u.get("version") or 0)))
+                consumes.append({"role": role, "from": b["from"], **({"used": u} if u else {}), **({"latest": lt} if lt else {}),
+                                 "newer": newer})
+            if consumes:
+                w["consumes"] = consumes
 
     def workstream_set(self, workstream: str, note: str, *, name: str | None = None, recipe: str | None = None,
                        records_on: list[str] | None = None, records_off: list[str] | None = None,

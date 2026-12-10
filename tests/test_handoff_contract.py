@@ -920,7 +920,7 @@ def test_framing_hints_which_recipe_produces_an_input_and_binds_nothing(store, t
     feeder, consumer = load_recipe(_feeder(tmp_path / "f")), load_recipe(_consumer(tmp_path / "c"))
     listing = [frame._summary(x, True, with_scope=True, with_outputs=True) for x in (feeder, consumer)]
     monkeypatch.setattr(frame, "recipe_listing", lambda *a, **k: listing)
-    project = SimpleNamespace(store=store)
+    project = SimpleNamespace(store=store, workstream_state=lambda: SimpleNamespace(in_force={}))  # no workstreams
 
     # No brief yet: the hint names the recipe only. The consumer's own standing record is never hinted.
     (hint,) = handoff.producer_hints(project, consumer)

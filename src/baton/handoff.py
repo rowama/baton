@@ -693,24 +693,78 @@ def published_roles(store: Any) -> dict[tuple[str, str], dict[str, Any]]:
     return out
 
 
-def producer_hints(project: Any, loaded: Any, bound_roles: set[str] | None = None) -> list[dict[str, Any]]:
-    """For each input role of a proposed recipe that the proposal does not bind (and that is not the recipe's own standing
-    record), the other catalog recipes that hand on a role of that name, each with its latest document if it has one:
-    ``[{role, from [{recipe, latest?}]}]``. Material for proposing a binding the owner confirms; nothing is bound."""
+def published_by_workstream(store: Any) -> dict[tuple[str, str], dict[str, Any]]:
+    """``(workstream id, role) -> {path, version, run}``: the latest document each named workstream's runs published for
+    each role they hand on (§8.6; Decision 0208). Implicit workstreams are left out: nothing can name them."""
+    from .documents import collect
+    from .workstreams import named_runs, of_run
+
+    plog = store.project_log()
+    names = named_runs([e for e in plog.events() if e.type == "workstream_set"]) if plog.path.is_file() else {}
+    best: dict[tuple[str, str], tuple[Any, str, str]] = {}
+    for rid in store.run_ids():
+        try:
+            events = store.run(rid).events()
+        except Exception:  # expected: an unreadable run log is reported by check's integrity pass
+            continue
+        if not events or events[0].type != "run_started":
+            continue
+        ws = of_run(events[0].data, rid, names)
+        if ws["implicit"]:
+            continue
+        for e in events:
+            if e.type == "artifact_published" and e.data.get("role") and not e.data.get("kept") and e.data.get("path"):
+                key = (ws["id"], e.data["role"])
+                if key not in best or (e.ts, rid) >= (best[key][0].ts, best[key][1]):
+                    best[key] = (e, rid, e.data["path"])
+    docs = collect(store)
+    out = {}
+    for key, (_e, rid, path) in best.items():
+        doc = docs.get(path)
+        out[key] = {"path": path, "version": len(doc.versions) if doc is not None else None, "run": rid}
+    return out
+
+
+def producer_hints(project: Any, loaded: Any, bound_roles: set[str] | None = None, *, workstream: str | None = None,
+                   active: set[str] | None = None) -> list[dict[str, Any]]:
+    """For each input role of a proposed recipe that the proposal does not bind (and that is not one of its own standing
+    records, among ``active`` when given), who hands on a role of that name, each with its latest document if it has
+    one: ``[{role, from [{workstream, name, recipe, latest?} | {recipe, latest?}]}]``. The project's named workstreams
+    come first, those on the consumer's own recipe included and only its own ``workstream`` left out (Decision 0208,
+    criterion 8); then the other catalog recipes. Material for proposing a binding the owner confirms; nothing is bound."""
     from .frame import recipe_listing
+    from .workstreams import active_records
 
     r = loaded.recipe
-    own = {o.role for o in r.with_records(r.intrinsic_roles()).standing_outputs()}
-    wanted = [p.role for p in r.project_inputs or [] if p.role not in (bound_roles or set()) and p.role not in own]
+    own = {o.role for o in r.with_records(active if active is not None else r.intrinsic_roles()).standing_outputs()}
+    wanted = [p.role for p in r.project_inputs or [] if p.role not in (bound_roles or set()) and p.role not in own
+              and not (p.optional and active is not None and p.role not in active)]  # an inactive input is never wanted
     if not wanted:
         return []
     listing = recipe_listing(project, with_scope=True, with_outputs=True)
     latest = published_roles(project.store)
+    streams = []
+    in_force = project.workstream_state().in_force
+    for wid, entry in in_force.items():
+        if wid == workstream:
+            continue
+        try:
+            wr = project.recipe(entry["recipe"]).recipe
+        except EngineError:  # expected: a workstream whose recipe is gone; `workstreams` and `check` report it
+            continue
+        kept = active_records(wr, entry)
+        streams.append((wid, entry, wr, {o.role for o in wr.project_outputs if o.role in kept}))
+    by_stream = published_by_workstream(project.store) if streams else {}
     out = []
     for role in wanted:
         sources = []
+        for wid, entry, wr, hands_on in streams:
+            if role in hands_on:
+                lt = by_stream.get((wid, role))
+                sources.append({"workstream": wid, "name": entry["name"], "recipe": wr.ref, **({"latest": lt} if lt else {})})
+        named = {x["recipe"].split("@")[0] for x in sources}  # a recipe already offered through a workstream of it
         for s in listing:
-            if s["id"] == r.id:
+            if s["id"] == r.id or s["id"] in named:
                 continue
             if any(o["role"] == role for o in s.get("project_outputs") or []):
                 lt = latest.get((s["id"], role))
@@ -723,6 +777,7 @@ def producer_hints(project: Any, loaded: Any, bound_roles: set[str] | None = Non
 def hint_text(hints: list[dict[str, Any]]) -> str:
     parts = []
     for h in hints:
-        srcs = ", ".join(s["recipe"].split("@")[0] + (f" (latest: {s['latest']['path']})" if s.get("latest") else "") for s in h["from"])
+        srcs = ", ".join((s.get("name") or s["recipe"].split("@")[0]) + (f" (latest: {s['latest']['path']})" if s.get("latest") else "")
+                         for s in h["from"])
         parts.append(f"{h['role']} could come from {srcs}")
     return "; ".join(parts)
