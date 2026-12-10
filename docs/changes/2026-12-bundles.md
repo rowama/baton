@@ -1,9 +1,9 @@
 ---
 id: 2026-12-bundles
 title: "A codebase, manuscript or other set of files is a bundle: accepted together, handed on like any record, written only by its steward, and recoverable when a writer stalls"
-status: proposed            # ON HOLD: after 2026-12-workstreams
+status: proposed            # ON HOLD: after 2026-12-builder-workstreams (Decision 0208 Q7)
 level: major
-decisions: ["0207", "0204", "0205", "0206", "0196", "0010"]
+decisions: ["0207", "0210", "0204", "0205", "0206", "0196", "0010"]
 touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/platform-and-security.md]
 manual: []
 ---
@@ -47,7 +47,7 @@ Decision [0207](../decisions/0207-bundles.md) settles the direction. Discussion:
 
 ### Open questions
 
-Asked of the owner 2026-12-09, each with a suggested answer. Question 1 is the discussion point the owner asked for.
+Decided 2026-12-09, all as suggested: Decision [0210](../decisions/0210-bundles-details.md). Question 1 was the discussion point the owner asked for; option (a) was chosen. The questions are kept as asked, for their rationale.
 
 1. **Isolation: one shared working tree, or a working copy per writer?** Today all write steps share one working tree, one writer at a time, and isolated working copies (git worktrees) are deferred (Decision 0010). Bundles raise this twice:
    - **Concurrency.** Locking each bundle separately in one shared checkout is not real isolation: the bundles still share files outside their directories, git's index, and commands that cross directories. Firmware and app work could not safely run at the same time.
@@ -66,7 +66,7 @@ Asked of the owner 2026-12-09, each with a suggested answer. Question 1 is the d
 
 ## Design
 
-Design input, to be written into Doc edits once the owner has answered the open questions and approved the Request.
+Design input, to be written into Doc edits when this change is taken up (after 2026-12-workstreams and 2026-12-builder-workstreams, Decision 0208 Q7), so it is written against the built workstream mechanics.
 
 - **Concept budget.** *Bundle* is one new concept in §2. Snapshot, grant, steward and handover are its mechanics.
 - **Where it reaches.**

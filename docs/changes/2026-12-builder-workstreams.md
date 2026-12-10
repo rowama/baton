@@ -3,7 +3,7 @@ id: 2026-12-builder-workstreams
 title: "Recipe builder designs the records a process can keep, supply or read, and asks about the kind of work instead of classifying the process"
 status: proposed
 level: major
-decisions: ["0204", "0205", "0195", "0203"]
+decisions: ["0204", "0205", "0209", "0195", "0203"]
 touches: [design/recipes.md]
 manual: []
 ---
@@ -31,7 +31,7 @@ Much of builder-continuity carries over unchanged: designing each record's meani
 
 ### Open questions
 
-Asked of the owner 2026-12-09, each with a suggested answer.
+Decided 2026-12-09, all as suggested: Decision [0209](../decisions/0209-builder-workstreams-details.md). The criteria and the Design include the answers. The questions are kept as asked, for their rationale.
 
 1. **Where the records are discovered.** *Suggested:* `profile` notes signs that work may carry forward or be exchanged (as a reason, not a question). `design` designs the records and their defaults. The owner reviews them in `design`'s approval with a short brief per record. *Rationale:* records are design content. A classification at profile time is what failed. Approving them with the design keeps the owner's questions to one place.
 2. **The fate of builder-continuity.** *Suggested:* it stays on hold until this change is accepted, then becomes `abandoned` with the note "superseded by 2026-12-builder-workstreams, which keeps its design and generation of records". Its profile question and fixed declaration are removed here. *Rationale:* it was never accepted, and its profile question is exactly what is being replaced. The parts that survive are carried, logged, into this change.
@@ -39,26 +39,42 @@ Asked of the owner 2026-12-09, each with a suggested answer.
 
 ## Design
 
-Design input, to be written into Doc edits once the owner has answered the open questions and approved the Request.
+### Overview
 
-- **Prompts.** `profile` (the continuity section is removed), `design` (records, defaults, `requires:`, `for:`), `generate` (the new declaration), `audit` (self-contained records).
-- **Carry-over.** Builder-continuity's record design, truth-check gates, skippable-producer warning, generation and handoff check are kept and reworded for producer and consumer.
-- **Bundles.** A bundle record (a codebase, a manuscript) is added to the builder when [2026-12-bundles](2026-12-bundles.md) lands, as a small follow-up slice of that change.
-- **Recipe-builder version.** A new `recipe-builder` version. Runs already on `@15` keep it.
+`recipe-builder@16`. The profile's classification goes. The design's `handoff` keeps every record attribute builder-continuity designed (meaning, standing, producer, update, truth, concurrency, establish, skippable reason), and adds three things:
+- whether each record is intrinsic or optional;
+- for an optional one, its default and the reason in the owner's terms;
+- its dependencies on other records.
+
+`generate` writes them as the format's keys from [2026-12-workstreams](2026-12-workstreams.md): `optional`, `default`, `default_reason`, `requires`, and `for` on the producing and checking nodes. Every truth check is its own gate conditioned on its record. Runs already on `@15` keep it. `@15` is frozen as a fixture, as `@14` is.
 
 ### Doc edits
 
-- To be written after the Request is approved. Expected: `design/recipes.md` §5.7 (recipe-builder's steps and the new version).
+- `design/recipes.md` §5.7: the *Continuity* paragraph is replaced by *Records (recipe-builder@16; Decisions 0205, 0209)*.
+  - **`profile`.** It no longer returns `continuity` or asks a question. It may note signs that work carries forward or is exchanged among its `reasons`, and a sign that work carries on from job to job is still a reason to recommend the full process over a quick run.
+  - **`design`.** It returns `handoff {records [...], reads [...], adoption}` with each record's new fields: `optional`, `default` and `default_reason` (required when optional), `requires`.
+    - The schema requires `concurrency` and `establish` on a standing record and `adoption` when any record is standing.
+    - It also requires the owner's ledger entry for a concurrency they chose (as today).
+    - It drops the continuity-dependent rules.
+  - **The owner's review.** The design's approval shows each record with a one-line brief: what it holds, why it might be wanted, and its default.
+  - **Truth checks.** A record's truth check is a gate of its own on the producing step, conditioned on the record. It is never a criterion added to a shared review.
+  - **`check-handoff` (§5.3).** It drops the continuity match and checks the new fields against the package: `optional`, `default`, `requires`, and `for` on each producing node and record gate.
+  - **Readiness checks.** Checks 32 to 36 are reworded. A new check confirms that a record's own gate checks only that record.
+  - **`generate`.** It writes the new keys and no `continuity`.
+  - **Bundle roles.** These are added by change 2026-12-bundles.
+  - **Fixture.** `tests/fixtures/recipes/garden-log` is regenerated with optional records and run in two workstreams: one with the log active (three seasons, as today) and one with it inactive (a one-time garden plan, no log owed).
+- `design/recipes.md` §5.3: `--require-handoff` checks the new declaration.
 
 ### Manual edits
 
-- To be written after the Request is approved. Expected: `recipe-sources/recipe-builder.md`, `recipes/recipe-builder.md`.
+- `manual/recipe-sources/recipe-builder.md`: profile and design as above, and `@16`.
+- `manual/recipes/recipe-builder.md`: rebuilt (`tools/build_manual.py`).
+- `manual/admin/recipes-and-vendoring.md`: the builder's `--require-handoff` paragraph.
 
 ### Decisions
 
-- [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-records-selected-per-workstream.md): the direction, accepted.
-- [0203](../decisions/0203-builder-continuity-details.md) Q1 (continuity asked at profile) is superseded. Its Q2 (truth checks as gates on the producing step) stands.
-- The open questions above become one record when answered.
+- [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-records-selected-per-workstream.md): the direction.
+- [0209](../decisions/0209-builder-workstreams-details.md): the open questions; amends [0203](../decisions/0203-builder-continuity-details.md) Q1 (noted there). 0203 Q2 to Q5 stand: Q2 truth checks are gates on the producing step, Q4's role names in the process plan now say producer and consumer, and Q5 is unchanged.
 
 ## Plan
 

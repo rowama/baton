@@ -3,8 +3,8 @@ id: 2026-12-workstreams
 title: "A project names its bodies of work as workstreams, and each workstream selects which of its recipe's records it maintains, supplies and reads"
 status: proposed
 level: major
-decisions: ["0204", "0205", "0206", "0195", "0196", "0142", "0143"]
-touches: [principles.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/versioning.md]
+decisions: ["0204", "0205", "0206", "0208", "0195", "0196", "0142", "0143"]
+touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/versioning.md]
 manual: []
 ---
 
@@ -26,13 +26,13 @@ Decisions [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-rec
 ### Acceptance criteria
 
 1. **Workstreams exist.** A project records its workstreams. Each has a stable id, a display name in the owner's terms, the recipe (and approved version) it uses, its active records, its standing bindings and its path settings. Its configuration changes only through a recorded owner decision.
-2. **Each run belongs to one workstream** and pins that workstream's configuration when it starts. A later configuration change never alters a started run. A run started without one gets an implicit workstream that the owner never has to name.
+2. **Each run belongs to one workstream** and pins that workstream's configuration when it starts. A later configuration change never alters a started run. A run started without one gets an implicit workstream that the owner never has to name, until the owner wants a later job to inherit from it or other work to consume from it (Q2).
 3. **Recipes offer records.** A recipe declares each record it can maintain, consume or supply as intrinsic or optional, with a default, and may declare `requires:` between records. A recipe with today's `continuity` and `project_outputs` keys loads unchanged, read under the migration rule (Q3).
 4. **Inactive costs nothing.** A step, group or gate conditioned on a record (`for:`) is skipped when the run's workstream leaves that record inactive, by the same machinery as `applies_to` (§5.5). An inactive output is never required at close. An inactive input is never waited on.
 5. **Active is enforced.** An active record is held to the handoff contract exactly as a declared one is today: standing roles bound at start, establishing a missing one, update or `unchanged` at close, no lost update, the concurrency strategy.
-6. **Self-contained records.** The package check (§5.3) verifies that each optional record brings what it needs (its producer, its conditioned work and gates, the records it `requires:`), and that no unconditioned step depends on an optional record's output. A gate conditioned on a record never also carries checks of shared work.
+6. **Self-contained records.** The package check (§5.3) verifies that each optional record brings what it needs (its producer, its conditioned work and gates, the records it `requires:`), and that no unconditioned step depends on an optional record's output. Recipe-builder's audit checks that a gate conditioned on a record never also carries checks of shared work (a matter of the rubric's content, which the loader cannot read).
 7. **Separate histories.** Two workstreams never resolve the same standing record path. A configuration that would is refused, naming both.
-8. **Producers are found by workstream.** Framing, `next`, `status` and the Director suggest producers by workstream and role, including workstreams on the same recipe as the consumer. A suggestion is still a hint unless a standing binding applies (Q5).
+8. **Producers are found by workstream.** Framing, `next`, `status` and the Director suggest producers by workstream and role, including workstreams on the same recipe as the consumer. A suggestion is still a hint unless a standing binding applies: a workstream's input bound to another workstream's output binds that output's latest accepted version at each run's start (Q5).
 9. **Continuity is shown, not declared.** `status`, `board`, `documents()` and the process plan describe each workstream from its active records (continuing, producer, consumer, terminal) in the owner's terms.
 10. **The Director speaks the subject's language.** The Director's skill and labels never put *workstream* in front of the owner. They use the project's own name for each body of work (Decision 0204).
 11. **Coordination stops at reporting.** A producer's newer version is shown to each consumer workstream with the version it used. Nothing starts, rebinds or reopens because of it (Decision 0206).
@@ -40,7 +40,7 @@ Decisions [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-rec
 
 ### Open questions
 
-Asked of the owner 2026-12-09, each with a suggested answer.
+Decided 2026-12-09, all as suggested: Decision [0208](../decisions/0208-workstreams-details.md). The criteria and the Design include the answers. The questions are kept as asked, for their rationale.
 
 1. **Where workstream configuration lives.** *Suggested:* a `workstreams:` block in `project.yaml`, changed only through a recorded owner decision, pinned at run start like project policy. *Rationale:* Decision [0143](../decisions/0143-project-policy.md) already does exactly this for policy; configuration that controls must be deterministic and committed.
 2. **When an implicit workstream gets a name.** *Suggested:* a run started with no workstream gets an implicit one of its own. The first time the owner wants a later job to inherit from it, or another body of work to consume from it, the Director proposes a name in the subject's terms and records the workstream. *Rationale:* a standalone job configures nothing (Decision 0205 item 7). Naming happens only when it becomes useful.
@@ -52,34 +52,109 @@ Asked of the owner 2026-12-09, each with a suggested answer.
 
 ## Design
 
-Design input, to be written into Doc edits once the owner has answered the open questions and approved the Request.
+### Overview
 
-- **Concept budget.** *Workstream* is one new concept in §2. Record activation, `for:` and standing bindings are its mechanics. *Producer* and *consumer* replace *feeder* where the design uses it.
-- **Where it reaches.**
-  - Recipe format (§5.1): records as intrinsic or optional, defaults, `requires:`, `for:`.
-  - Package check (§5.3): self-contained records.
-  - Condition evaluation (§5.5): `for:` beside `applies_to`.
-  - Binding (§8.6): standing bindings across workstreams, path separation.
-  - Close checks and publishing (§10.4): active records only.
-  - Framing and project review (§11.6): a part proposes a run in an existing workstream or a new one; producer hints by workstream.
-  - Director interface (§13): workstream configuration commands, the owner's terms in labels.
-  - Versioning (§14): a workstream approves a recipe version. The full upgrade check is 2026-12-upgrade-obligations.
-- **Shared reviews.** Version 2's example stands as a test: with the architecture record inactive, a defective implementation still fails the shared behavior review; with it active, an accurate implementation and an inaccurate record fail the record's own gate.
-- **Trial.** Version 2's event brief and notice: one brief recipe used once (a producer with no standing record) and for a recurring series (a standing brief, venue changed once), with a terminal notice that still names the brief version it used.
+A workstream is configuration in `project.yaml` plus one field on each run. A recipe's records gain one flag (`optional`), a recommendation (`default`), dependencies (`requires`), and a condition on steps, groups and gates (`for`). Everything the handoff contract does today applies to the run's **active records**:
+- its intrinsic records (every record not marked optional), plus
+- the optional records its workstream activated.
+
+Existing recipes mark nothing optional, so every record they declare stays active: the migration rule (Q3) needs no special case.
+
+```yaml
+# recipe.yaml
+project_inputs:
+  - { role: hardware_spec, description: "The board's specification", optional: true }
+  - { role: architecture, description: "The architecture as built", optional: true, default: active,
+      default_reason: "Maintained software needs the next job to know how it is built" }
+project_outputs:
+  - role: architecture
+    from: steps.code.workspace
+    path: "{{ paths.docs }}/architecture.md"
+    standing: true
+    optional: true                       # must agree with the project_inputs entry of the same role
+  - role: protocol
+    from: steps.record.artifacts.protocol
+    standing: true
+    optional: true
+    requires: [architecture]             # active only together with architecture
+steps:
+  - id: record
+    for: [architecture, protocol]        # applies when any listed record is active (§5.5)
+  - id: code
+    gates:
+      - { type: review, rubric: prompts/behavior.md }                         # shared: always runs
+      - { type: review, for: [architecture], rubric: prompts/architecture.md } # the record's own check
+```
+
+```yaml
+# .baton/project.yaml
+workstreams:
+  firmware:
+    name: "the firmware"                 # the owner's own term, used by the Director
+    recipe: software                     # optional version: software@3; absent means the newest vendored
+    records: [architecture, protocol]    # active optional records
+    bind: { hardware_spec: { documents: [specs/board.md] } }
+    paths: { docs: firmware/docs }       # overlays paths.* for this workstream's runs
+  app:
+    name: "the app"
+    recipe: software
+    records: [architecture]
+    bind: { device_protocol: { from: firmware.protocol } }   # a standing binding (Q5)
+    paths: { docs: app/docs }
+```
 
 ### Doc edits
 
-- To be written after the Request is approved.
+- `principles.md` §2: a new concept row, **Workstream** (Decision 0204), with the Director speaking of it in the subject's terms. The *Project document* row names producer and consumer.
+- `design/layouts.md` §4.3: `project.yaml` gains `workstreams`.
+- `design/recipes.md` §5.1:
+  - The handoff paragraphs are rewritten around records the recipe offers: `optional`, `default` and `default_reason`, `requires`, `for`.
+  - `continuity` stays as a loadable key, described as derived (*continuing* when a standing record is active, *producer*, *consumer*, *terminal*). *Feeder* is kept only as a legacy value of the old key.
+  - `standing` defaults to true only under `continuity: continuing`, as today; new recipes say `standing: true`.
+- `design/recipes.md` §5.3: new load errors.
+  - `records.optional_mismatch`: the input and output of one role disagree on `optional`.
+  - `records.requires_unknown`: `requires` names a role that is not an optional record.
+  - `for.unknown_role` / `for.not_optional`: `for` names a role that isn't declared, or isn't optional.
+  - `records.unconditioned_reader`: an unconditioned node reads an optional input that is `required`.
+  - `records.producer_unconditioned`: an optional output's producing step is neither conditioned on it nor shared work that runs anyway. A shared workspace step may produce it.
+
+  Whether a record's own gate checks only that record is recipe-builder's audit, not the loader (criterion 6 is met in two places).
+- `design/recipes.md` §5.5: `for` is evaluated with `applies_to`, `when_unbound` and `only_if`, by AND across keys (Q6). A node it skips records `step_skipped {reason: record_inactive, roles}`.
+- `design/runtime.md` §8.6:
+  - `start` resolves the run's workstream (named with `--workstream <id>`, or from a framing part; otherwise implicit) and records `run_started.workstream {id, implicit, config_sha256, records_active}`.
+  - Continuity binding renders a standing role's path over the workstream's `paths`.
+  - Standing bindings bind `from: <workstream>.<role>` to that output's latest accepted version: `project_input_bound {bound_by: workstream, from}`.
+  - An inactive input is never bound or waited on.
+- `design/runtime.md` §8.9: close checks, held publications, role leases and `unchanged` apply to active records only.
+- `design/persistence.md` §10.4:
+  - A publication records its run's workstream, so a document's versions are attributed to the workstream that produced them.
+  - Two workstreams resolving the same standing path is refused when the configuration is set (`workstream.path_shared`) and again at `start`.
+- `design/packets.md` §7.1: a packet carries `workstream {id, name}` and `records_active`. `source.bound_by` gains `workstream`.
+- `design/adoption-and-framing.md` §11.6:
+  - Framing and proposing steps get the project's workstreams (id, name, recipe, active records), and a part may propose a run in an existing workstream (`workstream: <id>`).
+  - Producer hints group by workstream and role, include workstreams on the consumer's own recipe, and exclude only the consumer's own workstream.
+  - The process plan names each part's workstream by its `name`.
+- `design/director-interface.md`:
+  - §13.1: `workstreams()` lists each workstream, its configuration, the decision that set it, and its derived description. `workstream_set(id, note, name?, recipe?, records_on?, records_off?, bind?, paths?, from_run?)` records `human_decision {kind: workstream}` and `workstream_set` in the project events, as `policy_set` does. `from_run` names an implicit workstream (Q2).
+  - `status`, `board` and `documents()` show each run's workstream by name, and a consumer's bound version beside a newer accepted one (Decision 0206).
+  - §13.3: a new skill section, *Bodies of work*. It covers speaking in the project's own names and never saying "workstream"; recommending a record when it first matters, with the recipe's `default_reason`; proposing a name only when a later job would inherit or other work would consume; and confirming every change back before `workstream set`.
+- `design/versioning.md` §14.1: a workstream may name an approved recipe version; `start` then uses it instead of the newest vendored one. Comparing a new version against a workstream's records is change 2026-12-upgrade-obligations.
 
 ### Manual edits
 
-- To be written after the Request is approved. Expected: the commands for workstream configuration, `status` and the process plan wording, recipe authoring of optional records.
+- `manual/admin/project-settings.md`: the `workstreams` block.
+- `manual/admin/recipes-and-vendoring.md`: *Records a recipe hands on* gains optional records, defaults, `requires` and `for`. A new heading covers records a project chooses.
+- `manual/admin/director-commands.md` and `manual/reference/commands.md`: `workstreams`, `workstream set`, `start --workstream`.
+- `manual/user/check-on-your-work.md`: how status names each body of work and what it keeps, supplies and reads.
+- `manual/user/start-with-a-goal.md`: starting work in an existing body of work.
+- `manual/reference/diagnostics.md`: the new load errors and `workstream.path_shared`.
+- `manual/anchors.yaml`: new anchors.
 
 ### Decisions
 
-- [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-records-selected-per-workstream.md), [0206](../decisions/0206-coordination-stops-at-reporting.md): the direction, accepted.
-- [0195](../decisions/0195-continuity-and-handoff.md) item 1 amended by 0205. [0196](../decisions/0196-handoff-contract-details.md) Q10 would be amended by Q5.
-- The open questions above become one record when answered.
+- [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-records-selected-per-workstream.md), [0206](../decisions/0206-coordination-stops-at-reporting.md): the direction.
+- [0208](../decisions/0208-workstreams-details.md): the open questions.
+- [0195](../decisions/0195-continuity-and-handoff.md) item 1 is amended by 0205, and [0196](../decisions/0196-handoff-contract-details.md) Q10 by 0208 Q5. Both are noted in those records.
 
 ## Plan
 
