@@ -1,10 +1,10 @@
 ---
 id: 2026-12-bundles
 title: "A codebase, manuscript or other set of files is a bundle: accepted together, handed on like any record, written only by its steward, and recoverable when a writer stalls"
-status: proposed            # ON HOLD: after 2026-12-builder-workstreams (Decision 0208 Q7)
+status: proposed            # Design written 2026-12-10; waiting for the owner to approve it and answer 0212
 level: major
-decisions: ["0207", "0210", "0204", "0205", "0206", "0196", "0010"]
-touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/platform-and-security.md]
+decisions: ["0207", "0210", "0212", "0204", "0205", "0206", "0196", "0010"]
+touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/platform-and-security.md, design/gates-and-reviews.md]
 manual: []
 ---
 
@@ -66,32 +66,121 @@ Decided 2026-12-09, all as suggested: Decision [0210](../decisions/0210-bundles-
 
 ## Design
 
-Design input, to be written into Doc edits when this change is taken up (after 2026-12-workstreams and 2026-12-builder-workstreams, Decision 0208 Q7), so it is written against the built workstream mechanics.
+Written 2026-12-10 against the built workstream mechanics (2026-12-workstreams done; 2026-12-builder-workstreams built, in user-testing). Decided by 0207 and 0210. The new questions it raises are Decision [0212](../decisions/0212-bundle-mechanics.md) (proposed), listed below as B1 to B8; the design shows each suggested answer.
 
-- **Concept budget.** *Bundle* is one new concept in §2. Snapshot, grant, steward and handover are its mechanics.
-- **Where it reaches.**
-  - Layout (§4.3): bundles as directories; recovery refs.
-  - Recipe format (§5.1): bundle roles.
-  - Locks and work items (§8.9): grants on the lease, revocation, stalled detection.
-  - Publishing (§10.4): snapshot acceptance, a document within a bundle.
-  - Director interface (§13): `handover`, revoke and recover, stalled-writer status.
-  - Security (§15.2): a revoked attempt's publication is refused.
-- **Workspace steps.** Decision 0196 Q8 already lets a workspace step's commit produce a role at a fixed path. A bundle generalizes it from one file to a directory's tree.
-- **Recipe-builder.** A small slice lets the builder design bundle roles ([2026-12-builder-workstreams](2026-12-builder-workstreams.md), Design).
-- **Trials.** Version 2's manuscript (an outline and two chapters handed from concept development to writing, a reader pinned to draft one, an accepted revision) and interrupted-writer (inspect the grant, recover, reassign, have the old attempt return).
+### Shape of the design
+
+A bundle is **one directory of the project repository, accepted as a git tree**. Every mechanic reuses something that already exists:
+
+| Bundle mechanic | Built on |
+|---|---|
+| A bundle role in a recipe | A `project_outputs` / `project_inputs` role with a workspace source (0196 Q8), now naming a directory |
+| A version (snapshot) | The step's commit and the git tree hash of the directory (0210 Q2), kept reachable by a ref |
+| The bundle's identity and steward | Derived from the project log, like project documents (§10.4): never a hand-kept index |
+| A write grant | The `serialize` role lease (§8.9, 0210 Q3) |
+| Writes outside the grant | An implicit gate, like the workspace and protected-file gates (§9.4) |
+| Handover, revoke, recover | Recorded owner decisions (`human_decision`), as `release-lease` is |
+| Stalled writer | The supervisor's running marker and pid (§8.7), and the attempt's latest activity |
+| Recovered edits | A commit under `refs/baton/recovery/<run>/<attempt>` (0210 Q5), written without touching the branch, index or working tree |
+
+### 1. Recipe format (§5.1, §5.3)
+
+- A record is a bundle when its entry says `bundle: true`. A bundle output's `from` is `steps.<id>.workspace` and its `path` is a directory (a template over `paths.*` and `project.*`, never `run.*`). A bundle is always standing (`standing: true` is implied; `standing: false` is `project_outputs.bundle_not_standing`) and always `serialize` (any other `concurrency` is `project_outputs.bundle_concurrency`, 0210 Q3). Like every standing record it is also a `project_inputs` role of the same name, so a run reads the version it continues from.
+- A consumed bundle is a `project_inputs` role with `bundle: true`. It may say `file: <relative path>` when the recipe wants one identified file from the bundle rather than the whole tree.
+- Optional, `requires`, `for` and `when_unbound` work as for any record (0205). A bundle is established by its producing step's first accepted snapshot.
+- Load errors: a bundle output whose source is an artifact (`project_outputs.bundle_from_workspace`); a `file:` on a role that is not a bundle (`project_inputs.file_not_bundle`); a `file:` that is absolute or leaves the bundle (`project_inputs.bad_file`).
+- Additive in `baton-recipe/1`: a recipe without `bundle` loads and hashes as before.
+
+### 2. Identity and the bundle register (§4.3, §10.4)
+
+- A bundle is established when its first snapshot is accepted. The project log then records `bundle_established {bundle, path, steward, role, run, decision_id?}`. Its id is the role's name, or `<workstream>-<role>` when that is already in use (B3). It never changes, including when the bundle later moves (2026-12-bundle-breakout).
+- `bundles()` (CLI `bundles`) derives the register from the project log and every run's log, as `documents()` does. For each bundle it lists: `id`, `path`, `steward {workstream, name}`, `versions` (count), `accepted {version, tree, commit, run, step, at}`, the living directory's `state` (`unchanged`, `edited` (its tree differs from the accepted one), `deleted`), `grant` (below), `readers [{run, workstream?, version, file?}]` (active runs' pins), and `recovery [{ref, run, attempt, files, at}]`.
+- Bundles are directories other than the project root (B1). Two bundles never nest or overlap, and no bundle contains `.baton/` (`bundle.overlap`, `bundle.path`, refused at `start` and `workstream set`, naming both).
+- The steward must be a named workstream (B2). A run in an implicit workstream whose active records include a bundle output is refused at `start` (`bundle.needs_workstream`), and the Director offers to name the work (`workstream set --from-run` or a new workstream).
+
+### 3. Snapshots and acceptance (§10.4)
+
+- When a step that produces a bundle is accepted, Baton checks the bundle directory. It must have no uncommitted changes (`git status` under the directory). If it does, intake fails with `bundle.uncommitted`, a counted retry, like a schema failure. Baton then reads `tree = git rev-parse <commit>:<dir>`, where `commit` is the step's reported `commit_sha` or else `HEAD`.
+- If `tree` equals the latest accepted tree, nothing new is accepted. The producer must declare `unchanged {role, reason}` as for any standing record (0196 Q3), and an edit elsewhere in the repository is not a change. If the tree differs, the run records `bundle_accepted {bundle, role, path, version, tree, commit, base_tree, grant_seq, attempt, passed_seq}`. That event is the bundle's new version, and the decisions that accepted the step (its human gates, waivers) are linked through `passed_seq`.
+- Retention: Baton writes `refs/baton/bundles/<bundle>/v<n>` at `commit` under the project lock, so the tree stays reachable even if the branch is rewritten. `doctor` and `check` warn `bundle.refs_unpushed` when the repository has a remote that lacks a bundle or recovery ref (B7). Baton never pushes by itself.
+- A run of the steward *sees* the latest accepted tree at the moment it takes its grant (as the lease records today's `current_version`). Because a bundle is always `serialize`, two runs never write it at once, and nothing is held.
+
+### 4. Consumers pin (§8.6, §5.2)
+
+- Binding a bundle role records `project_input_bound {role, bundle, version, tree, commit, file?, sha256?}`. This works whether the owner binds it with `bind`, a workstream's standing binding (`bind: {manuscript: {from: writing.manuscript}}`), or continuity auto-binding the steward's own bundle (0196 Q1). With `file`, the binding also records the blob's sha256.
+- The packet carries the bound version, never the living directory. A whole bundle is exported from git objects (`git archive <tree>`) into the packet as the directory input `project.<role>`. The export is verified against `tree`, and the input's hash in `inputs_sha256` is the tree hash. A single file is read with `git cat-file blob <tree>:<file>` and verified against its sha256. A bound version whose objects are missing (`bundle.objects_missing`) refuses dispatch and names the ref to fetch. Size limits are as for any input (0001).
+- A reader is unaffected by a write in progress, because it reads git objects, not the working tree.
+- Newer versions are reported, never propagated (0206). `status` lists `bundle_newer [{role, bundle, used, latest}]` for a run, and the workstream `consumes` list (§13.1) carries bundles as it carries documents.
+
+### 5. Stewardship and write grants (§8.9, §9)
+
+- **Steward.** The workstream whose run establishes a bundle is its steward until a handover. A run may *write* a bundle only if its workstream is the steward: `start` refuses a run whose active records include a bundle output for a bundle stewarded by another workstream (`bundle.not_steward`, naming the steward). The Director then offers `handover`, or binding the bundle read-only instead.
+- **Grant.** A run of the steward takes the bundle's role lease when it dispatches its first `workspace: write` step, not only the producing one (0210 Q3: "at its first writing step"). This is the existing `role_lease_acquired` with `bundle` and `grant: true`. While another run holds it, the step waits (`waiting_on_lease`). The grant is released when the run completes, is abandoned or fails (`role_lease_released {cause}`), or by the owner (`release-lease`, or the recovery commands below). The grant applies alongside the workspace lock: the workspace lock still makes one writer per working tree (0010, kept by 0210 Q1), and the grant says which run may change which bundle.
+- **Writes outside the grant.** At the intake of every `workspace: write` attempt, Baton compares the tree snapshot taken at dispatch with the one at intake (`tree_snapshot`/`tree_changes`, as the workspace gate does). A change under a bundle directory by a run that does not hold that bundle's grant fails the implicit `bundle` gate (`bundle_path_modified {bundle, changed}`). The step escalates, as with `workspace_modified`. The change is preserved under a recovery ref and the directory is restored to its accepted tree, so a stray write never stays in the successor's way (B5).
+- **A change made outside any step** (by hand, or by the old writer after revocation) is found when the steward's next write step is dispatched, or when a grant is taken: the directory differs from the accepted tree with no grant covering it. Dispatch is refused (`dispatch.bundle_edited`), and a pending `bundle:<id>` decision offers the owner `accept` (the edits become a version, `bundle_accepted {source: owner}`, as an attestation does), or `set_aside` (preserved under a recovery ref, then the directory is restored to the accepted tree) (B4).
+- **A document inside a bundle has no producer of its own** (criterion 5). Any `project_outputs` path or `publish.to` target that resolves inside a bundle directory is refused at `start` (`bundle.document_inside`), whatever the run's workstream. `attest` of a file inside a bundle is refused (`attest.in_bundle`). A consumer that wants one file binds the bundle with `file:`. A file inside a bundle is published only as part of the bundle's snapshot.
+
+### 6. Handover (§13.1)
+
+- `handover(bundle, to, note)` (CLI `handover <bundle> --to <workstream> --note "<owner's words>"`) records `human_decision {kind: handover}` and `bundle_handed_over {bundle, from, to, decision_id}` in the project log, and commits it as a project checkpoint.
+- It is refused while a grant is held (`handover.grant_held`, naming the holder; 0210 Q4), and while recovered edits wait for the owner (`handover.recovery_pending`). It is also refused when the target workstream is not named, does not exist, or does not keep that bundle as an active record at the same path (`handover.invalid`; the Director offers `workstream set` first).
+- Afterwards the previous steward's runs cannot write: an active run of the old steward that tries to take the grant gets `bundle.not_steward`, and a new one is refused at `start`. The handover does not change the previous workstream's records (B6). The Director tells the owner that the previous workstream still lists the bundle as a record it keeps, and offers to switch it off or to bind it read-only from the new steward.
+- The Director offers `handover` when `start` or a grant is refused with `bundle.not_steward`.
+
+### 7. Stalled writers and recovery (§8.7, §8.9, §13.1)
+
+- **What a grant shows.** `bundles()`, `status` (for the holding run), `board` (per run) and `doctor` (when stalled) carry `grant {bundle, version (last accepted), holder {workstream, run, step, attempt}, mode: write, since, last_activity, writer, edits_since_accepted [paths], stalled}`.
+  - `writer` is `running` (the attempt's supervisor or worker process is alive on this machine), `exited` (its running marker is here and its process is gone, or the attempt has ended), or `unknown` (another machine, a manual worker, or no marker). The machine-local marker that already exists for workspace queue reconciliation (§8.9) provides the evidence.
+  - `last_activity` is the latest of the attempt's events, its worker log's change time and its running marker's heartbeat.
+  - `stalled` is true when the writer has `exited` with its attempt still open, or when `last_activity` is older than the step's effort band (B8). A stale timestamp alone only marks it stalled; it never revokes anything.
+- **The owner's choices**, each recorded as `human_decision {kind: grant, decision}` with their words:
+  - `grant <bundle> resume --note`: the holder keeps the grant. Records the decision only; the Director then resumes the run as usual (`resume`, `wait`).
+  - `grant <bundle> recover --note`: preserves the edits since acceptance under `refs/baton/recovery/<run>/<attempt>` (`bundle_recovered {bundle, ref, run, attempt, files, base_tree}`) and changes nothing else. The owner can look at them (the Director shows a diff against the accepted tree) while the holder still holds the grant.
+  - `grant <bundle> revoke --note [--stopped]`: requires evidence the writer has stopped (0210 Q1). Either `writer` is `exited`, or the owner confirms it with `--stopped`, recorded verbatim. Otherwise it is refused with `grant.writer_running` or `grant.writer_unknown`, naming what is known. On revoke, Baton: (1) preserves the edits under a recovery ref, as `recover` does; (2) restores the bundle directory to the accepted tree; (3) records `grant_revoked {bundle, run, attempt, decision_id, recovery_ref}`, releases the lease (`role_lease_released {cause: revoked}`) and the workspace lock if that attempt holds it; (4) ends the attempt as lost (`attempt_revoked`), so its step is ready again without counting against its attempts. The run stays active and must take a new grant to write again.
+- **Reassigning.** After a revoke, the next grant goes to whichever run of the steward dispatches first. That may be the old run, a new one, or another workstream's run after a `handover`. The first grant after a revoke records `successor_of {run, attempt, decision_id}`, which completes criterion 8's record.
+- **Recovered edits.** `status` and `bundles()` list each recovery ref until the owner disposes of it: `recovery <ref> discard --note` (the ref is deleted; the record keeps the tree hash) or `recovery <ref> restore --note`. `restore` is allowed only while the steward's next grant is being taken: the edits are put back into the directory as the grant's starting point, and the grant records `restored_from <ref>`, so the next accepted version shows what it built on.
+- **A revoked writer can't publish** (criterion 9, §15.2). Accepting a bundle snapshot verifies that the attempt's `grant_seq` is the grant the run still holds, and that the snapshot's `base_tree` is the latest accepted tree. A result from a revoked attempt is refused at intake (`bundle.grant_revoked`): its result is kept in the record, its edits (the directory's changes and its reported commit) are preserved under its recovery ref, and nothing is accepted. If its commit already landed on the branch and touched the bundle (the worker wrongly believed stopped), the steward's next dispatch finds the bundle changed outside any grant (§5 above), and the owner decides it.
+
+### 8. Concept budget and principles
+
+- §2 gains **Bundle**: a directory of the project accepted and versioned as one record (a git tree), written only by its steward workstream under short write grants. Snapshot, grant, steward, handover and recovery are its mechanics, not new concepts.
+- §1.4 gains a key decision: a project is not tied to one repository's root; bundles are directories, one writer per working tree remains (0010, 0210 Q1).
 
 ### Doc edits
 
-- To be written after the Request is approved.
+- `principles.md` §2: the *Bundle* row; §1.4: the key decision above.
+- `design/layouts.md` §4.3: bundle directories in the tree diagram; `refs/baton/bundles/` and `refs/baton/recovery/`; the bundle register derived from the logs; overlap and root rules (B1); what is committed.
+- `design/recipes.md` §5.1: `bundle: true` and `file:` on roles; §5.3: the load errors in section 1; §5.2: `project.<role>` as a directory input.
+- `design/runtime.md` §8.2: events `bundle_established`, `bundle_accepted`, `bundle_handed_over`, `bundle_recovered`, `grant_revoked`, `attempt_revoked`, `bundle_path_modified`; §8.6: bundle bindings and export; §8.7: stalled detection and writer evidence; §8.9: grants on the lease, first write step, revoke and reassignment, a change outside any grant.
+- `design/gates-and-reviews.md` §9 (gate types): the implicit `bundle` gate. *(Added to `touches:`.)*
+- `design/persistence.md` §10.4: snapshot acceptance, retention refs, a document inside a bundle, attestation refused inside a bundle.
+- `design/director-interface.md` §13.1: `bundles`, `handover`, `grant resume|recover|revoke`, `recovery discard|restore`, the `grant` block in `status`/`board`/`doctor`, `bundle_newer`; §13.3: director skill wording (bundles in the owner's terms, handover offers, stalled-writer conversation, never revoking on a stale timestamp alone); §13.5: `check` warnings.
+- `design/platform-and-security.md` §15.2: a revoked attempt's publication is refused; an exported bundle is read-only input.
+- `design/recipes.md` §5.7: recipe-builder@17 designs bundle records.
 
 ### Manual edits
 
-- To be written after the Request is approved. Expected: bundles in recipe authoring, `handover` and recovery commands, `status` for stalled writers.
+- `manual/guide/`: a new topic on sets of files kept together (bundles in the owner's terms: what is pinned, who may change it, handing it on, what to do when a writer stops).
+- `manual/recipes/` authoring topic: `bundle: true`, `file:`, and the load errors.
+- `manual/admin/director-commands.md`: `bundles`, `handover`, `grant`, `recovery`; pushing `refs/baton/*` (B7).
+- `manual/reference/commands.md`: regenerated.
+- `recipe-sources/recipe-builder.md` and `recipes/recipe-builder.md`: bundle records in the builder.
 
 ### Decisions
 
-- [0207](../decisions/0207-bundles.md): the direction, accepted. [0010](../decisions/0010-workspace-lock-only.md) is kept or amended by question 1.
-- The open questions above become one record when answered.
+- [0207](../decisions/0207-bundles.md): the direction. [0210](../decisions/0210-bundles-details.md): Q1 to Q5. [0010](../decisions/0010-workspace-lock-only.md): kept.
+- [0212](../decisions/0212-bundle-mechanics.md) (proposed): B1 to B8 below.
+
+### Questions raised by this design (Decision 0212)
+
+- **B1. Can the project root be a bundle?** *Suggested:* no, in this change a bundle is a directory below the root. *Rationale:* the root's tree includes `.baton/` and every published document, so every run would change it, and a document published at `docs/` would be "inside the bundle" (criterion 5). A software project whose code sits at the root keeps working exactly as today, with no bundle. Moving the code into a directory, or a root bundle with exclusions, waits for a real need.
+- **B2. Must the steward be a named workstream?** *Suggested:* yes; an unnamed run that would establish or write a bundle is refused at `start`, and the Director offers to name the work. *Rationale:* stewardship and handover need a lasting identity, and an implicit workstream is never shown to the owner (0211). Naming is one confirmed question, at the moment it matters.
+- **B3. The bundle's id.** *Suggested:* the role's name, or `<workstream>-<role>` when that is taken; fixed at establishment, never shown to the owner (the Director uses the steward's term: "the firmware's source"). *Rationale:* it needs no new owner question, and it survives handover and breakout.
+- **B4. Edits found in a bundle with no grant covering them** (by hand, or by a writer wrongly believed stopped). *Suggested:* dispatch waits on the owner, who either accepts them as a version or sets them aside (preserved under a recovery ref, then the directory restored). *Rationale:* the same shape as a locked-file change made outside any step (§9.4), and nothing is lost either way.
+- **B5. A write into another's bundle during a step.** *Suggested:* the implicit `bundle` gate fails and escalates, the change is preserved under a recovery ref, and the directory is restored to its accepted tree. *Rationale:* leaving it would block the steward (B4) for a mistake the owner did not make; preserving it first loses nothing. The workspace gate, by contrast, never reverts, because there nothing else is waiting.
+- **B6. What a handover does to the previous steward's records.** *Suggested:* nothing automatic. Its runs are refused to write, and the Director offers to switch the record off or bind the bundle read-only. *Rationale:* each workstream change is its own owner decision (0208), and the previous workstream may still need to read the bundle.
+- **B7. Keeping accepted versions retrievable elsewhere.** *Suggested:* Baton writes `refs/baton/bundles/<id>/v<n>` and recovery refs, never pushes, and `doctor`/`check` warn when a remote lacks them; the manual gives the push refspec. *Rationale:* criterion 3 ("on another machine") needs the objects on the remote, and Baton asks before anything leaves the machine. Branch history alone can be rewritten.
+- **B8. When a grant counts as stalled.** *Suggested:* when the writer is known to have exited with its attempt open, or when nothing has happened for longer than the step's effort band (§8.7; 45 min / 2 h / 4 h, 0009). Being stalled only shows it; nothing is revoked without the owner. *Rationale:* the effort band is already the attempt's expected length, so no new setting is needed.
 
 ## Plan
 
