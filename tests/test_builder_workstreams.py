@@ -409,3 +409,66 @@ def test_one_recipe_serves_a_one_time_plan_and_a_garden_tended_season_after_seas
     assert three.log.state().state == "completed"
     assert (store.root / LOG_PATH).read_text(encoding="utf-8") == "# Garden log\n- Bed 1: roses\n- Bed 2: tulips\n"
 
+
+
+# -- Slice 3: the builder's own trial, the event brief (criterion 7) ------------------------
+
+EVENT = FIXTURES / "event-brief"  # the builder generates it in tests/test_recipe_builder_runs.py
+
+
+BRIEF_PATH = "docs/out/event-brief.md"
+SERIES = {"name": "the monthly meet-up", "recipe": "event-brief", "records": ["event_brief"]}
+FIRST = b"# Meet-up, 5 March\n\n- Venue: the library hall\n- Access: step-free entrance, hearing loop\n"
+SECOND = b"# Meet-up, 2 April\n\n- Venue: the community centre\n- Access: step-free entrance, hearing loop\n"
+
+
+def _meeting(store, n: int, workstream=None):
+    from baton import engine
+
+    return engine.start(store, load_recipe(EVENT), {}, project=PROJECT, run_id=f"r_20261210_{n:02d}10", workstream=workstream)
+
+
+def _brief(ctx, text: bytes):
+    """Gather the facts and write the brief; the owner accepts it. Returns the write_brief packet."""
+    from baton import engine
+    from runkit import WRITER
+    from runkit import write_result as write
+
+    p = engine.begin_attempt(ctx, "gather", "owner", WRITER)
+    write(p, {"facts": {"brief": text.decode()}})
+    assert engine.submit(ctx, "gather").outcome == "passed"
+    p = engine.begin_attempt(ctx, "write_brief", "owner", WRITER)
+    write(p, {}, artifacts={"brief": ("brief.md", text)})
+    engine.submit(ctx, "write_brief")
+    engine.decide(ctx, "write_brief", "approve", "Yes, that's the brief.")
+    return p
+
+
+@pytest.mark.not_slow("in-process runs over a bare store")
+def test_the_event_brief_serves_a_one_off_and_a_series(store):
+    """The generated recipe, no fork: a one-off's brief is accepted and owes nothing; a series keeps it, and the
+    second meeting reads it, changes the venue, keeps the accessibility arrangements, and hands on a new version."""
+    from baton import engine, publish
+
+    once = _meeting(store, 1)
+    assert once.record().started["records_active"] == []
+    _brief(once, FIRST)
+    assert once.log.state().step("keep_brief").state == "skipped" and once.log.state().state == "completed"
+    assert not (store.root / BRIEF_PATH).exists()
+
+    first = _meeting(store, 2, ("monthly", SERIES))
+    assert first.record().started["roles_to_establish"] == ["event_brief"]
+    _brief(first, FIRST)
+    assert _do(first, "keep_brief", {"event_brief": ("event-brief.md", FIRST)}).outcome == "needs_human"
+    engine.decide(first, "keep_brief", "approve", "Yes, keep that one.")
+    assert first.log.state().state == "completed"
+
+    second = _meeting(store, 3, ("monthly", SERIES))
+    assert second.record().started["roles_to_establish"] == []
+    p = _brief(second, SECOND)
+    got = [f.read_bytes() for f in (p.dir / "inputs").glob("last_brief*")]
+    assert got == [FIRST]  # the second meeting starts from the first's brief
+    out = _do(second, "keep_brief", {"event_brief": ("event-brief.md", SECOND)})
+    assert out.outcome == "passed" and publish.pending(second) == [] and second.log.state().state == "completed"
+    kept = (store.root / BRIEF_PATH).read_bytes()
+    assert b"community centre" in kept and b"hearing loop" in kept and b"library hall" not in kept

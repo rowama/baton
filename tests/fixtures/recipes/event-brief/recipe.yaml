@@ -1,0 +1,74 @@
+# The event-brief recipe as the builder's own trial generates it (change 2026-12-builder-workstreams, Slice 3;
+# tests/test_builder_workstreams.py builds it with scripted recipe-builder@16 results). One recipe, no fork: a
+# one-time event's brief is written and accepted and owes nothing to the next job; a series keeps the brief as a
+# standing record, which each meeting reads and updates. Its design's handoff is in ledger.json.
+id: event-brief
+version: 1
+format: baton-recipe/1
+capabilities_vocab: baton-capabilities/1
+description: Turn the facts of an event into a short brief the owner accepts, once or for every meeting of a series.
+scope:
+  covers: ["a brief for an event, or for each meeting of a series"]
+  not_for:
+    - { job: "running the event" }
+  varies_by: ["which event"]
+parent: null
+
+project_inputs:
+  - role: event_brief
+    description: "The event's brief: when, where, who, and the arrangements every meeting keeps"
+    media_type: text/markdown
+    required: false
+    optional: true
+    default: inactive
+    default_reason: "For a series, so each meeting starts from the last one's brief and keeps what still holds"
+
+project_outputs:
+  - role: event_brief
+    description: "The event's brief: when, where, who, and the arrangements every meeting keeps"
+    from: steps.keep_brief.artifacts.event_brief
+    standing: true
+    concurrency: serialize
+    optional: true
+    default: inactive
+    default_reason: "For a series, so each meeting starts from the last one's brief and keeps what still holds"
+
+steps:
+  - id: gather
+    title: Gather the facts
+    effect: none
+    requires: { capabilities: [structured_output] }
+    prompt: prompts/gather.md
+    output_schema: schemas/facts.json
+    gates: [ { type: schema } ]
+
+  - id: write_brief
+    title: Write the brief
+    depends_on: [gather]
+    requires: { capabilities: [structured_output] }
+    prompt: prompts/write_brief.md
+    inputs:
+      - { name: facts, from: steps.gather.output, required: true }
+      - { name: last_brief, from: project.event_brief, required: false }   # a series' last brief, when the series keeps one
+    output_schema: schemas/out.json
+    artifacts:
+      - { name: brief, media_type: text/markdown }
+    gates:
+      - { type: schema }
+      - { type: human, prompt: "Is the brief right?" }
+
+  - id: keep_brief
+    title: Keep the series' brief
+    for: [event_brief]                  # work done only for the series' brief (Decision 0205, item 5)
+    depends_on: [write_brief]
+    requires: { capabilities: [structured_output] }
+    prompt: prompts/keep_brief.md
+    inputs:
+      - { name: brief, from: steps.write_brief.artifacts.brief, required: true }
+      - { name: last_brief, from: project.event_brief, required: false }
+    output_schema: schemas/out.json
+    artifacts:
+      - { name: event_brief, media_type: text/markdown, publish: { to: "{{ paths.docs }}/event-brief.md" } }
+    gates:
+      - { type: schema }
+      - { type: human, prompt: "Is this the series' first brief?", when_unbound: [event_brief] }   # establishes it

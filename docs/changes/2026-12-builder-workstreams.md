@@ -151,3 +151,16 @@ Once the owner accepts this change, 2026-12-builder-continuity becomes `abandone
     - the fixture runs in two bodies of work. A one-time plan (the implicit workstream) keeps no log: `keep_log` is skipped as `record_inactive`, and nothing is written or owed. A tended garden's workstream establishes the log with the owner's check, adds to it in a second season with no publish conflict, and leaves it unchanged with a reason in a third.
 - **Review:** self-review.
 - **Accepted:** not yet.
+
+### Slice 3: the builder's own trial, the event brief
+
+- **Commit:** `2026-12-builder-workstreams: Slice 3, the builder's own trial, the event brief`
+- **Summary:**
+  - `tests/fixtures/recipes/event-brief` is the recipe the trial generates, with its ledger file. `gather` and `write_brief` (the owner accepts the brief) are shared work. The brief is an optional standing record (`event_brief`, default inactive, `serialize`), handed on by `keep_brief` with `for: [event_brief]`, which also holds the owner's check of a series' first brief (`when_unbound`). `write_brief` reads the series' last brief when there is one.
+  - **Differs from the plan:** the loader allows an optional record's producer to run unconditioned only when it is a shared workspace step (`records.producer_unconditioned`). So writing the brief can't also hand it on, and `keep_brief` does the record's work, as `keep_log` does in garden-log.
+  - Docs: §5.7 (*Records*: the trial). The manual needed nothing more: it already describes records as a menu and what the walkthrough says.
+  - Tests:
+    - `tests/test_recipe_builder_runs.py`: a scripted `recipe-builder@16` run goes from profile to accept. The owner is asked only at profile and accept, every gate passes (including `check-handoff` and `recipe check --require-handoff`), and the draft is the fixture, with one optional record.
+    - `tests/test_builder_workstreams.py`: the fixture as a one-off (`keep_brief` skipped, no brief owed) and as a monthly series. The first meeting establishes the brief with the owner's check. The second meeting's packet carries the first brief; it changes the venue, keeps the accessibility arrangements, and hands on the new version with no publish conflict.
+- **Review:** self-review.
+- **Accepted:** not yet.

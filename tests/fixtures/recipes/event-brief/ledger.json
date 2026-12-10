@@ -1,0 +1,20 @@
+{
+  "ledger": [
+    {"id": "G1", "statement": "A short accepted brief for an event, once or for each meeting of a series", "kind": "goal",
+     "scope": "class", "status": "confirmed", "basis": "the idea", "owner_words": "A brief for our events, one-offs and the monthly meet-up"}
+  ],
+  "discovery": [{"id": "D1", "question": "Is there an implementation choice that matters?", "target_status": "none",
+                 "timing": "not_needed", "timing_reason": "A brief is written by hand from the facts", "status": "closed"}],
+  "handoff": {
+    "records": [{"role": "event_brief", "holds": "The event's brief: when, where, who, and the arrangements every meeting keeps",
+                 "standing": true, "optional": true, "default": "inactive",
+                 "default_reason": "For a series, so each meeting starts from the last one's brief and keeps what still holds",
+                 "produced_by": "keep_brief",
+                 "update": "Each meeting changes what its facts change and keeps the rest; unchanged when the facts are the same",
+                 "truth": {"level": "shape", "reason": "The owner accepts every brief before it is used"},
+                 "concurrency": {"strategy": "serialize", "reason": "One meeting is planned at a time, and a brief must read as a whole", "decided_by": "builder"},
+                 "establish": {"how": "The first meeting's accepted brief, which the owner confirms as the series' first", "proportion": "One page"}}],
+    "reads": [],
+    "adoption": {"needs": "none", "reason": "Baton's adoption takes a brief the owner already keeps"}
+  }
+}

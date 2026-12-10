@@ -5,6 +5,7 @@ A simple run and a standard run each produce a package that ``baton plan`` accep
 """
 from __future__ import annotations
 
+import copy
 import json
 import os
 import shutil
@@ -1560,3 +1561,79 @@ def test_a_designed_recipe_carries_the_kit_whole_and_an_edited_copy_is_refused(p
     # generate was given the kit's files to copy.
     manifest = json.loads((packet_dir(project, run, "generate", 1) / "manifest.json").read_text(encoding="utf-8"))
     assert {"kit_manifest", "kit_prompt", "kit_guide", "kit_owner", "kit_schema", "kit_rubric"} <= {i["name"] for i in manifest["inputs"]}
+
+
+# -- The builder's own trial, the event brief (change 2026-12-builder-workstreams, criterion 7; Decision 0209) --
+
+EVENT = ROOT / "tests" / "fixtures" / "recipes" / "event-brief"
+EVENT_INPUTS = {"title": "Event brief", "idea": "A short brief for our events: one-off evenings, and the monthly meet-up"}
+EVENT_SLUG = "event-brief"
+EVENT_GOAL = {"id": "G1", "statement": "A short accepted brief for an event, once or for each meeting of a series", "kind": "goal",
+              "scope": "class", "status": "confirmed", "basis": "the idea",
+              "owner_words": "A brief for our events, one-offs and the monthly meet-up"}
+
+
+def _event_profile() -> dict:
+    return {"output": {
+        "ratings": {"approach": {"value": "simple", "reason": "One writer and the owner's acceptance"},
+                    "software": {"value": "none", "reason": "No rule-like work"}},
+        "reasons": ["one kind of worker, nothing irreversible",
+                    "the monthly meet-up builds on the last meeting's brief; a one-off evening does not"],
+        "goal": {"statement": "A brief for an event", "trigger": "An event is planned", "end_state": "An accepted brief",
+                 "success_measure": "Everyone coming knows when, where and how"},
+        "existing_recipe": None, "rung": {"label": "Event briefs", "covers": ["a one-off event", "a series"], "next_rung": None},
+        "related_parts": [], "build_now": None, "discovery": [NONE_NEEDED], "ledger": [EVENT_GOAL]}}
+
+
+def _event_stages() -> list[dict]:
+    gather, write = copy.deepcopy(STAGES)
+    gather.update(id="gather", title="Gather the facts", needs=["the event"], hands_on=["the facts"])
+    write.update(id="write_brief", title="Write the brief", needs=["the facts", "the series' last brief, when kept"],
+                 hands_on=["an accepted brief"], owner_decision="Is the brief right?")
+    keep = copy.deepcopy(STAGES[0])
+    keep.update(id="keep_brief", title="Keep the series' brief", needs=["the accepted brief"], hands_on=["the series' brief"],
+                owner_decision="Is this the series' first brief?", **{"for": ["event_brief"]})
+    return [gather, write, keep]
+
+
+def _event_design() -> dict:
+    handoff = json.loads((EVENT / "ledger.json").read_text(encoding="utf-8"))["handoff"]
+    return {"output": {"summary": "Gather the facts, write the brief, and keep it for a series", "stages": _event_stages(),
+                       "excluded": [], "discovery": [NONE_NEEDED], "ledger": [EVENT_GOAL], "handoff": handoff},
+            "artifacts": {"design_doc": "# An event brief\n\n## Records\n\n- The event's brief: kept for a series, so each "
+                                        "meeting starts from the last; not kept by default.\n"}}
+
+
+def _event_generated() -> dict:
+    files = {f"recipes/drafts/{EVENT_SLUG}/{p.relative_to(EVENT).as_posix()}": p.read_text(encoding="utf-8")
+             for p in sorted(EVENT.rglob("*")) if p.is_file() and p.name != "ledger.json"}
+    ledger_file = (EVENT / "ledger.json").read_text(encoding="utf-8")
+    files[f"recipes/drafts/{EVENT_SLUG}.ledger.json"] = ledger_file
+    return {"commit_files": files,
+            "output": {"package_path": f"recipes/drafts/{EVENT_SLUG}", "ledger_path": f"recipes/drafts/{EVENT_SLUG}.ledger.json",
+                       "summary": "An event brief, once or for a series"},
+            "artifacts": {"walkthrough": "# An event brief\n\nA series can keep its brief; a one-off owes nothing to the next.\n",
+                          "ledger": ledger_file}}
+
+
+@pytest.mark.slow
+def test_the_builder_builds_one_event_brief_recipe_for_a_one_off_or_a_series(project_with):
+    """Criterion 7: no classification question, the records designed as a menu, and one recipe out, which the
+    design's and the package's checks accept."""
+    cli, project, _ = project_with({"profile": _event_profile(), "design": _event_design(), "audit": CLEAN,
+                                    "generate": _event_generated()})
+    run = cli.run("start", "recipe-builder", "--inputs", json.dumps(EVENT_INPUTS))["run_id"]
+    d = Director(cli, project, run, route=route)
+    st = d.drive()
+    assert st["state"] == "completed"
+    assert [r.rsplit("/", 1)[-1] for r, _ in d.owner_decisions] == ["profile", "accept"]  # nothing asked about continuity
+    events = run_events(project, run)
+    assert not [e for e in events if e["type"] == "gate_failed"]
+    passed = {e["data"].get("command") for e in events if e["type"] == "gate_passed"}
+    assert "baton recipe check-handoff --result" in passed
+    assert any("--require-handoff" in (c or "") for c in passed)
+    pkg = project / "recipes" / "drafts" / EVENT_SLUG
+    assert sorted(p.relative_to(pkg).as_posix() for p in pkg.rglob("*") if p.is_file()) == sorted(
+        p.relative_to(EVENT).as_posix() for p in EVENT.rglob("*") if p.is_file() and p.name != "ledger.json")
+    assert recipe_check.check(pkg, project / "recipes" / "drafts" / f"{EVENT_SLUG}.ledger.json", True, True) == []
+    assert load_recipe(pkg).recipe.optional_roles() == {"event_brief"}
