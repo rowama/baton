@@ -1,7 +1,7 @@
 ---
 id: 2026-12-builder-workstreams
 title: "Recipe builder designs the records a process can keep, supply or read, and asks about the kind of work instead of classifying the process"
-status: accepted
+status: in-progress
 level: major
 decisions: ["0204", "0205", "0209", "0195", "0203"]
 touches: [design/recipes.md]
@@ -78,6 +78,42 @@ Decided 2026-12-09, all as suggested: Decision [0209](../decisions/0209-builder-
 
 ## Plan
 
-Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0209). To be written.
+Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0209). Three slices. The version moves to `@16` in Slice 1, with `@15` frozen as a fixture, so every later slice edits `@16`. The Baton side (2026-12-workstreams) is built and green, and the loader already reads `optional`, `default`, `default_reason`, `requires` and `for`. This change writes them and checks them against the design.
+
+### Slice 1: no classification, and records designed as a menu
+
+- **Outcome:** `profile` no longer classifies the process. `design` designs each record as intrinsic or optional, with a default, a reason in the owner's terms and its dependencies. The owner reviews them in the design's approval, and the design's check and the audit hold them to it.
+- **Criteria:**
+  - `recipe-builder@16`; `@15` kept under `tests/fixtures/recipes/recipe-builder-v15` and still loads.
+  - 1: `profile_out` has no `continuity`, and the profile prompt asks nothing about it. A sign that work carries forward or is exchanged is a line in `reasons`, and it is still a reason to recommend the full process over a quick run (0209 Q1). Related parts keep their role names, now as producer and consumer (0203 Q4).
+  - 2, 3: `design_out` drops `continuity`. `handoff {records, reads, adoption}` is required for every design and may be empty. Each record gains `optional`; an optional one requires `default` (`active` or `inactive`) and `default_reason`; `requires` lists roles. The schema keeps a standing record's `concurrency` and `establish`, `adoption` when any record is standing, and an owner's concurrency naming its ledger entry.
+  - `baton recipe check-handoff --result` drops the continuity entry and also refuses: `requires` naming a role that is not an optional record of the design, `default` or `default_reason` on an intrinsic record, and a dependency cycle.
+  - 4, 6: the design prompt says to find records by asking about the kind of work (what a later job inherits, what other work needs from this, what this needs from elsewhere), to condition work done only for a record on it, to give each truth check a gate of its own, and to ask the owner only where a default or a concurrency is a real choice (0195 item 4). The design's owner section gives each record a one-line brief: what it holds, why it might be wanted, its default.
+  - `static/readiness.md`: checks 32 to 36 reworded for records (32 now: each optional record's default has a reason in the owner's terms); a new check 37: a record's own gate checks only that record. `static/patterns.md` shape 11 rewritten for records a recipe offers.
+  - Manual: `recipe-sources/recipe-builder.md` (no classification question; what the design offers and how it is reviewed); `recipes/recipe-builder.md` rebuilt.
+- **Docs:** `design/recipes.md` §5.7 (the *Records* paragraph replaces *Continuity*: profile, design, owner's review, truth checks, readiness checks).
+- **Effort:** M
+
+### Slice 2: generating optional records, and the package check
+
+- **Outcome:** `generate` writes the record keys and conditioned work, and `baton recipe check --require-handoff` holds the package to the design.
+- **Criteria:**
+  - 4: the generate prompt writes `optional`, `default`, `default_reason` and `requires` on both the `project_outputs` and `project_inputs` entry of a role, `for` on each producing node conditioned on a record and on each record's own gate, and no `continuity`. A truth check is its own gate with `for: [role]` when the record is optional.
+  - 5: `package_handoff_problems` drops the continuity match and checks `optional`, `default`, `requires` against the design, `for` on a conditioned producer and on each record gate, and that a `review` or `program` truth check is a gate of its own. A ledger file that still carries `continuity` (from `@15`) is read as before.
+  - The fixture `tests/fixtures/recipes/garden-log` is regenerated with the log optional (default active) and run in two workstreams: one with the log active (three seasons, as today) and one with it inactive (a one-time garden plan; no log owed, its gate skipped).
+  - Manual: `admin/recipes-and-vendoring.md` (the builder's `--require-handoff` paragraph); `recipe-sources/recipe-builder.md` and `recipes/recipe-builder.md`.
+- **Docs:** `design/recipes.md` §5.3 (what `--require-handoff` checks), §5.7 (`generate`, the frozen `@15`).
+- **Effort:** M
+
+### Slice 3: the builder's own trial, the event brief
+
+- **Outcome:** a builder run, with scripted worker results as in `tests/test_recipe_builder_runs.py`, builds an event-brief recipe whose brief is an optional standing record, default inactive. It generates one recipe, with no fork, and the recipe serves both a one-time event and a recurring series.
+- **Criteria:**
+  - 7: the run goes from profile to generate with no classification question, passes every gate, and its package passes `baton recipe check --require-handoff`.
+  - The generated recipe, kept as `tests/fixtures/recipes/event-brief`, runs in a one-time workstream (brief inactive: a brief is written and accepted, nothing is owed to the next run) and in a recurring one (brief active: the second meeting reads it, changes the venue, keeps the accessibility arrangements, and hands on a new version).
+  - 8: `design/recipes.md` §5.7 and the manual read true end to end.
+- **Effort:** S
+
+Once the owner accepts this change, 2026-12-builder-continuity becomes `abandoned` (0209 Q2).
 
 ## Log
