@@ -3,7 +3,7 @@ id: 2026-12-workstreams
 title: "A project names its bodies of work as workstreams, and each workstream selects which of its recipe's records it maintains, supplies and reads"
 status: accepted
 level: major
-decisions: ["0204", "0205", "0206", "0208", "0195", "0196", "0142", "0143"]
+decisions: ["0204", "0205", "0206", "0208", "0211", "0195", "0196", "0142", "0143"]
 touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/versioning.md]
 manual: []
 ---
@@ -154,10 +154,51 @@ workstreams:
 
 - [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-records-selected-per-workstream.md), [0206](../decisions/0206-coordination-stops-at-reporting.md): the direction.
 - [0208](../decisions/0208-workstreams-details.md): the open questions.
+- [0211](../decisions/0211-implicit-workstream-scope.md) (proposed): which runs share an implicit workstream.
 - [0195](../decisions/0195-continuity-and-handoff.md) item 1 is amended by 0205, and [0196](../decisions/0196-handoff-contract-details.md) Q10 by 0208 Q5. Both are noted in those records.
 
 ## Plan
 
-Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0208). To be written.
+Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0208). Planning raised one more question: which runs share an implicit workstream (Decision [0211](../decisions/0211-implicit-workstream-scope.md), proposed). Slices 1 and 2 don't depend on it; slice 3 waits for the answer.
+
+### Slice 1: records a recipe offers, and inactive records cost nothing
+
+- **Outcome:** a recipe can mark records `optional` (with `default`, `default_reason`, `requires`) and condition steps, groups and gates on them with `for:`. The loader and package check enforce self-containment. Until workstreams exist, every run's active records are its intrinsic ones: `run_started.records_active` is recorded, `for:` skips with `step_skipped {reason: record_inactive}`, and close checks, continuity binding, leases and `unchanged` see active records only.
+- **Criteria:**
+  - 3: today's `continuity` and `project_outputs` load unchanged; a record not marked optional is intrinsic.
+  - 4: a `for:` node or gate is skipped when none of its records is active; an inactive output is never required at close; an inactive input is never bound or waited on.
+  - 5: an active record is held to the handoff contract as today (the existing handoff tests pass unchanged).
+  - 6: the new load errors (`records.optional_mismatch`, `records.requires_unknown`, `for.unknown_role`, `for.not_optional`, `records.unconditioned_reader`, `records.producer_unconditioned`).
+  - Q6: `for:` combines with `applies_to`, `when_unbound` and `only_if` by AND.
+- **Docs:** `design/recipes.md` §5.1, §5.3, §5.5; `design/runtime.md` §8.9 (active records only). **Manual:** `admin/recipes-and-vendoring.md`, `reference/diagnostics.md`.
+- **Effort:** L
+
+### Slice 2: workstreams in project.yaml, set by owner decision
+
+- **Outcome:** `project.yaml` holds a `workstreams:` block (id, `name`, `recipe` with optional version, `records`, `bind`, `paths`). `baton workstreams` (MCP `workstreams()`) lists each with the decision that set it; `baton workstream set` records `human_decision {kind: workstream}` and `workstream_set` in the project log and rewrites the block, as policy does. A hand edit is reported until confirmed. `set` refuses unknown records, records whose `requires:` is not met, unknown bind roles, and two workstreams resolving one standing path (`workstream.path_shared`, naming both).
+- **Criteria:** 1, 7 (at configuration).
+- **Docs:** `design/layouts.md` §4.3, `design/director-interface.md` §13.1, `design/persistence.md` §10.4 (the refusal). **Manual:** `admin/project-settings.md`, `admin/director-commands.md`, `reference/commands.md`, `reference/diagnostics.md`.
+- **Effort:** M
+
+### Slice 3: each run belongs to one workstream
+
+- **Outcome:** `start --workstream <id>` (and a framing part's `workstream:`) pins the workstream: `run_started.workstream {id, implicit, config_sha256, records_active}`, the workstream's recipe version (§14.1), its `paths` overlaid for standing paths, its own `bind` entries bound at start. A run started without one gets an implicit workstream (Decision 0211). `workstream set --from-run` names an implicit one. A later configuration change never alters a started run. Publications record their run's workstream; the packet carries `workstream {id, name}` and `records_active`. `start` refuses a shared standing path again.
+- **Criteria:** 2, 7 (at start), and 4 and 5 now driven by the workstream's selection; Q3 (existing runs on a continuing recipe share one workstream); Q4 (a change applies from the next run).
+- **Docs:** `design/runtime.md` §8.6, `design/persistence.md` §10.4, `design/packets.md` §7.1, `design/versioning.md` §14.1. **Manual:** `admin/director-commands.md`, `reference/commands.md`, `user/start-with-a-goal.md`.
+- **Effort:** L
+
+### Slice 4: standing bindings and producers found by workstream
+
+- **Outcome:** a `bind: {role: {from: <workstream>.<role>}}` entry binds that output's latest accepted version at each run's start (`project_input_bound {bound_by: workstream, from}`); the owner can still rebind. Producer hints in framing, `next`, `status` and the Director's view group by workstream and role, include workstreams on the consumer's own recipe and exclude only the consumer's own workstream. Framing and proposing steps receive the project's workstreams, and a part may name one. A producer's newer version is shown beside the version each consumer bound; nothing starts, rebinds or reopens.
+- **Criteria:** 8, 11, Q5.
+- **Docs:** `design/runtime.md` §8.6, `design/adoption-and-framing.md` §11.6, `design/packets.md` §7.1 (`bound_by: workstream`), `design/director-interface.md` §13.1. **Manual:** `user/start-with-a-goal.md`, `user/check-on-your-work.md`.
+- **Effort:** L
+
+### Slice 5: continuity shown, the Director's words, and the concept budget
+
+- **Outcome:** `status`, `board`, `documents()` and the process plan describe each workstream by its `name` and from its active records (continuing, producer, consumer, terminal), in the owner's terms. The Director's skill gains *Bodies of work* (§13.3); labels never say "workstream". §2 gains the **Workstream** concept and the *Project document* row names producer and consumer.
+- **Criteria:** 9, 10, 12.
+- **Docs:** `principles.md` §2, `design/director-interface.md` §13.1, §13.3, `design/adoption-and-framing.md` §11.6 (process plan). **Manual:** `user/check-on-your-work.md`, `manual/anchors.yaml`.
+- **Effort:** M
 
 ## Log
