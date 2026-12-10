@@ -99,6 +99,7 @@ baton/
 │   ├── workers.local.yaml            # GITIGNORED: project-specific profile overrides
 │   └── cache/                        # GITIGNORED: SQLite, running markers, locks, notes held until the notes-file offer is answered (§13.1)
 ├── guides/<id>.md                    # the project's guidance documents (§5.7), project documents once attested or published
+├── <bundle directories>/             # sets of files accepted together, each written only by its steward (below)
 ├── <published deliverables at the project's own paths>   # incl. framing's process plans (paths.process_plans) and the owner's notes file (paths.notes); init maps both to docs (§11.6, §13.1)
 └── .gitattributes                    # LFS rules for large blobs and binary deliverables
 ```
@@ -122,6 +123,8 @@ workstreams:
 ```
 
 Like the project policy, the block changes only through a recorded owner decision (`workstream set`, §13.1), and a hand edit changes nothing until the owner confirms it.
+
+**Bundles** (§2; Decisions: [0207](../decisions/0207-bundles.md), [0210](../decisions/0210-bundles-details.md), [0212](../decisions/0212-bundle-mechanics.md)). A bundle is a directory of the project, at the path its recipe's bundle record resolves to for its workstream (§5.1). It is a directory below the project root, never the root and never containing `.baton` (B1), and never inside or around another bundle; `start` and `workstream set` refuse one that is (`bundle.path`, `bundle.overlap`). A project can hold several. Nothing lists them by hand: `bundles()` (§13.1) derives each one, its steward and its versions from the runs' logs (§10.4). Each accepted version is kept reachable by a git ref, `refs/baton/bundles/<id>/v<n>`, at its commit, so a rewritten branch never loses it. Refs live in the repository's `.git`, which Baton never pushes by itself (B7).
 
 **Principle: commit what the process *is* and what it has *produced*; never commit who runs it or how they pay.**
 

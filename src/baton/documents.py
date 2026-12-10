@@ -331,10 +331,21 @@ def continuity_bindings(store: Store, recipe: Any, variables: dict[str, Any], ow
     docs = collect(store)
     bound_now: dict[str, Any] = {}
     establish: list[str] = []
+    reg = None
     for out in recipe.standing_outputs():
         if out.role in owner_roles:
             continue
         rel = standing_path(recipe, out, variables, store.root)
+        if out.bundle:  # a bundle carries on at its latest accepted version, from git (§8.6; Decision 0210)
+            from . import bundles
+
+            reg = bundles.register(store) if reg is None else reg
+            b = bundles.by_path(reg, rel) if rel is not None else None
+            if b is None or b.accepted is None:
+                establish.append(out.role)
+            else:
+                bound_now[out.role] = {"bundle": bundle_binding(b)}
+            continue
         doc = docs.get(rel) if rel is not None else None
         content = accepted_bytes(store, doc.latest) if doc is not None else None
         if doc is None or content is None:
@@ -345,10 +356,21 @@ def continuity_bindings(store: Store, recipe: Any, variables: dict[str, Any], ow
     return bound_now, establish
 
 
+def bundle_binding(b: Any, file: str | None = None) -> dict[str, Any]:
+    """What a binding of a bundle records (§8.6): the bundle, the version, and exactly which tree and commit."""
+    acc = b.accepted
+    return {"id": b.id, "path": b.path, "version": acc["version"], "tree": acc["tree"], "commit": acc["commit"],
+            **({"file": file} if file else {})}
+
+
 def record_continuity_binding(ctx: Any, role: Any, entry: dict[str, Any]) -> dict[str, Any]:
     """``project_input_bound {bound_by: continuity}``: a continuing recipe's own standing record, bound without asking
     (Decision 0196, Q1). The accepted version is bound, not the living file: no owner confirmed an edit since, and the
     upstream-change report says when the living file differs (§10.4)."""
+    if "bundle" in entry:
+        ctx.log.append("project_input_bound", actor="runtime", data={"role": role.role, "many": False, "documents": [],
+                                                                     "bundle": entry["bundle"], "bound_by": "continuity"})
+        return {"role": role.role, "bundle": entry["bundle"], "bound_by": "continuity"}
     info, content = entry["info"], entry["content"]
     sha = ctx.log.cas.put(content)
     src = {k: v for k, v in info["source"].items() if k != "note"}

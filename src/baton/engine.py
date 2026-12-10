@@ -3420,6 +3420,7 @@ class Api:
         variables["paths"] = workstreams.paths_for(variables["paths"], entry)
         active = workstreams.active_records(loaded.recipe, entry)
         self._check_start_paths(workstream, entry, loaded)
+        self._check_start_bundles(workstream, entry, loaded)
         limit = self.project.config.limits.active_runs
         if limit is not None:
             active = [r for r in self.project.store.run_ids() if self.project.store.run(r).state().state == "active"]
@@ -3551,6 +3552,61 @@ class Api:
                             else "")
                     raise EngineError("workstream.path_shared", f"{this} would keep its {role} at {path}, where {e['name']} ({other}) keeps "
                                                                 f"its record; {hint}give one of them its own paths (`workstream set --path`)")
+
+    def _bundle_targets(self, value: dict[str, Any]) -> list[tuple[str, str, str, str | None]]:
+        """``(workstream, name, role, path)`` of each active bundle record of the workstreams in ``value``."""
+        from . import documents, workstreams
+
+        out = []
+        for wid, e in value.items():
+            try:
+                loaded = self.project.recipe(e["recipe"])
+            except EngineError:  # expected: a workstream whose recipe is gone; `workstreams` and `check` report it
+                continue
+            r = loaded.recipe.with_records(workstreams.active_records(loaded.recipe, e))
+            variables = {"paths": workstreams.paths_for(self.project.config.paths, e), "project": self.project.config.project}
+            for o in r.bundle_outputs():
+                out.append((wid, e["name"], o.role, documents.standing_path(r, o, variables, self.project.root)))
+        return out
+
+    def _bundle_problems(self, value: dict[str, Any]) -> list[str]:
+        """B1 for a workstream configuration: each bundle a directory below the root, none overlapping another."""
+        from . import bundles
+
+        reg = bundles.register(self.project.store)
+        targets = self._bundle_targets(value)
+        out = []
+        for i, (wid, name, role, path) in enumerate(targets):
+            why = bundles.path_problem(path)
+            if why:
+                out.append(f"{name} ({wid}) would keep its {role} at {path or '.'}: {why} (bundle.path)")
+                continue
+            other = bundles.overlapping(reg, path)
+            if other is not None:
+                out.append(f"{name} ({wid}) would keep its {role} at {path}, which overlaps the bundle {other.id} at {other.path} (bundle.overlap)")
+            for ow, oname, orole, opath in targets[:i]:
+                if opath and ow != wid and bundles.norm(opath) != bundles.norm(path) and bundles.overlaps(opath, path):
+                    out.append(f"{name} ({wid}) would keep its {role} at {path}, which overlaps the {orole} of {oname} ({ow}) at {opath} (bundle.overlap)")
+        return out
+
+    def _check_start_bundles(self, workstream: str | None, entry: dict[str, Any] | None, loaded: Any) -> None:
+        """A run that keeps a bundle (Decision 0212): only in a named workstream (B2), at a directory below the root that
+        overlaps no other bundle (B1)."""
+        from . import workstreams
+
+        r = loaded.recipe.with_records(workstreams.active_records(loaded.recipe, entry))
+        if not r.bundle_outputs():
+            return
+        if entry is None or workstream is None:
+            roles = ", ".join(o.role for o in r.bundle_outputs())
+            raise EngineError("bundle.needs_workstream", f"{loaded.recipe.ref} keeps {roles} as a set of files accepted together, which "
+                                                         "belongs to a named body of work; name one (`workstream set <id> --name ... "
+                                                         "--recipe ...`) and start the work in it (`--workstream <id>`)")
+        found = self._bundle_problems({workstream: entry, **{w: e for w, e in self.project.workstream_state().in_force.items() if w != workstream}})
+        mine = [f for f in found if f"({workstream})" in f]
+        if mine:
+            code = "bundle.path" if "(bundle.path)" in mine[0] else "bundle.overlap"
+            raise EngineError(code, mine[0].removesuffix(f" ({code})") + "; give it a directory of its own (`workstream set --path`)")
 
     def bind(self, run_id: str, role: str, paths: list[str], note: str) -> dict[str, Any]:
         """Bind a role of the run's recipe to project documents (owner-approved, their words in ``note``)."""
@@ -5974,6 +6030,14 @@ class Api:
                                   for wid, w in in_force.items()]
         return out
 
+    def bundles(self) -> dict[str, Any]:
+        """Every bundle of the project (§10.4; Decisions 0207, 0210): its steward, its versions, the accepted tree and
+        commit, and whether the living directory still holds it (unchanged | edited | deleted). Derived from the logs."""
+        from . import bundles
+
+        names = {wid: w["name"] for wid, w in self.project.workstream_state().in_force.items()}
+        return {"bundles": bundles.listing(self.project.store, names)}
+
     def attest(self, path: str, note: str) -> dict[str, Any]:
         """The owner's attestation of a project file (their words in ``note``): recorded with its hash, kept
         in the project CAS, and listed by ``documents`` as ``attested``. Again on the same path: a newer version."""
@@ -6356,8 +6420,10 @@ class Api:
             documents.check_binding(self.project.store, recipe, role, paths)
 
         found = workstreams.problems(value, self.project.recipe, self._workstream_standing_paths(value), bind_check)
+        found += self._bundle_problems(value)
         if found:
-            code = "workstream.path_shared" if all("workstream.path_shared" in f for f in found) else "workstream.invalid"
+            codes = [c for c in ("workstream.path_shared", "bundle.path", "bundle.overlap") if all(c in f for f in found)]
+            code = codes[0] if codes else "workstream.invalid"
             raise EngineError(code, "; ".join(found))
 
     def _record_workstreams(self, before: dict[str, Any] | None, after: dict[str, Any], note: str, decision: str,

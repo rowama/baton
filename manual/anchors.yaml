@@ -8,6 +8,7 @@ published:
 - admin.accounts-and-costs#independence
 - admin.accounts-and-costs#price-and-quota
 - admin.director-commands
+- admin.director-commands#bundles
 - admin.director-commands#decisions
 - admin.director-commands#documents
 - admin.director-commands#doing
@@ -72,6 +73,7 @@ published:
 - admin.recipes-and-vendoring#approved-files
 - admin.recipes-and-vendoring#authors
 - admin.recipes-and-vendoring#axes
+- admin.recipes-and-vendoring#bundles
 - admin.recipes-and-vendoring#guides
 - admin.recipes-and-vendoring#here-now
 - admin.recipes-and-vendoring#interaction-hints
@@ -267,6 +269,7 @@ published:
 - reference.commands#baton-attest
 - reference.commands#baton-bind
 - reference.commands#baton-board
+- reference.commands#baton-bundles
 - reference.commands#baton-cancel
 - reference.commands#baton-check
 - reference.commands#baton-decide

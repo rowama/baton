@@ -73,6 +73,14 @@ An owner talks to an assistant, and the assistant runs these commands (or the sa
 | `guides` | The guides a quick run can follow: the project's own, in `guides/`, and the ones that come with Baton, each with what it produces; files in `guides/` that are not valid guides are named |
 | `guides copy <id> --note "<words>"` | Copy a guide that comes with Baton into the project's `guides/` and record that the owner vouches for it, with their words, so a quick run can use it; never replaces a file already there |
 
+## Bundles {#bundles}
+
+A bundle is a set of files accepted together, such as a book's chapters or an app's source, kept by one body of work (see [sets of files kept together](admin.recipes-and-vendoring#bundles)).
+
+| Command | What it does |
+|---|---|
+| `bundles` | Each bundle: its directory, the body of work that keeps it, how many versions it has, the accepted version's tree and commit, and whether the directory still holds it (`unchanged`, `edited`, `deleted`). `start` refuses a job that would keep a bundle outside a named body of work (`bundle.needs_workstream`), at the project's root (`bundle.path`), or in or around another bundle (`bundle.overlap`); `workstream set` refuses the last two |
+
 ## Project policy {#policy}
 
 | Command | What it does |

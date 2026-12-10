@@ -680,6 +680,11 @@
       "additionalProperties": false,
       "description": "A project document the recipe would like, by role (\u00a75.1; Decisions 0142, 0146, 0148).\n\nSteps reference it as ``project.<role>``. A run binds the role to a project\ndocument with the owner's confirmation; ``many`` roles take one or more.",
       "properties": {
+        "bundle": {
+          "default": false,
+          "title": "Bundle",
+          "type": "boolean"
+        },
         "default": {
           "anyOf": [
             {
@@ -712,6 +717,18 @@
           "minLength": 1,
           "title": "Description",
           "type": "string"
+        },
+        "file": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "File"
         },
         "many": {
           "default": false,
@@ -764,6 +781,11 @@
       "additionalProperties": false,
       "description": "A record the recipe hands on, by role (\u00a75.1; Decisions 0195, 0196).\n\n``from`` is ``steps.<id>.artifacts.<name>`` (a top-level step's published artifact) or ``steps.<id>.workspace``\n(a file a top-level workspace step commits, at ``path``). A *standing* role is one living document at a fixed\npath that every run updates; it is the default in a continuing recipe, and must also be read as a project input.",
       "properties": {
+        "bundle": {
+          "default": false,
+          "title": "Bundle",
+          "type": "boolean"
+        },
         "concurrency": {
           "anyOf": [
             {

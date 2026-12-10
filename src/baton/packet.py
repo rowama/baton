@@ -540,6 +540,8 @@ def _project_input(ctx: RunContext, record: RunRecord, name: str, raw: str, role
         if role is not None and not role.required:
             raise _NotApplicable(f"no project document is bound to role {role_name!r}")
         raise _Unresolvable(f"role {role_name!r} is not bound to a project document (the owner confirms one with `bind`)")
+    if ev.data.get("bundle"):
+        raise _Unresolvable(f"role {role_name!r} is a bundle, which is not yet delivered to a step as an input")
     out = []
     docs = ev.data.get("documents") or []
     many = bool(ev.data.get("many"))

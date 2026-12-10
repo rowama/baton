@@ -413,6 +413,12 @@ def _project_document_lines(ctx: RunContext, events: list[Event]) -> list[str]:
         for e in binds:
             dec = decisions.get(e.data.get("decision_id"))
             note = f' — "{dec.data.get("note")}"' if dec is not None and dec.data.get("note") else ""
+            if e.data.get("bundle"):  # a bundle is bound at a version: a tree at a commit (§8.6, §10.4)
+                b = e.data["bundle"]
+                by = "carried forward: this process's own bundle" if e.data.get("bound_by") == "continuity" else e.data.get("decision_id")
+                what = f"`{b.get('file')}` of " if b.get("file") else ""
+                lines.append(f"  - {e.ts}: {what}bundle {b.get('id')} ({b.get('path')}/) version {b.get('version')}, tree `{b.get('tree')}` "
+                             f"at commit `{b.get('commit')}` ({by}){note}")
             for d in e.data.get("documents") or []:
                 src = {"kind": d.get("kind"), "path": d.get("path"), "version": d.get("version"), **(d.get("source") or {}),
                        **({"edited_since_accepted": True} if d.get("edited_since_accepted") else {})}

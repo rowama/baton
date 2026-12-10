@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0207", "0210", "0212", "0204", "0205", "0206", "0196", "0010"]
 touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/platform-and-security.md, design/gates-and-reviews.md]
-manual: []
+manual: [admin/recipes-and-vendoring.md, admin/director-commands.md, reference/commands.md, context.yaml, anchors.yaml]
 ---
 
 # A codebase, manuscript or other set of files is a bundle: accepted together, handed on like any record, written only by its steward, and recoverable when a writer stalls
@@ -93,7 +93,7 @@ A bundle is **one directory of the project repository, accepted as a git tree**.
 
 ### 2. Identity and the bundle register (§4.3, §10.4)
 
-- A bundle is established when its first snapshot is accepted. The project log then records `bundle_established {bundle, path, steward, role, run, decision_id?}`. Its id is the role's name, or `<workstream>-<role>` when that is already in use (B3). It never changes, including when the bundle later moves (2026-12-bundle-breakout).
+- A bundle is established when its first snapshot is accepted. The run then records `bundle_established {bundle, path, role, steward}` just before that first `bundle_accepted` (in the run's log, so establishing is atomic with the acceptance). Its id is the role's name, or `<workstream>-<role>` when that is already in use (B3). It never changes, including when the bundle later moves (2026-12-bundle-breakout).
 - `bundles()` (CLI `bundles`) derives the register from the project log and every run's log, as `documents()` does. For each bundle it lists: `id`, `path`, `steward {workstream, name}`, `versions` (count), `accepted {version, tree, commit, run, step, at}`, the living directory's `state` (`unchanged`, `edited` (its tree differs from the accepted one), `deleted`), `grant` (below), `readers [{run, workstream?, version, file?}]` (active runs' pins), and `recovery [{ref, run, attempt, files, at}]`.
 - Bundles are directories other than the project root (B1). Two bundles never nest or overlap, and no bundle contains `.baton/` (`bundle.overlap`, `bundle.path`, refused at `start` and `workstream set`, naming both).
 - The steward must be a named workstream (B2). A run in an implicit workstream whose active records include a bundle output is refused at `start` (`bundle.needs_workstream`), and the Director offers to name the work (`workstream set --from-run` or a new workstream).
@@ -102,7 +102,7 @@ A bundle is **one directory of the project repository, accepted as a git tree**.
 
 - When a step that produces a bundle is accepted, Baton checks the bundle directory. It must have no uncommitted changes (`git status` under the directory). If it does, intake fails with `bundle.uncommitted`, a counted retry, like a schema failure. Baton then reads `tree = git rev-parse <commit>:<dir>`, where `commit` is the step's reported `commit_sha` or else `HEAD`.
 - If `tree` equals the latest accepted tree, nothing new is accepted. The producer must declare `unchanged {role, reason}` as for any standing record (0196 Q3), and an edit elsewhere in the repository is not a change. If the tree differs, the run records `bundle_accepted {bundle, role, path, version, tree, commit, base_tree, grant_seq, attempt, passed_seq}`. That event is the bundle's new version, and the decisions that accepted the step (its human gates, waivers) are linked through `passed_seq`.
-- Retention: Baton writes `refs/baton/bundles/<bundle>/v<n>` at `commit` under the project lock, so the tree stays reachable even if the branch is rewritten. `doctor` and `check` warn `bundle.refs_unpushed` when the repository has a remote that lacks a bundle or recovery ref (B7). Baton never pushes by itself.
+- Retention: Baton writes `refs/baton/bundles/<bundle>/v<n>` at `commit` (an atomic `git update-ref`), so the tree stays reachable even if the branch is rewritten. `doctor` and `check` warn `bundle.refs_unpushed` when the repository has a remote that lacks a bundle or recovery ref (B7). Baton never pushes by itself.
 - A run of the steward *sees* the latest accepted tree at the moment it takes its grant (as the lease records today's `current_version`). Because a bundle is always `serialize`, two runs never write it at once, and nothing is held.
 
 ### 4. Consumers pin (§8.6, §5.2)
@@ -272,3 +272,22 @@ Request and Design approved by the owner on 2026-12-10, with B1 to B8 accepted a
 - **Effort:** M
 
 ## Log
+
+### Slice 1: bundle roles, snapshots and the register
+
+- **Summary:** `models.py`: `bundle` on `ProjectInput` (with `file`) and `ProjectOutput`. A bundle output is always standing and `serialize`, and `Recipe.bundle_outputs()` lists them; listings show `bundle` only when set. `recipe.py`: the load errors `project_outputs.bundle_not_standing`, `bundle_concurrency`, `bundle_from_workspace`, `project_inputs.bundle_mismatch`, `file_not_bundle`, `bad_file`, `bundle_many`. New `bundles.py`:
+  - `path_problem`, `overlaps` and `inside` (B1);
+  - the git plumbing: `tree_at`, `uncommitted`, `ref_name`, `write_ref`;
+  - the register derived from the runs' logs (`register`, `by_path`, `overlapping`, `new_id` per B3);
+  - `state`, `listing` and `check_paths`.
+
+  `handoff.py`: a bundle's change is its tree at `HEAD` against the latest accepted tree (`_bundle_tree`). Intake rejects uncommitted changes under the directory (`bundle.uncommitted`, counted). On acceptance, `_record_bundle` records `bundle_established` (the first time) and `bundle_accepted {version, tree, commit, base_tree?, grant_seq?}`, and writes `refs/baton/bundles/<id>/v<n>`. The close check and the summary count `bundle_accepted`. `documents.continuity_bindings` binds a continuing run's own bundle at its latest version (`project_input_bound {bound_by: continuity, bundle}`), or establishes it. A step input reading a bundle role is unresolvable until Slice 2 delivers it. `engine.py`: `Api.start` refuses `bundle.needs_workstream` (B2), `bundle.path` and `bundle.overlap` (B1), and `workstream_set` refuses the last two. `Api.bundles()`, CLI `bundles`, MCP `bundles`. The run record shows a bundle binding.
+
+  Tests in `tests/test_bundles.py`: the loader's bundle keys and each load error; where a bundle may live; an unnamed run refused, a root or overlapping path refused at `workstream set`. A full API run covers:
+  - uncommitted work rejected, then the commit accepted as version 1, with its tree, commit and ref;
+  - `bundles()`, and no project document;
+  - an edit elsewhere not counting as a change, and the next run declaring the bundle unchanged;
+  - a revision accepted as version 2 with its `base_tree`;
+  - `state: edited`.
+
+  Design: `principles.md` §1.4 (item 14) and §2 (*Bundle*); §4.3; §5.1 and §5.3; §8.2; §10.4; §13.1. Manual: `admin/recipes-and-vendoring.md#bundles`, `admin/director-commands.md#bundles`, the generated `reference/commands.md`. One departure from the Design: `bundle_established` is in the run's log, beside the acceptance it belongs to, not in the project log.

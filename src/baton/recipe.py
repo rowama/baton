@@ -1211,6 +1211,15 @@ class _Checker:
                 self.error("project_inputs.reserved_role", f"project_inputs[{i}].role",
                            f"the role name {r.role!r} is reserved: `project.{r.role}` is the project's "
                            + ("policy" if r.role == "policy" else "summary"))
+        for i, r in enumerate(roles):  # bundles (§5.1; Decisions 0207, 0212): a whole tree, or one identified file of it
+            where = f"project_inputs[{i}]"
+            if r.file is not None and not r.bundle:
+                self.error("project_inputs.file_not_bundle", f"{where}.file", "file names one file of a bundle; this role is not a bundle")
+            elif r.file is not None and not _relative_file(r.file):
+                self.error("project_inputs.bad_file", f"{where}.file",
+                           f"{r.file!r}: a file of the bundle is a relative path inside it (no leading /, no .., no backslash)")
+            if r.bundle and r.many:
+                self.error("project_inputs.bundle_many", f"{where}.many", "a bundle role binds one bundle; it may not be many")
         if not roles:
             return
         others = sorted(known_recipe_ids() - {self.recipe.id}, key=len, reverse=True)
@@ -1255,12 +1264,31 @@ class _Checker:
             elif standing and r.role(o.role).many:
                 self.error("project_outputs.standing_many", f"{where}.role",
                            f"standing role {o.role!r} is one living document; its project_inputs role may not be many")
+            if o.bundle:
+                self._check_bundle_output(o, where)
             if o.concurrency is not None and not standing:
                 self.error("project_outputs.concurrency_not_standing", f"{where}.concurrency",
                            "concurrency applies only to a standing role")
         if r.continuity_kind == "continuing" and not r.standing_outputs():
             self.warn("continuity.no_standing_role", "continuity",
                          "a continuing recipe hands on no standing record; declare one in project_outputs")
+
+    def _check_bundle_output(self, o: Any, where: str) -> None:
+        """A bundle (§5.1; Decisions 0207, 0210): a directory a workspace step commits, standing, one writer at a time,
+        and read back whole as a bundle role of the same name."""
+        if o.standing is False:
+            self.error("project_outputs.bundle_not_standing", f"{where}.standing",
+                       f"bundle {o.role!r} is one living set of files that each run carries on; it is always standing")
+        if o.concurrency not in (None, "serialize"):
+            self.error("project_outputs.bundle_concurrency", f"{where}.concurrency",
+                       f"bundle {o.role!r} has one writer at a time: its concurrency is serialize (Decision 0210)")
+        if not o.from_.endswith(".workspace"):
+            self.error("project_outputs.bundle_from_workspace", f"{where}.from",
+                       f"bundle {o.role!r} is a directory a step writes in the workspace: from steps.<id>.workspace, with its path")
+        inp = self.recipe.role(o.role)
+        if inp is not None and (not inp.bundle or inp.file is not None):
+            self.error("project_inputs.bundle_mismatch", f"{where}.role",
+                       f"bundle {o.role!r} is read back whole: its project_inputs role says bundle: true and names no file")
 
     def _output_target(self, o: Any, where: str) -> tuple[str, set[str]] | None:
         """Check a produced role's ``from``; the target's location and template variables, or None when unchecked."""
@@ -1657,6 +1685,13 @@ def known_recipe_ids() -> set[str]:
                 if isinstance(raw, dict) and isinstance(raw.get("id"), str):
                     out.add(raw["id"])
     return out
+
+
+def _relative_file(path: str) -> bool:
+    """A file inside a bundle: a relative POSIX path that stays inside it."""
+    if not path or path.startswith("/") or "\\" in path or re.match(r"^[A-Za-z]:", path):
+        return False
+    return all(part not in ("", ".", "..") for part in path.split("/"))
 
 
 def _names_recipe(text: str, recipe_ids: list[str]) -> str | None:

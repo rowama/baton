@@ -197,6 +197,29 @@ steps:
 - a step that can't do without an optional record (a required input of it, or of a step that runs only for it) but isn't conditioned the same way;
 - an optional record whose producing step might not run when the record is kept. Only shared coding work may produce one without `for`.
 
+### Sets of files kept together {#bundles}
+
+Some records are many files that only make sense together: a book's outline and chapters, or an app's source. A recipe can keep a whole directory as one record, a *bundle*. A run accepts it all at once, and a later run carries it on from exactly the version accepted:
+
+```yaml
+project_inputs:
+  - { role: manuscript, description: "The book's outline and chapters", required: false, bundle: true }
+project_outputs:
+  - role: manuscript
+    description: "The book's outline and chapters"
+    from: steps.write.workspace     # a step with workspace: write changes the files and commits them
+    path: "{{ paths.book }}"        # a directory, not a file
+    bundle: true
+```
+
+- **One version is one commit's directory.** When the step is accepted, Baton records the directory's git tree and the commit, and keeps a ref (`refs/baton/bundles/<id>/v<n>`) so that version stays retrievable. Changes elsewhere in the repository don't count. Uncommitted changes in the directory make the step try again: commit them first.
+- **Always kept and one writer at a time.** A bundle is a standing record with `concurrency: serialize`; the recipe needn't say so, and may not say otherwise.
+- **It belongs to a named body of work.** The first run to accept a bundle makes its body of work the bundle's keeper, so it must be started in one (`start --workstream`).
+- **Its own directory.** A bundle is a directory below the project's root, never the root or anything inside `.baton`, and never inside or around another bundle.
+- **Nothing changed?** As for any kept record, the step says so in its result (`unchanged`, with a reason).
+
+`baton vendor` refuses a bundle that is not standing, has another `concurrency`, isn't written by a workspace step, or isn't read back as a bundle (`bundle: true` on its `project_inputs` role, with no `file`); `file:` on a role that isn't a bundle, or a `file:` path that leaves the bundle; and `many` on a bundle role.
+
 ## Rating work on several axes {#axes}
 
 A recipe usually sizes work on one scale (`levels`, such as minor, standard and major). When concerns vary independently, for example how much is unknown and how much verification a change needs, a recipe can rate the work on a few **axes** instead, and each part or check applies by the axis it serves:

@@ -113,6 +113,16 @@ Explained in the manual: [Check on your work](user.check-on-your-work#here-now).
 | `--needs-me` | Only runs waiting on an owner decision. |
 | `--json` | Machine-readable output. |
 
+## baton bundles {#baton-bundles}
+
+The project's bundles: sets of files accepted together, who keeps each, and its accepted version.
+
+Explained in the manual: [The commands an assistant uses](admin.director-commands#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `--json` | Machine-readable output. |
+
 ## baton cancel {#baton-cancel}
 
 Withdraw a dispatch queued for the working tree.

@@ -371,9 +371,10 @@ class Parent(_Strict):
 
 def role_listing(entry: Any) -> dict[str, Any]:
     """A ``project_inputs`` or ``project_outputs`` entry as listings show it: an intrinsic record's lists stay as they
-    were before optional records (Decision 0205), so ``optional`` and ``requires`` appear only when set."""
+    were before optional records (Decision 0205) and bundles, so ``optional``, ``requires`` and ``bundle`` appear only
+    when set."""
     out = entry.model_dump(mode="json", exclude_none=True, by_alias=True)
-    for k in ("optional", "requires"):
+    for k in ("optional", "requires", "bundle"):
         if not out.get(k):
             out.pop(k, None)
     return out
@@ -396,6 +397,9 @@ class ProjectInput(_Strict):
     default: Literal["active", "inactive"] | None = None  # an optional record's recommendation to the Director, never applied
     default_reason: str | None = None  # why, in the owner's terms
     requires: list[str] = Field(default_factory=list)  # optional records this one is active only together with
+    #: A bundle (§2, §5.1; Decisions 0207, 0210): a directory of files accepted together as one record, read at a version.
+    bundle: bool = False
+    file: str | None = None  # a bundle role only: one identified file of the bundle, relative to its directory
 
 
 #: A process's continuity (§5.1; Decision 0195): its output is used and done, feeds other processes, or is a standing
@@ -422,6 +426,9 @@ class ProjectOutput(_Strict):
     default: Literal["active", "inactive"] | None = None
     default_reason: str | None = None
     requires: list[str] = Field(default_factory=list)
+    #: A bundle (§5.1; Decisions 0207, 0210): ``path`` is a directory a workspace step commits, accepted as one git tree;
+    #: always standing and ``serialize``.
+    bundle: bool = False
 
 
 class Recipe(_Strict):
@@ -451,6 +458,8 @@ class Recipe(_Strict):
 
     def is_standing(self, out: ProjectOutput) -> bool:
         """Whether a produced role is standing: as declared, else true exactly in a continuing recipe (Decision 0196, Q5)."""
+        if out.bundle:  # a bundle is always standing (§5.1; the loader refuses standing: false)
+            return True
         return out.standing if out.standing is not None else self.continuity_kind == "continuing"
 
     def standing_outputs(self) -> list[ProjectOutput]:
@@ -484,7 +493,12 @@ class Recipe(_Strict):
         return out
 
     def output_concurrency(self, out: ProjectOutput) -> str:
+        if out.bundle:  # one writer at a time (Decision 0210, Q3)
+            return "serialize"
         return out.concurrency or "reconcile"
+
+    def bundle_outputs(self) -> list[ProjectOutput]:
+        return [o for o in self.project_outputs if o.bundle]
 
     @property
     def ref(self) -> str:
@@ -998,7 +1012,7 @@ EVENT_TYPES_BY_AREA: dict[str, tuple[str, ...]] = {
     "human": ("human_decision", "human_revision_ingested"),
     "project_documents": ("project_input_bound",),
     "deliverables": ("artifact_published", "drift_detected", "output_unchanged", "output_held", "role_lease_acquired", "role_lease_released",
-                     "waiting_on_lease"),
+                     "waiting_on_lease", "bundle_established", "bundle_accepted"),
     "assessment": ("trial_failed", "model_standing_changed", "shadow_dispatched", "shadow_result"),
     "adoption": ("situation_detected", "research_recorded", "step_imported", "baseline_established"),
     "framing": ("framing_selected", "framing_started_later"),

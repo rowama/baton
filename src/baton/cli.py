@@ -1260,6 +1260,20 @@ def documents(as_json: JsonOpt = False) -> None:
     _done(out, as_json, "\n".join(lines))
 
 
+def _bundle_line(b: dict) -> str:
+    who = b["steward"].get("name") or b["steward"]["workstream"]
+    acc = b.get("accepted")
+    ver = f"version {acc['version']} (tree {acc['tree'][:12]}, commit {acc['commit'][:12]})" if acc else "no version yet"
+    return f"{b['id']}: {b['path']}/, kept by {who}; {ver}; {b['state']}"
+
+
+@app.command()
+def bundles(as_json: JsonOpt = False) -> None:
+    """The project's bundles: sets of files accepted together, who keeps each, and its accepted version."""
+    out = _call(as_json, lambda: _api().bundles())
+    _done(out, as_json, "\n".join(_bundle_line(b) for b in out["bundles"]) or "No bundles yet.")
+
+
 @app.command()
 def attest(
     path: Annotated[str, typer.Argument(help="A file in the project, relative to its root.")],

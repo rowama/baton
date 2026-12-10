@@ -162,7 +162,7 @@ def updates(ctx: RunContext, step_path: str, artifacts: dict[str, Any]) -> list[
         if is_workspace(o):
             if _workspace_changed(ctx, o):
                 target = _workspace_target(ctx, o)
-                out.append((o, (project_root(ctx) / target).read_bytes() if target else None))
+                out.append((o, None if o.bundle or not target else (project_root(ctx) / target).read_bytes()))
         else:
             reg = artifacts.get(_artifact_of(o) or "")
             if reg is not None:
@@ -348,6 +348,15 @@ def intake_problems(ctx: RunContext, step: Any, step_path: str, artifacts: dict[
             problems.append(f"standing record {o.role!r} has no version yet: this run establishes it, so it cannot be unchanged")
             continue
         if is_workspace(o):
+            if o.bundle and (target := _workspace_target(ctx, o)) is not None:
+                from . import bundles
+
+                dirty = bundles.uncommitted(project_root(ctx), target)
+                if dirty:  # a snapshot is a commit's tree, so everything in the bundle is committed first (§10.4)
+                    shown = ", ".join(dirty[:10]) + (f" and {len(dirty) - 10} more" if len(dirty) > 10 else "")
+                    problems.append(f"bundle.uncommitted: bundle {o.role!r} has changes under {target}/ that are not committed "
+                                    f"({shown}); commit them, or put them back, so the bundle can be accepted as one version")
+                    continue
             changed = _workspace_changed(ctx, o)
             if changed is None:
                 problems.append(f"standing record {o.role!r}: its path cannot be rendered")
@@ -375,7 +384,12 @@ def exit_lines(ctx: RunContext, step: Any, step_path: str) -> list[str]:
     establish = set(ctx.record().roles_to_establish())
     out = []
     for o in produced_by(ctx.recipe.recipe, step.id):
-        what = f"update `{_workspace_target(ctx, o)}` in the workspace" if is_workspace(o) else f"return artifact `{_artifact_of(o)}`"
+        if getattr(o, "bundle", False):
+            what = f"change the files under `{_workspace_target(ctx, o)}/` and commit them"
+        elif is_workspace(o):
+            what = f"update `{_workspace_target(ctx, o)}` in the workspace"
+        else:
+            what = f"return artifact `{_artifact_of(o)}`"
         if o.role in establish:
             out.append(f"Standing record `{o.role}` has no version yet: {what} to establish it.")
         else:
@@ -409,10 +423,24 @@ def _workspace_changed(ctx: RunContext, out: Any) -> bool | None:
     target = _workspace_target(ctx, out)
     if target is None:
         return None
+    if getattr(out, "bundle", False):
+        return _bundle_tree(ctx, target) is not None
     now = file_sha(project_root(ctx) / target)
     if now is None:
         return False
     return now not in (_baseline_sha(ctx, out, target), _latest_sha(ctx, target))
+
+
+def _bundle_tree(ctx: RunContext, target: str) -> str | None:
+    """A bundle's committed tree when it differs from its latest accepted one (a new version), else None (§10.4)."""
+    from . import bundles
+
+    root = project_root(ctx)
+    tree = bundles.tree_at(root, bundles.head(root), target)
+    if tree is None:
+        return None
+    b = bundles.by_path(bundles.register(ctx.store), target)
+    return None if b is not None and b.accepted is not None and b.accepted["tree"] == tree else tree
 
 
 def _latest_sha(ctx: RunContext, target: str) -> str | None:
@@ -462,6 +490,8 @@ def record_due(ctx: RunContext) -> int:
                 log.append("output_unchanged", actor="worker", step_path=sid,
                            data={"role": out.role, "reason": declared["reason"], "step": sid, "passed_seq": ev.seq, **where})
                 n += 1
+            elif out.bundle:
+                n += _record_bundle(ctx, out, sid, ev)
             elif is_workspace(out):
                 n += _record_workspace(ctx, out, sid, ev)
     return n
@@ -486,6 +516,44 @@ def _record_workspace(ctx: RunContext, out: Any, sid: str, ev: Any) -> int:
         "artifact": out.role, "role": out.role, "standing": ctx.recipe.recipe.is_standing(out), "path": target, "sha256": sha,
         "attempt": ev.attempt, "passed_seq": ev.seq, "source": "workspace", **({"commit_sha": commit} if commit else {})})
     return 1
+
+
+def _record_bundle(ctx: RunContext, out: Any, sid: str, ev: Any) -> int:
+    """A bundle's step accepted with a new tree: its next version (§10.4; Decision 0210, Q2). The first one establishes
+    the bundle (B2, B3), and a ref keeps each version reachable (B7)."""
+    from . import bundles
+
+    target = _workspace_target(ctx, out)
+    if target is None:
+        return 0
+    root = project_root(ctx)
+    tree = _bundle_tree(ctx, target)
+    if tree is None:
+        return 0
+    reported = _commit_sha(ctx, ev)
+    commit = reported if reported and bundles.tree_at(root, reported, target) == tree else bundles.head(root)
+    assert commit is not None  # a tree was read at HEAD
+    reg = bundles.register(ctx.store)
+    b = bundles.by_path(reg, target)
+    n = 0
+    if b is None:
+        ws = (ctx.record().started.get("workstream") or {}).get("id") or ""
+        bid = bundles.new_id(reg, out.role, ws.lstrip("~"))
+        ctx.log.append("bundle_established", step_path=sid, data={"bundle": bid, "path": target, "role": out.role, "steward": ws})
+        n += 1
+        version, base = 1, None
+    else:
+        bid, version = b.id, len(b.versions) + 1
+        base = b.accepted["tree"] if b.accepted else None
+    bound = ctx.record().binding(out.role)
+    seen_tree = ((bound.data.get("bundle") or {}).get("tree") if bound is not None else None) or base
+    lease = held_leases(ctx.log.events()).get(out.role)
+    ctx.log.append("bundle_accepted", step_path=sid, data={
+        "bundle": bid, "role": out.role, "path": target, "version": version, "tree": tree, "commit": commit,
+        **({"base_tree": seen_tree} if seen_tree else {}), **({"grant_seq": lease.seq} if lease is not None else {}),
+        "attempt": ev.attempt, "passed_seq": ev.seq})
+    bundles.write_ref(root, bundles.ref_name(bid, version), commit)
+    return n + 1
 
 
 def _commit_sha(ctx: RunContext, ev: Any) -> str | None:
@@ -518,6 +586,7 @@ def missing(ctx: RunContext) -> list[dict[str, Any]]:
         art = o.role if is_workspace(o) else _artifact_of(o)
         handed = any(
             (e.type == "artifact_published" and e.step_path == sid and e.data.get("artifact") == art)
+            or (e.type == "bundle_accepted" and e.data.get("role") == o.role)
             or (e.type == "output_unchanged" and e.data.get("role") == o.role)
             for e in events
         )
@@ -532,6 +601,9 @@ def summary(events: list[Any]) -> list[dict[str, Any]]:
     for e in events:
         if e.type == "output_unchanged":
             out.append({"role": e.data.get("role"), "step": e.data.get("step"), "unchanged": True, "reason": e.data.get("reason")})
+        elif e.type == "bundle_accepted":
+            out.append({"role": e.data.get("role"), "step": e.step_path, "path": e.data.get("path"), "source": "bundle",
+                        "bundle": e.data.get("bundle"), "version": e.data.get("version")})
         elif e.type == "artifact_published" and e.data.get("source") == "workspace":
             out.append({"role": e.data.get("role"), "step": e.step_path, "path": e.data.get("path"), "source": "workspace"})
     return out

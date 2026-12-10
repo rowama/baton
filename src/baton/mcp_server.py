@@ -406,6 +406,12 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         return t.call(lambda api: api.documents())
 
     @tool
+    def bundles() -> dict[str, Any]:
+        """The project's bundles (sets of files accepted together): each one's steward, versions, accepted tree and
+        commit, and whether its directory still holds that version."""
+        return t.call(lambda api: api.bundles())
+
+    @tool
     def attest(path: str, note: str) -> dict[str, Any]:
         """Record the owner's attestation of a project file (note = their words) so processes can build on it."""
         return t.call(lambda api: api.attest(path, note))
