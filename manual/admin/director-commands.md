@@ -81,6 +81,16 @@ An owner talks to an assistant, and the assistant runs these commands (or the sa
 | `policy set --note "<words>"` | Change a rule with the owner's words: `--floor RECIPE.AXIS=VALUE`, `--remove-floor`, `--governing "WORK=RECIPE"`, `--remove-governing`, `--permission ACTION=allow\|ask\|deny`, `--person-steps owner\|"NAME"`; records it, rewrites `project.yaml` and commits both |
 | `policy confirm --note "<words>"` | Record a hand edit of the policy (or a policy never recorded) as the owner's decision |
 
+## Bodies of work {#workstreams}
+
+A project can name the bodies of work it keeps going, such as "the firmware" and "the app", each with the process it uses and the records it keeps. Baton calls them *workstreams*; the assistant uses your own names for them.
+
+| Command | What it does |
+|---|---|
+| `workstreams` | Each body of work: its name, process, the optional records it keeps, the documents bound to it, its own paths, and the owner's decision that last changed it; `unconfirmed` when `project.yaml` was edited by hand |
+| `workstream set <id> --note "<words>"` | Create one (`--name "<the owner's term>" --recipe RECIPE[@VERSION]`) or change it: `--record`, `--no-record`, `--bind ROLE=PATH[,PATH]`, `--bind-from ROLE=OTHER.ROLE`, `--unbind ROLE`, `--path KEY=VALUE`, `--remove-path KEY`, `--remove`; records it, rewrites `project.yaml` and commits both. A change applies from its next job |
+| `workstream confirm --note "<words>"` | Record a hand edit of the workstreams as the owner's decision |
+
 ## Experts {#experts}
 
 | Command | What it does |

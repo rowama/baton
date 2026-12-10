@@ -497,6 +497,27 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         return t.call(lambda api: api.policy_confirm(note))
 
     @tool
+    def workstreams() -> dict[str, Any]:
+        """The project's bodies of work (workstreams): each one's name in the owner's terms, recipe, the optional records it
+        keeps, its standing bindings and paths, and the decision that last changed it. Never say "workstream" to the owner."""
+        return t.call(lambda api: api.workstreams())
+
+    @tool
+    def workstream_set(workstream: str, note: str, name: str | None = None, recipe: str | None = None,
+                       records_on: list[str] | None = None, records_off: list[str] | None = None,
+                       bind: dict[str, dict[str, Any] | None] | None = None, paths: dict[str, str | None] | None = None,
+                       remove: bool = False) -> dict[str, Any]:
+        """Create or change one workstream (note = the owner's words, after confirming the change back to them). bind {role:
+        {documents: [paths]} | {from: "<workstream>.<role>"} | null}; paths {key: value | null}. Applies from its next job."""
+        return t.call(lambda api: api.workstream_set(workstream, note, name=name, recipe=recipe, records_on=records_on,
+                                                     records_off=records_off, bind=bind, paths=paths, remove=remove))
+
+    @tool
+    def workstream_confirm(note: str) -> dict[str, Any]:
+        """Record project.yaml's workstreams, edited by hand, as the owner's decision (note = their words)."""
+        return t.call(lambda api: api.workstream_confirm(note))
+
+    @tool
     def permission(action: str, detail: str | None = None, approved: bool = False, note: str | None = None) -> dict[str, Any]:
         """Check and record an action taken outside the runtime (tag | merge | deploy | force_push): allow, ask or deny."""
         return t.call(lambda api: api.permission(action.replace("-", "_"), detail, approved=approved, note=note))

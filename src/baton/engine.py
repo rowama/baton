@@ -3723,7 +3723,8 @@ class Api:
     def _policy_notice(self) -> dict[str, Any]:
         """``policy`` for ``status`` and ``board`` only while the owner has a policy to confirm (0151, 0153)."""
         notice = self.project.policy_state().notice()
-        return {"policy": notice} if notice is not None else {}
+        ws = self.project.workstream_state().notice()  # a hand edit of the workstreams waits on the owner too (Decision 0208, Q1)
+        return {**({"policy": notice} if notice is not None else {}), **({"workstreams": ws} if ws is not None else {})}
 
     def _routing(self, ctx: RunContext, step_path: str) -> Any:
         from .routing import PreferencesError, eligible_workers, load_preferences
@@ -6092,6 +6093,108 @@ class Api:
         if warnings:
             out["warnings"] = warnings
         cp = self._project_checkpoint(f"policy {'changed' if decision == 'set' else 'confirmed'} ({decision_id})", extra=[path])
+        if cp is not None:
+            out["checkpoint"] = cp.as_dict()
+        return out
+
+    # -- workstreams (§4.3, §13.1; Decisions 0204, 0205, 0208) -------------------
+
+    def workstreams(self) -> dict[str, Any]:
+        """The project's bodies of work in force, each with the owner's decision that last changed it; ``unconfirmed``
+        when project.yaml's ``workstreams`` block was edited by hand."""
+        from . import workstreams
+
+        return workstreams.listing(self.project.workstream_state())
+
+    def workstream_set(self, workstream: str, note: str, *, name: str | None = None, recipe: str | None = None,
+                       records_on: list[str] | None = None, records_off: list[str] | None = None,
+                       bind: dict[str, dict[str, Any] | None] | None = None, paths: dict[str, str | None] | None = None,
+                       remove: bool = False) -> dict[str, Any]:
+        """Create or change one workstream with the owner's words (Decision 0208, Q1). ``records_on``/``records_off``
+        switch optional records, ``bind`` maps an input role to ``{documents: [...]}`` or ``{from: "<ws>.<role>"}`` (or
+        ``None`` to remove), ``paths`` overlays ``paths.*`` (``None`` removes a key). Recorded as ``human_decision {kind:
+        workstream}`` and ``workstream_set``; project.yaml is rewritten and committed. Applies from each run's start (Q4)."""
+        from . import workstreams
+
+        self._workstream_note(note)
+        st = self.project.workstream_state()
+        if st.state == "edited":
+            raise EngineError("workstream.unconfirmed_edit",
+                              "project.yaml's workstreams were edited by hand and not confirmed: confirm them first "
+                              "(`baton workstream confirm`), or restore the file, then make this change")
+        after = workstreams.apply(st.in_force, workstream, name=name, recipe=recipe, records_on=records_on,
+                                  records_off=records_off, bind=bind, paths=paths, remove=remove)
+        if workstreams.sha256(after) == st.sha256:
+            raise EngineError("workstream.unchanged", "the workstream already says that; nothing to change")
+        self._workstreams_checked(after)
+        return self._record_workstreams(st.in_force if st.recorded is not None else None, after, note, "set", workstream)
+
+    def workstream_confirm(self, note: str) -> dict[str, Any]:
+        """Record project.yaml's workstreams, edited by hand, as the owner's decision (their words)."""
+        self._workstream_note(note)
+        st = self.project.workstream_state()
+        if st.state != "edited":
+            raise EngineError("workstream.nothing_to_confirm", "project.yaml holds the recorded workstreams; there is no edit to confirm")
+        self._workstreams_checked(st.file)
+        return self._record_workstreams(st.recorded, st.file, note, "confirm", None, write=False)
+
+    @staticmethod
+    def _workstream_note(note: str | None) -> None:
+        if not (note or "").strip():
+            raise EngineError("workstream.note", "a change to a body of work needs the owner's words (--note), recorded verbatim")
+
+    def _workstream_standing_paths(self, value: dict[str, Any]) -> Callable[[str, Any], dict[str, str]]:
+        """``(workstream id, loaded recipe) -> {role: path}`` for its active standing records, over its paths."""
+        from . import documents, workstreams
+
+        def paths(wid: str, loaded: Any) -> dict[str, str]:
+            entry = value.get(wid)
+            r = loaded.recipe.with_records(workstreams.active_records(loaded.recipe, entry))
+            variables = {"paths": workstreams.paths_for(self.project.config.paths, entry), "project": self.project.config.project}
+            out = {}
+            for o in r.standing_outputs():
+                p = documents.standing_path(r, o, variables, self.project.root)
+                if p is not None:
+                    out[o.role] = p
+            return out
+
+        return paths
+
+    def _workstreams_checked(self, value: dict[str, Any]) -> None:
+        """Refuse a configuration that names unknown recipes, records or roles, or gives two workstreams one standing path."""
+        from . import documents, workstreams
+
+        def bind_check(recipe: Any, role: str, paths: list[str]) -> None:
+            documents.check_binding(self.project.store, recipe, role, paths)
+
+        found = workstreams.problems(value, self.project.recipe, self._workstream_standing_paths(value), bind_check)
+        if found:
+            code = "workstream.path_shared" if all("workstream.path_shared" in f for f in found) else "workstream.invalid"
+            raise EngineError(code, "; ".join(found))
+
+    def _record_workstreams(self, before: dict[str, Any] | None, after: dict[str, Any], note: str, decision: str,
+                            workstream: str | None, *, write: bool = True) -> dict[str, Any]:
+        from . import workstreams
+        from .locks import project_lock
+        from .project import PROJECT_FILE
+
+        changes = workstreams.differences(before, after)
+        path = self.project.baton / PROJECT_FILE
+        with project_lock(self.project.baton):
+            plog = self.project.store.project_log()
+            decision_id = f"d{len(plog.events()) + 1}"
+            if write:
+                workstreams.write(path, after)
+            sha = self.project.store.project_cas.put(canonical_json(after).encode("utf-8"))
+            plog.append("human_decision", actor="human", data={
+                "kind": "workstream", "decision": decision, "note": note, "decision_id": decision_id,
+                **({"workstream": workstream} if workstream else {}), "changes": changes, "recorded_by": self.director.actor})
+            plog.append("workstream_set", actor="human", data={
+                "workstream": workstream, "before": before, "after": after, "sha256": sha, "decision_id": decision_id,
+                "changes": changes})
+        self.project.reload_config()
+        out = {**self.workstreams(), "decision_id": decision_id, "changes": changes}
+        cp = self._project_checkpoint(f"workstreams {'changed' if decision == 'set' else 'confirmed'} ({decision_id})", extra=[path])
         if cp is not None:
             out["checkpoint"] = cp.as_dict()
         return out

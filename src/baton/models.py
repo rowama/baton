@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Annotated, Any, Literal, Union
 
-from pydantic import BaseModel, ConfigDict, Discriminator, Field, PrivateAttr, Tag, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Discriminator, Field, PrivateAttr, StringConstraints, Tag, field_validator, model_validator
 
 STEP_ID = r"^[a-z][a-z0-9_]*$"
 RECIPE_ID = r"^[a-z][a-z0-9-]*$"
@@ -1010,7 +1010,7 @@ EVENT_TYPES_BY_AREA: dict[str, tuple[str, ...]] = {
     "project_log": (
         "platform_fact_recorded", "platform_incident_opened", "platform_incident_resolved",
         "process_feedback", "step_skip_recorded", "note_recorded", "capability_observed", "document_attested",
-        "policy_changed",
+        "policy_changed", "workstream_set",
     ),
 }
 EVENT_TYPES: frozenset[str] = frozenset(t for ts in EVENT_TYPES_BY_AREA.values() for t in ts)
@@ -1252,6 +1252,36 @@ class SmeSubjectConfig(_Strict):
     preferred_profiles: list[str] = Field(default_factory=list)
 
 
+#: A workstream's id: lower-case words joined by ``_`` or ``-``. An implicit workstream's id starts with ``~`` and is never
+#: written in project.yaml (Decision 0208, Q2).
+WORKSTREAM_ID = r"^[a-z][a-z0-9_-]*$"
+
+
+class WorkstreamBind(_Strict):
+    """A workstream's standing binding of one input role (§8.6; Decision 0208, Q5): project documents, or another
+    workstream's output (``from: <workstream>.<role>``), bound at each run's start."""
+
+    documents: list[str] | None = Field(default=None, min_length=1)
+    from_: str | None = Field(default=None, alias="from", pattern=r"^[a-z][a-z0-9_-]*\.[a-z][a-z0-9_]*$")
+
+    @model_validator(mode="after")
+    def _one(self) -> "WorkstreamBind":
+        if (self.documents is None) == (self.from_ is None):
+            raise ValueError("a binding names documents or from, not both")
+        return self
+
+
+class WorkstreamConfig(_Strict):
+    """One body of work (§4.3; Decisions 0204, 0205, 0208): the recipe it uses, the optional records it keeps, its
+    standing bindings and the paths its standing records live under. Changed only by a recorded owner decision."""
+
+    name: str = Field(min_length=1)  # the owner's own term, used by the Director
+    recipe: str = Field(pattern=r"^[a-z][a-z0-9-]*(@[1-9][0-9]*)?$")  # an id (the newest vendored) or an approved id@version
+    records: list[str] = Field(default_factory=list)  # the optional records it keeps
+    bind: dict[str, WorkstreamBind] = Field(default_factory=dict)
+    paths: dict[str, str] = Field(default_factory=dict)  # overlays paths.* for its runs
+
+
 class ProjectConfig(_Strict):
     paths: dict[str, str] = Field(default_factory=dict)
     project: dict[str, Any] = Field(default_factory=dict)
@@ -1267,4 +1297,5 @@ class ProjectConfig(_Strict):
     sme: dict[Literal["project", "platform", "process", "spec"], SmeSubjectConfig] = Field(default_factory=dict)
     permissions: PermissionsConfig = Field(default_factory=PermissionsConfig)
     policy: PolicyConfig = Field(default_factory=PolicyConfig)
+    workstreams: dict[Annotated[str, StringConstraints(pattern=WORKSTREAM_ID)], WorkstreamConfig] = Field(default_factory=dict)
     docs_only_globs: list[str] = Field(default_factory=lambda: list(DEFAULT_DOCS_ONLY_GLOBS))

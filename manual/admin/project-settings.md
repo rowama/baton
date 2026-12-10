@@ -54,6 +54,34 @@ Each run records the policy in force when it starts: its first sizing (triage) r
 
 A hand edit is noticed, not trusted: `baton check` warns (an error with `--strict`), `baton status`, `board` and `doctor` say so, and runs keep the last recorded policy until the owner confirms the edit (`baton policy confirm --note "<words>"`). `baton init` records the defaults it writes. A project from before the policy was recorded keeps `project.yaml` in force until its first record; `baton check` warns until then.
 
+## Bodies of work {#workstreams}
+
+When one project holds several bodies of work, such as the firmware, the companion app and a diagnostic utility of one device, `workstreams` names each and says what it keeps:
+
+```yaml
+workstreams:
+  firmware:
+    name: "the firmware"
+    recipe: software
+    records: [architecture, protocol]
+    bind: { hardware_spec: { documents: [specs/board.md] } }
+    paths: { docs: firmware/docs }
+  app:
+    name: "the app"
+    recipe: software
+    records: [architecture, device_protocol]
+    bind: { device_protocol: { from: firmware.protocol } }
+    paths: { docs: app/docs }
+```
+
+- **`name`** is your own term for it. The assistant always speaks of "the firmware", never of a workstream.
+- **`recipe`** is the process its jobs use: the newest vendored version, or one you approved (`software@3`).
+- **`records`** are the optional records it keeps, from those its recipe offers (see [records a project may choose](admin.recipes-and-vendoring#optional-records)). A one-time utility keeps none and pays for none.
+- **`bind`** gives its jobs the same documents every time: project files, or another body of work's record (`from: firmware.protocol`).
+- **`paths`** gives it its own places, so two bodies of work on one recipe never share a record. Baton refuses a setting that would give two of them one record's path, and names both.
+
+Like the policy, this changes only with the owner's words: `baton workstream set firmware --record protocol --note "<words>"` records the decision, rewrites the block and commits both, and applies from that body of work's next job. A hand edit changes nothing until the owner confirms it (`baton workstream confirm --note "<words>"`). A project that names none works as before: each job keeps to itself.
+
 ## Hooks {#hooks}
 
 `hooks.on_complete`, `hooks.on_needs_human` and `hooks.on_platform_failure` are shell commands Baton runs when work finishes, needs the owner, or fails on the platform. They exist to wake an assistant that has ended its turn. They are committed, so they must hold no secrets; put a hook that needs a secret in `~/.baton/hooks.yaml`. See [waking an assistant](admin.directors#wake).

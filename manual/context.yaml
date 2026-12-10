@@ -83,5 +83,7 @@ commands:
   push: user.what-baton-may-do
   permission: user.what-baton-may-do
   policy: admin.project-settings
+  workstreams: admin.project-settings
+  workstream: admin.project-settings
   help: user.using-the-manual
 pending_commands: []

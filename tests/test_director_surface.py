@@ -441,7 +441,7 @@ API_CALLS = {
     "sme_eligible", "promote_sme", "platform_fact", "platform_incident", "feedback", "report", "adopt", "establish_baseline", "resume", "lease",
     "abandon", "record", "summary", "trace", "doctor", "check", "vendor", "push", "permission", "upgrade", "migrate", "frame", "note",
     "workers_status", "workers_setup", "workers_declare", "diag", "ui", "help", "documents", "attest", "bind", "policy", "policy_set",
-    "policy_confirm", "guides", "guides_copy", "waits_check", "waits_schedule", "interactions", "interaction", "answer",
+    "policy_confirm", "workstreams", "workstream_set", "workstream_confirm", "guides", "guides_copy", "waits_check", "waits_schedule", "interactions", "interaction", "answer",
 }
 
 

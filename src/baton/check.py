@@ -44,7 +44,7 @@ def referenced_blobs(events: Iterable[Event]) -> set[str]:
         for key in ("inputs_sha256", "result_sha256", "output_sha256", "research_sha256", "baseline_sha256", "answer_sha256"):
             if isinstance(d.get(key), str):
                 out.add(d[key])
-        if ev.type in ("document_attested", "policy_changed") and isinstance(d.get("sha256"), str):
+        if ev.type in ("document_attested", "policy_changed", "workstream_set") and isinstance(d.get("sha256"), str):
             out.add(d["sha256"])
         if ev.type == "project_input_bound":
             out.update(x["sha256"] for x in d.get("documents") or [] if isinstance(x, dict) and isinstance(x.get("sha256"), str))
@@ -225,6 +225,14 @@ def _check_policy(root: Path, cfg: Any, strict: bool) -> list[Issue]:
         elif st.state == "unrecorded":
             out.append(Issue(code="policy.unrecorded", where=where, severity=sev,
                              message="the policy (permissions included) is not recorded yet; ask the owner once and record it (`baton policy confirm`)"))
+        from . import workstreams
+
+        ws = workstreams.current(store.project_log().events(), cfg)
+        if ws.state == "edited":  # a hand edit of the workstreams changes nothing until confirmed (Decision 0208, Q1)
+            names = ", ".join(sorted({d["workstream"] for d in workstreams.differences(ws.recorded, ws.file)}))
+            out.append(Issue(code="workstreams.unconfirmed", where=where, severity=sev,
+                             message=f"the workstreams were edited by hand ({names}); runs keep the recorded ones until the owner "
+                                     "confirms it (`baton workstreams`)"))
         proj = Project.over_store(store)
         scales: dict[str, Any] = {}
         try:

@@ -543,6 +543,9 @@ def _doctor(project: Any, only: str | None, run_noop: bool, problems: list[str],
         notice = project.policy_state().notice()
         if notice is not None:  # the project policy waits on the owner (§13.7; 0151, 0153)
             warnings = warnings + [f"{notice['message']} ({notice['next']})"]
+        ws = project.workstream_state().notice()
+        if ws is not None:  # a hand edit of the workstreams waits on the owner (Decision 0208, Q1)
+            warnings = warnings + [f"{ws['message']} ({ws['next']})"]
     try:
         profiles = project.profiles()
     except EngineError as e:

@@ -16,6 +16,7 @@ published:
 - admin.director-commands#policy
 - admin.director-commands#seeing
 - admin.director-commands#start
+- admin.director-commands#workstreams
 - admin.directors
 - admin.directors#codex
 - admin.directors#environment
@@ -66,6 +67,7 @@ published:
 - admin.project-settings#permissions
 - admin.project-settings#policy
 - admin.project-settings#test-command
+- admin.project-settings#workstreams
 - admin.recipes-and-vendoring
 - admin.recipes-and-vendoring#approved-files
 - admin.recipes-and-vendoring#authors
@@ -355,6 +357,10 @@ published:
 - reference.commands#baton-workers-setup
 - reference.commands#baton-workers-standing
 - reference.commands#baton-workers-status
+- reference.commands#baton-workstream
+- reference.commands#baton-workstream-confirm
+- reference.commands#baton-workstream-set
+- reference.commands#baton-workstreams
 - reference.commands#here-now
 - reference.diagnostics
 - reference.diagnostics#here-now

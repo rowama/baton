@@ -269,6 +269,12 @@ class Project:
 
         return policy.current(self.store.project_log().events(), self.config)
 
+    def workstream_state(self) -> Any:
+        """The project's workstreams: in force, in the file, and recorded (``workstreams.State``; Decision 0208, Q1)."""
+        from . import workstreams
+
+        return workstreams.current(self.store.project_log().events(), self.config)
+
     def permissions_in_force(self) -> Any:
         """The action permissions the runtime enforces: the recorded ones (the file's until a first record)."""
         return self.policy_state().permissions()

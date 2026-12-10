@@ -256,10 +256,15 @@ def floor_problems(value: Mapping[str, Any], scales_of: Any, *, unknown_ok: bool
 
 def write(path: Path, value: Mapping[str, Any]) -> None:
     """Replace ``project.yaml``'s ``policy`` and ``permissions`` blocks, keeping its other lines and comments."""
+    replace_blocks(path, {"policy": {"floors": value["floors"], "governing": value["governing"],
+                                     **({"people": value["people"]} if value.get("people") else {})},
+                          "permissions": value["permissions"]})
+
+
+def replace_blocks(path: Path, blocks: Mapping[str, Any]) -> None:
+    """Replace (or append) top-level blocks of a YAML file, keeping its other lines and comments."""
     text = read_text(path)
     lines = text.splitlines(keepends=True)
-    blocks = {"policy": {"floors": value["floors"], "governing": value["governing"],
-                         **({"people": value["people"]} if value.get("people") else {})}, "permissions": value["permissions"]}
     for key, block_value in blocks.items():
         block = yaml.safe_dump({key: block_value}, sort_keys=False, default_flow_style=False, allow_unicode=True)
         start = next((i for i, ln in enumerate(lines) if re.match(rf"^{key}\s*:", ln)), None)

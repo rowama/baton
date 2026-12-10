@@ -1183,3 +1183,52 @@ Explained in the manual: [Connect an API account](user.connect-an-account#here-n
 | Argument or option | What it does |
 |---|---|
 | `--json` | Machine-readable output. |
+
+## baton workstream {#baton-workstream}
+
+Change a body of work the project names (a workstream), with the owner's words.
+
+Explained in the manual: [Project settings](admin.project-settings#here-now).
+
+### baton workstream confirm {#baton-workstream-confirm}
+
+Record project.yaml's workstreams, edited by hand, as the owner's decision.
+
+Explained in the manual: [Project settings](admin.project-settings#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `--note <str>` | The owner's words, recorded verbatim. |
+| `--json` | Machine-readable output. |
+
+### baton workstream set {#baton-workstream-set}
+
+Create or change a workstream with the owner's words; recorded, written to project.yaml and committed.
+
+Explained in the manual: [Project settings](admin.project-settings#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `workstream <str>` | The workstream's id, e.g. firmware. |
+| `--note <str>` | The owner's words, recorded verbatim. |
+| `--name <str>` | The owner's own name for this body of work. |
+| `--recipe <str>` | RECIPE or RECIPE@VERSION (a vendored version). |
+| `--record <str>` | An optional record to keep, from its next job. |
+| `--no-record <str>` | An optional record to stop keeping. |
+| `--bind <str>` | ROLE=PATH[,PATH...]: documents bound at each job's start. |
+| `--bind-from <str>` | ROLE=WORKSTREAM.ROLE: another body of work's record. |
+| `--unbind <str>` | ROLE: remove a standing binding. |
+| `--path <str>` | KEY=VALUE: overlays paths.KEY for its jobs. |
+| `--remove-path <str>` | KEY |
+| `--remove` | Remove the workstream from the configuration. |
+| `--json` | Machine-readable output. |
+
+## baton workstreams {#baton-workstreams}
+
+List the project's bodies of work (workstreams), each with the owner's decision that last changed it.
+
+Explained in the manual: [Project settings](admin.project-settings#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `--json` | Machine-readable output. |

@@ -83,7 +83,7 @@ baton/
 ├── .agents/skills/baton-director/  .agents/skills/baton-worker/   # vendored by baton init/upgrade (init also writes the AGENTS.md pointer; under adoption the baseline proposes it)
 ├── .baton/
 │   ├── baton.lock                    # runtime version, format versions, vocab version, recipe hashes, step-id signatures (§5.8)
-│   ├── project.yaml                  # paths, project vars, policy and permissions (§13.7), hooks (non-secret), limits, contacts, sme, effort bands
+│   ├── project.yaml                  # paths, project vars, policy and permissions (§13.7), workstreams (below), hooks (non-secret), limits, contacts, sme, effort bands
 │   ├── communication.md              # owner communication contract (starts as the default)
 │   ├── preferences.yaml              # optional routing preferences (non-secret)
 │   ├── recipes/<id>@<version>/       # vendored, pinned recipes
@@ -101,6 +101,26 @@ baton/
 ├── <published deliverables at the project's own paths>   # incl. framing's process plans (paths.process_plans) and the owner's notes file (paths.notes); init maps both to docs (§11.6, §13.1)
 └── .gitattributes                    # LFS rules for large blobs and binary deliverables
 ```
+
+**Workstreams** (§2; Decisions: [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-records-selected-per-workstream.md), [0208](../decisions/0208-workstreams-details.md), Q1). `project.yaml`'s `workstreams:` block names the project's bodies of work, by a stable id (lower-case words joined by `_` or `-`; an implicit workstream's id starts with `~` and is never written here):
+
+```yaml
+workstreams:
+  firmware:
+    name: "the firmware"                 # the owner's own term, used by the Director
+    recipe: software                     # the newest vendored version; or an approved one, software@3 (§14.1)
+    records: [architecture, protocol]    # the optional records it keeps (§5.1)
+    bind: { hardware_spec: { documents: [specs/board.md] } }   # bound at each of its runs' start (§8.6)
+    paths: { docs: firmware/docs }       # overlays paths.* for its runs, so its standing records have their own paths
+  app:
+    name: "the app"
+    recipe: software
+    records: [architecture, device_protocol]
+    bind: { device_protocol: { from: firmware.protocol } }      # another workstream's record (§8.6)
+    paths: { docs: app/docs }
+```
+
+Like the project policy, the block changes only through a recorded owner decision (`workstream set`, §13.1), and a hand edit changes nothing until the owner confirms it.
 
 **Principle: commit what the process *is* and what it has *produced*; never commit who runs it or how they pay.**
 

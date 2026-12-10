@@ -487,8 +487,8 @@ def _waiting_text(w: dict) -> str:
 
 
 def _policy_lines(s: dict) -> list[str]:
-    p = s.get("policy")
-    return [f"Project policy: {p['message']}; {p['next']}"] if p else []
+    p, w = s.get("policy"), s.get("workstreams")
+    return ([f"Project policy: {p['message']}; {p['next']}"] if p else []) + ([f"Bodies of work: {w['message']}; {w['next']}"] if w else [])
 
 
 @app.command()
@@ -1499,6 +1499,83 @@ def policy_confirm(
     out = _call(as_json, lambda: _api().policy_confirm(note))
     _warn(out, as_json)
     _done(out, as_json, _policy_text(out))
+
+
+# ---------------------------------------------------------------------------
+# Workstreams (§4.3, §13.1; Decisions 0204, 0205, 0208)
+# ---------------------------------------------------------------------------
+
+workstream_app = typer.Typer(help="Change a body of work the project names (a workstream), with the owner's words.")
+app.add_typer(workstream_app, name="workstream")
+
+
+def _workstreams_text(out: dict) -> str:
+    lines = []
+    if out.get("changes"):
+        lines.append(f"Recorded ({out['decision_id']}): " + "; ".join(
+            f"{c['workstream']} {c['key']} {c['before'] if c['before'] is not None else '(none)'} -> "
+            f"{c['after'] if c['after'] is not None else '(removed)'}" for c in out["changes"]))
+    for w in out["workstreams"]:
+        lines.append(f"{w['id']}: {w['name']}  [{w['recipe']}]  ({w['decision_id'] or 'not recorded'})")
+        if w["records"]:
+            lines.append(f"  keeps: {', '.join(w['records'])}")
+        for role, b in w["bind"].items():
+            lines.append(f"  {role} from " + (b["from"] if "from" in b else ", ".join(b["documents"])))
+        if w["paths"]:
+            lines.append("  paths: " + ", ".join(f"{k}={v}" for k, v in w["paths"].items()))
+    if not out["workstreams"]:
+        lines.append("No workstreams yet: each job keeps to itself until one is named.")
+    un = out.get("unconfirmed")
+    if un:
+        lines.append(f"NOTE: {un['message']}.")
+        lines += [f"  {d['workstream']} {d['key']}: recorded {d['before']}, file {d['after']}" for d in un.get("differences") or []]
+    return "\n".join(lines)
+
+
+@app.command("workstreams")
+def workstreams_cmd(as_json: JsonOpt = False) -> None:
+    """List the project's bodies of work (workstreams), each with the owner's decision that last changed it."""
+    out = _call(as_json, lambda: _api().workstreams())
+    _done(out, as_json, _workstreams_text(out))
+
+
+@workstream_app.command("set")
+def workstream_set(
+    workstream: Annotated[str, typer.Argument(help="The workstream's id, e.g. firmware.")],
+    note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
+    name: Annotated[Optional[str], typer.Option("--name", help="The owner's own name for this body of work.")] = None,
+    recipe: Annotated[Optional[str], typer.Option("--recipe", help="RECIPE or RECIPE@VERSION (a vendored version).")] = None,
+    record: Annotated[Optional[list[str]], typer.Option("--record", help="An optional record to keep, from its next job.")] = None,
+    no_record: Annotated[Optional[list[str]], typer.Option("--no-record", help="An optional record to stop keeping.")] = None,
+    bind: Annotated[Optional[list[str]], typer.Option("--bind", help="ROLE=PATH[,PATH...]: documents bound at each job's start.")] = None,
+    bind_from: Annotated[Optional[list[str]], typer.Option("--bind-from", help="ROLE=WORKSTREAM.ROLE: another body of work's record.")] = None,
+    unbind: Annotated[Optional[list[str]], typer.Option("--unbind", help="ROLE: remove a standing binding.")] = None,
+    path: Annotated[Optional[list[str]], typer.Option("--path", help="KEY=VALUE: overlays paths.KEY for its jobs.")] = None,
+    remove_path: Annotated[Optional[list[str]], typer.Option("--remove-path", help="KEY")] = None,
+    remove: Annotated[bool, typer.Option("--remove", help="Remove the workstream from the configuration.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Create or change a workstream with the owner's words; recorded, written to project.yaml and committed."""
+    binds: dict[str, dict | None] = {k: {"documents": [p.strip() for p in v.split(",") if p.strip()]}
+                                     for k, v in _pairs(as_json, bind or [], "--bind")}
+    binds.update({k: {"from": v} for k, v in _pairs(as_json, bind_from or [], "--bind-from")})
+    binds.update({r: None for r in unbind or []})
+    paths: dict[str, str | None] = dict(_pairs(as_json, path or [], "--path"))
+    paths.update({k: None for k in remove_path or []})
+    out = _call(as_json, lambda: _api().workstream_set(workstream, note, name=name, recipe=recipe, records_on=record or None,
+                                                       records_off=no_record or None, bind=binds or None, paths=paths or None,
+                                                       remove=remove))
+    _done(out, as_json, _workstreams_text(out))
+
+
+@workstream_app.command("confirm")
+def workstream_confirm(
+    note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Record project.yaml's workstreams, edited by hand, as the owner's decision."""
+    out = _call(as_json, lambda: _api().workstream_confirm(note))
+    _done(out, as_json, _workstreams_text(out))
 
 
 @app.command()
