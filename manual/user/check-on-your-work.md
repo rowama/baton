@@ -55,3 +55,11 @@ When two pieces of work run at once and both update the same standing record, ne
 For each record that a process keeps up to date, `baton documents` also shows which piece of work last updated it, how many since then left it unchanged, any update waiting to be merged, and which piece of work is updating it now with how long others have waited. Many runs in a row that leave a record unchanged can be a sign it is no longer being kept up; ask your assistant about it. `baton check` warns about an update waiting to be merged, and about work that has waited for another.
 
 If a document changes after a piece of work started using it, for example you edit the plan or a later piece produces a new version, nothing changes for the work under way. It keeps using the version you confirmed, and `baton status` and `baton board` tell you a newer one exists. Whether to switch to it is your choice; see [changing your mind about a document](user.answer-questions-and-decide#documents). When one body of work reads another's record, for example the app reading the protocol the firmware keeps, each new job of the app starts from the firmware's latest approved version; a newer version that appears while a job is under way is shown beside the one that job uses, and nothing switches on its own.
+
+## Bodies of work {#bodies-of-work}
+
+When your project has named bodies of work, such as the firmware and the app, `baton status` and `baton board` show which one each piece of work belongs to, by your name for it. `baton workstreams` describes each one from what it actually keeps: the records it keeps up to date from job to job, what it hands on and to whom, and what it works from and where that comes from. For example: "the firmware keeps the architecture as built and the device protocol up to date from job to job; hands on the device protocol to the app". A body of work that keeps nothing and hands nothing on is described as done job by job. Nobody declares these descriptions; they follow from the records you chose to keep. `baton documents` lists the bodies of work too, and says which one produced each document.
+
+```baton
+baton workstreams
+```

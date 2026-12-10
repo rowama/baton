@@ -314,3 +314,55 @@ def of_run(started: Mapping[str, Any], run_id: str, names: Mapping[str, tuple[st
     if isinstance(ws, dict) and ws.get("id"):
         return {"id": ws["id"], "implicit": bool(ws.get("implicit")), **({"name": ws["name"]} if ws.get("name") else {})}
     return {"id": legacy_id(started, run_id), "implicit": True}
+
+
+# -- how a workstream is described (criterion 9) -------------------------------
+
+
+def _words(text: str) -> str:
+    return text[:1].lower() + text[1:] if text and not text[:2].isupper() else text
+
+
+def describe(value: Mapping[str, Any], recipe_of: Callable[[str], Any]) -> dict[str, dict[str, Any]]:
+    """Each workstream as its active records make it (criterion 9; continuity is shown, never declared): ``keeps`` (its
+    standing records), ``hands_on [{role, to?}]`` (what it supplies, and to which workstreams bind it), ``reads [{role,
+    from?}]`` (what it uses, and the workstream it takes it from), ``kinds`` (``continuing``, ``producer``,
+    ``consumer``, or ``terminal`` when none), and ``summary``, one line in the owner's terms, by its ``name``. A
+    workstream whose recipe can't be loaded is left out (``workstreams`` reports it)."""
+    loaded: dict[str, Any] = {}
+    for wid, w in value.items():
+        try:
+            loaded[wid] = recipe_of(w["recipe"]).recipe
+        except EngineError:  # expected: a recipe no longer vendored; the configuration check names it
+            continue
+    takers: dict[tuple[str, str], list[str]] = {}
+    for wid, w in value.items():
+        for b in (w.get("bind") or {}).values():
+            if "from" in b:
+                src, _, role = b["from"].partition(".")
+                takers.setdefault((src, role), []).append(wid)
+    out: dict[str, dict[str, Any]] = {}
+    for wid, r in loaded.items():
+        w = value[wid]
+        view = r.with_records(active_records(r, w))
+        keeps = sorted(o.role for o in view.standing_outputs())
+        hands_on = [{"role": o.role, **({"to": sorted(takers[(wid, o.role)])} if (wid, o.role) in takers else {})}
+                    for o in view.project_outputs if not view.is_standing(o) or (wid, o.role) in takers]
+        active = active_records(r, w)
+        reads = [{"role": p.role, **({"from": b["from"]} if (b := (w.get("bind") or {}).get(p.role)) and "from" in b else {})}
+                 for p in r.project_inputs if p.role not in keeps and not (p.optional and p.role not in active)]
+        kinds = [k for k, on in (("continuing", keeps), ("producer", hands_on), ("consumer", reads)) if on] or ["terminal"]
+        desc = {d.role: _words(d.description) for d in [*r.project_inputs, *r.project_outputs]}
+        name_of = {x: value[x]["name"] for x in value}
+        parts = []
+        if keeps:
+            parts.append("keeps " + ", ".join(desc.get(k, k) for k in keeps) + " up to date from job to job")
+        if hands_on:
+            parts.append("hands on " + ", ".join(desc.get(h["role"], h["role"]) + (f" to {' and '.join(name_of[t] for t in h['to'])}" if h.get("to") else "")
+                                                 for h in hands_on))
+        if reads:
+            parts.append("works from " + ", ".join(desc.get(x["role"], x["role"]) + (f" from {name_of.get(x['from'].split('.')[0], x['from'])}" if x.get("from") else "")
+                                                   for x in reads))
+        summary = f"{w['name']} " + ("; ".join(parts) if parts else "is done job by job, with nothing carried forward or handed on")
+        out[wid] = {"keeps": keeps, "hands_on": hands_on, "reads": reads, "kinds": kinds, "summary": summary}
+    return out

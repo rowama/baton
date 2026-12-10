@@ -3629,6 +3629,7 @@ class Api:
                 continue
             runs.append({
                 "run_id": rid, "title": st["title"], "recipe": st["recipe"], "level": st["level"],
+                **({"workstream": st["workstream"]} if "workstream" in st else {}),
                 **({"ratings": st["ratings"]} if "ratings" in st else {}),
                 "position": _position(st), "groups": {g: i["summary"] for g, i in st["groups"].items()},
                 "ready": st["ready"], "stale": [s["step_path"] for s in st["stale"]],
@@ -3806,7 +3807,14 @@ class Api:
             "last_seq": rs.last_seq,
             **self._policy_notice(),
             **self._policy_outdated(events),
+            **self._workstream_of(run_id, started),
         }
+
+    def _workstream_of(self, run_id: str, started: dict[str, Any]) -> dict[str, Any]:
+        """``workstream {id, name}`` for a run of a named workstream (criterion 9), after any naming; nothing for an
+        implicit one, which is never shown (Decision 0211), so other status output is unchanged."""
+        own = self._run_workstream(run_id, started)
+        return {} if own["implicit"] else {"workstream": {"id": own["id"], "name": own.get("name")}}
 
     def _open_questions(self, ctx: RunContext) -> list[dict[str, Any]]:
         """The run's open questions (Decision 0184): ``[{step_path, attempt, questions}]``, only while it is active."""
@@ -5956,9 +5964,15 @@ class Api:
     def documents(self) -> dict[str, Any]:
         """Every project document: published deliverables of accepted steps in any run, and attested files,
         each with its accepted version, the living file's hash and state (unchanged | edited | deleted)."""
-        from . import documents
+        from . import documents, workstreams
 
-        return {"documents": documents.list_documents(self.project.store, standing=True)}
+        out: dict[str, Any] = {"documents": documents.list_documents(self.project.store, standing=True)}
+        in_force = self.project.workstream_state().in_force
+        if in_force:  # a document's source.workstream is one of these (criterion 9); without any, the output is unchanged
+            described = workstreams.describe(in_force, self.project.recipe)
+            out["workstreams"] = [{"id": wid, "name": w["name"], **({"summary": described[wid]["summary"]} if wid in described else {})}
+                                  for wid, w in in_force.items()]
+        return out
 
     def attest(self, path: str, note: str) -> dict[str, Any]:
         """The owner's attestation of a project file (their words in ``note``): recorded with its hash, kept
@@ -6218,6 +6232,10 @@ class Api:
 
         st = self.project.workstream_state()
         out = workstreams.listing(st)
+        described = workstreams.describe(st.in_force, self.project.recipe) if st.in_force else {}
+        for w in out["workstreams"]:
+            if w["id"] in described:
+                w["description"] = described[w["id"]]
         if any("from" in b for w in out["workstreams"] for b in w["bind"].values()):
             self._add_consumes(out["workstreams"], workstreams.named_runs(st.changes))
         return out

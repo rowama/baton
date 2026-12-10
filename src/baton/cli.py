@@ -437,7 +437,7 @@ def _parse_inputs(raw: str, as_json: bool) -> dict:
 
 
 def _status_text(s: dict) -> str:
-    bits = [f"{s['run_id']} {s['recipe']} {s['state']}"]
+    bits = [f"{s['run_id']} {s['recipe']} {s['state']}" + (f" ({s['workstream']['name']})" if s.get("workstream") else "")]
     if s["ready"]:
         bits.append("ready: " + ", ".join(s["ready"]))
     if s["running"]:
@@ -504,7 +504,8 @@ def board(
             lines.append(f"{r['run_id']}: ERROR {r['error']}")
             continue
         pos = r["position"]
-        bits = [f"{r['run_id']} {r['title'] or ''} [{r['recipe']}{', ' + r['level'] if r.get('level') else ''}]".replace("  ", " "),
+        bits = [f"{r['run_id']} {r['title'] or ''} [{r['recipe']}{', ' + r['level'] if r.get('level') else ''}]".replace("  ", " ")
+                + (f" ({r['workstream']['name']})" if r.get("workstream") else ""),
                 f"{pos['done']}/{pos['total']} done"]
         if r["running"]:
             bits.append("running: " + ", ".join(f"{x['step_path']} ({x['profile']})" for x in r["running"]))
@@ -1519,6 +1520,11 @@ def _workstreams_text(out: dict) -> str:
             f"{c['after'] if c['after'] is not None else '(removed)'}" for c in out["changes"]))
     for w in out["workstreams"]:
         lines.append(f"{w['id']}: {w['name']}  [{w['recipe']}]  ({w['decision_id'] or 'not recorded'})")
+        if w.get("description"):
+            lines.append(f"  {w['description']['summary']}")
+        for c in w.get("consumes") or []:
+            used, latest = (c.get("used") or {}).get("version"), (c.get("latest") or {}).get("version")
+            lines.append(f"  {c['role']} from {c['from']}: used version {used or '-'}, newest {latest or '-'}" + (" (newer available)" if c["newer"] else ""))
         if w["records"]:
             lines.append(f"  keeps: {', '.join(w['records'])}")
         for role, b in w["bind"].items():

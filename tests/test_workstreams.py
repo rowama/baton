@@ -641,3 +641,44 @@ def test_producers_are_found_by_workstream_and_bound_from_one(tmp_path):
     assert consumes["newer"] is True and consumes["latest"]["version"] == 2 and consumes["used"]["version"] == 1
     shop3 = api.start(None, {"title": "Shop 3"}, workstream="shop")["run_id"]  # the next run binds the newest
     assert [d["version"] for d in api.status(shop3)["project_inputs"][0]["bound"]] == [2]
+
+    # Criterion 9: each body of work by its name, described from its records.
+    assert api.status(shop3)["workstream"] == {"id": "shop", "name": "the shop"}
+    assert {r["run_id"]: r.get("workstream", {}).get("name") for r in api.board()["runs"]}[shop3] == "the shop"
+    plans, shop = api.workstreams()["workstreams"][0], api.workstreams()["workstreams"][1]
+    assert plans["description"]["kinds"] == ["producer", "consumer"] and plans["description"]["hands_on"] == [{"role": "brief", "to": ["shop"]}]
+    assert shop["description"]["summary"] == "the shop hands on the brief this work follows; works from the brief this work follows from the plans"
+    docs = api.documents()
+    assert [w["id"] for w in docs["workstreams"]] == ["plans", "shop"]
+    assert {d["path"]: d["source"].get("workstream") for d in docs["documents"]}["plans/brief.md"] == "plans"
+
+
+# ---------------------------------------------------------------------------
+# Slice 5: continuity shown, not declared (criterion 9)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.not_slow("pure function over a loaded recipe")
+def test_each_workstream_is_described_from_its_active_records(tmp_path):
+    from baton import workstreams
+    from baton.recipe import load_recipe
+
+    device = load_recipe(_device(tmp_path / "d"))
+    value = {
+        "firmware": {**FW, "records": ["architecture", "protocol"]},
+        "app": {"name": "the app", "recipe": "device", "records": ["architecture", "device_protocol"],
+                "bind": {"device_protocol": {"from": "firmware.protocol"}}, "paths": {"docs": "app"}},
+        "tool": {"name": "the test tool", "recipe": "device", "records": [], "bind": {}, "paths": {"docs": "tool"}},
+    }
+    d = workstreams.describe(value, lambda ref: device)
+    assert d["firmware"]["keeps"] == ["architecture", "protocol"]
+    assert d["firmware"]["hands_on"] == [{"role": "protocol", "to": ["app"]}]
+    assert d["firmware"]["reads"] == [{"role": "spec"}]
+    assert d["firmware"]["kinds"] == ["continuing", "producer", "consumer"]
+    assert d["firmware"]["summary"] == ("the firmware keeps the architecture as built, the device protocol up to date from job to job; "
+                                        "hands on the device protocol to the app; works from what the product must do")
+    assert d["app"]["reads"] == [{"role": "spec"}, {"role": "device_protocol", "from": "firmware.protocol"}]
+    assert d["app"]["kinds"] == ["continuing", "consumer"]
+    assert "the protocol of the device this talks to from the firmware" in d["app"]["summary"]
+    assert d["tool"] == {"keeps": [], "hands_on": [], "reads": [{"role": "spec"}], "kinds": ["consumer"],
+                         "summary": "the test tool works from what the product must do"}
