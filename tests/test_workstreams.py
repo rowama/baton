@@ -316,7 +316,8 @@ def test_workstream_set_records_the_decision_writes_the_file_and_commits(tmp_pat
     (fw,) = out["workstreams"]
     assert fw == {"id": "firmware", "name": "the firmware", "recipe": "device", "records": ["architecture", "protocol"],
                   "bind": {"spec": {"documents": ["docs/spec.md"]}}, "paths": {"docs": "firmware/docs"},
-                  "decision_id": did, "actor": "human", "at": fw["at"]}
+                  "decision_id": did, "actor": "human", "at": fw["at"], "description": fw["description"]}
+    assert fw["description"]["kinds"] == ["continuing", "consumer"]  # derived from its records (slice 5)
     (decision,) = [e for e in _project_events(project, "human_decision") if e["data"].get("kind") == "workstream"]
     assert decision["data"]["note"] == NOTE and decision["data"]["workstream"] == "firmware"
     (ev,) = _project_events(project, "workstream_set")
