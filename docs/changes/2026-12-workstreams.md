@@ -1,7 +1,7 @@
 ---
 id: 2026-12-workstreams
 title: "A project names its bodies of work as workstreams, and each workstream selects which of its recipe's records it maintains, supplies and reads"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0204", "0205", "0206", "0208", "0211", "0195", "0196", "0142", "0143"]
 touches: [principles.md, design/layouts.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/adoption-and-framing.md, design/packets.md, design/versioning.md]
@@ -252,3 +252,7 @@ Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0208)
 - **Summary:** New built-in `baton-frame@3` (`builtin/baton-frame-3/`), now `frame`'s default: its run inputs gain `workstreams [{id, name, recipe, records, summary?}]` (`frame.workstream_listing`, only when the project has any), its prompt a *Bodies of work* section, and its parts `workstream`. Runs on `@1` and `@2` keep them, since a run pins its recipe's hash. `baton-proposals/1` gains the part's optional `workstream` (`versions.py`, `formats/baton-proposals-1.schema.json`), so any proposing step may name one. `frame._plan_part` resolves a part's workstream: its recipe and version (a part proposing another recipe or a fit check is a gap), its paths for the publish check, its active records for the bindings, its own `documents` and `from` bindings, and the start-time `workstream.path_shared` check (`Api._check_start_paths`) for every part, named or not, as a gap naming the workstream to start it in. `start_part` starts it pinned to that workstream, with its paths and bindings, so selection and `start --from-plan` both do. Producer hints for a part leave out its own workstream and what it already binds. The process plan names a part's workstream (`Body of work:`). Tests: framing shown the workstreams; a part in a workstream started in it; a part naming an unknown one, and an unnamed part that would share the named one's record path, both gaps; the plan line (`tests/test_workstreams.py`); `@3` added to framing's "records and renders as before" golden test and to the built-in recipe checks (`tests/test_proposing_steps.py`, `tests/test_project_documents.py`). Design: §11.6 (items 1, 2 and the new *Workstreams* bullet), `layouts.md`. Manual: `recipe-sources/baton-frame.md` and the generated `recipes/baton-frame.md`.
 - **Review:** clean
 - **Accepted:** pending
+
+### Ready for the owner to try
+
+All six slices are built and the full suite is green on `a1348e0`. Status `user-testing` (Decision 0199) until the owner has tried it. Things to try: `workstream set` for two bodies of work on one recipe (with `--path` for each); `start --workstream`; an unnamed job, then `workstream set --from-run`; `--bind-from` between them, and a newer version shown in `workstreams`; `frame` with workstreams named.
