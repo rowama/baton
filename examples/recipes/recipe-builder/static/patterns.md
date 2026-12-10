@@ -127,25 +127,39 @@ program that spends money or changes something others depend on runs only after 
 does and each owner decision, say whether that would be risky (`delegation`), and why in plain words:
 it is risky when the effect cannot be undone, or when the owner accepts a risk or waives a check there.
 
-## 11. What a run hands to the next
+## 11. The records a process offers
 
-**Three kinds of process** (Decision 0195). What happens to the work after a run decides whether a run
-hands anything on:
+**Records, not kinds of process** (Decisions 0205, 0209). The same process can be used once by one
+project and kept going by another: an event brief written for one evening, or kept for a monthly
+series. So a process is never classified as used once, feeding others or carried on. Instead it offers
+**records**, and each body of work that uses it chooses which it keeps:
 
-- **Terminal:** the work is used and done (a one-time report). Nothing is handed on.
-- **Feeder:** the work is what other processes start from (a plan other work builds on). Its records
-  are handed on by role name, and the process that uses them names the same role.
-- **Continuing:** each run carries a body of work forward, and the next run of the same process builds
-  on it (a product you keep improving, books closed every month). It keeps **standing records**: living
-  documents at a fixed place, one per role, that every run reads and updates. A process can be a feeder
-  and continuing at once.
+- a record a later job of the same work inherits, such as a log, the decisions made, or how it is built
+  (a **standing record**: one living document at a fixed place that every job reads and updates);
+- a record other work starts from, such as a plan, a list or a specification (handed on by role name;
+  the work that uses it names the same role);
+- a record this work takes from elsewhere (read by role name).
 
-How a run iterates inside itself (once, in rounds, in slices) is a different question, answered by
-loops and groups. It does not decide whether a handoff is needed.
+Whether a body of work carries on, produces or consumes then follows from the records it keeps.
 
-**Handoff records.** For each record a run hands on, say: its role name, what it holds in the owner's
-terms, which stage produces or updates it, whether it is standing (one living document every run
-updates) or per run, and which records the process reads from other processes, by role.
+**Intrinsic or optional.** A record the work makes no sense without (the brief an event notice is
+written from) is **intrinsic**: every job owes it. Any other record is **optional**, with a default (kept
+or not) and a reason in the owner's terms. The default is only what the Director recommends. A record
+that cannot exist without another `requires` it. Records are switched on one at a time; there are no
+named sets of them.
+
+**Work for a record is conditioned on it.** Work done only for an optional record is its own stage,
+conditioned on the record (`for`), so a body of work that does not keep the record pays nothing for it.
+Shared work is never conditioned: a review of the work itself is not switched off with a record. A
+record's truth check is a gate of its own, kept with the record and checking only the record.
+
+How a job iterates inside itself (once, in rounds, in slices) is a different question, answered by
+loops and groups. It does not decide whether a record is needed.
+
+**Records.** For each record, say: its role name, what it holds in the owner's terms, which stage
+produces or updates it, whether it is standing (one living document every job updates) or one per job,
+whether it is intrinsic or optional (with its default and reason), what it requires, and which records
+the process reads from other work, by role.
 
 **Updating the records is part of finishing the work.** Every run updates each standing record, or
 says it is unchanged and why. Baton holds runs to this shape: a run cannot finish with a standing
@@ -177,7 +191,7 @@ Where the choice is obvious (a log is `append`), decide and say why. Otherwise i
 decision, with a brief that says what each option does to this record, with an example of two runs
 updating it at once, what each costs, and which you recommend.
 
-**Establishing a record.** A continuing process run on a project that has no such record yet first
+**Establishing a record.** A job that keeps a standing record, on a project that has none yet, first
 establishes it, in proportion to the job: a few lines for the smallest, fuller at the top. Baton's own
 adoption of an existing project lists missing records and accepts a file the owner points to as a
 record's first version. Say whether the process needs anything more (a mapping from a known earlier

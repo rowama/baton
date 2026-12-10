@@ -38,14 +38,16 @@ names.
 | 29 | An engineered program's `examples_needed` are at least three, one awkward, each saying in the owner's terms what goes in and what should come out, so the owner can supply them | high |
 | 30 | An engineered program's `in_out` says in one line, in the owner's terms, what goes into it and what comes out each time the process runs it, and the design document gives that line first and says the examples are for that one step, not samples of the whole process's work | medium |
 | 31 | A stage that turns what the owner means into examples or tests is `done_by: ai` with `kit: spec-by-example`, rather than a design of its own that lets the AI settle what the right results are | high |
-| 32 | The process's continuity (used once, feeding others, or carried on) is confirmed by the owner: its `decision` entry carries their words, and the design's `continuity` matches their answer | high |
-| 33 | Every standing record has a producing stage, an update rule (what each run changes, or when it may be left unchanged and why), a truth level with a reason that follows pattern 11's rule of thumb, a concurrency strategy with a reason (the owner's choice where it is not obvious), and an establish path in proportion to the job; its truth check comes before the run's last owner acceptance | high |
-| 34 | Every record the process reads from another process names its role and the process it comes from | high |
-| 35 | A process that carries on from run to run hands on at least one standing record | high |
-| 36 | No standing record's only producer is a stage that does not run in every job, unless `skippable_reason` says why that is acceptable | high |
+| 32 | Every optional record has a default (kept or not) and a reason in the owner's terms that says why someone would want it; a record the work makes no sense without is intrinsic, not optional | high |
+| 33 | Every standing record has a producing stage, an update rule (what each job changes, or when it may be left unchanged and why), a truth level with a reason that follows pattern 11's rule of thumb, a concurrency strategy with a reason (the owner's choice where it is not obvious), and an establish path in proportion to the job; its truth check comes before the job's last owner acceptance | high |
+| 34 | Every record the process reads from other work names its role and the work it comes from, and says whether it is optional | high |
+| 35 | Each optional record brings what it needs: work done only for it is a stage whose `for` names it, shared work has no `for`, and the records it cannot exist without are in its `requires` | high |
+| 36 | No standing record's only producer is a stage that does not run in every job that keeps it, unless `skippable_reason` says why that is acceptable | high |
+| 37 | A record's own truth check checks only that record: no gate kept for a record also checks shared work, and no check the rest of the work needs is folded into a record's gate | high |
 
-Judge 32 to 36 against pattern 11 and the profile's continuity, as the owner answered it
-(`profile_answers`).
+Judge 32 to 37 against pattern 11. Whether a body of work keeps an optional record is not the
+design's to decide: do not report a record for being optional, only for a default or a reason that
+does not hold.
 
 Judge 23, 24, 26 and 28 against the run's `software` rating (the packet carries the run's ratings).
 

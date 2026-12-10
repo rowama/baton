@@ -1,0 +1,842 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "ratings",
+    "reasons",
+    "goal",
+    "rung",
+    "ledger",
+    "discovery"
+  ],
+  "properties": {
+    "ratings": {
+      "type": "object",
+      "required": [
+        "approach",
+        "software"
+      ],
+      "additionalProperties": false,
+      "description": "The two ratings, each with a reason the owner can read (§5.5)",
+      "properties": {
+        "approach": {
+          "type": "object",
+          "required": [
+            "value",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "enum": [
+                "quick",
+                "simple",
+                "standard",
+                "complex"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "software": {
+          "type": "object",
+          "required": [
+            "value",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "enum": [
+                "none",
+                "simple",
+                "engineered"
+              ]
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "reasons": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "string"
+      }
+    },
+    "goal": {
+      "type": "object",
+      "required": [
+        "statement",
+        "trigger",
+        "end_state",
+        "success_measure"
+      ],
+      "properties": {
+        "statement": {
+          "type": "string"
+        },
+        "trigger": {
+          "type": "string"
+        },
+        "end_state": {
+          "type": "string"
+        },
+        "success_measure": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "existing_recipe": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "An existing recipe that already covers the job",
+      "required": [
+        "id",
+        "version",
+        "why"
+      ],
+      "properties": {
+        "id": {
+          "type": "string"
+        },
+        "version": {
+          "type": "integer"
+        },
+        "why": {
+          "type": "string"
+        }
+      },
+      "additionalProperties": false
+    },
+    "rung": {
+      "type": "object",
+      "required": [
+        "label",
+        "covers",
+        "next_rung"
+      ],
+      "description": "The generality the recipe will have, in the owner's terms",
+      "properties": {
+        "label": {
+          "type": "string"
+        },
+        "covers": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string"
+          }
+        },
+        "next_rung": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "One clause naming the next wider rung, shown in the goal confirmation"
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Words of the owner that set the rung"
+        }
+      },
+      "additionalProperties": false
+    },
+    "continuity": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "Whether the process is used once (terminal), feeds other processes (feeder) or carries a body of work forward from run to run (continuing), as recommended to the owner; its `decision` ledger entry is asked as an open question beside the ratings (Decisions 0195, 0203). Null for a quick run or when an existing recipe covers the job",
+      "required": [
+        "kinds",
+        "ledger_id",
+        "reason"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kinds": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "terminal",
+              "feeder",
+              "continuing"
+            ]
+          },
+          "description": "terminal alone, or feeder, continuing or both",
+          "if": {
+            "contains": {
+              "const": "terminal"
+            }
+          },
+          "then": {
+            "maxItems": 1
+          }
+        },
+        "ledger_id": {
+          "type": "string",
+          "description": "The `decision` ledger entry that records it"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why, in the owner's terms"
+        }
+      }
+    },
+    "related_parts": {
+      "type": "array",
+      "description": "Independent but related processes the idea holds",
+      "items": {
+        "type": "object",
+        "required": [
+          "name",
+          "hands_to"
+        ],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "hands_to": {
+            "type": "string"
+          },
+          "roles": {
+            "type": "array",
+            "description": "When the owner chose separate processes: the role name of each record this part hands on, which a later build of either part uses, so the two meet by name (Decision 0203, Q4)",
+            "items": {
+              "type": "object",
+              "required": [
+                "role",
+                "holds"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "holds": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "What the record holds, in the owner's terms"
+                }
+              }
+            }
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "build_now": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "The part built in this run, when the owner chose separate processes"
+    },
+    "ledger": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "statement",
+          "kind",
+          "scope",
+          "status",
+          "basis"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "statement": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "goal",
+              "requirement",
+              "constraint",
+              "assumption",
+              "decision",
+              "failure",
+              "limit"
+            ]
+          },
+          "scope": {
+            "enum": [
+              "class",
+              "instance"
+            ],
+            "description": "class: true of every job the recipe will cover; instance: true of this job only"
+          },
+          "status": {
+            "enum": [
+              "confirmed",
+              "stated",
+              "researched",
+              "inferred",
+              "open",
+              "excluded"
+            ]
+          },
+          "basis": {
+            "type": "string",
+            "description": "Why this is believed: the owner's words, a source, or the inference made"
+          },
+          "owner_words": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Required for a confirmed entry"
+          },
+          "value": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For an instance entry: the job's own value, kept for the example run input"
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Where the entry comes from; for a stated entry, the name of the input the owner said it in (profile, context, research, a run input)"
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "For a stated entry: the owner's exact words in that input"
+          }
+        },
+        "additionalProperties": false,
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "status": {
+                  "const": "stated"
+                }
+              },
+              "required": [
+                "status"
+              ]
+            },
+            "then": {
+              "required": [
+                "source",
+                "quote"
+              ],
+              "properties": {
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "discovery": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "question",
+          "target_status",
+          "timing",
+          "timing_reason",
+          "status"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "description": "In the owner's terms"
+          },
+          "signals": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "What made this a question to investigate; never a technology choice"
+          },
+          "target_status": {
+            "enum": [
+              "none",
+              "firm_constraint",
+              "preference",
+              "example"
+            ],
+            "description": "How the owner named a target, if they did"
+          },
+          "named_targets": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "timing": {
+            "enum": [
+              "before_design",
+              "in_generated_recipe",
+              "settled",
+              "not_needed"
+            ]
+          },
+          "timing_reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "graph_effect": {
+            "type": "string",
+            "description": "before_design: which stages, workers, artifacts or checks would differ; in_generated_recipe: why one graph accommodates the alternatives"
+          },
+          "status": {
+            "enum": [
+              "to_research",
+              "researched",
+              "decided",
+              "deferred",
+              "closed"
+            ]
+          },
+          "comparison": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "criteria",
+                  "options",
+                  "uncertainty",
+                  "recommendation"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "criteria": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    },
+                    "description": "Tied to the owner's requirements"
+                  },
+                  "options": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "kind",
+                        "requires_of_development",
+                        "tradeoffs",
+                        "sources"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string",
+                          "minLength": 1
+                        },
+                        "kind": {
+                          "enum": [
+                            "existing_product",
+                            "framework",
+                            "standard",
+                            "manual_procedure",
+                            "custom",
+                            "other"
+                          ]
+                        },
+                        "requires_of_development": {
+                          "type": "string",
+                          "description": "What building the process would need to do differently for this option: stages, workers, artifacts, checks"
+                        },
+                        "tradeoffs": {
+                          "type": "string"
+                        },
+                        "sources": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "required": [
+                              "title",
+                              "read_on"
+                            ],
+                            "additionalProperties": false,
+                            "properties": {
+                              "title": {
+                                "type": "string",
+                                "minLength": 1
+                              },
+                              "url": {
+                                "type": [
+                                  "string",
+                                  "null"
+                                ]
+                              },
+                              "read_on": {
+                                "type": "string",
+                                "minLength": 1,
+                                "description": "The date the source was read, and its version where that matters"
+                              },
+                              "supports": {
+                                "type": "string"
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "exclusions": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "name",
+                        "reason"
+                      ],
+                      "additionalProperties": false,
+                      "properties": {
+                        "name": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      }
+                    }
+                  },
+                  "uncertainty": {
+                    "type": "string"
+                  },
+                  "recommendation": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "A recommendation is never the owner's choice"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "decision": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "ledger_id"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "ledger_id": {
+                    "type": "string"
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The confirmed `decision` ledger entry carrying the owner's words"
+          },
+          "generated": {
+            "anyOf": [
+              {
+                "type": "object",
+                "required": [
+                  "research_step",
+                  "decision_step",
+                  "consumers"
+                ],
+                "additionalProperties": false,
+                "properties": {
+                  "research_step": {
+                    "type": "string"
+                  },
+                  "decision_step": {
+                    "type": "string"
+                  },
+                  "consumers": {
+                    "type": "array",
+                    "minItems": 1,
+                    "items": {
+                      "type": "string"
+                    }
+                  }
+                }
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "For timing in_generated_recipe: the stages that research, decide and use the choice"
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "timing": {
+                  "const": "before_design"
+                }
+              },
+              "required": [
+                "timing"
+              ]
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": "to_research"
+                }
+              }
+            }
+          }
+        ]
+      },
+      "description": "Implementation choices that matter to the goal, their timing and, where discovered, the comparison and the owner's decision (Decision 0141)"
+    },
+    "guide_choice": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "On the quick path: the guide to adopt as it is, to adapt, or a new one to write",
+      "required": [
+        "action",
+        "base",
+        "why"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "action": {
+          "enum": [
+            "adopt",
+            "adapt",
+            "write"
+          ]
+        },
+        "base": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "The listed guide adopted or adapted (its id); null when writing a new one"
+        },
+        "why": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why it fits, or why none does, in the owner's terms"
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "enum": [
+                  "adopt",
+                  "adapt"
+                ]
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "base": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "action": {
+                "const": "write"
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "base": {
+                "type": "null"
+              }
+            }
+          }
+        }
+      ]
+    }
+  },
+  "additionalProperties": false,
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "discovery": {
+            "contains": {
+              "properties": {
+                "timing": {
+                  "const": "before_design"
+                }
+              },
+              "required": [
+                "timing"
+              ]
+            }
+          }
+        },
+        "required": [
+          "discovery"
+        ]
+      },
+      "then": {
+        "properties": {
+          "ratings": {
+            "properties": {
+              "approach": {
+                "properties": {
+                  "value": {
+                    "enum": [
+                      "standard",
+                      "complex"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ratings": {
+            "properties": {
+              "approach": {
+                "properties": {
+                  "value": {
+                    "const": "quick"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "guide_choice"
+        ],
+        "properties": {
+          "ratings": {
+            "properties": {
+              "software": {
+                "properties": {
+                  "value": {
+                    "const": "none"
+                  }
+                }
+              }
+            }
+          },
+          "guide_choice": {
+            "type": "object"
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "guide_choice": {
+            "type": "null"
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ratings": {
+            "properties": {
+              "approach": {
+                "properties": {
+                  "value": {
+                    "const": "quick"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "continuity": {
+            "type": "null"
+          }
+        }
+      },
+      "else": {
+        "required": [
+          "continuity"
+        ],
+        "if": {
+          "properties": {
+            "existing_recipe": {
+              "type": "null"
+            }
+          }
+        },
+        "then": {
+          "properties": {
+            "continuity": {
+              "type": "object"
+            }
+          }
+        }
+      }
+    }
+  ]
+}

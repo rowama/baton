@@ -36,7 +36,7 @@ def loaded():
 
 def test_it_loads_cleanly_and_is_a_root_recipe_with_a_scope(loaded):
     r = loaded.recipe
-    assert r.ref == "recipe-builder@15" and r.provenance == "scratch"
+    assert r.ref == "recipe-builder@16" and r.provenance == "scratch"
     assert r.scope is not None and r.scope.covers and r.scope.not_for
     assert not loaded.warnings
 
@@ -174,7 +174,7 @@ DEFERRED = {"id": "D2", "question": "Which program does a job use?", "target_sta
             "timing_reason": "One shape serves every program", "status": "deferred",
             "generated": {"research_step": "research_options", "decision_step": "decide", "consumers": ["build"]}}
 GOAL = {"id": "G1", "statement": "s", "kind": "goal", "scope": "class", "status": "confirmed", "basis": "b", "owner_words": "w"}
-TERMINAL = {"continuity": {"kinds": ["terminal"], "ledger_id": "L-CONT"}, "handoff": None}  # recipe-builder@15's design
+TERMINAL = {"handoff": None}  # a design that offers no records (recipe-builder@16)
 
 
 def rated(approach, software="none"):
@@ -182,8 +182,7 @@ def rated(approach, software="none"):
 
 
 PROFILE = {"ratings": rated("standard"), "reasons": ["r"], "goal": {"statement": "s", "trigger": "t", "end_state": "e", "success_measure": "m"},
-           "existing_recipe": None, "rung": {"label": "l", "covers": ["c"], "next_rung": None}, "ledger": [GOAL], "discovery": [NOT_NEEDED],
-           "continuity": {"kinds": ["terminal"], "ledger_id": "L-CONT", "reason": "r"}}  # recipe-builder@15
+           "existing_recipe": None, "rung": {"label": "l", "covers": ["c"], "next_rung": None}, "ledger": [GOAL], "discovery": [NOT_NEEDED]}
 
 
 def test_the_profile_must_record_discovery_and_a_shaping_choice_makes_the_work_at_least_standard():
@@ -288,7 +287,7 @@ def test_the_published_v3_still_loads_with_its_levels():
 
 
 def test_v8_loads_and_plans_at_every_pair_of_ratings(loaded):
-    assert loaded.recipe.ref == "recipe-builder@15" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@16" and not loaded.warnings
     for a in APPROACHES:
         for sw in SOFTWARE:
             plan = at(loaded, a, sw)
@@ -313,7 +312,7 @@ QUICK = {"action": "adapt", "base": "lean-business-plan", "why": "a plan to star
 
 def test_a_quick_rating_names_its_guide_and_never_allows_software():
     v = schema_of("profile_out")
-    q = {**PROFILE, "ratings": rated("quick"), "guide_choice": QUICK, "continuity": None}
+    q = {**PROFILE, "ratings": rated("quick"), "guide_choice": QUICK}
     assert v.is_valid(q)
     assert not v.is_valid({k: x for k, x in q.items() if k != "guide_choice"})  # quick names its guide
     assert not v.is_valid({**q, "guide_choice": None})

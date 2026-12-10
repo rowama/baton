@@ -1,5 +1,10 @@
 """Change 2026-12-builder-continuity (Decisions 0195, 0203): recipe-builder finds whether a process is terminal, a
-feeder or continuing, and designs what each run hands to the next."""
+feeder or continuing, and designs what each run hands to the next.
+
+That change is superseded by 2026-12-builder-workstreams (Decision 0209), which keeps its design and generation of
+records and drops the classification. Its version, recipe-builder@15, is frozen under
+``tests/fixtures/recipes/recipe-builder-v15``, and these tests hold that frozen copy, and the runtime's checks that
+still read a @15 design or ledger file, to what @15 did. ``tests/test_builder_workstreams.py`` covers @16."""
 
 from __future__ import annotations
 
@@ -20,8 +25,8 @@ from projectkit import make_home, packet_dir, write_result
 from runkit import Clock, make_recipe
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
 FIXTURES = ROOT / "tests" / "fixtures" / "recipes"
+BUILDER = FIXTURES / "recipe-builder-v15"  # frozen by 2026-12-builder-workstreams
 OBJ = {"type": "object"}
 
 
@@ -115,7 +120,7 @@ def loaded():
 
 
 def test_v15_loads_and_v14_is_kept_as_a_fixture(loaded):
-    assert loaded.recipe.ref == "recipe-builder@15" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@15"
     v14 = load_recipe(FIXTURES / "recipe-builder-v14")
     assert v14.recipe.ref == "recipe-builder@14"
     assert "continuity" not in (FIXTURES / "recipe-builder-v14" / "schemas" / "profile_out.json").read_text(encoding="utf-8")
@@ -386,7 +391,7 @@ def _step(doc: dict, sid: str) -> dict:
 
 
 @pytest.mark.parametrize("recipe_edit, handoff_edit, expect", [
-    (None, lambda r: r.pop("continuity"), "must carry the design's `continuity`"),
+    (None, lambda r: (r.pop("continuity"), r.pop("handoff")), "must carry the design's `handoff`"),
     (lambda d: d.update(continuity="feeder"), None, "the recipe says 'feeder', the design 'continuing'"),
     (lambda d: d.update(project_outputs=[]), None, "hands on no `project_outputs` role 'garden_log'"),
     (None, lambda r: _rec(r).update(produced_by="survey"), "comes from step 'plant'; the design has stage 'survey'"),

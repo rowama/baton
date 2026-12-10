@@ -406,44 +406,98 @@ def check_guesses_result(root: Path, run_id: str, step_path: str) -> list[str]:
 
 
 def handoff_problems(output: Any, software: str | None = None) -> list[str]:
-    """What the schema can't see in a design's handoff (recipe-builder@15; Decisions 0195, 0203; ``baton recipe
-    check-handoff``): the continuity names a `decision` ledger entry; each record's producer is one of the design's
-    stages; role names are unique; a `program` truth check is a program, so not at `software: none`; an owner's
-    choice of truth level or concurrency names a `decision` ledger entry. Whether an entry is still a guess is
-    ``guessed_choices``'s concern."""
+    """What the schema can't see in a design's handoff (``baton recipe check-handoff``; recipe-builder@16, Decisions
+    0205, 0209): each record's producer is one of the design's stages, and a stage conditioned on records (`for`) does
+    not produce an intrinsic record or another record's; role names are unique; `default`, `default_reason` and
+    `requires` belong to optional records, `requires` and a stage's `for` name the design's optional records, with no
+    cycle, and a record active by default requires none inactive by default; a `program` truth check is a program, so
+    not at `software: none`; an owner's choice of truth level or concurrency names a `decision` ledger entry. A design
+    from recipe-builder@15 also carries `continuity`, whose ledger entry is checked (Decision 0203). Whether an entry
+    is still a guess is ``guessed_choices``'s concern."""
     if not isinstance(output, dict):
         return ["the design's output is not an object"]
     entries = _entries(output.get("ledger")) or []
     decisions = {e.get("id") for e in entries if isinstance(e, dict) and e.get("kind") == "decision"}
     out: list[str] = []
     cont = output.get("continuity")
-    if isinstance(cont, dict) and cont.get("ledger_id") not in decisions:
+    if isinstance(cont, dict) and cont.get("ledger_id") not in decisions:  # recipe-builder@15
         out.append(f"continuity: ledger_id {cont.get('ledger_id')!r} names no `decision` entry in the ledger; "
                    "carry the profile's continuity entry, with the owner's answer")
     handoff = output.get("handoff")
-    if not isinstance(handoff, dict):
-        return out
-    stages = {s.get("id") for s in output.get("stages") or [] if isinstance(s, dict)}
+    stage_list = [s for s in output.get("stages") or [] if isinstance(s, dict)]
+    stages = {s.get("id"): s for s in stage_list}
+    records = [r for r in (handoff.get("records") or []) if isinstance(r, dict)] if isinstance(handoff, dict) else []
+    reads = [r for r in (handoff.get("reads") or []) if isinstance(r, dict)] if isinstance(handoff, dict) else []
+    optional = {r.get("role"): r for r in records + reads if r.get("optional") is True}
+    for s in stage_list:
+        for role in s.get("for") or []:
+            if role not in optional:
+                out.append(f"stage {s.get('id')}: `for` names {role!r}, which is not an optional record of this design")
     seen: set[str] = set()
-    for n, r in enumerate(handoff.get("records") or []):
-        if not isinstance(r, dict):
-            continue
-        role = r.get("role") or f"[{n}]"
-        if role in seen:
-            out.append(f"handoff record {role}: the role is named twice; each record has its own role")
-        seen.add(role)
-        if r.get("produced_by") not in stages:
-            out.append(f"handoff record {role}: produced_by {r.get('produced_by')!r} is not a stage of this design")
-        truth = r.get("truth") if isinstance(r.get("truth"), dict) else {}
-        if truth.get("level") == "program" and software == "none":
-            out.append(f"handoff record {role}: a `program` truth check is a program, and this run's software limit is "
-                       "`none`; use `review`, and suggest raising the limit (a `rating_signal`)")
-        if truth.get("ledger_id") and truth["ledger_id"] not in decisions:
-            out.append(f"handoff record {role}: truth.ledger_id {truth['ledger_id']!r} names no `decision` entry in the ledger")
-        conc = r.get("concurrency") if isinstance(r.get("concurrency"), dict) else {}
-        if conc.get("decided_by") == "owner" and conc.get("ledger_id") not in decisions:
-            out.append(f"handoff record {role}: the owner chose its concurrency, but ledger_id {conc.get('ledger_id')!r} "
-                       "names no `decision` entry in the ledger")
+    for kind, items in (("handoff record", records), ("handoff read", reads)):
+        for n, r in enumerate(items):
+            role = r.get("role") or f"[{n}]"
+            where = f"{kind} {role}"
+            if role in seen:
+                out.append(f"{where}: the role is named twice; each record has its own role")
+            seen.add(role)
+            if r.get("optional") is not True:
+                extra = [k for k in ("default", "default_reason", "requires") if r.get(k)]
+                if extra:
+                    out.append(f"{where}: is intrinsic (always kept), so it has no {', '.join(extra)}; "
+                               "mark it optional, or leave them out")
+            for dep in r.get("requires") or []:
+                if dep == role or dep not in optional:
+                    out.append(f"{where}: requires {dep!r}, which is not another optional record of this design")
+                elif r.get("default") == "active" and optional[dep].get("default") == "inactive":
+                    out.append(f"{where}: is kept by default but requires {dep!r}, which is not; "
+                               "make their defaults agree")
+            if kind == "handoff read":
+                continue
+            stage = stages.get(r.get("produced_by"))
+            if stage is None:
+                out.append(f"{where}: produced_by {r.get('produced_by')!r} is not a stage of this design")
+            elif stage.get("for"):
+                if r.get("optional") is not True:
+                    out.append(f"{where}: is intrinsic, but stage {stage.get('id')!r} runs only for "
+                               f"{', '.join(stage['for'])}; an intrinsic record's producer runs in every job")
+                elif role not in stage["for"]:
+                    out.append(f"{where}: stage {stage.get('id')!r} runs only for {', '.join(stage['for'])}; "
+                               f"add {role!r} to its `for`, or produce it in shared work")
+            truth = r.get("truth") if isinstance(r.get("truth"), dict) else {}
+            if truth.get("level") == "program" and software == "none":
+                out.append(f"{where}: a `program` truth check is a program, and this run's software limit is "
+                           "`none`; use `review`, and suggest raising the limit (a `rating_signal`)")
+            if truth.get("ledger_id") and truth["ledger_id"] not in decisions:
+                out.append(f"{where}: truth.ledger_id {truth['ledger_id']!r} names no `decision` entry in the ledger")
+            conc = r.get("concurrency") if isinstance(r.get("concurrency"), dict) else {}
+            if conc.get("decided_by") == "owner" and conc.get("ledger_id") not in decisions:
+                out.append(f"{where}: the owner chose its concurrency, but ledger_id {conc.get('ledger_id')!r} "
+                           "names no `decision` entry in the ledger")
+    out += _requires_cycles(optional)
+    return out
+
+
+def _requires_cycles(optional: dict[Any, dict[str, Any]]) -> list[str]:
+    """A cycle in the optional records' `requires`, named once from its first role."""
+    out: list[str] = []
+    done: set[Any] = set()
+
+    def visit(role: Any, path: list[Any]) -> None:
+        if role in path:
+            cycle = path[path.index(role):] + [role]
+            out.append(f"handoff: the records require each other in a circle ({' -> '.join(map(str, cycle))}); "
+                       "records that only exist together are one record, or one requires the other")
+            return
+        if role in done or role not in optional:
+            return
+        for dep in optional[role].get("requires") or []:
+            visit(dep, path + [role])
+        done.add(role)
+
+    for role in optional:
+        if role not in done and not out:
+            visit(role, [])
     return out
 
 
@@ -489,20 +543,21 @@ def _nodes(steps: Any) -> list[dict[str, Any]]:
 
 
 def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> list[str]:
-    """The generated recipe against the design's handoff, copied into the ledger file (recipe-builder@15; Decisions
-    0195, 0196, 0203): `continuity` matches; each record is a `project_outputs` role from the stage that produces
+    """The generated recipe against the design's handoff, copied into the ledger file (Decisions 0195, 0196, 0203,
+    0205): the recipe declares no `continuity` (a recipe-builder@15 ledger file carries one, and it must match); each record is a `project_outputs` role from the stage that produces
     it, standing and concurrency as designed, a standing one also read as a `project_inputs` role; nothing else is
-    handed on; a continuing record has a `when_unbound` node that establishes it; a `review` or `program` truth
+    handed on; a standing record has a `when_unbound` node that establishes it; a `review` or `program` truth
     check is a `review` or `script` gate on the producing step; a standing record's producer runs in every job
     unless the design says why (0196, Q9); and each record read from another process is a `project_inputs` role.
     The loader checks the format itself (§5.3). With ``require`` the ledger file must carry the handoff."""
     import yaml
 
-    if not isinstance(raw, dict) or "continuity" not in raw:
-        return ["handoff: the ledger file must carry the design's `continuity` and `handoff`"] if require else []
+    if not isinstance(raw, dict) or not ("handoff" in raw or "continuity" in raw):
+        return ["handoff: the ledger file must carry the design's `handoff`"] if require else []
+    legacy = "continuity" in raw  # recipe-builder@15: the design also classified the process (Decision 0203)
     cont, handoff = raw.get("continuity"), raw.get("handoff")
     kinds = cont.get("kinds") if isinstance(cont, dict) else None
-    if not isinstance(kinds, list):
+    if legacy and not isinstance(kinds, list):
         return ["handoff: the ledger file's `continuity` must be the design's, with its `kinds`"]
     try:
         recipe = yaml.safe_load((package / "recipe.yaml").read_text(encoding="utf-8-sig")) or {}
@@ -510,11 +565,15 @@ def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> 
         return []
     if not isinstance(recipe, dict):
         return []
-    want = "continuing" if "continuing" in kinds else "feeder" if "feeder" in kinds else "terminal"
     have = recipe.get("continuity") or "terminal"
     out: list[str] = []
-    if have != want:
-        out.append(f"continuity: the recipe says {have!r}, the design {want!r}")
+    if legacy:
+        want = "continuing" if "continuing" in kinds else "feeder" if "feeder" in kinds else "terminal"
+        if have != want:
+            out.append(f"continuity: the recipe says {have!r}, the design {want!r}")
+    elif recipe.get("continuity"):
+        out.append("continuity: the recipe declares it, but it follows from the records each body of work keeps "
+                   "(Decision 0205); leave it out and say `standing: true` on each standing record")
     outputs = {o.get("role"): o for o in recipe.get("project_outputs") or [] if isinstance(o, dict)}
     inputs = {r.get("role") for r in recipe.get("project_inputs") or [] if isinstance(r, dict)}
     nodes = _nodes(recipe.get("steps"))
@@ -541,7 +600,7 @@ def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> 
                 out.append(f"{where}: concurrency is {o.get('concurrency', 'reconcile')!r} in the recipe, {conc!r} in the design")
             if role not in inputs:
                 out.append(f"{where}: a standing record is also a `project_inputs` role, so each run reads what the last left")
-            if want == "continuing" and not any(role in (n.get("when_unbound") or []) or
+            if (not legacy or want == "continuing") and not any(role in (n.get("when_unbound") or []) or
                                                 any(role in (g.get("when_unbound") or []) for g in n.get("gates") or [] if isinstance(g, dict))
                                                 for n in nodes):
                 out.append(f"{where}: nothing establishes it on a project that has none (a step, group or gate with "

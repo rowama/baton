@@ -6,7 +6,6 @@
     "stages",
     "ledger",
     "discovery",
-    "continuity",
     "handoff"
   ],
   "properties": {
@@ -501,6 +500,16 @@
               "spec-by-example"
             ],
             "description": "A stage that turns what the owner means into examples or tests (acceptance criteria into tests, for example) is built on the spec-by-example kit Baton ships: it asks the owner's decisions first, writes examples that each cite them, is reviewed by another vendor and ends with the owner's walk-through (Decision 0200)"
+          },
+          "for": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "description": "Work done only for these optional records: the stage runs when any of them is kept (Decision 0205, item 5). Absent for shared work"
           }
         },
         "additionalProperties": false,
@@ -741,46 +750,12 @@
         ]
       }
     },
-    "continuity": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "kinds",
-        "ledger_id"
-      ],
-      "description": "The process's continuity as the owner confirmed it (the profile's, with their answer)",
-      "properties": {
-        "kinds": {
-          "type": "array",
-          "minItems": 1,
-          "uniqueItems": true,
-          "items": {
-            "enum": [
-              "terminal",
-              "feeder",
-              "continuing"
-            ]
-          },
-          "if": {
-            "contains": {
-              "const": "terminal"
-            }
-          },
-          "then": {
-            "maxItems": 1
-          }
-        },
-        "ledger_id": {
-          "type": "string"
-        }
-      }
-    },
     "handoff": {
       "type": [
         "object",
         "null"
       ],
-      "description": "What each run hands on, and what it reads from other processes (Decisions 0195, 0203). A terminal process hands on nothing: null, or no records when it reads from another process",
+      "description": "The records the process offers: each one it keeps or hands on, and each it reads from other work, intrinsic (always) or optional, with a default (Decisions 0205, 0209). Null, or empty lists, when it offers none",
       "additionalProperties": false,
       "required": [
         "records",
@@ -799,7 +774,8 @@
               "standing",
               "produced_by",
               "update",
-              "truth"
+              "truth",
+              "optional"
             ],
             "properties": {
               "role": {
@@ -932,21 +908,68 @@
                   "null"
                 ],
                 "description": "When its only producer does not run in every job: why that is acceptable (the record is then recorded unchanged)"
+              },
+              "optional": {
+                "type": "boolean",
+                "description": "false: intrinsic, every job owes it; true: optional, each body of work using the recipe chooses whether it is kept (Decision 0205)"
+              },
+              "default": {
+                "enum": [
+                  "active",
+                  "inactive"
+                ],
+                "description": "For an optional record: what the Director recommends for a new body of work"
+              },
+              "default_reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "For an optional record: why it might be wanted, in the owner's terms"
+              },
+              "requires": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "description": "The optional records this one cannot exist without: it is active only together with them"
               }
             },
-            "if": {
-              "properties": {
-                "standing": {
-                  "const": true
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "standing": {
+                      "const": true
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "concurrency",
+                    "establish"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "optional": {
+                      "const": true
+                    }
+                  },
+                  "required": [
+                    "optional"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "default",
+                    "default_reason"
+                  ]
                 }
               }
-            },
-            "then": {
-              "required": [
-                "concurrency",
-                "establish"
-              ]
-            }
+            ]
           }
         },
         "reads": {
@@ -956,7 +979,8 @@
             "additionalProperties": false,
             "required": [
               "role",
-              "from"
+              "from",
+              "optional"
             ],
             "properties": {
               "role": {
@@ -967,7 +991,39 @@
                 "type": "string",
                 "minLength": 1,
                 "description": "The process it comes from, in the owner's terms"
+              },
+              "optional": {
+                "type": "boolean",
+                "description": "false: intrinsic, every job owes it; true: optional, each body of work using the recipe chooses whether it is kept (Decision 0205)"
+              },
+              "default": {
+                "enum": [
+                  "active",
+                  "inactive"
+                ],
+                "description": "For an optional record: what the Director recommends for a new body of work"
+              },
+              "default_reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "For an optional record: why it might be wanted, in the owner's terms"
               }
+            },
+            "if": {
+              "properties": {
+                "optional": {
+                  "const": true
+                }
+              },
+              "required": [
+                "optional"
+              ]
+            },
+            "then": {
+              "required": [
+                "default",
+                "default_reason"
+              ]
             }
           }
         },
@@ -1429,69 +1485,8 @@
     {
       "if": {
         "properties": {
-          "continuity": {
-            "properties": {
-              "kinds": {
-                "contains": {
-                  "enum": [
-                    "feeder",
-                    "continuing"
-                  ]
-                }
-              }
-            }
-          }
-        }
-      },
-      "then": {
-        "properties": {
           "handoff": {
             "type": "object",
-            "properties": {
-              "records": {
-                "minItems": 1
-              }
-            }
-          }
-        }
-      },
-      "else": {
-        "properties": {
-          "handoff": {
-            "anyOf": [
-              {
-                "type": "null"
-              },
-              {
-                "type": "object",
-                "properties": {
-                  "records": {
-                    "maxItems": 0
-                  }
-                }
-              }
-            ]
-          }
-        }
-      }
-    },
-    {
-      "if": {
-        "properties": {
-          "continuity": {
-            "properties": {
-              "kinds": {
-                "contains": {
-                  "const": "continuing"
-                }
-              }
-            }
-          }
-        }
-      },
-      "then": {
-        "properties": {
-          "handoff": {
             "properties": {
               "records": {
                 "contains": {
@@ -1504,7 +1499,18 @@
                     "standing"
                   ]
                 }
-              },
+              }
+            },
+            "required": [
+              "records"
+            ]
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "handoff": {
+            "properties": {
               "adoption": {
                 "type": "object"
               }

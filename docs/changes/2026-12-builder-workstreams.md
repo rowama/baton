@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0204", "0205", "0209", "0195", "0203"]
 touches: [design/recipes.md]
-manual: []
+manual: [recipe-sources/recipe-builder.md, recipes/recipe-builder.md, admin/recipes-and-vendoring.md, reference/commands.md]
 ---
 
 # Recipe builder designs the records a process can keep, supply or read, and asks about the kind of work instead of classifying the process
@@ -69,7 +69,8 @@ Decided 2026-12-09, all as suggested: Decision [0209](../decisions/0209-builder-
 
 - `manual/recipe-sources/recipe-builder.md`: profile and design as above, and `@16`.
 - `manual/recipes/recipe-builder.md`: rebuilt (`tools/build_manual.py`).
-- `manual/admin/recipes-and-vendoring.md`: the builder's `--require-handoff` paragraph.
+- `manual/admin/recipes-and-vendoring.md`: the builder's `--require-handoff` and `check-handoff` paragraph.
+- `manual/reference/commands.md`: regenerated (`check-handoff`'s summary).
 
 ### Decisions
 
@@ -117,3 +118,18 @@ Request and Design approved by the owner, 2026-12-09 (recorded in Decision 0209)
 Once the owner accepts this change, 2026-12-builder-continuity becomes `abandoned` (0209 Q2).
 
 ## Log
+
+### Slice 1: no classification, and records designed as a menu
+
+- **Commit:** `2026-12-builder-workstreams: Slice 1, no classification, and records designed as a menu`
+- **Summary:** `recipe-builder@16` (`@15` frozen in `tests/fixtures/recipes/recipe-builder-v15`).
+  - `profile_out` loses `continuity` and its quick-run rule. Profile section 6a is now "Work that carries forward or is exchanged": nothing is asked, and a sign of it is a line in `reasons`. Related parts' roles meet as producer and consumer.
+  - `design_out` loses `continuity`, and `handoff` stays required (null when nothing is offered). Records gain `optional` (required), `default` and `default_reason` (required when optional) and `requires`. Reads gain `optional`, `default` and `default_reason`. Stages gain `for`. The only conditional left: `adoption` when any record is standing.
+  - The design prompt's "The records the process offers" finds records by the kind of work, gives each truth check a gate of its own, conditions work done only for a record with `for`, asks the owner only where a default or concurrency is a real choice, and gives each record a one-line brief in the design document.
+  - `handoff_problems` (`check-handoff`) checks `default`, `default_reason` and `requires` on intrinsic records, `requires` and stage `for` naming optional records, cycles, default agreement, and conditioned producers. It still checks a `@15` design's continuity entry.
+  - Readiness checks 32 to 36 reworded and 37 added (a record's own gate checks only that record). Pattern 11 is now "The records a process offers".
+  - **Beyond the plan, so that a `@16` run can finish before Slice 2:** the ledger file carries `handoff` only (`ledger_file.json`, generate's item 4). Generate's item 8 writes no `continuity` and says `standing: true`. `package_handoff_problems` reads a ledger file with no `continuity` (and reports a recipe that declares one), and keeps the old match for a `@15` ledger file. Slice 2 still adds the optional keys and `for`.
+  - Docs: §5.3 (`check-handoff`, `--require-handoff` without continuity), §5.7 (*Records* replaces *Continuity*; the table's design row). Manual: `recipe-sources/recipe-builder.md` (no question at the first approval; "Work that carries on, and records it can keep", anchor `#continuity` kept), `admin/recipes-and-vendoring.md` (`check-handoff`), `recipes/recipe-builder.md` and `reference/commands.md` rebuilt.
+  - Tests: `tests/test_builder_workstreams.py` covers `@16` and `@15`; the profile with no classification; the design schema's records, reads and stage `for`; `check-handoff` case by case, including a `@15` design; the prompt, patterns and rubric; and a ledger file with no classification against the package check. `tests/test_builder_continuity.py` now tests the frozen `@15`. The builder tests' profile and design results carry no `continuity`, and they name `@16`.
+- **Review:** self-review.
+- **Accepted:** not yet.

@@ -667,7 +667,7 @@ Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendor
 
 ### baton recipe check-handoff {#baton-recipe-check-handoff}
 
-Gate helper: a design's handoff records name real stages and ledger entries, and keep to the software limit.
+Gate helper: a design's records name real stages and ledger entries, its optional records hang together, and its checks keep to the software limit.
 
 Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendoring#here-now).
 

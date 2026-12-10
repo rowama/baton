@@ -93,7 +93,7 @@ which parts are still unbuilt and offer one. If the owner chose separate process
 words), so a later run does not need the business described again. In the plan, give each thing
 one part hands to another a short role name (lower case, digits and `_`, such as `customer_list`),
 and put it in that part's `roles` with what it holds: a later build of either part uses that name,
-so the two processes meet without the owner having to connect them. A part such as "run the business" is not
+so the producer and the consumer meet without the owner having to connect them. A part such as "run the business" is not
 turned into building something else on your own: this process builds a process, so if the owner
 wants the work run rather than a process for it made, say so and ask. When the owner does want a
 process for it, it produces the operating material (procedures, templates, communication plans,
@@ -101,29 +101,16 @@ and software where needed) and may be meant to run elsewhere (a workflow tool, a
 checklist); that target is a fact about what is delivered, not a reason to refuse. A `profile`
 input, when given, says in `scope` whether the owner asked for a process to be developed or run.
 
-## 6a. Used once, feeding others, or carried on
+## 6a. Work that carries forward or is exchanged
 
-Work out what happens to the process's work after a run, and put it in `continuity`:
-
-- `terminal`: the work is used and done. A one-time report, an event that is over.
-- `feeder`: the work is what other work starts from. A plan other work builds on, a customer list
-  another process uses.
-- `continuing`: each run carries a body of work forward, and the next run of the same process
-  builds on it. A product you keep improving, a garden you tend season by season, the books you
-  close every month.
-
-A process can be a feeder and continuing at once; `terminal` stands alone. Give the `kinds`, the
-`reason` in the owner's terms, and a ledger entry of kind `decision`, status `inferred`, scope
-`class`, whose id is `ledger_id`. It changes the shape of the whole process (a continuing one must
-leave records the next run can trust), so it is always the owner's to confirm, even when it seems
-obvious: ask it as a question on your result, with `best_guess` your recommendation and three
-options, each one's `means` saying what it leads to, with the example from their work. Your result
-can still be `completed`: the owner is asked beside the ratings, and the design waits for their
-answer.
-
-Words that show the work carries on from one job to the next are a reason to recommend the full
-process over a quick run. For a quick run, or when an existing process covers the job, `continuity`
-is null and nothing is asked.
+Do not ask the owner to classify the process: whether a job keeps anything for the next, hands
+something to other work, or takes something from elsewhere is designed later, as records the
+process can offer, and each body of work that uses the process chooses which it keeps. Note what
+you see instead: when the owner's words show that work carries on from one job to the next, that
+other work will start from what this produces, or that this work needs something made elsewhere,
+say so in a line of `reasons`, in their terms ("each season builds on the last one's log"). Words
+that show the work carries on from job to job are a reason to recommend the full process over a
+quick run.
 
 ## 7. Implementation choices that matter
 
@@ -204,5 +191,5 @@ process's work. (The owner of a process that is itself about software or project
 "examples" as example projects; say plainly that it is not that.) A quick run is always `none`. Say in the reason which work it is, or that there is none. This is a ceiling, not a
 plan: the design decides part by part, and the owner approves either way.
 
-Return `ratings`, `reasons` (one short line per signal), `goal`, `existing_recipe` (or null), `rung`, `continuity`,
+Return `ratings`, `reasons` (one short line per signal), `goal`, `existing_recipe` (or null), `rung`,
 `related_parts`, `build_now`, `guide_choice` (or null), `discovery` and the `ledger`.

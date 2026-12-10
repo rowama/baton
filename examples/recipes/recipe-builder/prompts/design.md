@@ -92,47 +92,69 @@ Then:
   never a fixed target, unless the ledger shows the owner's rung is specific to one target.
 - A script a check runs must be a command the owner would expect; say what it runs and why.
 
-## What each run hands to the next
+## The records the process offers
 
-Pattern 11 explains this. Return `continuity`: the profile's `kinds` as the owner confirmed them,
-with `ledger_id` naming the profile's continuity entry, which you carry in your `ledger`. Then
-return `handoff`:
+Pattern 11 explains this. A process does not decide once and for all whether it is used once, feeds
+other work or carries on: each body of work that uses it chooses which of its records it keeps. Your
+job is to design the menu. Find the records by asking about the kind of work, not about this one job:
 
-- A **terminal** process hands on nothing: `handoff` is null, or has no `records` when it reads from
-  another process.
-- For a **feeder** or **continuing** process, list each record a run hands on in `records`:
+- What could a later job of this process need to inherit (a log, the decisions made, how it is built)?
+- What might other work need from this (a plan, a list, a specification)?
+- What does this work need from elsewhere (a study, a brief, a specification)?
+
+Return `handoff`, null when the answers find nothing:
+
+- In `records`, each record a job keeps or hands on:
   - its `role` (the name in the profile's `related_parts` roles when it has one) and what it
     `holds`, in the owner's terms;
-  - whether it is `standing` (one living document every run updates) or one per run;
+  - whether it is `standing` (one living document every job updates) or one per job;
+  - whether it is `optional`. A record is intrinsic (`optional: false`) when the work makes no sense
+    without it, such as the brief an event's notice is written from. Otherwise it is optional, with
+    a `default` (`active` or `inactive`: what the Director recommends for a new body of work) and a
+    `default_reason` that says, in the owner's terms, why it might be wanted ("so next season starts
+    from what grew"). A default is a recommendation, never a setting.
+  - `requires`: the other optional records it cannot exist without. It is then kept only together
+    with them. Records are switched on one at a time; there are no named sets of them.
   - which stage produces it (`produced_by`). That stage's work includes updating it: in `update`,
-    say what each run changes, and when a run may leave it unchanged, saying why. Updating the
+    say what each job changes, and when a job may leave it unchanged, saying why. Updating the
     records is part of finishing the work, not a stage after it.
   - its `truth`: `shape`, `review` or `program`, with a `reason`. A record that later work acts on
-    without re-checking needs more than shape. The check is a gate on the producing stage, and it
-    comes before the run's last owner acceptance. A `program` check is a program, held to the run's
-    software limit: at `software: none`, use `review` and add a `rating_signal`. Where the choice
-    is consequential and not obvious, it is the owner's: a `decision` entry, asked as below, named
-    in `truth.ledger_id`.
+    without re-checking needs more than shape. The check is a gate of its own on the producing
+    stage, kept only with the record and checking only the record: never a line added to a review
+    of shared work, so turning the record off never turns off a check the rest of the work needs.
+    It comes before the job's last owner acceptance. A `program` check is a program, held to the
+    run's software limit: at `software: none`, use `review` and add a `rating_signal`. Where the
+    choice is consequential and not obvious, it is the owner's: a `decision` entry, asked as below,
+    named in `truth.ledger_id`.
+- Work done only for an optional record is a stage of its own whose `for` names the record (or the
+  records, any of which keeps it). Work every job needs stays shared, with no `for`, even when it
+  also produces a record. An intrinsic record's producer is never a `for` stage.
 - For each standing record:
-  - `concurrency`: what happens when two runs update it at once (`reconcile`, `serialize` or
+  - `concurrency`: what happens when two jobs update it at once (`reconcile`, `serialize` or
     `append`). Where it is obvious (a log is `append`), decide it (`decided_by: builder`) and say
     why. Otherwise it is the owner's (`decided_by: owner`, with its `decision` entry in `ledger_id`).
     Ask it with a brief that says what the choice decides for this record and which you recommend
     and why. Each option's `means` says what that strategy does to this record, with an example of
-    two runs updating it at once, and what it costs.
+    two jobs updating it at once, and what it costs.
   - `establish`: `how` the record is first set up on a project that has none, and its `proportion`
     (a few lines for the smallest job, fuller for the largest).
   - When its only producer does not run in every job, `skippable_reason`: why that is acceptable.
-    That run then records it unchanged.
-- In `reads`, list each record the process takes from another process, by its role and the
-  process it comes `from`.
-- For a continuing process, `adoption`: whether a project that predates the process needs more
+    That job then records it unchanged.
+- In `reads`, each record the process takes from other work, by its role and the work it comes
+  `from`, and whether it is `optional` (with a `default` and `default_reason`, as above).
+- When any record is standing, `adoption`: whether a project that predates the process needs more
   than Baton's own adoption (`none`), such as mapping a known earlier process's files onto the
   records (`crosswalk`) or a first-contact stage of its own (`activity`), with a `reason`. An
   `activity` changes the process, so the owner confirms it like any stage.
 
-In the design document, say in plain words what each run leaves for the next, how each record is
-kept true, and what happens when two jobs run at once.
+Ask the owner about a record only where it is a real choice: a default you cannot judge from what
+they told you, or a concurrency that is not obvious (Decision 0195, item 4). Everything else you
+decide and say why; the owner reviews the records with the design.
+
+In the design document, give the records a section of their own, one line each: what it holds, why
+someone might want it, and whether it is kept by default. Then say in plain words how each kept
+record stays true and what happens when two jobs run at once. Say that whoever uses the process
+chooses which optional records to keep, and can start keeping one later.
 
 Write the same design as a readable document in the `design_doc` artifact (markdown), for the
 owner: the stages in order, who does each, what the owner decides, what happens when something
@@ -168,8 +190,7 @@ Ask; do not guess. A choice that is the owner's (a `decision` entry) is never yo
   example from their work, what each costs, and why you recommend one. Ask them all at once. A design
   that passes with an `inferred` `decision` entry fails its check and is sent back, so ask first.
 - When the owner has answered (their answers in this packet, or in `profile_answers`, their answers
-  to questions the profile asked, such as whether the process is used once, feeds others or carries
-  on), record the entry `confirmed` with their words in `owner_words`. When their answer differs
+  to questions the profile asked beside the ratings), record the entry `confirmed` with their words in `owner_words`. When their answer differs
   from the profile's recommendation, design for their answer. Otherwise you may not promote an `inferred` entry to `confirmed`.
 - When the owner already said it in an input you were given (the `profile` ledger's owner words,
   their documents in `context`, a run input), it is not a guess: record the entry `stated`, with
