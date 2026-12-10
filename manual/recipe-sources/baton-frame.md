@@ -18,9 +18,11 @@ Once: which pieces to include (**Include these**), or **That's not quite it** if
 
 When your project already holds settled documents (a plan, a survey, earlier decisions; see [documents the work uses](user.check-on-your-work#documents)), a piece may suggest building on some of them: its option says so ("building on site/survey.md"), and choosing it is also your yes to those documents. A piece you leave for later asks again, in your words, when you start it.
 
+When your project has named bodies of work, such as the firmware and the app (see [bodies of work](user.check-on-your-work#bodies-of-work)), a piece that is plainly more work on one of them says so, by your name for it, and starts in it: with its records, documents and settings.
+
 ## What it produces {#what-it-produces}
 
-A plan of the goal's pieces, kept in your project as a document (each piece shows the documents it builds on), and the pieces you chose, each started with the process that fits, or with a [fit check](recipes.fit-check#here-now) when it is not clear one does. A piece you want run is not quietly turned into building a system: making a process is its own piece, and you choose it.
+A plan of the goal's pieces, kept in your project as a document (each piece shows the documents it builds on, and the body of work it belongs to), and the pieces you chose, each started with the process that fits, or with a [fit check](recipes.fit-check#here-now) when it is not clear one does. A piece you want run is not quietly turned into building a system: making a process is its own piece, and you choose it.
 
 ## What it needs {#what-it-needs}
 
@@ -32,5 +34,5 @@ One helper that can reason and write. If part of the work will need to search th
 
 ## If it goes wrong {#if-it-goes-wrong}
 
-- **A piece cannot start:** because its details do not fit the process, it would write somewhere the project has not set up, or a document it would build on cannot be used (it is not one of the project's documents, was deleted, or is the wrong kind of file). It is reported to you as a gap, never started anyway, and never started without the document.
+- **A piece cannot start:** because its details do not fit the process, it would write somewhere the project has not set up, or a document it would build on cannot be used (it is not one of the project's documents, was deleted, or is the wrong kind of file), it names a body of work the project doesn't have, or it would keep a record where one of your bodies of work keeps it. It is reported to you as a gap, never started anyway, and never started without the document.
 - **The breakdown is not what you meant:** choose **That's not quite it** and say why; it is redone.

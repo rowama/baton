@@ -683,3 +683,38 @@ def test_each_workstream_is_described_from_its_active_records(tmp_path):
     assert "the protocol of the device this talks to from the firmware" in d["app"]["summary"]
     assert d["tool"] == {"keeps": [], "hands_on": [], "reads": [{"role": "spec"}], "kinds": ["consumer"],
                          "summary": "the test tool works from what the product must do"}
+
+
+# ---------------------------------------------------------------------------
+# Slice 6: framing and proposing know the bodies of work (criteria 2, 8; baton-frame@3)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.slow
+def test_framing_is_shown_the_bodies_of_work_and_a_part_starts_in_one(tmp_path):
+    from projectkit import packet_dir, write_result
+
+    cli, project = _keeper_project(tmp_path)
+    cli.run("workstream", "set", "notes", "--name", "the notes", "--recipe", "keeper", "--note", NOTE)
+    fr = cli.run("frame", "--note", "Keep our notes current and tidy.")["framing"]
+    d = cli.run("dispatch", fr, "frame", "--worker", "owner")
+    pdir = packet_dir(project, fr, "frame", d["attempt"])
+    (ws,) = json.loads((pdir / "inputs" / "workstreams.json").read_text(encoding="utf-8"))
+    assert {k: ws[k] for k in ("id", "name", "recipe", "records")} == {"id": "notes", "name": "the notes", "recipe": "keeper", "records": []}
+    assert ws["summary"].startswith("the notes keeps the notes as they stand")
+
+    def part(pid: str, **extra) -> dict:
+        return {"id": pid, "label": f"Part {pid}", "description": "More notes.", "kind": "project",
+                "proposal": {"recipe": "keeper", "inputs": {"title": f"Notes {pid}"}}, "reasons": ["Notes"], **extra}
+
+    out = {"goal": "Keep the notes current.", "parts": [part("more", workstream="notes"), part("lost", workstream="nobody"), part("stray")]}
+    write_result(pdir, out)
+    cli("submit", fr, "frame", expect=None)
+    sel = cli.run("decide", fr, "frame", "select", "--items", "more,lost,stray", "--note", "All three. Yes.")
+    (started,) = sel["runs"]
+    assert started["part"] == "more" and _started(project, started["run"])["workstream"]["id"] == "notes"
+    gaps = {g["part"]: g["reason"] for g in sel["gaps"]}
+    assert "no body of work 'nobody'" in gaps["lost"]
+    assert "workstream.path_shared" not in gaps["stray"] and "--workstream notes" in gaps["stray"]  # criterion 7 at selection
+    plan = (project / sel["plan"]).read_text(encoding="utf-8")
+    assert plan.count("- **Body of work:** the notes") == 1

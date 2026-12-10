@@ -183,6 +183,11 @@
               "type": "object"
             },
             "type": "array"
+          },
+          "workstream": {
+            "description": "The project's body of work (workstream) the proposed run belongs to, checked when the part is chosen",
+            "pattern": "^[a-z][a-z0-9_-]*$",
+            "type": "string"
           }
         },
         "required": [

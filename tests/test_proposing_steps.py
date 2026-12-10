@@ -48,9 +48,10 @@ KEEP = ("human_gate_opened", "human_decision", "gate_passed", "gate_failed", "fr
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("version", ["baton-frame@1", "baton-frame@2"])
+@pytest.mark.parametrize("version", ["baton-frame@1", "baton-frame@2", "baton-frame@3"])
 def test_framing_records_and_renders_as_before(tmp_path, monkeypatch, version):
-    """@1 as an open run started before @2 keeps it; @2 without bindings records and renders the same."""
+    """@1 and @2 as open runs started before keep them; @2 without bindings, and @3 without workstreams, record and
+    render the same."""
     from baton import frame as framing
 
     monkeypatch.setattr(framing, "FRAME_RECIPE", version)
@@ -273,7 +274,7 @@ def _part(pid: str, bind: dict | None) -> dict:
 def test_framing_v2_lists_documents_and_roles_and_selection_binds_or_reports_a_gap(tmp_path):
     cli, project = _documents_project(tmp_path)
     fr = _frame(cli, project)
-    assert _events(project, fr)[0]["data"]["recipe"] == "baton-frame@2"
+    assert _events(project, fr)[0]["data"]["recipe"] == "baton-frame@3"
     d = cli.run("dispatch", fr, "frame", "--worker", "owner")
     pdir = Path(project / ".baton" / "runs" / fr / "steps" / "frame" / f"attempt-{d['attempt']}" / "packet")
     docs = json.loads((pdir / "inputs" / "documents.json").read_text(encoding="utf-8"))
@@ -342,11 +343,15 @@ def test_framing_v1_stays_loadable_and_v2_proposes_runs_with_bindings():
     from baton.frame import FRAME_RECIPE, proposing_step
     from baton.project import builtin_recipe
 
-    v1, v2 = builtin_recipe("baton-frame@1"), builtin_recipe("baton-frame@2")
-    assert FRAME_RECIPE == "baton-frame@2" and not v1.recipe.steps[0].proposes_runs and v2.recipe.steps[0].proposes_runs
-    assert proposing_step(v1) == proposing_step(v2) == "frame"
+    v1, v2, v3 = builtin_recipe("baton-frame@1"), builtin_recipe("baton-frame@2"), builtin_recipe("baton-frame@3")
+    assert FRAME_RECIPE == "baton-frame@3" and not v1.recipe.steps[0].proposes_runs and v2.recipe.steps[0].proposes_runs
+    assert proposing_step(v1) == proposing_step(v2) == proposing_step(v3) == "frame"
     assert "bind" in v2.schemas["schemas/frame.json"]["properties"]["parts"]["items"]["properties"]
     assert "bind" not in v1.schemas["schemas/frame.json"]["properties"]["parts"]["items"]["properties"]
+    # @3 (change 2026-12-workstreams, slice 6): a part may name a body of work, and the step is shown them.
+    parts = v3.schemas["schemas/frame.json"]["properties"]["parts"]["items"]["properties"]
+    assert "workstream" in parts and "workstream" not in v2.schemas["schemas/frame.json"]["properties"]["parts"]["items"]["properties"]
+    assert "workstreams" in v3.schemas["schemas/run_inputs.json"]["properties"]
 
 
 # -- Slice 3: project.summary -----------------------------------------------------------------------------------------
@@ -382,7 +387,7 @@ def test_project_summary_reports_the_projects_state_from_the_records_without_con
     assert set(s) == {"runs", "documents", "bindings", "upstream_changes", "process_plans", "policy"}
     runs = {r["run"]: r for r in s["runs"]}
     assert rv not in runs and set(runs) == {fr, good}
-    assert runs[fr]["recipe"] == "baton-frame@2" and runs[fr]["state"] == "completed" and "steps" not in runs[fr]
+    assert runs[fr]["recipe"] == "baton-frame@3" and runs[fr]["state"] == "completed" and "steps" not in runs[fr]
     g = runs[good]
     assert (g["recipe"], g["title"], g["state"]) == ("site-build@1", "Good", "active")
     assert g["proposed_by"] == {"run": fr, "part": "good"} and g["steps"] == {"build": "ready"} and g["waiting_on_owner"] == []

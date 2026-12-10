@@ -52,7 +52,8 @@ baton/
 ├── classify/rules-1.yaml    # failure signal patterns
 ├── builtin/baton-adopt/     # the built-in adoption recipe (§11.1): research step, baton-research/1 schema
 ├── builtin/baton-frame/     # the built-in framing recipe, version 1 (§11.6): frame step, baton-frame/1 schema (open runs keep it)
-├── builtin/baton-frame-2/   # version 2, started by `frame`: proposals may bind project documents (baton-frame/2)
+├── builtin/baton-frame-2/   # version 2: proposals may bind project documents (baton-frame/2; open runs keep it)
+├── builtin/baton-frame-3/   # version 3, started by `frame`: shown the workstreams; a part may name one (baton-frame/3)
 ├── skills/baton-director/SKILL.md   skills/baton-worker/SKILL.md
 ├── defaults/communication.md        # default owner communication contract, conversational (written by `baton init`)
 ├── defaults/communication-operator.md   # the terse operator style, for owners who choose it (§13.6)

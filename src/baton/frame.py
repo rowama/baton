@@ -27,7 +27,7 @@ from . import diag, tailoring
 from .packet import EngineError
 from .models import role_listing as _role_listing
 
-FRAME_RECIPE = "baton-frame@2"  # new framing runs; a run started on baton-frame@1 keeps it
+FRAME_RECIPE = "baton-frame@3"  # new framing runs; a run started on baton-frame@1 or @2 keeps it
 FRAME_STEP = "frame"
 SELECT_GATE = "select"
 FRAME_DECISIONS = ("select", "reject")
@@ -185,17 +185,33 @@ def document_listing(project: Any) -> list[dict[str, Any]]:
     return [{k: d.get(k) for k in ("path", "kind", "media_type", "state")} for d in list_documents(project.store) if d["state"] != "deleted"]
 
 
+def workstream_listing(project: Any) -> list[dict[str, Any]]:
+    """The project's named bodies of work a part may belong to (§11.6; Decision 0208): id, name, recipe, the optional
+    records each keeps and its derived summary. Empty when there are none (then framing's inputs leave them out)."""
+    from . import workstreams
+
+    in_force = project.workstream_state().in_force
+    if not in_force:
+        return []
+    described = workstreams.describe(in_force, project.recipe)
+    return [{"id": wid, "name": w["name"], "recipe": w["recipe"], "records": list(w["records"]),
+             **({"summary": described[wid]["summary"]} if wid in described else {})} for wid, w in in_force.items()]
+
+
 def inputs_for(project: Any, words: str, ref: str | None = None) -> dict[str, Any]:
     """A framing run's inputs: the owner's words, every recipe and fit-check's rubric; for ``baton-frame@2`` (the default)
     each recipe also carries its scope and roles, and the project's documents are listed."""
     title = " ".join(words.split())
     v2 = (ref or FRAME_RECIPE) != "baton-frame@1"
+    v3 = (ref or FRAME_RECIPE) not in ("baton-frame@1", "baton-frame@2")
     out: dict[str, Any] = {
         "title": "Frame: " + (title if len(title) <= 60 else title[:57].rstrip() + "..."),
         "words": words, "recipes": recipe_listing(project, with_scope=v2, with_axes=v2, retired="omit"),
     }
     if v2:
         out["documents"] = document_listing(project)
+    if v3 and (ws := workstream_listing(project)):
+        out["workstreams"] = ws
     rb = rubric(project)
     if rb is not None:
         out["rubric"] = rb
@@ -286,6 +302,16 @@ def _plan_part(api: Any, part: dict[str, Any], active: int) -> tuple[dict[str, A
         rid = str(prop.get("recipe") or "")
         inputs = prop.get("inputs")
     want_id, _, want_ver = rid.partition("@")
+    entry = None
+    wid = part.get("workstream")
+    if wid:  # a part in a named body of work starts in it, as `start --workstream` does (§8.6, §11.6)
+        entry = project.workstream_state().in_force.get(wid)
+        if entry is None:
+            return None, f"the project has no body of work {wid!r}"
+        if "fit_check" in prop or want_id != entry["recipe"].split("@", 1)[0]:
+            return None, f"{entry['name']} uses {entry['recipe']}, so a part in it must propose that"
+        rid = entry["recipe"]
+        want_id, _, want_ver = rid.partition("@")
     loaded = None
     vendor_from = None
     try:
@@ -308,28 +334,46 @@ def _plan_part(api: Any, part: dict[str, Any], active: int) -> tuple[dict[str, A
         errors = [f"{'/'.join(map(str, e.absolute_path)) or '(root)'}: {e.message}" for e in v.iter_errors(inputs)]
         if errors:
             return None, f"the proposed starting details do not fit {loaded.recipe.ref}: " + "; ".join(errors)
-    missing = publish.missing_path_keys(loaded.recipe, project.config.paths)
+    from . import workstreams
+    from .documents import check_binding
+
+    variables = project.variables()
+    variables["paths"] = workstreams.paths_for(variables["paths"], entry)
+    missing = publish.missing_path_keys(loaded.recipe, variables["paths"])
     if missing:
         return None, (f"{loaded.recipe.ref} delivers files to paths.{', paths.'.join(missing)}, which project.yaml does not map "
                       "(add them under paths:)")
-    bind, why = _check_bind(project, loaded, part.get("bind") or {})
+    active_recs = workstreams.active_records(loaded.recipe, entry)
+    bind, why = _check_bind(project, loaded, part.get("bind") or {}, active_recs)
     if why is not None:
         return None, why
+    standing: list[Any] = []
+    try:
+        api._check_start_paths(wid, entry, loaded)  # separate histories (criterion 7), as `start` checks them
+        if entry is not None:
+            for role, b in (entry.get("bind") or {}).items():
+                if "documents" in b and role not in (part.get("bind") or {}):
+                    standing.append((*check_binding(project.store, loaded.recipe, role, list(b["documents"]), active_recs), None))
+            standing += api._bound_from(entry, part.get("bind") or {}, loaded)
+    except EngineError as e:
+        return None, str(e)
     limit = project.config.limits.active_runs
     if limit is not None and active >= limit:
         return None, f"project.yaml limits.active_runs is {limit} and that many pieces of work are already active"
     return {"part": part["id"], "recipe": loaded, "vendor_from": vendor_from, "inputs": inputs,
-            "title": inputs.get("title") or part.get("label"), "bind": bind}, None
+            "title": inputs.get("title") or part.get("label"), "bind": bind,
+            **({"workstream": (wid, entry), "variables": variables, "standing": standing} if entry is not None else {})}, None
 
 
-def _check_bind(project: Any, loaded: Any, bind: dict[str, list[str]]) -> tuple[list[tuple[Any, list[dict[str, Any]]]], str | None]:
+def _check_bind(project: Any, loaded: Any, bind: dict[str, list[str]],
+                active: set[str] | None = None) -> tuple[list[tuple[Any, list[dict[str, Any]]]], str | None]:
     """A proposal's ``bind``, checked like ``start --bind`` (§8.6): ``(checked bindings, None)`` or ``([], reason)``."""
     from .documents import check_binding
 
     out = []
     for role, paths in bind.items():
         try:
-            out.append(check_binding(project.store, loaded.recipe, role, list(paths), loaded.recipe.intrinsic_roles()))
+            out.append(check_binding(project.store, loaded.recipe, role, list(paths), active if active is not None else loaded.recipe.intrinsic_roles()))
         except EngineError as e:
             return [], f"the proposed document for {role} ({', '.join(paths)}) cannot be used: {e}"
     return out, None
@@ -443,6 +487,9 @@ def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, d
                 lines.append(f"- **Suggested order:** {p['position']['rank']}: {p['position']['reason']}")
             for w in p.get("waits_on") or []:
                 lines.append(f"- **Waits on:** {labels.get(w['on'], w['on'])}: {w['reason']}")
+        if p.get("workstream"):  # a part in a named body of work (baton-frame@3, other proposing steps), by its name
+            ws = api.project.workstream_state().in_force.get(p["workstream"])
+            lines.append(f"- **Body of work:** {ws['name'] if ws else p['workstream']}")
         if p.get("bind"):  # only a proposal that builds on project documents (baton-frame@2, other proposing steps)
             lines.append("- **Builds on:** " + "; ".join(f"{', '.join(f'`{x}`' for x in paths)} ({role})" for role, paths in p["bind"].items()))
         if pid in started:
@@ -546,9 +593,13 @@ def part_next(api: Any, part: dict[str, Any], active: int) -> str:
 
 def _hints(api: Any, plan: dict[str, Any], part: dict[str, Any]) -> list[dict[str, Any]]:
     from .handoff import producer_hints
+    from .workstreams import active_records
 
     try:
-        return producer_hints(api.project, plan["recipe"], set((part.get("bind") or {}).keys()))
+        ws = plan.get("workstream")
+        bound = set((part.get("bind") or {}).keys()) | {r.role for r, _, _ in plan.get("standing") or []}
+        return producer_hints(api.project, plan["recipe"], bound, workstream=ws[0] if ws else None,
+                              active=active_records(plan["recipe"].recipe, ws[1]) if ws else None)
     except Exception as e:  # noqa: BLE001 - a hint never stops framing
         diag.note("frame.hints_unavailable", "frame:_hints", error=f"{type(e).__name__}: {e}")
         return []
@@ -632,10 +683,11 @@ def start_part(api: Any, framing_run: str, plan: dict[str, Any], paths: list[Any
         paths += [api.project.recipes_dir / res["recipe"], api.project.baton / "baton.lock"]
     inputs = plan["inputs"]
     wctx = start(
-        api.project.store, loaded, inputs, title=plan["title"], project=api.project.variables(), actor=actor,
+        api.project.store, loaded, inputs, title=plan["title"], project=plan.get("variables") or api.project.variables(), actor=actor,
         work_item={"kind": inputs.get("kind"), "slug": api.project.render_slug(inputs, plan["title"]),
                    "branch": api.project.branch(), "framing": {"run": framing_run, "part": plan["part"]}},
         owner_roles={role.role for role, _ in plan.get("bind") or []},
+        workstream=plan.get("workstream"), standing=plan.get("standing"),
     )
     for role, entries in plan.get("bind") or []:  # checked when planned; the role is re-read from the recipe vendored now
         role = loaded.recipe.role(role.role) or role

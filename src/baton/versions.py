@@ -227,6 +227,11 @@ _PROPOSALS: dict[str, Any] = {
                         "propertyNames": {"pattern": "^[a-z][a-z0-9_]*$"},
                         "additionalProperties": {"type": "array", "minItems": 1, "items": {"type": "string", "minLength": 1}},
                     },
+                    "workstream": {
+                        "type": "string",
+                        "pattern": "^[a-z][a-z0-9_-]*$",
+                        "description": "The project's body of work (workstream) the proposed run belongs to, checked when the part is chosen",
+                    },
                 },
                 "additionalProperties": False,
             },

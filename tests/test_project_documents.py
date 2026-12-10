@@ -279,7 +279,7 @@ def test_shipped_recipes_declare_no_roles_and_their_summaries_are_unchanged():
     from baton.project import builtin_recipe, catalog
 
     others = [r for rid, r in catalog().items() if rid not in ("project-review", "spreadsheet-reconcile", "quick-run", "recipe-builder")]
-    for loaded in [*others, builtin_recipe("baton-frame@1"), builtin_recipe("baton-frame@2"), builtin_recipe("baton-adopt@1")]:
+    for loaded in [*others, builtin_recipe("baton-frame@1"), builtin_recipe("baton-frame@2"), builtin_recipe("baton-frame@3"), builtin_recipe("baton-adopt@1")]:
         assert loaded.recipe.project_inputs == []
         assert "project_inputs" not in _summary(loaded, False, with_scope=True)
 
