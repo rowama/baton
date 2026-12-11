@@ -124,6 +124,8 @@ def test_renames_follow_versions_and_an_ambiguous_one_is_never_guessed(tmp_path)
     a = aliases([v3, v1, v2])  # any order: followed by version
     assert a.resolve("notes") == "log" and a.resolve("journal") == "log" and a.resolve("log") == "log"
     assert a.resolve("unrelated") == "unrelated" and a.names_of("log") == {"log", "journal", "notes"}
+    assert a.in_version("log", ["notes"]) == "notes" and a.in_version("notes", ["journal"]) == "journal"  # pinned before
+    assert a.in_version("notes", ["notes"]) == "notes" and a.in_version("notes", ["other"]) == "log"
 
     v4 = load_recipe(_keeper(tmp_path / "v4", version=4, role="diary", renamed=["notes"])).recipe  # notes -> log and diary
     b = aliases([v1, v2, v3, v4])
@@ -185,7 +187,7 @@ def test_a_renamed_and_moved_standing_record_carries_on_with_its_format(tmp_path
                  renamed=["notes"], reads=[1, 2])
     (unnamed,) = api.obligations(source=str(v2))["workstreams"]  # U3: unnamed runs that kept a record are reached
     assert unnamed["workstream"] == "~keeper" and unnamed["records"][0]["changes"] == ["renamed", "moved", "format_changed"]
-    api.vendor(str(v2), approved=True, note=NOTE)  # it changes a record: the owner approves (Slice 3)
+    api.vendor(str(v2), approved=True, note=NOTE)
     second = api.start("keeper", {"title": "Second"})["run_id"]
     st = api.status(second)
     assert "journal" not in (st.get("roles_to_establish") or [])

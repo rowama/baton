@@ -3845,8 +3845,12 @@ class Api:
         if entry is None:
             return out_role, {out_role}
         aliases = self.project.role_aliases(entry["recipe"].split("@", 1)[0])
-        cur = aliases.require(out_role, where)
-        return cur, aliases.names_of(cur)
+        latest = aliases.require(out_role, where)
+        try:  # the name the version the producer follows uses: it may be pinned before the rename
+            cur = aliases.in_version(out_role, [o.role for o in self.project.recipe(entry["recipe"]).recipe.project_outputs]) or latest
+        except EngineError:  # expected: its recipe is not vendored; the newest name stands, and `check` reports the recipe
+            cur = latest
+        return cur, aliases.names_of(latest)
 
     def _workstream_entry(self, workstream: str, recipe: str | None) -> dict[str, Any]:
         """The named workstream in force (the recorded one, never an unconfirmed hand edit), or ``EngineError``."""

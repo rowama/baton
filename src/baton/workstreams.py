@@ -211,7 +211,8 @@ def problems(value: Mapping[str, Any], recipe_of: Callable[[str], Any], standing
                 elif src in loaded:
                     sr = loaded[src].recipe
                     s_active = sr.intrinsic_roles() | set(value[src]["records"])
-                    cur = aliases_of(sr.id).resolve(out_role) if aliases_of is not None else out_role
+                    declared = [o.role for o in sr.project_outputs]
+                    cur = aliases_of(sr.id).in_version(out_role, declared) if aliases_of is not None else out_role
                     if cur is None:
                         out.append(f"{wid}: {role!r} is bound from {b['from']!r}, which was renamed to more than one record "
                                    f"({', '.join(aliases_of(sr.id).candidates(out_role))}); bind the one you mean")

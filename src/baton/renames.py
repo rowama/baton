@@ -35,6 +35,19 @@ class Aliases:
         """``role`` and every earlier name that resolves to it unambiguously."""
         return {role} | {old for old, to in self.to.items() if to == {role}}
 
+    def in_version(self, role: str, declared: Iterable[str]) -> str | None:
+        """The name one version (whose roles are ``declared``) uses for ``role``: ``role`` itself when that version
+        declares it, else the name it has there among its aliases' (an earlier or a later one: a workstream may be
+        pinned to a version before the rename), else its current name; ``None`` when ambiguous."""
+        names = set(declared)
+        if role in names:
+            return role
+        cur = self.resolve(role)
+        if cur is None:
+            return None
+        here = sorted(self.names_of(cur) & names)
+        return here[0] if len(here) == 1 else cur
+
     def require(self, role: str, where: str) -> str:
         """``resolve``, or ``EngineError role.ambiguous_rename`` naming the candidates."""
         cur = self.resolve(role)
