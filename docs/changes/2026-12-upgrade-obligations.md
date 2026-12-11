@@ -1,7 +1,7 @@
 ---
 id: 2026-12-upgrade-obligations
 title: "Before a workstream adopts a new recipe version, Baton shows what changes for the records it keeps, supplies and reads, and for the workstreams that rely on them"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0213", "0214", "0204", "0205", "0206", "0207", "0208", "0212"]
 touches: [design/versioning.md, design/recipes.md, design/runtime.md, design/persistence.md, design/gates-and-reviews.md, design/director-interface.md]
@@ -244,3 +244,7 @@ Request and Design approved by the owner on 2026-12-10, with U1 to U6 accepted a
 - **Noted, not changed:** `abandon` of a run with an open escalation exits 4 and lists the escalation in `pending_decisions`, as it did before this change.
 - **Tests:** the trial (slow); `in_version` in the renames test.
 - **Docs:** §8.6 (the producer's version names the binding).
+
+### User testing
+
+- Every slice is built and the full suite is green on `35ef3e9` (2816 passed). Waiting for the owner to try it (Decision 0199).
