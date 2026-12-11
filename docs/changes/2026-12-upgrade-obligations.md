@@ -185,6 +185,7 @@ Request and Design approved by the owner on 2026-12-10, with U1 to U6 accepted a
 - **Outcome:** vendoring and changing a workstream's recipe stop for the owner when an obligation changes, and record the adoption.
 - **Criteria:** 5. `vendor` adds `obligations` to `needs_owner` (U3); `workstream set`/`confirm` round trip (U4); `recipe_adopted`; the adopting workstream's entry rewritten for renames and intrinsic→optional; `via_alias` on others' bindings; compatible upgrades unchanged.
 - **Docs:** §14.2, §13.1, §8.2. **Manual:** `admin/recipes-and-vendoring.md`.
+- **Repair:** the full run of this slice was red: three slow tests from Slices 1 and 2 vendored a version that changes a record without the owner's approval, which this slice makes wait for it, so version 2 was never vendored. They now vendor it with `approved=True`; the quick gate had not run them (`slow`).
 
 ### Slice 4: an older format cannot overwrite, and the Director
 

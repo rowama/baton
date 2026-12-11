@@ -185,7 +185,7 @@ def test_a_renamed_and_moved_standing_record_carries_on_with_its_format(tmp_path
                  renamed=["notes"], reads=[1, 2])
     (unnamed,) = api.obligations(source=str(v2))["workstreams"]  # U3: unnamed runs that kept a record are reached
     assert unnamed["workstream"] == "~keeper" and unnamed["records"][0]["changes"] == ["renamed", "moved", "format_changed"]
-    api.vendor(str(v2))
+    api.vendor(str(v2), approved=True, note=NOTE)  # it changes a record: the owner approves (Slice 3)
     second = api.start("keeper", {"title": "Second"})["run_id"]
     st = api.status(second)
     assert "journal" not in (st.get("roles_to_establish") or [])
@@ -229,7 +229,7 @@ def test_bindings_by_an_earlier_name_resolve_through_the_rename(tmp_path):
     plans1 = api.start(None, {"title": "Plans 1"}, workstream="plans", bind={"brief": ["seed.md"]}, note="Start.")["run_id"]
     _publish(api, root, plans1, "# Brief v1\n")
 
-    api.vendor(str(_relay(tmp_path / "v2", version=2, role="plan", renamed=["brief"])))
+    api.vendor(str(_relay(tmp_path / "v2", version=2, role="plan", renamed=["brief"])), approved=True, note=NOTE)
     plans2 = api.start(None, {"title": "Plans 2"}, workstream="plans")["run_id"]  # unpinned: takes version 2
     out = api.bind(plans2, "brief", ["seed.md"], "Start from the seed again.")
     assert out["was"] == "brief" and [d["path"] for d in _bound(api, plans2, "plan")["bound"]] == ["seed.md"]
@@ -347,7 +347,7 @@ def test_going_back_names_the_record_to_recover(tmp_path):
     api.workstream_set("notes", NOTE, name="the notes", recipe="keeper")
     first = api.start(None, {"title": "First"}, workstream="notes")["run_id"]
     _publish(api, root, first, "# Notes v1\n")
-    api.vendor(str(_keeper(tmp_path / "v2", version=2, fmt=2, reads=[1, 2])))
+    api.vendor(str(_keeper(tmp_path / "v2", version=2, fmt=2, reads=[1, 2])), approved=True, note=NOTE)
     second = api.start(None, {"title": "Second"}, workstream="notes")["run_id"]
     _publish(api, root, second, "# Notes v2\n")
     assert [d.get("format") for d in api.documents()["documents"]] == [2]
