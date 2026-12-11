@@ -1,10 +1,10 @@
 ---
 id: 2026-12-upgrade-obligations
 title: "Before a workstream adopts a new recipe version, Baton shows what changes for the records it keeps, supplies and reads, and for the workstreams that rely on them"
-status: proposed            # ON HOLD: after 2026-12-workstreams
+status: proposed            # Design written 2026-12-10, waiting for the owner's approval (2026-12-workstreams is in user-testing)
 level: major
-decisions: ["0204", "0205", "0206", "0207"]
-touches: [design/versioning.md, design/recipes.md, design/director-interface.md]
+decisions: ["0213", "0214", "0204", "0205", "0206", "0207", "0208", "0212"]
+touches: [design/versioning.md, design/recipes.md, design/runtime.md, design/persistence.md, design/gates-and-reviews.md, design/director-interface.md]
 manual: []
 ---
 
@@ -38,29 +38,167 @@ Discussion: the white paper's "What a smooth upgrade would preserve", [response]
 
 ### Open questions
 
-To be asked of the owner when this change is taken up.
+Decided 2026-12-10, all as suggested: Decision [0213](../decisions/0213-upgrade-obligations-details.md). Q1 and Q2 were in the Request; Q3 to Q7 were raised when the change was taken up, from how recipe versions reach workstreams today. They are kept as asked, for their rationale.
 
-1. **Report or gate.** *Suggested:* the comparison is a report, and adopting a version that changes an active obligation needs the owner's recorded decision (criterion 5). Purely compatible upgrades proceed as today. *Rationale:* matching names and schemas can show some compatibility mechanically, never that a field still means the same thing (0206: Baton reports; the owner decides).
+1. **Report or gate.** *Suggested:* the comparison is a report, and adopting a version that changes an active obligation needs the owner's recorded decision (criterion 5). Purely compatible upgrades proceed as today. When a field's meaning may have changed, the report says so and the Director offers a domain review, never starting one itself. *Rationale:* matching names and schemas can show some compatibility mechanically, never that a field still means the same thing (0206: Baton reports; the owner decides).
 2. **Reverting.** When a workstream returns to an older version, how are records the newer version wrote handled? *Suggested:* the report checks each active record's format version against what the older version reads, and names any record that needs a compatible earlier version recovered.
+3. **Where adoption happens.** A workstream either pins a version (`recipe: software@3`) or takes the newest vendored (Decision 0208), and so do unnamed runs, so today vendoring a new version adopts it for every unpinned workstream with no decision. *Suggested:* two places. At `vendor`, the report covers every workstream that would take the new version by itself; an obligation change returns `needs_owner`, as a step-signature change does (§5.8), and the owner approves with their words or first pins the workstreams that should stay. At `workstream set --recipe id@N`, a pinned workstream gets the same report, and the owner's words are the adoption decision. *Rationale:* it reuses the two approval points that exist; nothing changes a workstream's configuration without the owner.
+4. **What counts as a change, and what a format version is.** *Suggested:* Baton detects mechanical differences in each active record (present or removed, path, media type, schema, bundle layout, standing, intrinsic or optional, truth-check gates). The author declares a change of meaning with `format: N` on the record (absent: 1). A consumer's input role may say which formats it reads (`formats: [1, 2]`). A schema change with no format change is shown as "the author says compatible", never as unchanged. *Rationale:* Baton cannot detect meaning, so the author declares it, and every mechanical difference is shown beside the claim.
+5. **Renames.** *Suggested:* `renamed_from: <old role>` on a role. Old pins, bindings and run logs resolve through the alias permanently. The adopting workstream's own entry is updated to the new name within the adoption decision; other workstreams binding `from: ws.oldrole` keep working through the alias, and the Director offers to update each. An undeclared candidate match is shown as ambiguous, never guessed. *Rationale:* changing another workstream's configuration is its own decision (0208, 0212 B6).
+6. **Old writers.** *Suggested:* the report names every active run on an older version that writes a shared record (a standing record or a bundle); the owner's decision says whether each finishes or is abandoned first. Isolating or transitioning a run is not available (worktree isolation and mid-run upgrades are deferred, 0010, §14.2). As a safeguard, an old run cannot publish a record whose latest accepted version has a newer format: refused, its output kept, for the owner to decide. *Rationale:* leases already stop two runs writing at once; the real risk is an old run writing an older format over a newer one.
+7. **Removed outputs.** *Suggested:* the report names the consumers and says the last version stays available indefinitely: Baton never deletes accepted versions (the CAS, the bundle refs), and consumers keep binding it until the owner switches them. *Rationale:* it is already true; the report says so.
 
 ## Design
 
-To be written when this change is taken up.
+Written 2026-12-10 against the built workstream and bundle mechanics (2026-12-workstreams, 2026-12-builder-workstreams and 2026-12-bundles all built, in user-testing; the owner chose to design this change before trying them). Decided by 0213. The questions it raises are Decision [0214](../decisions/0214-upgrade-obligations-mechanics.md), listed below as U1 to U6, `proposed` until the owner approves this Design.
+
+### Shape of the design
+
+An **obligation** is what a workstream's active records promise: each record it keeps (where, in what format, with which checks), each it hands on (and who reads it), each it reads (and from whom). Upgrading a recipe compares those promises in the version the workstream uses with the version it would adopt. Everything reuses what exists:
+
+| Mechanic | Built on |
+|---|---|
+| Declaring a format and a rename | Two optional keys on `project_inputs`/`project_outputs` entries, additive in `baton-recipe/1` |
+| The comparison | A pure function over two loaded recipes, one workstream's entry and the project's logs, like `signature_flags` (§5.8) |
+| Who is affected | Workstreams' standing bindings (`bind {from}`, §8.6), active runs' `project_input_bound` events, active runs' pinned recipe and `records_active` |
+| Approval at vendoring | The existing `needs_owner` → `--approved --note` round trip (§14.2) |
+| Approval at a workstream's recipe change | `workstream set`'s recorded decision (§13.1), with the same `needs_owner` round trip |
+| The older-format safeguard | An implicit gate that escalates, as the `bundle` gate does (§9) |
+
+### 1. Recipe format (§5.1, §5.3)
+
+- **`format: <n>`** (an integer ≥ 1) on a `project_outputs` entry: the version of the record's format and meaning, raised by the author when a reader written for the old format could misread the new one. Absent: 1. A standing record's `project_inputs` entry of the same role may repeat it and must agree (`project_outputs.format_mismatch`).
+- **`formats: [<n>, …]`** on a `project_inputs` entry: the formats this role reads. Absent: for a standing record, its own output's `format`; for any other read, `[1]` (U1). Non-empty, each ≥ 1 (`project_inputs.bad_formats`).
+- **`renamed_from: <role>`** (or a list) on a `project_inputs` or `project_outputs` entry: the role's earlier names. A standing record says it on both entries alike (`project_outputs.renamed_mismatch`). Refused: naming the role itself, a role the same recipe still declares, or one old name claimed by two roles (`recipe.renamed_from`).
+- Additive: a recipe without these keys loads and hashes as before. `recipes()` and `catalog.summaries` carry `format` and `formats` when declared.
+
+### 2. Resolving through renames (§8.6, §10.4, §13.1)
+
+- A recipe id's **alias map** is the union of `renamed_from` over every vendored version, followed in version order (a → b → c resolves a to c). Two vendored versions that take one old name to different roles make that name **ambiguous**: it resolves to nothing, and every place below reports `role.ambiguous_rename`, naming the candidates, instead of guessing.
+- Lookups that go through it: a standing record's history (`documents()` and continuity binding find the last accepted version published under an old role name, so a renamed record is never a "missing first record"); a bundle's role (its id is fixed already, 0212 B3); a workstream's `records` and `bind` entries naming an old role; a standing binding `{from: <ws>.<old role>}`; `bind <run> <old role>`, which binds the new role and says so.
+- Old run logs are never rewritten. A listing shows the current name and, where it differs, `was`.
+
+### 3. The comparison (a new section of versioning.md, 14.4)
+
+`obligations(recipe, workstream?, source?)` (CLI `obligations <id@version> [--workstream <id>] [--source <package>]`) is read-only. It compares the version a workstream uses now (`from`: its pin, else the newest vendored) with `to` (a vendored version, or the package at `source` not yet vendored). Without `workstream`, it reports every workstream that would take `to` (Q3, section 4). For each workstream, each record that is active in `from` or would be active in `to` (its intrinsic records plus its selected optional ones, through the alias map) gets one entry `{role, was?, change, needs_decision, detail, consumers, writers, review?}`:
+
+| `change` | When | Needs a decision |
+|---|---|---|
+| `unchanged` | Nothing below differs | no |
+| `compatible` | Only the description differs, or the schema differs with the same `format` (shown as "the author says compatible", Q4) | no (U2) |
+| `added_optional` | A new optional record, or an existing optional one not selected | no: it stays inactive until selected |
+| `added_intrinsic` | A new record every run now owes (a mandatory duty) | yes |
+| `renamed` | Declared with `renamed_from` | yes |
+| `ambiguous` | An active record is gone and one or more new roles match it by path or schema, with no `renamed_from` | yes: shown as a removal plus the candidates, never guessed |
+| `moved` | Its path resolves differently over the workstream's paths | yes |
+| `bundle_layout` | It became or stopped being a bundle, or a bundle's `file:` changed | yes |
+| `format_changed` | `format` differs | yes; `review: true` |
+| `assurance_changed` | Its truth-check gates (a gate on its producing step, or one `for` it) were removed or weakened, `standing` or `concurrency` changed, or it went from intrinsic to optional | yes |
+| `removed` | It is gone with no rename | yes |
+| `reads_unreadable` | A record it reads: the producer's latest accepted format is not in this version's `formats` | yes |
+
+- **Consumers** of a record the workstream hands on: other workstreams with a standing binding from it, and active runs that bound one of its versions. Each with the formats its role reads, so a `format_changed` names exactly who may misread it.
+- **Writers** (Q6): active runs of this workstream on another version whose active records keep the record, with their version, whether they hold its lease or grant, and their state.
+- **Removed** (Q7): `detail` names the last accepted version and says it stays available; consumers keep binding it until the owner switches them.
+- **Reverting** (Q2): when `to` is older than `from`, each kept record's latest accepted `format` is checked against `to`'s `formats` for that role; one it cannot read is `reads_unreadable` and `detail` names the latest accepted version in a format it reads, if any (the version to recover), else none.
+- The result: `{recipe, to, workstreams: [{workstream, name, from, to, pinned, records, needs_decision}], needs_decision}`. In plain text, one line per change in the owner's terms, unchanged records counted, not listed.
+- Accepted versions now record their format: `artifact_published` and `bundle_accepted` carry `format` when the record declares one (absent: 1), and `documents()` and `bundles()` list it.
+
+### 4. Adoption is a decision (§13.1, §14.2)
+
+- **At `vendor`.** When the version being vendored is newer than every vendored version of its recipe, Baton computes `obligations` for every workstream that takes the newest version: unpinned named workstreams of that recipe, and the recipe's implicit workstreams (shared `~<recipe>` or each unnamed run's own) that have an active run or an established standing record (U3). If any `needs_decision`, vendoring returns `needs_owner` with `obligations` beside any step-signature `flags`, and vendors nothing. `--approved --note` vendors it and records one `human_decision {kind: vendor}` covering both, and `recipe_adopted {recipe, from, to, workstream, decision_id, changes}` in the project log for each workstream whose obligations changed. The other route is to pin those workstreams first (`workstream set <id> --recipe id@<current>`), then vendor.
+- **At `workstream set --recipe` and `workstream confirm`.** A change of a workstream's recipe version (or from a pin to unpinned, which means the newest) computes `obligations` for it. If it `needs_decision`, the call returns `needs_owner` with the report and changes nothing; repeating it with `--approved` records the change as today plus `recipe_adopted` under the same decision (U4). A purely compatible change needs no `--approved`.
+- **The workstream's entry follows a rename.** Adopting a version that renames an active record rewrites the adopting workstream's own `records` and `bind` entries to the new names within the same `workstream_set` (Q5). An intrinsic record that becomes optional is added to the workstream's `records`, so it never silently becomes inactive (0208 Q3). Other workstreams' entries are left alone; `workstreams()` marks a binding through an alias (`via_alias`), and the Director offers to update it.
+- **Runs already started keep their version** (as today, §14.2). Old writers are listed in the report and named in the decision; nothing is abandoned or paused by the adoption.
+
+### 5. An older format cannot overwrite a newer one (§8.9, §10.4)
+
+- At intake, publishing a record (a document, or a bundle version) whose role's `format` in the run's pinned recipe is lower than the latest accepted version's `format` fails the implicit `record_format` gate (§9), as a write into another's bundle fails the `bundle` gate: `record_format_older {role, run_format, latest_format, latest_version}`. The step escalates; its result is kept in the record and a bundle's edits are preserved under its recovery ref (as `bundle.grant_revoked` does, §8.9). Nothing is published.
+- The owner decides through the escalation's choices: abandon the run, or `waive <run> <step> record_format --reason "<owner's words>"`, which publishes it as the newest version (U5). It is never retried automatically, since a retry would produce the same format.
+
+### 6. The Director (§13.3)
+
+- Before vendoring a recipe or changing a body of work's recipe, it runs `obligations` and tells the owner in their terms what changes for each body of work: "The new version moves the firmware notes to a new folder, and the app's work reads them, so it needs your say." Compatible changes get one line ("Nothing it keeps or hands on changes").
+- For `format_changed` it says what the author changed if the recipe's description says, and offers a domain review before adopting; it never starts one on its own judgment.
+- It names old writers and asks, per run, to let it finish on its version or to stop it first, in the owner's words.
+- After a rename, it offers to update each other body of work that still reads the record by its old name.
+- When the `record_format` gate fails, it explains that this job was started on an older version and would replace newer work with the older format, and asks whether to stop the job or keep its result anyway.
+
+### 7. Recipe builder (§5.7)
+
+- From recipe-builder@18, a design that revises an existing recipe (`parent` names it) compares its records with the parent's and records, per changed record, whether it is a rename (`renamed_from`) and whether its meaning changed (`format` raised), asking the owner when it cannot tell. `recipe check --require-handoff` holds the package to the design's `renamed_from` and `format` (U6).
 
 ### Doc edits
 
-- To be written.
+- `design/recipes.md` §5.1: `format`, `formats`, `renamed_from`; §5.2: `catalog.summaries` carries `format`/`formats`; §5.3: their load errors; §5.7: recipe-builder@18 designs renames and format changes.
+- `design/runtime.md` §8.2: `recipe_adopted`; `format` on `artifact_published` and `bundle_accepted`; §8.6: alias resolution for continuity and standing bindings; §8.9: an older format at intake. *(Added to `touches:`.)*
+- `design/gates-and-reviews.md` §9: the implicit `record_format` gate.
+- `design/persistence.md` §10.4: a record's format on its versions; history found through renames.
+- `design/versioning.md` §14.2: vendoring and a workstream's recipe change compare obligations; a new section 14.4, *Recipe upgrades and obligations*: the comparison, its change kinds, consumers, writers and reverting.
+- `design/director-interface.md` §13.1: `obligations`; `vendor` and `workstream set` return `obligations` with `needs_owner`; `via_alias` in `workstreams()`; `format` in `documents()`/`bundles()`; §13.3: the director skill wording above.
+- `docs/README.md`: the row for the new section 14.4; Decisions 0213 and 0214.
+
+`touches:` drops `design/layouts.md` and `design/platform-and-security.md` (not edited) and adds `design/runtime.md`, `design/persistence.md` and `design/gates-and-reviews.md`.
 
 ### Manual edits
 
-- To be written.
+- `manual/admin/recipes-and-vendoring.md`: what vendoring now asks, pinning a body of work before vendoring, `obligations`.
+- `manual/admin/director-commands.md`: `obligations`; `--approved` on `workstream set`.
+- `manual/reference/commands.md`: regenerated.
+- A recipe-authoring topic: `format`, `formats`, `renamed_from`, when to raise a format.
+- `manual/user/`: a short topic on upgrading the process a body of work follows (what the Director will show and ask).
+- `recipe-sources/recipe-builder.md` and `recipes/recipe-builder.md`: renames and format changes in the builder.
 
 ### Decisions
 
-- [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-records-selected-per-workstream.md): the workstream and its records, accepted.
+- [0213](../decisions/0213-upgrade-obligations-details.md) (accepted 2026-12-10): Q1 to Q7.
+- [0214](../decisions/0214-upgrade-obligations-mechanics.md) (proposed): U1 to U6 below.
+- [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-records-selected-per-workstream.md), [0208](../decisions/0208-workstreams-details.md): the workstream and its records. [0206](../decisions/0206-coordination-stops-at-reporting.md): report, never propagate. [0207](../decisions/0207-bundles.md), [0212](../decisions/0212-bundle-mechanics.md): bundles.
+
+### Questions raised by this design (Decision 0214)
+
+- **U1. What a reader reads when it does not say.** *Suggested:* a standing record's input reads its own output's format; any other read reads `[1]`. *Rationale:* conservative: when a producer raises a format, every consumer that never said it reads the new one is named, rather than assumed fine. A consumer written for format 2 says `formats: [2]`.
+- **U2. A schema change with the same format.** *Suggested:* shown ("the author says compatible", with the schema difference), but no decision needed. *Rationale:* the author has declared it compatible, and the format is the declared signal (Q4); asking about every schema tweak would train the owner to approve without reading.
+- **U3. Which unnamed runs count at vendoring.** *Suggested:* the recipe's implicit workstreams that have an active run or an established standing record. *Rationale:* those are the ones with obligations; an implicit workstream with neither owes nothing, and asking about it would be noise.
+- **U4. Approval on `workstream set`.** *Suggested:* the same `needs_owner` then `--approved` round trip as `vendor`, only when the change needs a decision. *Rationale:* `--note` alone is given before the owner has seen the report; the round trip makes the Director show it first, as it does for vendoring.
+- **U5. Resolving a failed `record_format` gate.** *Suggested:* the step escalates; the owner abandons the run or waives with their words, which publishes the older format as the newest version. *Rationale:* both are existing choices with recorded words; a third "publish beside" option would need a second version line for one record.
+- **U6. Recipe builder.** *Suggested:* include it in this change (slice 5): a builder revising a recipe designs renames and format changes. *Rationale:* without it, the recipes Baton builds would never declare what this change relies on. It could be split into its own change if you'd rather keep this one smaller.
 
 ## Plan
 
-To be written.
+To be confirmed when the owner approves the Design. Six slices; each edits the design docs and manual files it changes.
+
+### Slice 1: formats and renames in recipes
+
+- **Outcome:** a recipe can declare a record's format, the formats a role reads, and a role's earlier names; renamed records keep their history and bindings.
+- **Criteria:** 2. `format`, `formats`, `renamed_from` on `ProjectInput`/`ProjectOutput` with their load errors; the alias map over vendored versions and `role.ambiguous_rename`; history, continuity binding, workstream `records`/`bind` and `bind` resolved through it; `format` recorded on `artifact_published`/`bundle_accepted` and listed by `documents()`/`bundles()`.
+- **Docs:** §5.1, §5.2, §5.3, §8.2, §8.6, §10.4. **Manual:** the recipe-authoring topic.
+
+### Slice 2: the comparison
+
+- **Outcome:** `obligations` reports, per workstream, what a version changes for each active record, who reads it and who still writes it.
+- **Criteria:** 1, 3, 4, Q2. Every change kind in the table; consumers (standing bindings, bound runs) with the formats they read; writers on other versions; removal availability; reverting. CLI, MCP and plain text.
+- **Docs:** the new section 14.4 of versioning.md, §13.1. **Manual:** `admin/director-commands.md`, `reference/commands.md`.
+
+### Slice 3: adoption is a decision
+
+- **Outcome:** vendoring and changing a workstream's recipe stop for the owner when an obligation changes, and record the adoption.
+- **Criteria:** 5. `vendor` adds `obligations` to `needs_owner` (U3); `workstream set`/`confirm` round trip (U4); `recipe_adopted`; the adopting workstream's entry rewritten for renames and intrinsic→optional; `via_alias` on others' bindings; compatible upgrades unchanged.
+- **Docs:** §14.2, §13.1, §8.2. **Manual:** `admin/recipes-and-vendoring.md`.
+
+### Slice 4: an older format cannot overwrite, and the Director
+
+- **Outcome:** an old run cannot publish an older format over a newer one without the owner; the Director explains upgrades in the owner's terms.
+- **Criteria:** 4, 6. The `record_format` gate at intake for documents and bundles; escalation and waive (U5); the director skill (§13.3); the user topic.
+- **Docs:** §8.9, §9, §10.4, §13.3. **Manual:** `manual/user/` topic.
+
+### Slice 5: recipe builder designs renames and format changes (U6)
+
+- **Outcome:** recipe-builder@18 records renames and format changes when it revises a recipe, and `recipe check` holds the package to them.
+- **Docs:** §5.7. **Manual:** `recipe-sources/recipe-builder.md`, `recipes/recipe-builder.md`.
+
+### Slice 6: the trial
+
+- **Outcome:** over the CLI, a two-workstream project (a producer handing a record to a consumer) vendors a producer version that renames one record and raises another's format: vendoring stops, the report names the consumer and an old writer, the owner approves, the old run's older-format publication fails the `record_format` gate and the owner decides it, and the consumer keeps reading through the alias. Then the producer reverts, and the report names the record to recover.
 
 ## Log
