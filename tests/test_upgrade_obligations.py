@@ -17,10 +17,11 @@ NOTE = "Yes, go ahead."
 
 
 def _keeper(root: Path, *, version: int = 1, role: str = "notes", path: str = "{{ paths.docs }}/notes.md",
-            fmt: int | None = None, renamed: list[str] | None = None, reads: list[int] | None = None) -> Path:
+            fmt: int | None = None, renamed: list[str] | None = None, reads: list[int] | None = None,
+            gates: list[dict] | None = None, description: str = "The notes as they stand", keep: bool = True) -> Path:
     """A continuing recipe with one standing record; later versions may rename it, move it or raise its format."""
-    inp = {"role": role, "description": "The notes as they stand", "required": False}
-    out = {"role": role, "description": "The notes as they stand", "from": "steps.draft.artifacts.doc", "standing": True}
+    inp = {"role": role, "description": description, "required": False}
+    out = {"role": role, "description": description, "from": "steps.draft.artifacts.doc", "standing": True}
     if renamed:
         inp["renamed_from"] = out["renamed_from"] = renamed
     if fmt is not None:
@@ -29,7 +30,12 @@ def _keeper(root: Path, *, version: int = 1, role: str = "notes", path: str = "{
         inp["formats"] = reads
     draft = {"id": "draft", "output_schema": "schemas/out.json",
              "inputs": [{"name": "notes", "from": f"project.{role}", "required": False}],
-             "artifacts": [{"name": "doc", "required": True, "media_type": "text/markdown", "publish": {"to": path}}]}
+             "artifacts": [{"name": "doc", "required": True, "media_type": "text/markdown", "publish": {"to": path}}],
+             **({"gates": gates} if gates else {})}
+    if not keep:  # a version that no longer keeps the record
+        draft["inputs"] = []
+        return make_recipe(root, [draft], schemas={"out.json": OBJ}, id="keeper", version=version,
+                           run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
     return make_recipe(root, [draft], schemas={"out.json": OBJ}, project_inputs=[inp], project_outputs=[out],
                        id="keeper", version=version, run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
 
@@ -156,6 +162,8 @@ def _publish(api, root: Path, run: str, text: str, step: str = "draft") -> None:
     (pdir.parent / "result" / "artifacts" / "doc.md").write_text(text, encoding="utf-8")
     write_result(pdir, {}, artifacts=[{"name": "doc", "path": "artifacts/doc.md"}])
     api.submit(run, step)
+    if any(d.get("ref") == step for d in api.status(run).get("pending_decisions") or []):  # a human check on it
+        api.decide(run, step, "approve", "Yes, that's right.")
 
 
 def _bound(api, run: str, role: str) -> dict:
@@ -173,8 +181,11 @@ def test_a_renamed_and_moved_standing_record_carries_on_with_its_format(tmp_path
     (doc,) = api.documents()["documents"]
     assert doc["path"] == "docs/notes.md" and "format" not in doc  # undeclared: format 1, listings unchanged
 
-    api.vendor(str(_keeper(tmp_path / "v2", version=2, role="journal", path="{{ paths.docs }}/journal.md", fmt=2,
-                           renamed=["notes"], reads=[1, 2])))
+    v2 = _keeper(tmp_path / "v2", version=2, role="journal", path="{{ paths.docs }}/journal.md", fmt=2,
+                 renamed=["notes"], reads=[1, 2])
+    (unnamed,) = api.obligations(source=str(v2))["workstreams"]  # U3: unnamed runs that kept a record are reached
+    assert unnamed["workstream"] == "~keeper" and unnamed["records"][0]["changes"] == ["renamed", "moved", "format_changed"]
+    api.vendor(str(v2))
     second = api.start("keeper", {"title": "Second"})["run_id"]
     st = api.status(second)
     assert "journal" not in (st.get("roles_to_establish") or [])
@@ -232,3 +243,122 @@ def test_bindings_by_an_earlier_name_resolve_through_the_rename(tmp_path):
     assert consumes["via_alias"] == "plans.plan" and consumes["latest"]["version"] == 2
     # The shop's configuration still validates: its binding resolves through the rename.
     api.workstream_set("shop", NOTE, name="the shop, renamed")
+
+
+# ---------------------------------------------------------------------------
+# Slice 2: the comparison (criteria 1, 3, 4; Q2, Q7)
+# ---------------------------------------------------------------------------
+
+CHECK = [{"type": "schema"}, {"type": "human", "prompt": "Are the notes true?"}]
+
+
+def _reader(root: Path) -> Path:
+    """Reads the notes another body of work keeps; hands nothing on."""
+    read = {"id": "read", "output_schema": "schemas/out.json", "inputs": [{"name": "notes", "from": "project.notes"}]}
+    return make_recipe(root, [read], schemas={"out.json": OBJ}, id="reader",
+                       project_inputs=[{"role": "notes", "description": "The notes to read", "required": True}],
+                       run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+
+
+def _two_streams(tmp_path: Path):
+    """`notes` keeps the notes (keeper, unpinned); `readers` reads them from it (reader)."""
+    api, root = _api(tmp_path)
+    api.vendor(str(_keeper(tmp_path / "v1", gates=CHECK)))
+    api.vendor(str(_reader(tmp_path / "reader")))
+    api.workstream_set("notes", NOTE, name="the notes", recipe="keeper")
+    first = api.start(None, {"title": "First"}, workstream="notes")["run_id"]
+    _publish(api, root, first, "# Notes v1\n")
+    api.workstream_set("readers", NOTE, name="the readers", recipe="reader", bind={"notes": {"from": "notes.notes"}})
+    return api, root
+
+
+@pytest.mark.slow
+def test_a_version_that_renames_moves_and_reformats_a_record_names_who_is_affected(tmp_path):
+    """Criteria 1, 3, 4: before vendoring, the report for the body of work that would take the version by itself names
+    the rename, the move and the format change, the reader that doesn't read the new format, and the job still on the
+    old version; a pinned body of work is not reached."""
+    api, root = _two_streams(tmp_path)
+    api.workstream_set("frozen", NOTE, name="the frozen notes", recipe="keeper@1", paths={"docs": "frozen"})
+    old = api.start(None, {"title": "Still going"}, workstream="notes")["run_id"]  # an active job on version 1
+
+    src = _keeper(tmp_path / "v2", version=2, role="journal", path="{{ paths.docs }}/journal.md", fmt=2,
+                  renamed=["notes"], reads=[1, 2], gates=CHECK)
+    out = api.obligations(source=str(src))
+    assert out["to"] == "keeper@2" and out["needs_decision"] is True
+    assert [w["workstream"] for w in out["workstreams"]] == ["notes"]  # frozen is pinned: not reached
+    (w,) = out["workstreams"]
+    assert (w["from"], w["to"], w["reverting"], w["pinned"]) == ("keeper@1", "keeper@2", False, False)
+    (rec,) = w["records"]
+    assert rec["role"] == "journal" and rec["was"] == "notes"
+    assert rec["changes"] == ["renamed", "moved", "format_changed"] and rec["needs_decision"] and rec["review"]
+    assert any("docs/journal.md instead of docs/notes.md" in d for d in rec["detail"])
+    (reader,) = rec["consumers"]
+    assert reader == {"workstream": "readers", "name": "the readers", "role": "notes", "reads": [1], "misreads": True}
+    assert [x["run"] for x in rec["writers"]] == [old] and rec["writers"][0]["recipe"] == "keeper@1"
+    assert "the notes: keeper@1 -> keeper@2" in out["text"] and "Needs your decision." in out["text"]
+    assert "doesn't read the new format" in out["text"] and f"still written by run {old}" in out["text"]
+
+
+@pytest.mark.slow
+def test_compatible_changes_and_new_optional_records_carry_forward(tmp_path):
+    """Criterion 3 and U2: a changed description is compatible and a new optional record is off until chosen; neither
+    needs a decision. Q7: a removed record names its reader and says its last version stays available. A removed
+    check is a change of assurance."""
+    api, root = _two_streams(tmp_path)
+    out = api.obligations(source=str(_keeper(tmp_path / "v2", version=2, description="The notes, as they now stand",
+                                            gates=CHECK)))
+    (w,) = out["workstreams"]
+    (rec,) = w["records"]
+    assert rec["changes"] == ["compatible"] and not rec["needs_decision"] and not out["needs_decision"]
+    assert "Nothing needs a decision." in out["text"]
+
+    p = _keeper(tmp_path / "v2b", version=2, gates=CHECK)
+    import yaml
+
+    doc = yaml.safe_load((p / "recipe.yaml").read_text(encoding="utf-8"))
+    doc["project_inputs"].append({"role": "glossary", "description": "Terms", "required": False, "optional": True})
+    doc["project_outputs"].append({"role": "glossary", "description": "Terms", "from": "steps.terms.artifacts.doc",
+                                   "standing": True, "optional": True})
+    doc["steps"].append({"id": "terms", "output_schema": "schemas/out.json", "for": ["glossary"], "prompt": "prompts/terms.md",
+                         "requires": {"capabilities": ["structured_output"]},
+                         "artifacts": [{"name": "doc", "media_type": "text/markdown", "publish": {"to": "docs/glossary.md"}}]})
+    (p / "prompts" / "terms.md").write_text("Keep the terms.\n", encoding="utf-8")
+    (p / "recipe.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    (w,) = api.obligations(source=str(p))["workstreams"]
+    (rec,) = w["records"]
+    assert rec["role"] == "glossary" and rec["changes"] == ["added_optional"] and not rec["needs_decision"]
+
+    gone = api.obligations(source=str(_keeper(tmp_path / "v2c", version=2, keep=False)))
+    (rec,) = gone["workstreams"][0]["records"]
+    assert rec["changes"] == ["removed"] and rec["needs_decision"]
+    assert "version 1 at docs/notes.md stays available" in rec["detail"][0]
+    assert [c["workstream"] for c in rec["consumers"]] == ["readers"]
+
+    weaker = api.obligations(source=str(_keeper(tmp_path / "v2d", version=2, gates=[{"type": "schema"}])))
+    (rec,) = weaker["workstreams"][0]["records"]
+    assert rec["changes"] == ["assurance_changed"] and "human (Are the notes true?)" in rec["detail"][0]
+
+
+@pytest.mark.slow
+def test_going_back_names_the_record_to_recover(tmp_path):
+    """Q2: returning to a version that doesn't read the record's latest format names the earlier version it does read."""
+    api, root = _api(tmp_path)
+    api.vendor(str(_keeper(tmp_path / "v1")))
+    api.workstream_set("notes", NOTE, name="the notes", recipe="keeper")
+    first = api.start(None, {"title": "First"}, workstream="notes")["run_id"]
+    _publish(api, root, first, "# Notes v1\n")
+    api.vendor(str(_keeper(tmp_path / "v2", version=2, fmt=2, reads=[1, 2])))
+    second = api.start(None, {"title": "Second"}, workstream="notes")["run_id"]
+    _publish(api, root, second, "# Notes v2\n")
+    assert [d.get("format") for d in api.documents()["documents"]] == [2]
+
+    out = api.obligations("keeper@1", workstream="notes")
+    (w,) = out["workstreams"]
+    assert (w["from"], w["to"], w["reverting"]) == ("keeper@2", "keeper@1", True)
+    (rec,) = w["records"]
+    assert rec["changes"] == ["format_changed", "reads_unreadable"]
+    assert any("version 1 is in a format it reads" in d for d in rec["detail"])
+    assert "(going back)" in out["text"]
+    with pytest.raises(Exception) as e:
+        api.obligations()
+    assert getattr(e.value, "code", "") == "obligations.no_recipe"

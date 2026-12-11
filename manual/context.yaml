@@ -45,6 +45,7 @@ commands:
   note: admin.director-commands
   documents: admin.director-commands
   bundles: admin.director-commands
+  obligations: admin.director-commands
   handover: admin.director-commands
   grant: admin.director-commands
   recovery: admin.director-commands

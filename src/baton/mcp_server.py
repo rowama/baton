@@ -406,6 +406,13 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         return t.call(lambda api: api.documents())
 
     @tool
+    def obligations(recipe: str | None = None, workstream: str | None = None, source: str | None = None) -> dict[str, Any]:
+        """What a recipe version (id@version, or a package path as source) changes for the records each body of work
+        keeps, hands on and reads, who reads them, and which jobs on older versions still write them. Read-only: show
+        it to the owner before vendoring or changing a body of work's recipe."""
+        return t.call(lambda api: api.obligations(recipe, workstream, source))
+
+    @tool
     def bundles() -> dict[str, Any]:
         """The project's bundles (sets of files accepted together): each one's steward, versions, accepted tree and
         commit, and whether its directory still holds that version."""

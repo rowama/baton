@@ -1288,6 +1288,18 @@ def _bundle_line(b: dict) -> str:
 
 
 @app.command()
+def obligations(
+    recipe: Annotated[str | None, typer.Argument(help="The version to compare: id@version, or an id for its newest.")] = None,
+    workstream: Annotated[str | None, typer.Option("--workstream", help="Compare for this body of work, against the version it uses now.")] = None,
+    source: Annotated[str | None, typer.Option("--source", help="A recipe package not vendored yet, to see before vendoring it.")] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """What a recipe version changes for the records each body of work keeps, hands on and reads (read-only)."""
+    out = _call(as_json, lambda: _api().obligations(recipe, workstream, source))
+    _done(out, as_json, out["text"])
+
+
+@app.command()
 def bundles(as_json: JsonOpt = False) -> None:
     """The project's bundles: sets of files accepted together, who keeps each, and its accepted version."""
     out = _call(as_json, lambda: _api().bundles())

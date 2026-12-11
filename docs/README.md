@@ -118,6 +118,7 @@ The design files:
 | §14.1 | [design/versioning.md](design/versioning.md) | What is versioned |
 | §14.2 | [design/versioning.md](design/versioning.md) | Compatibility and migration |
 | §14.3 | [design/versioning.md](design/versioning.md) | Trying a new version on a real project |
+| §14.4 | [design/versioning.md](design/versioning.md) | Recipe upgrades and obligations |
 | §15 | [design/platform-and-security.md](design/platform-and-security.md) | Cross-Platform and Security |
 | §15.1 | [design/platform-and-security.md](design/platform-and-security.md) | Cross-platform |
 | §15.2 | [design/platform-and-security.md](design/platform-and-security.md) | Security |

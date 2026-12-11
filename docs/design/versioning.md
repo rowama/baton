@@ -45,3 +45,32 @@ Decision: [0052](../decisions/0052-format-window-migrate-upgrade.md).
 4. **Adopt:** merge the branch. New runs merge cleanly because each run has its own directory. **Abandon:** delete the branch and worktree; nothing leaks except machine-local logs.
 
 Recipes are trialed the same way: vendor a new recipe version on a branch, start new work items with it, then merge or discard.
+
+### 14.4 Recipe upgrades and obligations
+
+Decisions: [0213](../decisions/0213-upgrade-obligations-details.md), [0214](../decisions/0214-upgrade-obligations-mechanics.md); change 2026-12-upgrade-obligations. Vendoring checks a new version's step ids and programs (§14.2, §5.9); none of that shows whether it still honors what a project relies on. An **obligation** is what a workstream's active records promise (§5.1, §8.6): each record it keeps (where, in what format, under which checks), each it hands on (and who reads it), and each it reads (and in which formats).
+
+`obligations(recipe?, workstream?, source?)` (CLI `obligations <id@version> [--workstream <id>] [--source <package>]`, §13.1) is read-only. It compares, for a workstream, the version it uses now (`from`: its pin, else the newest vendored) with `to` (a vendored version, or a package at `source` not yet vendored). Without `workstream` it covers every workstream that would take `to` by itself, which is only when `to` is newer than every other vendored version: each named workstream of the recipe without a pin, and the recipe's shared implicit workstream (`~<recipe>`) when it has an active run or published a standing record (U3); a pinned workstream takes a version only through `workstream set` (§13.1). Records are matched by their current name through the recipe's renames (§5.1), so a rename is one record that changed.
+
+Each record that changes gets one entry `{role, was?, changes, needs_decision, detail, consumers?, writers?, review?}`; `changes` lists every kind that applies, in this order:
+
+| Kind | When | Needs a decision |
+|---|---|---|
+| `added_intrinsic` | A new record every run must keep or hand on, or a new required read | yes |
+| `renamed` | Declared with `renamed_from` | yes |
+| `ambiguous` | An earlier name leads to two roles, or a removed record has a likely successor (same path or description) that no `renamed_from` names; it is treated as removed, never guessed | yes |
+| `moved` | Its path, rendered over the workstream's paths, differs | yes |
+| `bundle_layout` | It became or stopped being a bundle, or a bundle read's `file` changed | yes |
+| `format_changed` | Its `format` (then `review: true`: the Director offers a domain review, never starting one itself) or its media type differs | yes |
+| `assurance_changed` | A truth check (a gate on its producing step, or one `for` it, §5.1) was removed or made advisory; `standing` or `concurrency` changed; or it became optional (adoption keeps it chosen, Decision 0208 Q3) | yes |
+| `removed` | It is gone, or a read the workstream's own `bind` names is gone; `detail` names its last accepted version and says it stays available, and its readers keep that version until the owner switches them (Q7) | yes |
+| `reads_unreadable` | The record a role reads (its own standing record's latest accepted version, or what its standing binding `from` another workstream binds) is in a format the new version does not read (`formats`, §5.1) | yes |
+| `compatible` | Only its description changed: the author says it is compatible (U2) | no |
+| `added_optional` | A new optional record, off until a workstream chooses it | no |
+
+A record has no schema of its own in `baton-recipe/1` (an artifact has a media type; a step's output schema is the step's, §5.8), so "the schema differs with the same format" is the description or media type differing.
+
+- **Consumers** of a record the workstream hands on: each other workstream with a standing binding `from` it, with the formats its role reads (`reads`) and `misreads: true` when the new format is not among them; and each active run of another workstream that bound one of its versions.
+- **Writers** (Q6): each active run of this workstream on another version whose records keep it as a standing record or bundle, with its version and whether it holds the record's lease or write grant now (`holds`). An adoption names them; nothing is stopped by it.
+- **Reverting** (Q2): when `to` is older than `from` (`reverting: true`), a kept record whose latest accepted format `to` does not read is `reads_unreadable`, and `detail` names the newest earlier version in a format it does read, the one to recover, or says there is none.
+- The result is `{recipe, to, workstreams [{workstream, name?, from, to, pinned, reverting, records, unchanged, needs_decision}], needs_decision, text}`: `unchanged` counts the records nothing changed for; `text` is one line per change in the owner's terms, each marked "needs your decision" or "carries forward".

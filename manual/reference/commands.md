@@ -483,6 +483,19 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 | `--note <str>` | With --keep-file: the owner's answer to the offer, in their words (not the note). |
 | `--json` | Machine-readable output. |
 
+## baton obligations {#baton-obligations}
+
+What a recipe version changes for the records each body of work keeps, hands on and reads (read-only).
+
+Explained in the manual: [The commands an assistant uses](admin.director-commands#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `recipe <str>` | The version to compare: id@version, or an id for its newest. |
+| `--workstream <str>` | Compare for this body of work, against the version it uses now. |
+| `--source <str>` | A recipe package not vendored yet, to see before vendoring it. |
+| `--json` | Machine-readable output. |
+
 ## baton permission {#baton-permission}
 
 Check (and record) an action the Director takes outside the runtime: allow, ask (exit 4) or deny (exit 1).

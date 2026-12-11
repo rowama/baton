@@ -6352,6 +6352,27 @@ class Api:
                                   for wid, w in in_force.items()]
         return out
 
+    def obligations(self, recipe: str | None = None, workstream: str | None = None, source: str | None = None) -> dict[str, Any]:
+        """What a recipe version changes for the records each body of work relies on (§14.4; Decisions 0213, 0214):
+        ``recipe`` a vendored version (``id@version``; an id alone is its newest), or ``source`` a package not vendored
+        yet. For ``workstream``, against the version it uses now; otherwise for every body of work that would take that
+        version by itself (Q3, U3). Read-only; ``text`` is the report in plain words."""
+        from . import obligations
+        from .recipe import RecipeError, load_recipe
+
+        if source is not None:
+            try:
+                to = load_recipe(source)
+            except RecipeError as e:
+                raise EngineError("recipe.invalid", str(e)) from e
+        elif recipe:
+            to = self.project.recipe(recipe)
+        else:
+            raise EngineError("obligations.no_recipe", "name the version to compare (id@version) or a package (--source)")
+        out = obligations.report(self.project, to, workstream)
+        out["text"] = obligations.text(out)
+        return out
+
     def bundles(self) -> dict[str, Any]:
         """Every bundle of the project (§10.4; Decisions 0207, 0210): its steward, its versions, the accepted tree and
         commit, and whether the living directory still holds it (unchanged | edited | deleted). Derived from the logs."""
