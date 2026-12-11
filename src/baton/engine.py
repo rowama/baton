@@ -3468,14 +3468,62 @@ class Api:
             raise EngineError("vendor.note", "an approval needs the owner's words (--note), recorded verbatim")
         with project_lock(self.project.baton):
             decision_id = f"d{len(self.project.store.project_log().events()) + 1}"
+        from .obligations import changes_summary
+
+        obl = out.get("obligations") or {}
+        adopting = [{"workstream": w["workstream"], "from": w["from"], "to": w["to"], "changes": changes_summary(w)}
+                    for w in obl.get("workstreams", []) if w["needs_decision"]]
         sme.project_append(self.project, "human_decision", {"kind": "vendor", "recipe": out["recipe"], "decision": "approve",
-                                                            "note": note, "decision_id": decision_id, "flags": out["flags"]}, actor="human")
+                                                            "note": note, "decision_id": decision_id, "flags": out["flags"],
+                                                            **({"adopting": adopting} if adopting else {})}, actor="human")
         out = vendor(self.project, src, decision={"decision_id": decision_id, "note": note})
         out["decision_id"] = decision_id
-        cp = self._project_checkpoint(f"vendoring {out['recipe']} approved")
+        extra = self._record_adoption((out.get("obligations") or {}).get("workstreams", []), decision_id)
+        cp = self._project_checkpoint(f"vendoring {out['recipe']} approved", extra=extra)
         if cp is not None:
             out["checkpoint"] = cp.as_dict()
         return out
+
+    def _record_adoption(self, items: list[dict[str, Any]], decision_id: str, *, rewrite: bool = True) -> list[Path]:
+        """Record that bodies of work adopted a recipe version under the owner's decision (§14.2; criterion 5):
+        ``recipe_adopted`` for each whose obligations changed, and, with ``rewrite``, a named one's entry rewritten for
+        renamed records and records made optional (``workstream_set`` under the same decision, Q5). The files to commit."""
+        from . import obligations, sme, workstreams
+        from .locks import project_lock
+        from .project import PROJECT_FILE
+
+        if not items:
+            return []
+        st = self.project.workstream_state()
+        block = {k: dict(v) for k, v in st.in_force.items()}
+        changed = False
+        for item in items:
+            if not item["needs_decision"]:
+                continue
+            sme.project_append(self.project, "recipe_adopted", actor="human", data={
+                "recipe": item["to"].split("@", 1)[0], "from": item["from"], "to": item["to"], "workstream": item["workstream"],
+                "decision_id": decision_id, "changes": obligations.changes_summary(item)})
+            wid = item["workstream"]
+            if rewrite and wid in block:
+                frm, to = self.project.recipe(item["from"]).recipe, self.project.recipe(item["to"]).recipe
+                new = obligations.adopted_entry(block[wid], frm, to, self.project.role_aliases(to.id))
+                if new != block[wid]:
+                    block[wid] = new
+                    changed = True
+        if not changed:
+            return []
+        before = st.in_force
+        after = dict(sorted(block.items()))
+        path = self.project.baton / PROJECT_FILE
+        with project_lock(self.project.baton):
+            workstreams.write(path, after)
+            sha = self.project.store.project_cas.put(canonical_json(after).encode("utf-8"))
+            changes = workstreams.differences(before, after)
+            self.project.store.project_log().append("workstream_set", actor="human", data={
+                "workstream": None, "before": before, "after": after, "sha256": sha, "decision_id": decision_id,
+                "changes": changes, "adopted": True})
+        self.project.reload_config()
+        return [path]
 
     def _shipped_by_name(self, src: str | Path) -> Path | None:
         """The package of a shipped recipe ``src`` names by id (``project-review``, ``id@<version>``), when no such path exists."""
@@ -6945,7 +6993,7 @@ class Api:
     def workstream_set(self, workstream: str, note: str, *, name: str | None = None, recipe: str | None = None,
                        records_on: list[str] | None = None, records_off: list[str] | None = None,
                        bind: dict[str, dict[str, Any] | None] | None = None, paths: dict[str, str | None] | None = None,
-                       remove: bool = False, from_run: str | None = None) -> dict[str, Any]:
+                       remove: bool = False, from_run: str | None = None, approved: bool = False) -> dict[str, Any]:
         """Create or change one workstream with the owner's words (Decision 0208, Q1). ``records_on``/``records_off``
         switch optional records, ``bind`` maps an input role to ``{documents: [...]}`` or ``{from: "<ws>.<role>"}`` (or
         ``None`` to remove), ``paths`` overlays ``paths.*`` (``None`` removes a key). Recorded as ``human_decision {kind:
@@ -6986,18 +7034,68 @@ class Api:
                                   records_off=records_off, bind=bind, paths=paths, remove=remove)
         if workstreams.sha256(after) == st.sha256:
             raise EngineError("workstream.unchanged", "the workstream already says that; nothing to change")
+        items, after = self._adoptions(st.in_force, after)
         self._workstreams_checked(after)
-        return self._record_workstreams(st.in_force if st.recorded is not None else None, after, note, "set", workstream,
-                                        named_from=named_from)
+        if any(i["needs_decision"] for i in items) and not approved:
+            return self._adoption_needed(items, f"workstream set {workstream}")
+        out = self._record_workstreams(st.in_force if st.recorded is not None else None, after, note, "set", workstream,
+                                       named_from=named_from)
+        self._record_adoption(items, out["decision_id"], rewrite=False)
+        if items:
+            out["obligations"] = {"workstreams": items, "needs_decision": any(i["needs_decision"] for i in items)}
+        return out
 
-    def workstream_confirm(self, note: str) -> dict[str, Any]:
-        """Record project.yaml's workstreams, edited by hand, as the owner's decision (their words)."""
+    def workstream_confirm(self, note: str, *, approved: bool = False) -> dict[str, Any]:
+        """Record project.yaml's workstreams, edited by hand, as the owner's decision (their words). A hand edit that
+        changes a workstream's recipe version is an adoption, as with ``workstream set`` (§14.2; U4)."""
         self._workstream_note(note)
         st = self.project.workstream_state()
         if st.state != "edited":
             raise EngineError("workstream.nothing_to_confirm", "project.yaml holds the recorded workstreams; there is no edit to confirm")
-        self._workstreams_checked(st.file)
-        return self._record_workstreams(st.recorded, st.file, note, "confirm", None, write=False)
+        items, after = self._adoptions(st.recorded or {}, st.file)
+        self._workstreams_checked(after)
+        if any(i["needs_decision"] for i in items) and not approved:
+            return self._adoption_needed(items, "workstream confirm")
+        out = self._record_workstreams(st.recorded, after, note, "confirm", None, write=after != st.file)
+        self._record_adoption(items, out["decision_id"], rewrite=False)
+        if items:
+            out["obligations"] = {"workstreams": items, "needs_decision": any(i["needs_decision"] for i in items)}
+        return out
+
+    def _adoptions(self, before: dict[str, Any], after: dict[str, Any]) -> tuple[list[dict[str, Any]], dict[str, Any]]:
+        """For each workstream whose recipe version changes from ``before`` to ``after`` (same recipe id), its
+        obligations report (§14.4), and ``after`` with its entry rewritten for the new version's names (Q5). A version
+        that would move an established bundle is refused (``workstream.bundle_moved``)."""
+        from . import obligations
+
+        items: list[dict[str, Any]] = []
+        out = dict(after)
+        for wid, a1 in after.items():
+            b0 = before.get(wid)
+            if b0 is None or b0["recipe"] == a1["recipe"] or b0["recipe"].split("@", 1)[0] != a1["recipe"].split("@", 1)[0]:
+                continue
+            frm, to = self.project.recipe(b0["recipe"]), self.project.recipe(a1["recipe"])
+            if frm.recipe.ref == to.recipe.ref:
+                continue
+            item = obligations.compare(self.project, frm, to, wid, b0, name=a1["name"], pinned="@" in a1["recipe"])
+            moved = obligations.bundle_moves(self.project, item)
+            if moved:
+                raise EngineError("workstream.bundle_moved", f"{to.recipe.ref} would move {', '.join(moved)}, a set of files "
+                                  f"{a1['name']} keeps, to another folder; a bundle stays in its folder (keep it there through "
+                                  "this body of work's paths, or stay on the current version)")
+            items.append(item)
+            out[wid] = obligations.adopted_entry(a1, frm.recipe, to.recipe, self.project.role_aliases(to.recipe.id))
+        return items, out
+
+    @staticmethod
+    def _adoption_needed(items: list[dict[str, Any]], command: str) -> dict[str, Any]:
+        """``needs_owner`` with the report: adopting changes an active obligation (U4); nothing is changed."""
+        from . import obligations
+
+        report = {"recipe": items[0]["to"].split("@", 1)[0], "to": items[0]["to"], "workstreams": items, "needs_decision": True}
+        return {"needs_owner": True, "changed": False, "obligations": {**report, "text": obligations.text(report)},
+                "message": f"this changes records a body of work relies on; show the owner what changes, then repeat "
+                           f"`{command}` with --approved and their words"}
 
     @staticmethod
     def _workstream_note(note: str | None) -> None:

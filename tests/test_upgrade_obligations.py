@@ -362,3 +362,126 @@ def test_going_back_names_the_record_to_recover(tmp_path):
     with pytest.raises(Exception) as e:
         api.obligations()
     assert getattr(e.value, "code", "") == "obligations.no_recipe"
+
+
+# ---------------------------------------------------------------------------
+# Slice 3: adoption is a decision (criterion 5; Q3, Q5, U3, U4)
+# ---------------------------------------------------------------------------
+
+
+def _plog(api, etype: str) -> list[dict]:
+    return [e.data for e in api.project.store.project_log().events() if e.type == etype]
+
+
+@pytest.mark.slow
+def test_vendoring_a_version_that_changes_records_waits_for_the_owner(tmp_path):
+    """Q3: vendoring a version an unpinned body of work would take by itself stops with the report and vendors
+    nothing; the owner's approval vendors it and records the adoption for that body of work; a compatible version
+    vendors as before, with its report."""
+    api, root = _two_streams(tmp_path)
+    src = _keeper(tmp_path / "v2", version=2, role="journal", path="{{ paths.docs }}/journal.md", fmt=2,
+                  renamed=["notes"], reads=[1, 2], gates=CHECK)
+    out = api.vendor(str(src))
+    assert out["needs_owner"] and not out["changed"] and out["flags"] == []
+    assert out["obligations"]["needs_decision"] and "records bodies of work rely on" in out["message"]
+    assert "keeper@2" not in api.project.vendored()
+
+    done = api.vendor(str(src), approved=True, note="Yes, move the notes to the journal.")
+    assert done["changed"] and "keeper@2" in api.project.vendored()
+    (decision,) = [d for d in _plog(api, "human_decision") if d["kind"] == "vendor" and d["recipe"] == "keeper@2"]
+    assert decision["note"] == "Yes, move the notes to the journal."
+    assert decision["adopting"] == [{"workstream": "notes", "from": "keeper@1", "to": "keeper@2",
+                                     "changes": [{"role": "journal", "was": "notes", "changes": ["renamed", "moved", "format_changed"]}]}]
+    (adopted,) = _plog(api, "recipe_adopted")
+    assert (adopted["workstream"], adopted["from"], adopted["to"], adopted["decision_id"]) == ("notes", "keeper@1", "keeper@2",
+                                                                                              done["decision_id"])
+    assert api.project.lock()["recipes"]["keeper@2"]["decision"]["adopted_by"] == ["notes"]
+
+    easy = api.vendor(str(_keeper(tmp_path / "v3", version=3, role="journal", path="{{ paths.docs }}/journal.md", fmt=2,
+                                  renamed=["notes"], reads=[1, 2], gates=CHECK, description="The journal")))
+    assert easy["changed"] and not easy["needs_owner"]
+    (w,) = easy["obligations"]["workstreams"]
+    assert w["records"][0]["changes"] == ["compatible"] and len(_plog(api, "recipe_adopted")) == 1
+
+
+@pytest.mark.slow
+def test_adopting_a_rename_rewrites_the_adopting_body_of_works_own_entry(tmp_path):
+    """Q5: the adopting body of work's own bindings follow the rename within the same decision; another body of work
+    that binds the old name is left alone and resolves through the alias."""
+    api, root = _api(tmp_path)
+    api.vendor(str(_relay(tmp_path / "v1")))
+    (root / "seed.md").write_text("# Seed\n", encoding="utf-8")
+    api.attest("seed.md", "Our seed brief.")
+    api.workstream_set("plans", NOTE, name="the plans", recipe="relay", paths={"docs": "plans"},
+                       bind={"brief": {"documents": ["seed.md"]}})
+    api.workstream_set("shop", NOTE, name="the shop", recipe="relay@1", paths={"docs": "shop"},
+                       bind={"brief": {"from": "plans.brief"}})
+    first = api.start(None, {"title": "Plans 1"}, workstream="plans")["run_id"]
+    _publish(api, root, first, "# Brief v1\n")
+
+    src = _relay(tmp_path / "v2", version=2, role="plan", renamed=["brief"])
+    assert api.vendor(str(src))["needs_owner"]
+    done = api.vendor(str(src), approved=True, note="Call it the plan from now on.")
+    ws = {w["id"]: w for w in api.workstreams()["workstreams"]}
+    assert ws["plans"]["bind"] == {"plan": {"documents": ["seed.md"]}}  # rewritten within the vendoring decision
+    assert ws["shop"]["bind"] == {"brief": {"from": "plans.brief"}}  # left alone
+    (rewrite,) = [d for d in _plog(api, "workstream_set") if d.get("adopted")]
+    assert rewrite["decision_id"] == done["decision_id"] and api.workstreams()["state"] == "recorded"
+    second = api.start(None, {"title": "Plans 2"}, workstream="plans")["run_id"]
+    assert [d["path"] for d in _bound(api, second, "plan")["bound"]] == ["seed.md"]
+
+
+@pytest.mark.slow
+def test_a_pinned_body_of_work_adopts_through_workstream_set(tmp_path):
+    """Q3, U4: pinning first keeps vendoring quiet; moving the pin to the new version returns the report and changes
+    nothing until the owner approves, then records the adoption under that decision. A hand edit that moves the pin
+    waits the same way."""
+    api, root = _two_streams(tmp_path)
+    api.workstream_set("notes", NOTE, recipe="keeper@1")
+    src = _keeper(tmp_path / "v2", version=2, fmt=2, reads=[1, 2], gates=CHECK)
+    out = api.vendor(str(src))
+    assert out["changed"] and not out["needs_owner"] and "obligations" not in out  # nothing takes it by itself
+
+    ask = api.workstream_set("notes", "Move to version 2.", recipe="keeper@2")
+    assert ask["needs_owner"] and not ask["changed"]
+    (w,) = ask["obligations"]["workstreams"]
+    assert (w["from"], w["to"], w["pinned"]) == ("keeper@1", "keeper@2", True)
+    assert w["records"][0]["changes"] == ["format_changed"] and "Needs your decision." in ask["obligations"]["text"]
+    assert next(x for x in api.workstreams()["workstreams"] if x["id"] == "notes")["recipe"] == "keeper@1"
+
+    done = api.workstream_set("notes", "Move to version 2.", recipe="keeper@2", approved=True)
+    assert next(x for x in done["workstreams"] if x["id"] == "notes")["recipe"] == "keeper@2"
+    (adopted,) = _plog(api, "recipe_adopted")
+    assert adopted["decision_id"] == done["decision_id"] and adopted["to"] == "keeper@2"
+
+    import yaml
+
+    py = root / ".baton" / "project.yaml"
+    cfg = yaml.safe_load(py.read_text(encoding="utf-8"))
+    cfg["workstreams"]["notes"]["recipe"] = "keeper@1"  # going back, by hand
+    py.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    api.project.reload_config()  # as a fresh command would read it
+    back = api.workstream_confirm("Back to version 1.")
+    assert back["needs_owner"] and back["obligations"]["workstreams"][0]["reverting"]
+    assert api.workstream_confirm("Back to version 1.", approved=True)["decision_id"]
+    assert [a["to"] for a in _plog(api, "recipe_adopted")] == ["keeper@2", "keeper@1"]
+
+
+@pytest.mark.slow
+def test_a_version_that_would_move_a_bundle_is_refused(tmp_path):
+    """A bundle's history is its folder's: a version that keeps it elsewhere is refused for the body of work that keeps
+    it, at vendoring and at workstream set."""
+    from test_bundles import OUT, _book, _established
+
+    from baton.packet import EngineError
+
+    api, root = _established(tmp_path)
+    src = _book(tmp_path / "v2", outputs=[{**OUT, "path": "manuscript"}], version=2)
+    with pytest.raises(EngineError) as e:
+        api.vendor(str(src))
+    assert e.value.code == "vendor.bundle_moved" and "workstream set writing --recipe book@1" in str(e.value)
+    api.workstream_set("writing", NOTE, recipe="book@1")  # pinned first: vendoring is quiet
+    assert api.vendor(str(src))["changed"]
+    with pytest.raises(EngineError) as e:
+        api.workstream_set("writing", NOTE, recipe="book@2", approved=True)
+    assert e.value.code == "workstream.bundle_moved"

@@ -509,3 +509,40 @@ def text(out: dict[str, Any]) -> str:
             lines.append(f"    {w['unchanged']} other record{'s' if w['unchanged'] != 1 else ''} unchanged")
     lines.append("Needs your decision." if out["needs_decision"] else "Nothing needs a decision.")
     return "\n".join(lines)
+
+
+# -- adoption (§14.2, §13.1) ----------------------------------------------------
+
+
+def adopted_entry(entry: dict[str, Any], frm: Any, to: Any, aliases: Any) -> dict[str, Any]:
+    """A workstream's entry as it is once it adopts ``to`` (Q5, 0208 Q3): its chosen records and its own bindings by
+    their names in ``to``, and a record ``from`` kept as intrinsic that ``to`` made optional chosen, so it stays
+    active. A chosen record ``to`` no longer offers is dropped (the report named it removed)."""
+    to_name = {aliases.resolve(e.role) or e.role: e.role for e in (*to.project_inputs, *to.project_outputs)}
+    optional = to.optional_roles()
+    records = set()
+    for r in (*entry.get("records", []), *frm.intrinsic_roles()):
+        n = to_name.get(aliases.resolve(r) or r)
+        if n is not None and n in optional and (r in entry.get("records", []) or r in frm.intrinsic_roles()):
+            records.add(n)
+    bind = {to_name.get(aliases.resolve(k) or k, k): dict(v) for k, v in (entry.get("bind") or {}).items()}
+    return {**entry, "records": sorted(records), "bind": dict(sorted(bind.items()))}
+
+
+def bundle_moves(project: Any, item: dict[str, Any]) -> list[str]:
+    """The established bundles a workstream's adoption would move to another folder: refused, since a bundle's history
+    is its folder's (§10.4); moving one is change 2026-12-bundle-breakout's."""
+    from . import bundles
+
+    reg = bundles.register(project.store)
+    out = []
+    for r in item["records"]:
+        if "moved" in r["changes"] and any(b.role in {r["role"], r.get("was")} and b.steward == item["workstream"]
+                                           for b in reg.values()):
+            out.append(r["role"])
+    return out
+
+
+def changes_summary(item: dict[str, Any]) -> list[dict[str, Any]]:
+    """What ``recipe_adopted`` keeps of a report: each changed record and its kinds."""
+    return [{"role": r["role"], **({"was": r["was"]} if r.get("was") else {}), "changes": r["changes"]} for r in item["records"]]

@@ -320,19 +320,29 @@ def _flag_text(f: dict) -> str:
     return f"step id {f['step']!r} was retired in version {', '.join(map(str, f['retired_in']))} and is reused"
 
 
+def _obligations_text(obl: dict) -> str:
+    from .obligations import text as report_text
+
+    return obl.get("text") or report_text(obl)
+
+
 @app.command()
 def vendor(
     recipe_dir: Annotated[Path, typer.Argument(help="Recipe package directory, or the id of a recipe shipped with Baton (needs --note).")],
-    approved: Annotated[bool, typer.Option("--approved", help="The owner approved the flagged step-id changes and programs.")] = False,
+    approved: Annotated[bool, typer.Option("--approved", help="The owner approved the flagged step-id changes, programs and changes to records bodies of work rely on.")] = False,
     note: Annotated[Optional[str], typer.Option("--note", help="With --approved, or a shipped recipe's id: the owner's words, recorded verbatim.")] = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Vendor a recipe into .baton/recipes/ and pin it in baton.lock (changed or reused step ids, and new programs, need the owner: exit 4)."""
     out = _call(as_json, lambda: _api().vendor(recipe_dir, approved=approved, note=note))
+    obl = out.get("obligations") or {}
     if out["needs_owner"]:
-        text = "\n".join([out["message"], *(f"  - {_flag_text(f)}" for f in out["flags"])])
+        text = "\n".join([out["message"], *(f"  - {_flag_text(f)}" for f in out["flags"])]
+                         + ([_obligations_text(obl)] if obl.get("needs_decision") else []))
     elif out["changed"]:
         text = f"Vendored {out['recipe']} ({out['sha256'][:12]})" + (f"; owner decision {out['decision_id']}" if out.get("decision_id") else "")
+        if obl.get("workstreams"):
+            text += "\n" + _obligations_text(obl)
     else:
         text = f"{out['recipe']} is already vendored"
     _warn(out, as_json)
@@ -1647,6 +1657,7 @@ def workstream_set(
     remove_path: Annotated[Optional[list[str]], typer.Option("--remove-path", help="KEY")] = None,
     remove: Annotated[bool, typer.Option("--remove", help="Remove the workstream from the configuration.")] = False,
     from_run: Annotated[Optional[str], typer.Option("--from-run", help="RUN: name the work that run belongs to; its earlier jobs join the new workstream.")] = None,
+    approved: Annotated[bool, typer.Option("--approved", help="The owner saw what a new recipe version changes for its records and accepts it.")] = False,
     as_json: JsonOpt = False,
 ) -> None:
     """Create or change a workstream with the owner's words; recorded, written to project.yaml and committed."""
@@ -1658,18 +1669,29 @@ def workstream_set(
     paths.update({k: None for k in remove_path or []})
     out = _call(as_json, lambda: _api().workstream_set(workstream, note, name=name, recipe=recipe, records_on=record or None,
                                                        records_off=no_record or None, bind=binds or None, paths=paths or None,
-                                                       remove=remove, from_run=from_run))
-    _done(out, as_json, _workstreams_text(out))
+                                                       remove=remove, from_run=from_run, approved=approved))
+    _done(out, as_json, _adoption_or(out))
 
 
 @workstream_app.command("confirm")
 def workstream_confirm(
     note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
+    approved: Annotated[bool, typer.Option("--approved", help="The owner saw what a new recipe version changes for its records and accepts it.")] = False,
     as_json: JsonOpt = False,
 ) -> None:
     """Record project.yaml's workstreams, edited by hand, as the owner's decision."""
-    out = _call(as_json, lambda: _api().workstream_confirm(note))
-    _done(out, as_json, _workstreams_text(out))
+    out = _call(as_json, lambda: _api().workstream_confirm(note, approved=approved))
+    _done(out, as_json, _adoption_or(out))
+
+
+def _adoption_or(out: dict) -> str:
+    """A body of work's change, or, when it would adopt a version that changes its records, the report and what to do."""
+    if out.get("needs_owner"):
+        return f"{out['message']}\n{_obligations_text(out['obligations'])}"
+    text = _workstreams_text(out)
+    if out.get("obligations", {}).get("needs_decision"):
+        text += "\nAdopted: " + ", ".join(f"{w.get('name') or w['workstream']} now follows {w['to']}" for w in out["obligations"]["workstreams"])
+    return text
 
 
 @app.command()

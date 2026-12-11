@@ -702,13 +702,25 @@ def vendor(project: Project, src: str | Path, *, decision: dict[str, Any] | None
                           "an engineered program is vendored only once it is built and passes its examples")
     steps = versions.step_signatures(loaded)
     flags = signature_flags(lock, loaded.recipe.id, loaded.recipe.version, steps) + program_flags(lock, loaded)
-    if flags and decision is None:
-        why = ("it brings programs that run on this machine" if all(f["code"] == "program" for f in flags)
-               else "it changes step ids this project has used" if not any(f["code"] == "program" for f in flags)
-               else "it changes step ids this project has used and brings programs that run on this machine")
+    from . import obligations
+
+    obl = obligations.report(project, loaded)  # what it changes for the bodies of work that take it by itself (§14.4)
+    for item in obl["workstreams"]:
+        moved = obligations.bundle_moves(project, item)
+        if moved:
+            raise EngineError("vendor.bundle_moved", f"{ref} would move {', '.join(moved)}, a set of files {item.get('name') or 'unnamed work'} "
+                              "keeps, to another folder; a bundle stays in its folder. Pin that body of work to its version first "
+                              f"(`workstream set {item['workstream']} --recipe {item['from']}`), or keep the folder through its paths")
+    if (flags or obl["needs_decision"]) and decision is None:
+        why = [w for w, on in (("it brings programs that run on this machine", any(f["code"] == "program" for f in flags)),
+                               ("it changes step ids this project has used", any(f["code"] != "program" for f in flags)),
+                               ("it changes records bodies of work rely on", obl["needs_decision"])) if on]
         return {"recipe": ref, "sha256": loaded.sha256, "changed": False, "flags": flags, "needs_owner": True,
-                "message": f"vendoring {ref}: {why}; it needs the owner's decision: "
-                           "repeat with --approved --note \"<the owner's words>\""}
+                "obligations": obl,
+                "message": f"vendoring {ref}: {' and '.join(why)}; it needs the owner's decision: "
+                           "repeat with --approved --note \"<the owner's words>\""
+                           + ("; or first pin the bodies of work that should stay on their version (`workstream set <id> --recipe "
+                              "<id@version>`)" if obl["needs_decision"] else "")}
     tmp = project.recipes_dir / f".vendor-{ref}"
     if tmp.exists():
         shutil.rmtree(tmp)
@@ -724,12 +736,16 @@ def vendor(project: Project, src: str | Path, *, decision: dict[str, Any] | None
     }
     if loaded.programs:  # only a recipe with programs carries the key (criterion 11)
         lock["recipes"][ref]["programs"] = {tid: t.sha256 for tid, t in sorted(loaded.programs.items())}
-    if flags and decision is not None:
-        lock["recipes"][ref]["decision"] = {**decision, "flags": flags}
+    if (flags or obl["needs_decision"]) and decision is not None:
+        lock["recipes"][ref]["decision"] = {**decision, "flags": flags,
+                                            **({"adopted_by": [w["workstream"] for w in obl["workstreams"] if w["needs_decision"]]}
+                                               if obl["needs_decision"] else {})}
     if loaded.recipe.capabilities_vocab not in lock.setdefault("vocab", []):
         lock["vocab"].append(loaded.recipe.capabilities_vocab)
     write_lock(project, lock)
     out: dict[str, Any] = {"recipe": ref, "sha256": loaded.sha256, "changed": True, "flags": flags, "needs_owner": False}
+    if obl["workstreams"]:
+        out["obligations"] = obl
     no_instance = [f"{w.where}: [{w.code}] {w.message}" for w in loaded.warnings if w.code == "schema.no_instance"]  # warn, never refuse (§5.3; Decision 0190)
     if no_instance:
         out["warnings"] = no_instance

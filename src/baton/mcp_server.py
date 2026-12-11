@@ -539,18 +539,20 @@ def build_server(project: str | Path | None = None, director: str | None = None)
     def workstream_set(workstream: str, note: str, name: str | None = None, recipe: str | None = None,
                        records_on: list[str] | None = None, records_off: list[str] | None = None,
                        bind: dict[str, dict[str, Any] | None] | None = None, paths: dict[str, str | None] | None = None,
-                       remove: bool = False, from_run: str | None = None) -> dict[str, Any]:
+                       remove: bool = False, from_run: str | None = None, approved: bool = False) -> dict[str, Any]:
         """Create or change one workstream (note = the owner's words, after confirming the change back to them). bind {role:
         {documents: [paths]} | {from: "<workstream>.<role>"} | null}; paths {key: value | null}. Applies from its next job.
-        from_run names the work a run belongs to (its earlier jobs join the new workstream)."""
+        from_run names the work a run belongs to (its earlier jobs join the new workstream). A new recipe version that
+        changes its records returns needs_owner with the obligations report: show it, then repeat with approved=true."""
         return t.call(lambda api: api.workstream_set(workstream, note, name=name, recipe=recipe, records_on=records_on,
                                                      records_off=records_off, bind=bind, paths=paths, remove=remove,
-                                                     from_run=from_run))
+                                                     from_run=from_run, approved=approved))
 
     @tool
-    def workstream_confirm(note: str) -> dict[str, Any]:
-        """Record project.yaml's workstreams, edited by hand, as the owner's decision (note = their words)."""
-        return t.call(lambda api: api.workstream_confirm(note))
+    def workstream_confirm(note: str, approved: bool = False) -> dict[str, Any]:
+        """Record project.yaml's workstreams, edited by hand, as the owner's decision (note = their words). A hand edit
+        that adopts a recipe version changing their records returns needs_owner with the report, as workstream_set does."""
+        return t.call(lambda api: api.workstream_confirm(note, approved=approved))
 
     @tool
     def permission(action: str, detail: str | None = None, approved: bool = False, note: str | None = None) -> dict[str, Any]:

@@ -36,6 +36,20 @@ A published version is never edited in place; a change is a new version. When a 
 baton vendor path/to/recipe --approved --note "the owner's words"
 ```
 
+### What a new version changes for your bodies of work {#version-obligations}
+
+A body of work that names its process without a version (`recipe: software`) follows the newest vendored one, and so does unnamed work. So vendoring a new version can change what those bodies of work keep and hand on. Before it does, Baton compares the new version with the one they follow, record by record: a record renamed or kept somewhere else, a changed format, a check removed, a record dropped or newly required, and anything a body of work reads in a format the new version doesn't read. For each, it names the other bodies of work that read the record and any job still writing it on the old version.
+
+When any of that changes, `vendor` exits 4 with the report and vendors nothing. See it first with:
+
+```baton
+baton obligations --source path/to/recipe
+```
+
+Then either approve it (`baton vendor path/to/recipe --approved --note "the owner's words"`), or first pin the bodies of work that should stay where they are (`baton workstream set <id> --recipe <recipe>@<version> --note "..."`), so the new version doesn't reach them. Approving records the adoption for each body of work, and renames its own settings for any renamed record in the same commit. Other bodies of work that read a renamed record keep reading it under its old name.
+
+A body of work pinned to a version moves with `baton workstream set <id> --recipe <recipe>@<new version>`. When that changes its records, the command exits 4 with the same report and changes nothing; repeat it with `--approved` once the owner agrees. Jobs already started keep their version. A version that would move a set of files kept together to another folder is refused; keep the folder through the body of work's `paths`.
+
 ## Retiring a recipe {#retiring}
 
 When one recipe replaces another, the old one says so in a new version of its own:

@@ -993,7 +993,7 @@ Explained in the manual: [Recipes, vendoring and trust](admin.recipes-and-vendor
 | Argument or option | What it does |
 |---|---|
 | `recipe_dir <path>` | Recipe package directory, or the id of a recipe shipped with Baton (needs --note). |
-| `--approved` | The owner approved the flagged step-id changes and programs. |
+| `--approved` | The owner approved the flagged step-id changes, programs and changes to records bodies of work rely on. |
 | `--note <str>` | With --approved, or a shipped recipe's id: the owner's words, recorded verbatim. |
 | `--json` | Machine-readable output. |
 
@@ -1263,6 +1263,7 @@ Explained in the manual: [Project settings](admin.project-settings#here-now).
 | Argument or option | What it does |
 |---|---|
 | `--note <str>` | The owner's words, recorded verbatim. |
+| `--approved` | The owner saw what a new recipe version changes for its records and accepts it. |
 | `--json` | Machine-readable output. |
 
 ### baton workstream set {#baton-workstream-set}
@@ -1286,6 +1287,7 @@ Explained in the manual: [Project settings](admin.project-settings#here-now).
 | `--remove-path <str>` | KEY |
 | `--remove` | Remove the workstream from the configuration. |
 | `--from-run <str>` | RUN: name the work that run belongs to; its earlier jobs join the new workstream. |
+| `--approved` | The owner saw what a new recipe version changes for its records and accepts it. |
 | `--json` | Machine-readable output. |
 
 ## baton workstreams {#baton-workstreams}
