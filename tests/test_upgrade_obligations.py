@@ -485,3 +485,44 @@ def test_a_version_that_would_move_a_bundle_is_refused(tmp_path):
     with pytest.raises(EngineError) as e:
         api.workstream_set("writing", NOTE, recipe="book@2", approved=True)
     assert e.value.code == "workstream.bundle_moved"
+
+
+# ---------------------------------------------------------------------------
+# Slice 4: an older format cannot overwrite a newer one (criterion 4; Q6, U5)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.slow
+def test_an_old_job_cannot_publish_an_older_format_over_a_newer_one_without_the_owner(tmp_path):
+    """Q6, U5: a job still on version 1 that would replace the format-2 record fails the implicit record_format gate and
+    escalates, its result kept and nothing published; the owner's waiver lets it go on to its own checks."""
+    from projectkit import packet_dir, write_result
+
+    api, root = _api(tmp_path)
+    api.vendor(str(_keeper(tmp_path / "v1")))
+    api.workstream_set("notes", NOTE, name="the notes", recipe="keeper@1")
+    first = api.start(None, {"title": "First"}, workstream="notes")["run_id"]
+    _publish(api, root, first, "# Notes v1\n")
+    old = api.start(None, {"title": "Old"}, workstream="notes")["run_id"]  # stays on version 1
+    n = api.dispatch(old, "draft", "owner")["attempt"]
+
+    api.vendor(str(_keeper(tmp_path / "v2", version=2, fmt=2, reads=[1, 2])))
+    api.workstream_set("notes", NOTE, recipe="keeper@2", approved=True)
+    new = api.start(None, {"title": "New"}, workstream="notes")["run_id"]
+    _publish(api, root, new, "# Notes in format 2\n")
+    assert [d.get("format") for d in api.documents()["documents"]] == [2]
+
+    pdir = packet_dir(root, old, "draft", n)
+    (pdir.parent / "result" / "artifacts").mkdir(parents=True, exist_ok=True)
+    (pdir.parent / "result" / "artifacts" / "doc.md").write_text("# Old notes\n", encoding="utf-8")
+    write_result(pdir, {}, artifacts=[{"name": "doc", "path": "artifacts/doc.md"}])
+    out = api.submit(old, "draft")
+    assert out["outcome"] == "escalated" and "record_format" in " ".join(out.get("reasons") or [])
+    events = list(api.project.store.run(old).events())
+    (older,) = [e.data for e in events if e.type == "record_format_older"]
+    assert older == {"role": "notes", "run_format": 1, "latest_format": 2, "latest_version": 2}
+    assert (root / "docs" / "notes.md").read_text(encoding="utf-8") == "# Notes in format 2\n"  # nothing published
+
+    waived = api.waive(old, "draft", "record_format", "Keep the old notes anyway.")
+    assert waived["outcome"] != "escalated"
+    assert any(e.type == "gate_waived" and e.data.get("gate") == "record_format" for e in api.project.store.run(old).events())

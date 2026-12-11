@@ -44,7 +44,7 @@ from .models import ReviewGate, SchemaGate, Step
 REVIEW_MARK = "~review"
 FINDINGS_REF = "baton:findings"
 #: Gate names that are not declared gates (§9.3).
-IMPLICIT_WAIVABLE = ("independence", "protected")
+IMPLICIT_WAIVABLE = ("independence", "protected", "record_format")
 WORKER_DISPOSITIONS = ("fixed", "rejected")
 DISPOSITIONS = ("fixed", "rejected", "accepted-risk")
 #: Declared gate types a waiver may cover; human gates are decided, schema failures are rejections.
@@ -359,7 +359,8 @@ def repo_head(root: Path) -> str | None:
 
 
 def resolve_gate(step: Step, spec: str) -> int | str:
-    """A gate named by index, by type when the step declares exactly one of it, or ``independence`` / ``protected``."""
+    """A gate named by index, by type when the step declares exactly one of it, or ``independence`` / ``protected`` /
+    ``record_format`` (the implicit gate that holds an older format back, §9.1; Decision 0214 U5)."""
     from .packet import EngineError
 
     s = str(spec).strip()

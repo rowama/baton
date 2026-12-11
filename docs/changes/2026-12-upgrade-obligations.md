@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0213", "0214", "0204", "0205", "0206", "0207", "0208", "0212"]
 touches: [design/versioning.md, design/recipes.md, design/runtime.md, design/persistence.md, design/gates-and-reviews.md, design/director-interface.md]
-manual: [admin/recipes-and-vendoring.md, admin/director-commands.md, reference/commands.md, context.yaml, anchors.yaml]
+manual: [admin/recipes-and-vendoring.md, admin/director-commands.md, reference/commands.md, context.yaml, anchors.yaml, user/new-versions-of-a-process.md]
 ---
 
 # Before a workstream adopts a new recipe version, Baton shows what changes for the records it keeps, supplies and reads, and for the workstreams that rely on them
@@ -223,3 +223,9 @@ Request and Design approved by the owner on 2026-12-10, with U1 to U6 accepted a
 - **Tests:** `tests/test_upgrade_obligations.py`: vendoring a version that changes a record waits, then the approval vendors it with `adopting`, `recipe_adopted` and `adopted_by`, and a later compatible version vendors without a stop (slow); a rename rewrites the adopting workstream's own binding within the vendoring decision and leaves another's alone (slow); pinning first keeps vendoring quiet, `workstream set --recipe` stops and then records the adoption, and a hand edit going back waits the same way (slow); a version that would move a bundle is refused at vendoring and at `workstream set` (slow).
 - **Departure:** refusing a version that moves an established bundle is a rule the Design did not state: it said a bundle layout change or move needs a decision. Adopting it would establish a new bundle at the new folder and leave the old one's history behind, so it is refused until moving a bundle is supported (2026-12-bundle-breakout). Raised with the owner at the end of the slice.
 - **Docs:** §14.2 (vendoring compares obligations; adoption is a decision), §8.2 (`recipe_adopted`, `adopting`), §13.1 (exit 4 for `vendor` and `workstream set`; `approved`). **Manual:** `admin/recipes-and-vendoring.md` "What a new version changes for your bodies of work"; `admin/director-commands.md` (`workstream confirm`); `reference/commands.md` regenerated; `anchors.yaml`.
+
+### Slice 4: an older format cannot overwrite, and the Director
+
+- **Summary:** the implicit `record_format` gate (`engine._record_format_gate`, run after the `bundle` gate through `_after_record_format`): a top-level step producing a standing record or bundle whose latest accepted version is in a newer format than the run's recipe gives it records `record_format_older` and escalates (`record_format_older`) with nothing published; a record declared `unchanged` is not checked. `record_format` is waivable (`reviews.IMPLICIT_WAIVABLE`); the waiver goes on to the declared gates. `record_format_older` is an event type. The director skill and §13.3 gain "New versions of a process": showing `obligations` before vendoring or moving a body of work, the `needs_owner` round trip and pinning first, format changes and a domain review offered, old writers, readers that misread, updating a binding after a rename, the `record_format` escalation, and a refused bundle move.
+- **Tests:** `tests/test_upgrade_obligations.py`: a job still on version 1 fails the gate against the format-2 record and escalates with nothing published, then the owner's waiver lets it go on (slow). The skill's calls are checked by the director surface test.
+- **Docs:** §9.1 (the `record_format` gate), §8.2 (`record_format_older`), §8.9 (an older format cannot overwrite a newer one), §10.4, §13.3. **Manual:** `user/new-versions-of-a-process.md` (new), `anchors.yaml`.

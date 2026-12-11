@@ -1015,7 +1015,66 @@ def _after_protected(ctx: RunContext, step: Step, step_path: str, n: int) -> Out
     held = _bundle_gate(ctx, step_path, n)
     if held is not None:
         return held
+    return _after_record_format(ctx, step, step_path, n)
+
+
+def _after_record_format(ctx: RunContext, step: Step, step_path: str, n: int) -> Outcome:
+    """The implicit ``record_format`` gate, then the declared gates."""
+    held = _record_format_gate(ctx, step_path, n)
+    if held is not None:
+        return held
     return _run_gates(ctx, step, step_path, n, 0)
+
+
+def _record_format_gate(ctx: RunContext, step_path: str, n: int) -> Outcome | None:
+    """The implicit ``record_format`` gate (§9.1; Decision 0213 Q6, 0214 U5): a run on an older version of its recipe
+    cannot publish a standing record or bundle whose latest accepted version is in a newer format. The step escalates
+    with its result kept; the owner abandons the run or waives the gate with their words, which publishes it."""
+    from . import bundles, documents
+    from .handoff import _declared, _step_of, role_target
+
+    if "/" in step_path:  # records come from top-level steps (§5.1)
+        return None
+    r = ctx.recipe.recipe
+    produced = [o for o in r.standing_outputs() if _step_of(o) == step_path]
+    if not produced:
+        return None
+    events = ctx.log.events()
+    if any(e.type == "gate_waived" and e.step_path == step_path and e.data.get("gate") == "record_format"
+           and e.data.get("attempt") == n for e in events):
+        return None
+    unchanged = {u.get("role") for u in _declared(ctx, events, step_path, n)}
+    docs, reg = None, None
+    reasons, hits = [], []
+    for o in produced:
+        if o.role in unchanged:
+            continue
+        rel = role_target(ctx, o)
+        if rel is None:
+            continue
+        if o.bundle:
+            reg = bundles.register(ctx.store) if reg is None else reg
+            b = bundles.by_path(reg, rel)
+            latest = ((b.accepted or {}).get("format") or 1) if b is not None and b.accepted else None
+            version = len(b.versions) if b is not None else None
+        else:
+            docs = documents.collect(ctx.store) if docs is None else docs
+            doc = docs.get(rel)
+            latest = (doc.latest.format or 1) if doc is not None else None
+            version = len(doc.versions) if doc is not None else None
+        if latest is not None and o.format_version < latest:
+            hits.append({"role": o.role, "run_format": o.format_version, "latest_format": latest, "latest_version": version})
+            reasons.append(f"{step_path} would replace {o.role} ({rel}, version {version}, format {latest}) with format "
+                           f"{o.format_version}: this run started on {r.ref}, an older version of its process; the owner "
+                           "abandons the run, or waives the record_format gate to publish it anyway")
+    if not hits:
+        return None
+    base = {"gate": "record_format", "type": "record_format", "implicit": True}
+    for h in hits:
+        ctx.log.append("record_format_older", step_path=step_path, attempt=n, data=h)
+    ctx.log.append("gate_failed", step_path=step_path, attempt=n, data={**base, "records": [h["role"] for h in hits], "reasons": reasons})
+    ctx.log.append("step_escalated", step_path=step_path, attempt=n, data={"reason": "record_format_older", "reasons": reasons})
+    return Outcome(step_path, n, "escalated", reasons)
 
 
 def revoked_return(ctx: RunContext, step_path: str, n: int) -> dict[str, Any] | None:
@@ -2452,6 +2511,8 @@ def waive(ctx: RunContext, step_path: str, gate: str, reason: str, *, actor: str
         failed = [e for e in record.attempt_events(step_path, st.attempt) if e.type == "gate_failed" and not e.data.get("advisory")]
         if esc is not None and esc.data.get("reason") in ("attempts_exhausted", "repeated_failure") and failed and failed[-1].data.get("gate") == g:
             held = "escalated"
+        elif esc is not None and esc.data.get("reason") == "record_format_older" and g == "record_format":
+            held = "escalated"
     elif g != "independence" and st.state == "passed" and groups.is_judge(loc):
         cond = groups.View(ctx.recipe, log.events(), rs, log.cas).condition(step_path) or {}
         lim = None
@@ -2480,6 +2541,8 @@ def waive(ctx: RunContext, step_path: str, gate: str, reason: str, *, actor: str
         log.append("verification_started", step_path=step_path, attempt=n, data={"after_waiver": decision_id})
         if g == "protected":
             return _after_protected(ctx, step, step_path, n)
+        if g == "record_format":
+            return _after_record_format(ctx, step, step_path, n)
         assert isinstance(g, int)
         return _run_gates(ctx, step, step_path, n, g + 1)
     if held == "judge":
