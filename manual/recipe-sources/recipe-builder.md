@@ -44,7 +44,7 @@ After checking whether a process you already have covers the work, recipe builde
 
 You choose; your first answer settles it. On a quick run, it adopts one of the guides that come with Baton, adapts one to your kind of work, or writes a new one, and shows it to you: **Use this guide?** The guide is kept in your project's `guides/` folder, and your assistant then offers the quick run that uses it. If one of Baton's guides already fits as it is, your assistant can copy it for you without recipe builder at all (`baton guides copy`).
 
-A project that is still using an earlier version of recipe builder keeps it, and asks its questions as before. Version 15 also asked, beside the first approval, whether the work is used once, feeds other work or carries on; later versions design the records instead. Versions before 17 do not design sets of files kept together.
+A project that is still using an earlier version of recipe builder keeps it, and asks its questions as before. Version 15 also asked, beside the first approval, whether the work is used once, feeds other work or carries on; later versions design the records instead. Versions before 17 do not design sets of files kept together. Versions before 18 do not keep track of renamed records or of a record whose meaning changed.
 
 ## Work that carries on, and records it can keep {#continuity}
 
@@ -59,6 +59,8 @@ For each record, the design also says, in plain words, which part of the work ke
 Some records are a whole set of files approved together rather than one document: a manuscript's chapters, an app's source, a folder of drawings. The design marks such a record as a set kept together (see [sets of files kept together](admin.recipes-and-vendoring#bundles)): one job at a time writes it, each approved version is the whole folder at once, and other work reads an approved version, or one named file of it, while the next is written. A single document is never made one.
 
 The process it builds does what the design says, and Baton checks that it does: each job updates each record it keeps, or says why it left it alone, and work that doesn't keep a record skips what is done only for it. The walkthrough tells you which records the process can keep, which are kept unless you say otherwise and why, and what each job leaves for the next.
+
+When recipe builder revises a process you already use, it keeps each record's name and meaning unless there is a reason to change them, and the design says which it renamed or changed, and why. A renamed record keeps its history, and other work that reads it carries on; a record whose meaning changed is marked, so that each body of work that keeps it decides before moving to the new version (see [what a new version changes for your bodies of work](admin.recipes-and-vendoring#version-obligations)).
 
 When you split a large idea into separate processes, the plan it keeps names each thing one part hands to another, so when you later build the other part, the two connect without you having to link them.
 

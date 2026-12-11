@@ -45,8 +45,9 @@ names.
 | 36 | No standing record's only producer is a stage that does not run in every job that keeps it, unless `skippable_reason` says why that is acceptable | high |
 | 37 | A record's own truth check checks only that record: no gate kept for a record also checks shared work, and no check the rest of the work needs is folded into a record's gate | high |
 | 38 | A record that is a set of files approved together is a bundle (`bundle: true`) produced by a stage that works in the project's files, standing and `serialize`; a single document is not made a bundle; no other record lives inside a bundle; a read of one file of another process's bundle names that `file` | high |
+| 39 | When the process revises an existing one, each of its records keeps its role and format unless the design says why: a renamed record lists its earlier names (`renamed_from`), and a raised format (one more than before) has a `format_reason` saying what an old reader would misread; a format is not raised for a change that cannot be misread | high |
 
-Judge 32 to 38 against pattern 11. Whether a body of work keeps an optional record is not the
+Judge 32 to 39 against pattern 11. Whether a body of work keeps an optional record is not the
 design's to decide: do not report a record for being optional, only for a default or a reason that
 does not hold.
 

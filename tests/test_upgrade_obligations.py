@@ -526,3 +526,58 @@ def test_an_old_job_cannot_publish_an_older_format_over_a_newer_one_without_the_
     waived = api.waive(old, "draft", "record_format", "Keep the old notes anyway.")
     assert waived["outcome"] != "escalated"
     assert any(e.type == "gate_waived" and e.data.get("gate") == "record_format" for e in api.project.store.run(old).events())
+
+
+# ---------------------------------------------------------------------------
+# Slice 5: recipe-builder@18 designs renames and format changes (criterion 6; U6)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.not_slow("schema checks in process")
+def test_the_builder_designs_a_rename_and_a_raised_format_with_its_reason():
+    import json
+
+    from test_bundles import BUILDER, MS, OUTLINE, _handoff_valid
+
+    moved = {**MS, "renamed_from": ["book"], "format": 2, "format_reason": "Chapters are now numbered from the prologue"}
+    assert _handoff_valid([moved], [{**OUTLINE, "formats": [1, 2]}])
+    assert not _handoff_valid([{k: v for k, v in moved.items() if k != "format_reason"}])  # a raised format says why
+    assert _handoff_valid([{**MS, "format": 1}])  # format 1 needs no reason
+    assert not _handoff_valid([{**MS, "renamed_from": ["Book"]}]) and not _handoff_valid([{**MS, "format": 0}])
+    ledger = json.loads((BUILDER / "schemas" / "ledger_file.json").read_text(encoding="utf-8"))
+    design = json.loads((BUILDER / "schemas" / "design_out.json").read_text(encoding="utf-8"))
+    assert ledger["properties"]["handoff"] == design["properties"]["handoff"]
+    for rel, phrase in (("prompts/design.md", "`renamed_from`"), ("prompts/generate.md", "`renamed_from`"),
+                        ("static/patterns.md", "Changing a record in a new version"), ("static/readiness.md", "| 39 |")):
+        assert phrase in (BUILDER / rel).read_text(encoding="utf-8"), rel
+    from baton.recipe import load_recipe
+
+    recipe = load_recipe(BUILDER).recipe
+    (design_step,) = [s for g in recipe.steps for s in getattr(g, "steps", None) or [g] if s.id == "design"]
+    assert any(i.name == "recipes" and i.from_ == "catalog.summaries" for i in design_step.inputs)
+
+
+@pytest.mark.not_slow("reads a generated package in process")
+def test_the_package_check_holds_renames_and_formats_to_the_design(tmp_path):
+    from test_bundles import MS, OUTLINE, _generated
+
+    from baton.recipe_check import package_handoff_problems
+
+    def problems(pkg: Path, records=(MS,), reads=()) -> list[str]:
+        raw = {"handoff": {"records": list(records), "reads": list(reads), "adoption": {"needs": "none", "reason": "r"}}}
+        return package_handoff_problems(raw, pkg, require=True)
+
+    moved = {**MS, "renamed_from": ["book"], "format": 2, "format_reason": "r"}
+    ok = _generated(tmp_path / "ok", out={"renamed_from": ["book"], "format": 2}, inp={"renamed_from": ["book"], "formats": [1, 2]})
+    assert problems(ok, records=[moved]) == []
+    got = problems(_generated(tmp_path / "nr", out={"format": 2}, inp={"formats": [2]}), records=[moved])
+    assert sum("(set `renamed_from`)" in p for p in got) == 2, got  # both entries
+    got = problems(_generated(tmp_path / "nf", out={"renamed_from": ["book"]}, inp={"renamed_from": ["book"]}), records=[moved])
+    assert any("is format 1 in the recipe, 2 in the design" in p for p in got), got
+    got = problems(_generated(tmp_path / "nrd", out={"renamed_from": ["book"], "format": 2}, inp={"renamed_from": ["book"]}), records=[moved])
+    assert any("must read format 2" in p for p in got), got
+    got = problems(_generated(tmp_path / "extra", out={"format": 2}, inp={"formats": [2]}))
+    assert any("is format 2 in the recipe, 1 in the design" in p for p in got), got  # no format the design lacks
+    rd = {"role": "outline", "description": "The outline", "required": False, "bundle": True, "file": "outline.md"}
+    got = problems(_generated(tmp_path / "rf", reads=[rd]), reads=[{**OUTLINE, "formats": [1, 2]}])
+    assert any("reads formats [1] in the recipe, [1, 2] in the design" in p for p in got), got

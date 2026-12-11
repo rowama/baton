@@ -618,6 +618,26 @@
               "bundle": {
                 "type": "boolean",
                 "description": "true: a folder of files accepted together as one record (a manuscript, an app's source), written by a stage that works in the project's files; it is standing and one job writes it at a time (serialize). Decision 0207"
+              },
+              "renamed_from": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "description": "When this process revises an existing one: the record's earlier names in it (the role it had there), so projects keep its history and bindings. Decision 0213"
+              },
+              "format": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "The version of what the record holds and means: 1 for a new record; when revising, the earlier version's format, raised by one when someone reading it the old way could misread it. Decision 0213"
+              },
+              "format_reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Why the format was raised: what someone reading it the old way would misread, in the owner's terms"
               }
             },
             "allOf": [
@@ -679,6 +699,23 @@
                     }
                   }
                 }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "format": {
+                      "minimum": 2
+                    }
+                  },
+                  "required": [
+                    "format"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "format_reason"
+                  ]
+                }
               }
             ]
           }
@@ -728,6 +765,16 @@
                 "minLength": 1,
                 "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
                 "description": "For a bundle: the one file of it the job reads, relative to the folder (e.g. outline.md); omitted, the whole folder"
+              },
+              "formats": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "type": "integer",
+                  "minimum": 1
+                },
+                "description": "The formats of the record this job can read; omitted, format 1 only. Decision 0214"
               }
             },
             "allOf": [

@@ -611,6 +611,7 @@ def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> 
         if not legacy:
             out += _optional_problems(where, r, o, "project_outputs")
         out += _bundle_record_problems(where, r, o, _input_entry(recipe, role), top.get(step_id) if step_id else None)
+        out += _format_record_problems(where, r, o, _input_entry(recipe, role))
         step = top.get(step_id) if step_id else None
         if isinstance(step, dict):
             level = (r.get("truth") or {}).get("level") if isinstance(r.get("truth"), dict) else None
@@ -644,6 +645,9 @@ def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> 
         elif isinstance(rd, dict) and not legacy:
             out += _optional_problems(f"handoff read {rd.get('role')}", rd, input_entries[rd.get("role")], "project_inputs")
             out += _bundle_read_problems(f"handoff read {rd.get('role')}", rd, input_entries[rd.get("role")])
+            want, have = sorted(rd.get("formats") or [1]), sorted(input_entries[rd.get("role")].get("formats") or [1])
+            if want != have:
+                out.append(f"handoff read {rd.get('role')}: reads formats {have} in the recipe, {want} in the design (set `formats`)")
     return out
 
 
@@ -672,6 +676,29 @@ def _bundle_record_problems(where: str, designed: dict[str, Any], declared: dict
         out.append(f"{where}: its producer, step {step.get('id')!r}, must work in the project's files (`workspace: write`)")
     if not _text(declared.get("path")):
         out.append(f"{where}: a bundle needs the folder it lives in (`path`, e.g. `{{{{ paths.<name> }}}}`)")
+    return out
+
+
+def _format_record_problems(where: str, designed: dict[str, Any], declared: dict[str, Any],
+                            read: dict[str, Any] | None) -> list[str]:
+    """A record's earlier names and format (recipe-builder@18; change 2026-12-upgrade-obligations, Decision 0213) are
+    the design's: `renamed_from` on its `project_outputs` entry and on its `project_inputs` entry, `format` on its
+    `project_outputs` entry (1 when unstated), and a standing record's own read takes that format."""
+    out: list[str] = []
+    want = sorted(designed.get("renamed_from") or [])
+    for entry, key in ((declared, "project_outputs"), (read, "project_inputs")):
+        if entry is None:
+            continue
+        have = entry.get("renamed_from") or []
+        have = sorted([have] if isinstance(have, str) else have)
+        if have != want:
+            out.append(f"{where}: its `{key}` entry was renamed from {have or 'nothing'} in the recipe, "
+                       f"{want or 'nothing'} in the design (set `renamed_from`)")
+    fmt, have_fmt = designed.get("format") or 1, declared.get("format") or 1
+    if fmt != have_fmt:
+        out.append(f"{where}: is format {have_fmt} in the recipe, {fmt} in the design (set `format` on its `project_outputs` entry)")
+    elif read is not None and fmt not in (read.get("formats") or [1]):
+        out.append(f"{where}: its `project_inputs` entry must read format {fmt} (`formats`), so each job reads what the last left")
     return out
 
 

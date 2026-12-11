@@ -199,6 +199,14 @@ the same files cannot be merged). No file inside it is a record of its own. Work
 reads one approved version as a copy, the whole folder or one named file, while the next version is
 written. Do not make a bundle of a single document.
 
+**Changing a record in a new version** (Decision 0213). Projects keep a process's records under
+their names, and other work reads them by name, so a new version of a process changes a record only
+for a reason. A renamed record lists its earlier names (`renamed_from`): its history and its readers
+carry on. A record's `format` is the version of what it holds and means; raise it by one only when
+someone reading it the old way could misread it, and say why. A reworded description or an added
+optional record changes nothing for a project; a rename, a raised format, a removed record or a
+weakened check is a decision each project makes when it adopts the new version.
+
 **Establishing a record.** A job that keeps a standing record, on a project that has none yet, first
 establishes it, in proportion to the job: a few lines for the smallest, fuller at the top. Baton's own
 adoption of an existing project lists missing records and accepts a file the owner points to as a

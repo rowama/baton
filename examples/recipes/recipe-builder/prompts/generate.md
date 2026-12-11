@@ -115,10 +115,15 @@ You work in the project; commit your work.
      with a `path` that is the folder (`{{ paths.<name> }}`, never the project's root and never a
      file), and `concurrency: serialize`. Publish no artifact and keep no other record inside that
      folder.
+   - A record with `renamed_from` says the same `renamed_from` on both its `project_outputs` and its
+     `project_inputs` entry; a record whose `format` is above 1 says that `format` on its
+     `project_outputs` entry, and its `project_inputs` entry reads it (`formats` with that format,
+     and the earlier ones the producing step can still read). Never rename a role or change a
+     format the design does not.
    - Each record the design `reads` from other work is a `project_inputs` role of that name
      (`required: false`), with `optional: true`, `default` and `default_reason` when the design
-     marks it optional, and `bundle: true` (with its `file`, when the design names one) for another
-     process's bundle.
+     marks it optional, `bundle: true` (with its `file`, when the design names one) for another
+     process's bundle, and the design's `formats` when it gives them.
    In the walkthrough, say which records the process can keep, which are kept unless the owner says
    otherwise and why, what each job leaves for the next, how it is kept true, and what happens when
    two jobs run at once, in the owner's words.

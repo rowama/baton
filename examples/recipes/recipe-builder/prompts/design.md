@@ -150,6 +150,17 @@ Return `handoff`, null when the answers find nothing:
   `from`, and whether it is `optional` (with a `default` and `default_reason`, as above). When it
   is another process's bundle, say `bundle: true`, and `file` when the job needs only one file of
   it (`outline.md`): the job then reads exactly that file of the version it was given.
+- When you revise or specialize a process that already exists (`profile.existing_recipe` or the base
+  recipe; its records are in `recipes`, with each one's `format` and earlier names), projects
+  already keep its records under their names, and other work may read them. Keep a record's role
+  unless the owner wants it renamed; a renamed record lists its earlier names in `renamed_from`, so
+  its history and the work that reads it carry on. Give each record a `format`, the version of what
+  it holds and means: the existing record's format when it still means the same, and one more, with
+  a `format_reason` in the owner's terms, when someone reading it the old way could misread it (a
+  field that changes meaning, a different unit, a section that now says something else). A new
+  record is format 1. A read says the `formats` it can read when that is more than format 1.
+  Renaming or raising a format asks every project that keeps the record to decide when it adopts
+  the new version: do it only for a reason, and say why in the design.
 - When any record is standing, `adoption`: whether a project that predates the process needs more
   than Baton's own adoption (`none`), such as mapping a known earlier process's files onto the
   records (`crosswalk`) or a first-contact stage of its own (`activity`), with a `reason`. An
@@ -160,7 +171,8 @@ they told you, or a concurrency that is not obvious (Decision 0195, item 4). Eve
 decide and say why; the owner reviews the records with the design.
 
 In the design document, give the records a section of their own, one line each: what it holds, why
-someone might want it, and whether it is kept by default. Then say in plain words how each kept
+someone might want it, and whether it is kept by default. Say there which records were renamed and
+which changed format, and why. Then say in plain words how each kept
 record stays true and what happens when two jobs run at once. Say that whoever uses the process
 chooses which optional records to keep, and can start keeping one later.
 
