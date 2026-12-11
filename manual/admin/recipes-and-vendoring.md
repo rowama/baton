@@ -220,6 +220,28 @@ project_outputs:
 
 `baton vendor` refuses a bundle that is not standing, has another `concurrency`, isn't written by a workspace step, or isn't read back as a bundle (`bundle: true` on its `project_inputs` role, with no `file`); `file:` on a role that isn't a bundle, or a `file:` path that leaves the bundle; and `many` on a bundle role.
 
+### Changing a record in a new version {#record-changes}
+
+Projects rely on the records a recipe keeps and hands on. When a new version of a recipe changes one, say so in the recipe, so Baton can show each project what changes for it:
+
+```yaml
+project_inputs:
+  - { role: journal, description: "The notes as they stand", renamed_from: notes, formats: [1, 2] }
+project_outputs:
+  - role: journal
+    description: "The notes as they stand"
+    from: steps.draft.artifacts.doc
+    standing: true
+    renamed_from: notes       # it used to be called notes
+    format: 2                 # what it holds means something different now
+```
+
+- **`renamed_from`** gives a record's earlier name (or a list of them). Projects keep their history and bindings: a run on the new version carries on from the last version kept under the old name, even if the record now lives somewhere else, and other work that reads it by the old name still gets it. Give it on both entries of a kept record.
+- **`format`** is a whole number, 1 when you don't give one. Raise it when someone reading the record the old way could misread the new one. A change every reader still understands, such as a new optional section, keeps the same number. Each accepted version of the record notes its format, and `baton documents` shows it.
+- **`formats`** on a role that reads a record lists the formats it can read. Without it, a role reads its own record's format, and any other role reads format 1. So when a producer raises a format, everything that hasn't said it reads the new one is pointed out.
+
+`baton vendor` refuses a `format` below 1, an empty `formats` or one below 1, a kept record whose role doesn't read its own format or whose two entries give different earlier names, and a role renamed from itself, from a role the recipe still has, or from a name another role also claims.
+
 ## Rating work on several axes {#axes}
 
 A recipe usually sizes work on one scale (`levels`, such as minor, standard and major). When concerns vary independently, for example how much is unknown and how much verification a change needs, a recipe can rate the work on a few **axes** instead, and each part or check applies by the axis it serves:

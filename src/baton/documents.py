@@ -42,6 +42,7 @@ class Version:
     ts: str
     order: tuple[str, str, int]  # (ts, log id, seq): a total order across logs
     media_type: str | None = None
+    format: int | None = None  # the record's format, when its recipe declares one (§5.1; Decision 0213 Q4)
 
 
 @dataclass
@@ -91,7 +92,8 @@ def collect(store: Store) -> dict[str, Document]:
                     src["decision_id"] = d["decision_id"]
                 if d.get("revision"):
                     src["revision"] = d["revision"]
-                found.setdefault(d["path"], []).append(Version(d["path"], d["sha256"], "deliverable", src, e.ts, (e.ts, rid, e.seq), mt))
+                found.setdefault(d["path"], []).append(Version(d["path"], d["sha256"], "deliverable", src, e.ts, (e.ts, rid, e.seq), mt,
+                                                               d.get("format")))
             elif e.type == "human_revision_ingested" and d.get("path") and d.get("sha256") and d.get("source") == "drift":
                 # The owner accepted their edit of a published file (§10.5): that edit is the accepted version now.
                 src = {"kind": "deliverable", "run": rid, "step": e.step_path, "artifact": d.get("artifact"),
@@ -127,6 +129,7 @@ def describe(doc: Document, root: Path) -> dict[str, Any]:
         "state": state,
         "accepted_at": v.ts,
         "source": dict(v.source),
+        **({"format": v.format} if v.format else {}),
     }
 
 
@@ -352,10 +355,44 @@ def standing_path(recipe: Any, out: Any, variables: dict[str, Any], root: Path) 
         return None
 
 
-def continuity_bindings(store: Store, recipe: Any, variables: dict[str, Any], owner_roles: set[str]) -> tuple[dict[str, Any], list[str]]:
+def previous_standing(store: Store, workstream: str, recipe_ref: str, names: dict[str, set[str]]) -> dict[str, str]:
+    """``role -> path`` of the latest standing document a workstream's runs on *another* version of the recipe published
+    for each role, under its current name or an earlier one (``names``: role -> its names, §5.1). Continuity falls back
+    to it when the new version keeps the record somewhere else, so an upgrade that moves or renames a record never
+    starts it over (Decision 0213, criterion 2)."""
+    from .workstreams import named_runs, of_run
+
+    rid_of = recipe_ref.split("@", 1)[0]
+    plog = store.project_log()
+    wnames = named_runs([e for e in plog.events() if e.type == "workstream_set"]) if plog.path.is_file() else {}
+    role_of = {n: role for role, ns in names.items() for n in ns}
+    best: dict[str, tuple[tuple[str, str, int], str]] = {}
+    for rid in store.run_ids():
+        try:
+            events = store.run(rid).events()
+        except StoreError:  # expected: an unreadable run log is reported by check's integrity pass
+            continue
+        if not events or events[0].type != "run_started":
+            continue
+        ref = str(events[0].data.get("recipe") or "")
+        if ref.split("@", 1)[0] != rid_of or ref == recipe_ref or of_run(events[0].data, rid, wnames)["id"] != workstream:
+            continue
+        for e in events:
+            d = e.data
+            role = role_of.get(d.get("role") or "")
+            if e.type == "artifact_published" and d.get("standing") and not d.get("kept") and d.get("path") and role:
+                key = (e.ts, rid, e.seq)
+                if role not in best or key > best[role][0]:
+                    best[role] = (key, d["path"])
+    return {role: path for role, (_, path) in best.items()}
+
+
+def continuity_bindings(store: Store, recipe: Any, variables: dict[str, Any], owner_roles: set[str],
+                        previous: dict[str, str] | None = None) -> tuple[dict[str, Any], list[str]]:
     """(standing role -> its document entry, standing roles to establish) for a continuing recipe's start (§8.6;
     Decision 0196, Q1): each standing role the owner is not binding at start is bound to its latest accepted version;
-    one with no document at its path is to be established by this run."""
+    one with no document at its path is to be established by this run, unless ``previous`` (``previous_standing``)
+    names where an earlier version of the recipe kept it: that version is bound, with ``moved_from``."""
     if not recipe.continuing:
         return {}, []
     docs = collect(store)
@@ -377,12 +414,16 @@ def continuity_bindings(store: Store, recipe: Any, variables: dict[str, Any], ow
                 bound_now[out.role] = {"bundle": bundle_binding(b)}
             continue
         doc = docs.get(rel) if rel is not None else None
+        moved_from = None
+        if doc is None and (previous or {}).get(out.role) not in (None, rel):
+            moved_from = previous[out.role]
+            doc = docs.get(moved_from)
         content = accepted_bytes(store, doc.latest) if doc is not None else None
         if doc is None or content is None:
             establish.append(out.role)
             continue
         info = describe(doc, store.root)
-        bound_now[out.role] = {"info": info, "content": content}
+        bound_now[out.role] = {"info": info, "content": content, **({"moved_from": moved_from} if moved_from else {})}
     return bound_now, establish
 
 
@@ -407,9 +448,10 @@ def record_continuity_binding(ctx: Any, role: Any, entry: dict[str, Any]) -> dic
     doc = {"path": info["path"], "sha256": sha, "accepted_sha256": info["accepted_sha256"], "version": info["version"],
            "kind": info["kind"], "source": src, "edited_since_accepted": False,
            **({"media_type": info["media_type"]} if info["media_type"] else {})}
+    moved = {"moved_from": entry["moved_from"]} if entry.get("moved_from") else {}  # kept elsewhere by an earlier version
     ctx.log.append("project_input_bound", actor="runtime", data={"role": role.role, "many": role.many, "documents": [doc],
-                                                                 "bound_by": "continuity"})
-    return {"role": role.role, "documents": [doc], "bound_by": "continuity"}
+                                                                 "bound_by": "continuity", **moved})
+    return {"role": role.role, "documents": [doc], "bound_by": "continuity", **moved}
 
 
 def record_workstream_binding(ctx: Any, role: Any, entries: list[dict[str, Any]], workstream: str,

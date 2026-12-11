@@ -102,6 +102,7 @@ def start(
     owner_roles: set[str] | frozenset[str] = frozenset(),
     workstream: tuple[str, dict[str, Any]] | None = None,
     standing: list[tuple[Any, list[dict[str, Any]], str | None]] | None = None,
+    aliases: Any = None,
 ) -> RunContext:
     """Validate run inputs, open a run pinned to this recipe, and ready its first steps.
 
@@ -114,7 +115,8 @@ def start(
     plus the optional ones the workstream selected (§8.6; Decisions 0205, 0208). ``project`` is then already overlaid
     with the workstream's paths. ``standing``: the workstream's own ``bind`` entries, checked or resolved by the caller,
     as ``(role, documents, from)``, bound here (``bound_by: workstream``, with ``from: <workstream>.<role>`` for a
-    binding to another workstream's record).
+    binding to another workstream's record). ``aliases``: the recipe's role renames (``renames.Aliases``), so a standing
+    record an earlier version kept under another name or path carries on (Decision 0213 Q5).
 
     A continuing recipe's standing roles are bound here, without asking, to their latest accepted version
     (``bound_by: continuity``); those with no record are ``roles_to_establish``. A recipe that is continuing or uses
@@ -159,7 +161,11 @@ def start(
         data["records_active"] = sorted(active)
         r = r.with_records(active)
     pre_bound = set(owner_roles) | {role.role for role, _, _ in standing or []}
-    auto, establish = documents.continuity_bindings(store, r, project or {}, pre_bound)
+    previous = None
+    if r.continuing and aliases is not None:
+        names = {o.role: aliases.names_of(o.role) for o in r.standing_outputs() if not o.bundle}
+        previous = documents.previous_standing(store, data["workstream"]["id"], r.ref, names)
+    auto, establish = documents.continuity_bindings(store, r, project or {}, pre_bound, previous)
     if r.continuing or uses_when_unbound(r):
         data["roles_unbound"] = sorted({p.role for p in r.project_inputs} - pre_bound - set(auto))
     if r.continuing:
@@ -2610,8 +2616,12 @@ def _decide_bundle_edited(ctx: RunContext, ref: str, decision: str, note: str, a
     head = bundles.head(root)
     tree = bundles.tree_at(root, head, b.path)
     version = len(b.versions) + 1
+    from .handoff import format_of
+
+    out_role = next((o for o in ctx.recipe.recipe.project_outputs if o.role == b.role), None)
     log.append("bundle_accepted", data={"bundle": b.id, "role": b.role, "path": b.path, "version": version, "tree": tree, "commit": head,
-                                        "base_tree": b.accepted["tree"], "source": "owner", "decision_id": decision_id})
+                                        "base_tree": b.accepted["tree"], "source": "owner", "decision_id": decision_id,
+                                        **format_of(out_role)})
     bundles.write_ref(root, bundles.ref_name(b.id, version), head)
     return Outcome(ref, None, "recorded", [f"accepted as version {version}: {', '.join(edited)}"], refresh(ctx), _completed(ctx))
 
@@ -3652,6 +3662,7 @@ class Api:
             self.project.store, loaded, inputs, title=title, run_id=run_id, project=variables,
             actor=self.director.actor, work_item=work_item, owner_roles={r.role for r, _ in checked},
             workstream=(workstream, entry) if workstream is not None and entry is not None else None, standing=standing,
+            aliases=self.project.role_aliases(loaded.recipe.id),
         )
         leases = self._leases(ctx)
         leases.ensure()
@@ -3688,7 +3699,7 @@ class Api:
         accepted version that workstream's runs handed on, unless the owner binds the role with ``--bind``. A role whose
         producer has handed nothing on yet is left unbound, and ``status`` names the producer."""
         from . import documents
-        from .handoff import published_by_workstream
+        from .handoff import latest_of, published_by_workstream
 
         wanted = [(role, b["from"]) for role, b in (entry.get("bind") or {}).items() if "from" in b and role not in (bind or {})]
         if not wanted:
@@ -3698,7 +3709,7 @@ class Api:
         out = []
         for role, src in wanted:
             wid, _, out_role = src.partition(".")
-            lt = latest.get((wid, out_role))
+            lt = latest_of(latest, wid, self._output_names(wid, out_role, src)[1])
             r = loaded.recipe.role(role)
             if lt and lt.get("bundle") and r is not None and r.bundle:  # that workstream's bundle at its latest version (§8.6)
                 from . import bundles
@@ -3714,6 +3725,17 @@ class Api:
                 continue
             out.append((r, [{"info": documents.describe(doc, self.project.root), "content": content}], src))
         return out
+
+    def _output_names(self, wid: str, out_role: str, where: str) -> tuple[str, set[str]]:
+        """The names a workstream's output role was published under: its current name, through the producer recipe's
+        renames, and every earlier one (§5.1; Decision 0213 Q5): ``(current name, names)``. ``role.ambiguous_rename``
+        when it cannot be told."""
+        entry = self.project.workstream_state().in_force.get(wid)
+        if entry is None:
+            return out_role, {out_role}
+        aliases = self.project.role_aliases(entry["recipe"].split("@", 1)[0])
+        cur = aliases.require(out_role, where)
+        return cur, aliases.names_of(cur)
 
     def _workstream_entry(self, workstream: str, recipe: str | None) -> dict[str, Any]:
         """The named workstream in force (the recorded one, never an unconfirmed hand edit), or ``EngineError``."""
@@ -3866,8 +3888,22 @@ class Api:
             raise EngineError(code, mine[0].removesuffix(f" ({code})") + "; give it a directory of its own (`workstream set --path`)")
 
     def bind(self, run_id: str, role: str, paths: list[str], note: str) -> dict[str, Any]:
-        """Bind a role of the run's recipe to project documents (owner-approved, their words in ``note``)."""
-        return self._mutate(run_id, lambda ctx: bind(ctx, role, paths, note, recorded_by=self.director.actor))
+        """Bind a role of the run's recipe to project documents (owner-approved, their words in ``note``). A role's
+        earlier name binds the role it became (§5.1; Decision 0213 Q5), and the result says so (``was``)."""
+        was = None
+        try:
+            ref = str(self.project.store.run(run_id).first_data().get("recipe") or "")
+            known = self.project.recipe(ref).recipe.role(role) is not None
+        except (EngineError, StoreError):  # expected: the run's own check below names an unknown run or recipe
+            known = True
+        if not known:
+            cur = self.project.role_aliases(ref.split("@", 1)[0]).require(role, f"binding {role!r}")
+            if cur != role:
+                was, role = role, cur
+        out = self._mutate(run_id, lambda ctx: bind(ctx, role, paths, note, recorded_by=self.director.actor))
+        if was is not None:
+            out["was"] = was
+        return out
 
     def _add_people_question(self, out: dict[str, Any], recipe: Any) -> None:
         """A recipe with steps for a person, and the policy does not say who does them yet: the Director asks once (Decision 0174)."""
@@ -6856,7 +6892,7 @@ class Api:
         latest run bound beside the newest its producer handed on (``consumes [{role, from, used?, latest?, newer}]``).
         Reported only: nothing starts, rebinds or reopens because of it."""
         from . import documents, workstreams
-        from .handoff import published_by_workstream
+        from .handoff import latest_of, published_by_workstream
 
         latest = published_by_workstream(self.project.store)
         used: dict[tuple[str, str], dict[str, Any]] = {}
@@ -6873,9 +6909,14 @@ class Api:
                 if "from" not in b:
                     continue
                 src, _, out_role = b["from"].partition(".")
-                u, lt = used.get((w["id"], role)), latest.get((src, out_role))
+                try:
+                    cur, names = self._output_names(src, out_role, b["from"])
+                except EngineError:  # expected: an ambiguous rename; `workstreams` shows the binding, `check` reports it
+                    cur, names = out_role, {out_role}
+                u, lt = used.get((w["id"], role)), latest_of(latest, src, names)
                 newer = bool(lt and (u is None or u.get("path") != lt["path"] or (lt["version"] or 0) > (u.get("version") or 0)))
-                consumes.append({"role": role, "from": b["from"], **({"used": u} if u else {}), **({"latest": lt} if lt else {}),
+                consumes.append({"role": role, "from": b["from"], **({"via_alias": f"{src}.{cur}"} if cur != out_role else {}),
+                                 **({"used": u} if u else {}), **({"latest": lt} if lt else {}),
                                  "newer": newer})
             if consumes:
                 w["consumes"] = consumes
@@ -6968,7 +7009,8 @@ class Api:
         def bind_check(recipe: Any, role: str, paths: list[str]) -> None:
             documents.check_binding(self.project.store, recipe, role, paths)
 
-        found = workstreams.problems(value, self.project.recipe, self._workstream_standing_paths(value), bind_check)
+        found = workstreams.problems(value, self.project.recipe, self._workstream_standing_paths(value), bind_check,
+                                     self.project.role_aliases)
         found += self._bundle_problems(value)
         if found:
             codes = [c for c in ("workstream.path_shared", "bundle.path", "bundle.overlap") if all(c in f for f in found)]

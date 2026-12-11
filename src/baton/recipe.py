@@ -171,6 +171,7 @@ class _Checker:
         self._check_run_inputs()
         self._check_project_inputs()
         self._check_project_outputs()
+        self._check_record_formats()
         self._check_when_unbound()
         self._check_records()
         if self.recipe.retired is not None and self.recipe.retired.replaced_by == self.recipe.id:
@@ -1272,6 +1273,45 @@ class _Checker:
         if r.continuity_kind == "continuing" and not r.standing_outputs():
             self.warn("continuity.no_standing_role", "continuity",
                          "a continuing recipe hands on no standing record; declare one in project_outputs")
+
+    def _check_record_formats(self) -> None:
+        """A record's format, the formats a role reads, and a role's earlier names (§5.1, §5.3; Decisions 0213, 0214)."""
+        r = self.recipe
+        for i, o in enumerate(r.project_outputs):
+            where = f"project_outputs[{i}]"
+            if o.format is not None and o.format < 1:
+                self.error("project_outputs.bad_format", f"{where}.format", f"{o.format!r}: a record's format is a whole number from 1")
+            inp = r.role(o.role)
+            if inp is None or not r.is_standing(o):
+                continue
+            if inp.formats is not None and o.format_version not in inp.formats:
+                self.error("project_outputs.format_mismatch", f"{where}.format",
+                           f"standing record {o.role!r} is format {o.format_version}, but its project_inputs role reads "
+                           f"{inp.formats}: a run must read what the last one left")
+            if sorted(inp.renamed_from) != sorted(o.renamed_from):
+                self.error("project_outputs.renamed_mismatch", f"{where}.renamed_from",
+                           f"standing record {o.role!r} is one role: its project_inputs and project_outputs entries "
+                           "give the same renamed_from")
+        for i, inp in enumerate(r.project_inputs):
+            if inp.formats is not None and (not inp.formats or any(n < 1 for n in inp.formats)):
+                self.error("project_inputs.bad_formats", f"project_inputs[{i}].formats",
+                           f"{inp.formats!r}: the formats a role reads are a non-empty list of whole numbers from 1")
+        roles = {e.role for e in (*r.project_inputs, *r.project_outputs)}
+        claimed: dict[str, set[str]] = {}
+        for kind, entries in (("project_inputs", r.project_inputs), ("project_outputs", r.project_outputs)):
+            for i, e in enumerate(entries):
+                for old in e.renamed_from:
+                    where = f"{kind}[{i}].renamed_from"
+                    if old == e.role:
+                        self.error("recipe.renamed_from", where, f"role {e.role!r} cannot be renamed from itself")
+                    elif old in roles:
+                        self.error("recipe.renamed_from", where,
+                                   f"role {e.role!r} says it was {old!r}, but this recipe still declares {old!r}")
+                    claimed.setdefault(old, set()).add(e.role)
+        for old, by in sorted(claimed.items()):
+            if len(by) > 1:
+                self.error("recipe.renamed_from", "renamed_from",
+                           f"{old!r} is claimed as an earlier name by {', '.join(sorted(by))}; one old name becomes one role")
 
     def _check_bundle_output(self, o: Any, where: str) -> None:
         """A bundle (§5.1; Decisions 0207, 0210): a directory a workspace step commits, standing, one writer at a time,

@@ -730,6 +730,21 @@
           "default": null,
           "title": "File"
         },
+        "formats": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Formats"
+        },
         "many": {
           "default": false,
           "title": "Many",
@@ -751,6 +766,13 @@
           "default": false,
           "title": "Optional",
           "type": "boolean"
+        },
+        "renamed_from": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Renamed From",
+          "type": "array"
         },
         "required": {
           "default": true,
@@ -836,6 +858,18 @@
           "title": "Description",
           "type": "string"
         },
+        "format": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Format"
+        },
         "from": {
           "title": "From",
           "type": "string"
@@ -868,6 +902,13 @@
           ],
           "default": null,
           "title": "Path"
+        },
+        "renamed_from": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Renamed From",
+          "type": "array"
         },
         "requires": {
           "items": {

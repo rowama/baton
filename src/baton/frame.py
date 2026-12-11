@@ -110,7 +110,8 @@ def _summary(loaded: Any, vendored: bool, with_scope: bool = False, with_axes: b
         if with_outputs and r.project_outputs:
             out["project_outputs"] = [
                 {"role": o.role, "description": o.description, **({"media_type": o.media_type} if o.media_type else {}),
-                 "standing": r.is_standing(o)} for o in r.project_outputs
+                 "standing": r.is_standing(o), **({"format": o.format} if o.format is not None else {})}
+                for o in r.project_outputs
             ]
     return out
 

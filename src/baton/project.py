@@ -328,6 +328,21 @@ class Project:
             self._recipes[ref] = loaded
         return self._recipes[ref]
 
+    def role_aliases(self, recipe_id: str) -> Any:
+        """The role renames of a recipe over every vendored version (§5.1; ``renames.Aliases``). A version that cannot
+        be loaded is left out: ``check`` reports it."""
+        from .renames import aliases
+
+        out = []
+        for ref in self.vendored():
+            if ref.split("@", 1)[0] != recipe_id:
+                continue
+            try:
+                out.append(self.recipe(ref).recipe)
+            except EngineError:  # expected: an edited or missing vendored copy, reported by check
+                continue
+        return aliases(out)
+
     def recipe_for_run(self, run_id: str) -> LoadedRecipe:
         started = self.store.run(run_id).events()[0].data
         loaded = self.recipe(started["recipe"])

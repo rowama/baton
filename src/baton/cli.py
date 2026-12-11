@@ -575,6 +575,8 @@ def bind_cmd(
 ) -> None:
     """Bind a role of a run's recipe to project documents, as the owner confirmed (owner-approved)."""
     out = _call(as_json, lambda: _api().bind(run, role, paths, note))
+    if out.get("was"):  # an earlier name binds the role it became (§5.1; Decision 0213 Q5)
+        role = f"{out['role']} (formerly {out['was']})"
     if out.get("bundle"):  # a bundle, pinned at one accepted version (§8.6)
         b = out["bundle"]
         what = f"{b['id']} version {b['version']}" + (f", file {b['file']}" if b.get("file") else "") + f" (tree {b['tree'][:12]})"

@@ -169,12 +169,14 @@ def _copy(v: Any) -> Any:
 
 
 def problems(value: Mapping[str, Any], recipe_of: Callable[[str], Any], standing_paths: Callable[[str, Any], dict[str, str]],
-             bind_check: Callable[[Any, str, list[str]], None] | None = None) -> list[str]:
+             bind_check: Callable[[Any, str, list[str]], None] | None = None,
+             aliases_of: Callable[[str], Any] | None = None) -> list[str]:
     """Why ``value`` cannot be recorded, one line each (empty when it can).
 
     ``recipe_of(ref)`` gives the vendored recipe (``LoadedRecipe``) or raises ``EngineError``; ``standing_paths(wid,
     recipe)`` gives each active standing record's resolved path for that workstream; ``bind_check(recipe, role, paths)``
-    raises ``EngineError`` for documents that can't be bound to the role.
+    raises ``EngineError`` for documents that can't be bound to the role; ``aliases_of(recipe id)`` gives its role
+    renames (``renames.Aliases``), through which a binding ``from`` an earlier name still resolves (Decision 0213 Q5).
     """
     out: list[str] = []
     loaded: dict[str, Any] = {}
@@ -209,7 +211,11 @@ def problems(value: Mapping[str, Any], recipe_of: Callable[[str], Any], standing
                 elif src in loaded:
                     sr = loaded[src].recipe
                     s_active = sr.intrinsic_roles() | set(value[src]["records"])
-                    if not any(o.role == out_role for o in sr.project_outputs) or out_role not in s_active:
+                    cur = aliases_of(sr.id).resolve(out_role) if aliases_of is not None else out_role
+                    if cur is None:
+                        out.append(f"{wid}: {role!r} is bound from {b['from']!r}, which was renamed to more than one record "
+                                   f"({', '.join(aliases_of(sr.id).candidates(out_role))}); bind the one you mean")
+                    elif not any(o.role == cur for o in sr.project_outputs) or cur not in s_active:
                         out.append(f"{wid}: {role!r} is bound from {b['from']!r}, but {value[src]['name']} hands on no {out_role!r}")
             elif bind_check is not None:
                 try:

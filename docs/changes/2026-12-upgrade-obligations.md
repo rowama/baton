@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0213", "0214", "0204", "0205", "0206", "0207", "0208", "0212"]
 touches: [design/versioning.md, design/recipes.md, design/runtime.md, design/persistence.md, design/gates-and-reviews.md, design/director-interface.md]
-manual: []
+manual: [admin/recipes-and-vendoring.md, anchors.yaml]
 ---
 
 # Before a workstream adopts a new recipe version, Baton shows what changes for the records it keeps, supplies and reads, and for the workstreams that rely on them
@@ -75,7 +75,7 @@ An **obligation** is what a workstream's active records promise: each record it 
 ### 2. Resolving through renames (§8.6, §10.4, §13.1)
 
 - A recipe id's **alias map** is the union of `renamed_from` over every vendored version, followed in version order (a → b → c resolves a to c). Two vendored versions that take one old name to different roles make that name **ambiguous**: it resolves to nothing, and every place below reports `role.ambiguous_rename`, naming the candidates, instead of guessing.
-- Lookups that go through it: a standing record's history (`documents()` and continuity binding find the last accepted version published under an old role name, so a renamed record is never a "missing first record"); a bundle's role (its id is fixed already, 0212 B3); a workstream's `records` and `bind` entries naming an old role; a standing binding `{from: <ws>.<old role>}`; `bind <run> <old role>`, which binds the new role and says so.
+- Lookups that go through it: a standing record's continuity (when nothing is at its path, a run binds the latest version that a run of the same workstream on another version of the recipe published under its current or an earlier name, recorded as `moved_from`, so a renamed or moved record is never a "missing first record"); a bundle's role (its id is fixed already, 0212 B3); a standing binding `{from: <ws>.<old role>}`; `bind <run> <old role>`, which binds the new role and says so (`was`). A workstream's own `records` and `bind` keys are not resolved through aliases: adopting the version rewrites them (section 4).
 - Old run logs are never rewritten. A listing shows the current name and, where it differs, `was`.
 
 ### 3. The comparison (a new section of versioning.md, 14.4)
@@ -202,3 +202,10 @@ Request and Design approved by the owner on 2026-12-10, with U1 to U6 accepted a
 - **Outcome:** over the CLI, a two-workstream project (a producer handing a record to a consumer) vendors a producer version that renames one record and raises another's format: vendoring stops, the report names the consumer and an old writer, the owner approves, the old run's older-format publication fails the `record_format` gate and the owner decides it, and the consumer keeps reading through the alias. Then the producer reverts, and the report names the record to recover.
 
 ## Log
+
+### Slice 1: formats and renames in recipes
+
+- **Summary:** `format` on `ProjectOutput` (`format_version`, absent 1), `formats` and `ProjectInput.reads()` (U1), and `renamed_from` (one or a list) on both, with the load errors `project_outputs.bad_format`, `project_inputs.bad_formats`, `project_outputs.format_mismatch`, `project_outputs.renamed_mismatch` and `recipe.renamed_from` (`recipe.py`, `_check_record_formats`). `renames.py`: a recipe id's aliases over every vendored version, followed in version order, an ambiguous name resolving to nothing (`role.ambiguous_rename`); `Project.role_aliases`. Resolved through them: continuity binding of a moved or renamed standing record (`documents.previous_standing`, `moved_from` on `project_input_bound`); a standing binding `from` an earlier name (`Engine._output_names`, `handoff.latest_of`, `via_alias` in `workstreams()`'s `consumes`, accepted by `workstream set`); `bind` with an earlier name (`was`, shown by the CLI). Each accepted version records `format` when declared (`artifact_published`, `bundle_accepted`, the owner's bundle acceptance), and `documents()`, `bundles()` and `catalog.summaries` list it. `role_listing` shows `renamed_from` only when set, so listings are unchanged otherwise. The published recipe schema is regenerated.
+- **Tests:** `tests/test_upgrade_obligations.py`: the keys and their defaults; each load error; a recipe without them unchanged; aliases followed across versions and an ambiguous one refused; a renamed and moved standing record carried on from its old place with its format listed (slow); a binding from an earlier name resolving through the rename, `via_alias`, `bind` with the old name, and the consumer's configuration still accepted (slow).
+- **Departure:** Design section 2 said a workstream's own `records` and `bind` keys resolve through aliases. They don't: adoption rewrites them (section 4, Q5), so only another workstream's `from` and the run-level lookups resolve. The moved-record fallback looks only at runs of the same workstream on another version of the recipe, so a path the owner changes in a workstream's `paths` still starts a new record, as before. Corrected in the Design.
+- **Docs:** §5.1 (formats and renames), §5.2 (`catalog.summaries`), §5.3 (load errors), §8.2 (`moved_from`, `format`), §8.6 (continuity of a moved record; bindings through a rename), §10.4 (`format` in the listing; a moved record's history), §13.1 (`bind` `was`; `bundles()` and `documents()` `format`; `via_alias`). **Manual:** `admin/recipes-and-vendoring.md` "Changing a record in a new version"; `anchors.yaml`.

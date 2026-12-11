@@ -55,8 +55,14 @@ def output_role_for(recipe: Any, step_id: str, artifact: str) -> dict[str, Any] 
     publication so the record says which role a document is (§10.4)."""
     for o in recipe.project_outputs or []:
         if not is_workspace(o) and _step_of(o) == step_id and _artifact_of(o) == artifact:
-            return {"role": o.role, "standing": recipe.is_standing(o)}
+            return {"role": o.role, "standing": recipe.is_standing(o), **format_of(o)}
     return None
+
+
+def format_of(out: Any) -> dict[str, Any]:
+    """``{format}`` for a record whose recipe declares its format (§5.1; Decision 0213 Q4), recorded with each accepted
+    version so a later version of the recipe can tell what it holds; ``{}`` when undeclared (format 1)."""
+    return {"format": out.format} if out is not None and out.format is not None else {}
 
 
 def produced_by(recipe: Any, step_id: str) -> list[Any]:
@@ -589,7 +595,8 @@ def _record_workspace(ctx: RunContext, out: Any, sid: str, ev: Any) -> int:
     commit = _commit_sha(ctx, ev)
     ctx.log.append("artifact_published", step_path=sid, data={
         "artifact": out.role, "role": out.role, "standing": ctx.recipe.recipe.is_standing(out), "path": target, "sha256": sha,
-        "attempt": ev.attempt, "passed_seq": ev.seq, "source": "workspace", **({"commit_sha": commit} if commit else {})})
+        "attempt": ev.attempt, "passed_seq": ev.seq, "source": "workspace", **({"commit_sha": commit} if commit else {}),
+        **format_of(out)})
     return 1
 
 
@@ -626,7 +633,7 @@ def _record_bundle(ctx: RunContext, out: Any, sid: str, ev: Any) -> int:
     ctx.log.append("bundle_accepted", step_path=sid, data={
         "bundle": bid, "role": out.role, "path": target, "version": version, "tree": tree, "commit": commit,
         **({"base_tree": seen_tree} if seen_tree else {}), **({"grant_seq": lease.seq} if lease is not None else {}),
-        "attempt": ev.attempt, "passed_seq": ev.seq})
+        "attempt": ev.attempt, "passed_seq": ev.seq, **format_of(out)})
     bundles.write_ref(root, bundles.ref_name(bid, version), commit)
     return n + 1
 
@@ -869,11 +876,21 @@ def published_by_workstream(store: Any) -> dict[tuple[str, str], dict[str, Any]]
     out = {}
     for key, (e, rid, path) in best.items():
         if e.type == "bundle_accepted":  # a bundle's version is its own count (§10.4)
-            out[key] = {"path": path, "version": e.data.get("version"), "run": rid, "bundle": e.data.get("bundle")}
+            out[key] = {"path": path, "version": e.data.get("version"), "run": rid, "bundle": e.data.get("bundle"), "ts": e.ts}
             continue
         doc = docs.get(path)
-        out[key] = {"path": path, "version": len(doc.versions) if doc is not None else None, "run": rid}
+        out[key] = {"path": path, "version": len(doc.versions) if doc is not None else None, "run": rid, "ts": e.ts}
     return out
+
+
+def latest_of(latest: dict[tuple[str, str], dict[str, Any]], workstream: str, names: set[str]) -> dict[str, Any] | None:
+    """The newest of ``published_by_workstream``'s entries for one workstream's role under any of its ``names`` (the
+    role and its earlier names, §5.1; Decision 0213 Q5), without its ``ts``; ``None`` when none."""
+    found = [latest[(workstream, n)] for n in names if (workstream, n) in latest]
+    if not found:
+        return None
+    best = max(found, key=lambda x: (x["ts"], x["run"]))
+    return {k: v for k, v in best.items() if k != "ts"}
 
 
 def producer_hints(project: Any, loaded: Any, bound_roles: set[str] | None = None, *, workstream: str | None = None,
@@ -911,7 +928,7 @@ def producer_hints(project: Any, loaded: Any, bound_roles: set[str] | None = Non
         sources = []
         for wid, entry, wr, hands_on in streams:
             if role in hands_on:
-                lt = by_stream.get((wid, role))
+                lt = latest_of(by_stream, wid, {role})
                 sources.append({"workstream": wid, "name": entry["name"], "recipe": wr.ref, **({"latest": lt} if lt else {})})
         named = {x["recipe"].split("@")[0] for x in sources}  # a recipe already offered through a workstream of it
         for s in listing:

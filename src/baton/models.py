@@ -371,10 +371,10 @@ class Parent(_Strict):
 
 def role_listing(entry: Any) -> dict[str, Any]:
     """A ``project_inputs`` or ``project_outputs`` entry as listings show it: an intrinsic record's lists stay as they
-    were before optional records (Decision 0205) and bundles, so ``optional``, ``requires`` and ``bundle`` appear only
-    when set."""
+    were before optional records (Decision 0205), bundles and renames, so ``optional``, ``requires``, ``bundle`` and
+    ``renamed_from`` appear only when set."""
     out = entry.model_dump(mode="json", exclude_none=True, by_alias=True)
-    for k in ("optional", "requires", "bundle"):
+    for k in ("optional", "requires", "bundle", "renamed_from"):
         if not out.get(k):
             out.pop(k, None)
     return out
@@ -400,6 +400,22 @@ class ProjectInput(_Strict):
     #: A bundle (§2, §5.1; Decisions 0207, 0210): a directory of files accepted together as one record, read at a version.
     bundle: bool = False
     file: str | None = None  # a bundle role only: one identified file of the bundle, relative to its directory
+    #: The record formats this role reads (§5.1; Decision 0214 U1). Absent: a standing record's own output's format,
+    #: else 1.
+    formats: list[int] | None = None
+    #: The role's earlier names (§5.1; Decision 0213 Q5): old pins, bindings and history resolve through them.
+    renamed_from: list[str] = Field(default_factory=list)
+
+    @field_validator("renamed_from", mode="before")
+    @classmethod
+    def _one_or_many(cls, v: Any) -> Any:
+        return [v] if isinstance(v, str) else v
+
+    def reads(self, own_format: int | None = None) -> list[int]:
+        """The formats this role reads: as declared, else the standing record's own ``own_format``, else 1 (U1)."""
+        if self.formats is not None:
+            return list(self.formats)
+        return [own_format or 1]
 
 
 #: A process's continuity (§5.1; Decision 0195): its output is used and done, feeds other processes, or is a standing
@@ -429,6 +445,19 @@ class ProjectOutput(_Strict):
     #: A bundle (§5.1; Decisions 0207, 0210): ``path`` is a directory a workspace step commits, accepted as one git tree;
     #: always standing and ``serialize``.
     bundle: bool = False
+    #: The version of the record's format and meaning (§5.1; Decision 0213 Q4), raised by the author when a reader
+    #: written for the old one could misread the new. Absent: 1.
+    format: int | None = None
+    renamed_from: list[str] = Field(default_factory=list)  # the role's earlier names, as a project input's
+
+    @field_validator("renamed_from", mode="before")
+    @classmethod
+    def _one_or_many(cls, v: Any) -> Any:
+        return [v] if isinstance(v, str) else v
+
+    @property
+    def format_version(self) -> int:
+        return self.format or 1
 
 
 class Recipe(_Strict):

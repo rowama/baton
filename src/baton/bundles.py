@@ -140,7 +140,8 @@ def register(store: Any) -> dict[str, Bundle]:
             b = out[d["bundle"]]
             b.versions.append({"version": len(b.versions) + 1, "tree": d["tree"], "commit": d["commit"], "run": rid,
                                "step": e.step_path, "at": e.ts, "role": d.get("role"),
-                               **({"source": d["source"]} if d.get("source") else {})})
+                               **({"source": d["source"]} if d.get("source") else {}),
+                               **({"format": d["format"]} if d.get("format") else {})})
     return out
 
 
@@ -190,7 +191,7 @@ def listing(store: Any, names: dict[str, str] | None = None) -> list[dict[str, A
             steward_out["name"] = names[sid]
         out.append({
             "id": b.id, "path": b.path, "role": b.role, "steward": steward_out, "versions": len(b.versions),
-            "accepted": ({k: acc[k] for k in ("version", "tree", "commit", "run", "step", "at")} if acc else None),
+            "accepted": ({k: acc[k] for k in ("version", "tree", "commit", "run", "step", "at", "format") if k in acc} if acc else None),
             "state": state(root, b),
         })
     return out
