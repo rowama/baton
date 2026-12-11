@@ -1,9 +1,9 @@
 ---
 id: "0214"
 title: "Upgrade obligation mechanics: unstated reads read format 1, a same-format schema change needs no decision, unnamed runs count when they owe something, workstream set asks before adopting, an older format is decided by abandon or waive, and the recipe builder designs renames and formats"
-status: proposed
+status: accepted
 date: 2026-12-10
-source: 'Raised while writing the Design of change 2026-12-upgrade-obligations, 2026-12-10 (questions U1-U6), for the owner to decide with the Design.'
+source: 'Raised while writing the Design of change 2026-12-upgrade-obligations, 2026-12-10 (questions U1-U6). Owner, 2026-12-10: "Approved, accepting all as suggested."'
 sections: ["§5.1", "§5.7", "§9", "§13.1", "§14.2"]
 ---
 
@@ -15,7 +15,7 @@ Decision [0213](0213-upgrade-obligations-details.md) settles the direction of ch
 
 ## Decision
 
-Proposed (the suggested answers, assumed until the owner decides):
+Accepted as suggested:
 
 - **U1.** An input role without `formats` reads its own output's format when it is a standing record, else `[1]`.
 - **U2.** A schema change with the same `format` is shown as the author claiming compatibility and needs no decision.

@@ -1,7 +1,7 @@
 ---
 id: 2026-12-upgrade-obligations
 title: "Before a workstream adopts a new recipe version, Baton shows what changes for the records it keeps, supplies and reads, and for the workstreams that rely on them"
-status: proposed            # Design written 2026-12-10, waiting for the owner's approval (2026-12-workstreams is in user-testing)
+status: in-progress
 level: major
 decisions: ["0213", "0214", "0204", "0205", "0206", "0207", "0208", "0212"]
 touches: [design/versioning.md, design/recipes.md, design/runtime.md, design/persistence.md, design/gates-and-reviews.md, design/director-interface.md]
@@ -50,7 +50,7 @@ Decided 2026-12-10, all as suggested: Decision [0213](../decisions/0213-upgrade-
 
 ## Design
 
-Written 2026-12-10 against the built workstream and bundle mechanics (2026-12-workstreams, 2026-12-builder-workstreams and 2026-12-bundles all built, in user-testing; the owner chose to design this change before trying them). Decided by 0213. The questions it raises are Decision [0214](../decisions/0214-upgrade-obligations-mechanics.md), listed below as U1 to U6, `proposed` until the owner approves this Design.
+Written 2026-12-10 against the built workstream and bundle mechanics (2026-12-workstreams, 2026-12-builder-workstreams and 2026-12-bundles all built, in user-testing; the owner chose to design this change before trying them). Decided by 0213. The questions it raised are Decision [0214](../decisions/0214-upgrade-obligations-mechanics.md), listed below as U1 to U6; the owner approved the Design and accepted each as suggested on 2026-12-10.
 
 ### Shape of the design
 
@@ -152,7 +152,7 @@ An **obligation** is what a workstream's active records promise: each record it 
 ### Decisions
 
 - [0213](../decisions/0213-upgrade-obligations-details.md) (accepted 2026-12-10): Q1 to Q7.
-- [0214](../decisions/0214-upgrade-obligations-mechanics.md) (proposed): U1 to U6 below.
+- [0214](../decisions/0214-upgrade-obligations-mechanics.md) (accepted 2026-12-10): U1 to U6 below.
 - [0204](../decisions/0204-workstreams.md), [0205](../decisions/0205-records-selected-per-workstream.md), [0208](../decisions/0208-workstreams-details.md): the workstream and its records. [0206](../decisions/0206-coordination-stops-at-reporting.md): report, never propagate. [0207](../decisions/0207-bundles.md), [0212](../decisions/0212-bundle-mechanics.md): bundles.
 
 ### Questions raised by this design (Decision 0214)
@@ -166,7 +166,7 @@ An **obligation** is what a workstream's active records promise: each record it 
 
 ## Plan
 
-To be confirmed when the owner approves the Design. Six slices; each edits the design docs and manual files it changes.
+Request and Design approved by the owner on 2026-12-10, with U1 to U6 accepted as suggested (Decision [0214](../decisions/0214-upgrade-obligations-mechanics.md)). Six slices; each edits the design docs and manual files it changes.
 
 ### Slice 1: formats and renames in recipes
 
