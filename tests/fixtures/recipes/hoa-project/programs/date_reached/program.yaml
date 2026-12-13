@@ -1,0 +1,6 @@
+id: date_reached
+description: Says whether the agreed start date has been reached.
+runtime: { kind: python, version: ">=3.10" }
+entry: ["python", "{program}/date_reached.py", "{input}", "{output}"]
+dependencies: { lock: requirements.lock }
+reach: { workspace: none, network: false, secrets: [] }

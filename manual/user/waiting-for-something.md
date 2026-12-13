@@ -4,7 +4,7 @@ title: Work that waits for something
 audience: owner
 order: 75
 summary: Some parts wait days for something outside the work to happen; nothing runs meanwhile, and every wait ends with your decision.
-related: [user.long-running-work, user.check-on-your-work, admin.scheduling-checks]
+related: [recipes.recipe-builder, user.long-running-work, user.check-on-your-work, admin.scheduling-checks]
 ---
 
 ## Here, now {#here-now}
@@ -22,6 +22,14 @@ baton waits check
 ```
 
 That looks once at every waiting part and stops. One that is met is taken in now and the work goes on. The others keep waiting.
+
+## Telling it that something happened {#telling-it}
+
+Some waits end when someone writes a short file in your project: the HOA answered, the contract came back. The process says what goes in the file. When you start the work you give the place for it, such as `answers/back-fence.json`, and your assistant can suggest one. Use a new place for each job, so that last year's answer never ends this year's wait.
+
+When it happens, tell your assistant and it can write the file for you, or have any app or agent that can write files do it. Write down the answer whichever way it went: a refusal is an answer too, and the work then comes to you to decide what next. A file the check can't make sense of does not end the wait. You are told after three looks in a row.
+
+Processes made by [recipe builder](recipes.recipe-builder#parts-that-wait) can wait this way, for a date, or for a page or service you named.
 
 ## Who checks, and how often {#who-checks}
 

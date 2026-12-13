@@ -145,3 +145,42 @@ def test_a_check_others_could_share_is_reported_as_a_kind_of_feedback_a_worker_m
     from baton.sme import WORKER_KINDS
 
     assert '`{"kind": "waste", "text": ...}`' in read("prompts", "design.md") and "waste" in WORKER_KINDS
+
+
+# -- what generate writes (Slice 2) -----------------------------------------------------------------------------
+
+HOA = ROOT / "tests" / "fixtures" / "recipes" / "hoa-project"  # a generated recipe in the shape generate.md describes
+
+
+def test_generate_the_review_and_the_walkthrough_carry_each_wait():
+    generate, rubric = read("prompts", "generate.md"), read("prompts", "package_review_rubric.md")
+    for said in ("`wait: { until, every, on_expire }`, copied from the design", "leaves out `met`", "use a new place for each job",
+                 "refuses a place outside the project", "never the wait's", "**What this process waits for:**",
+                 "this computer can also look regularly if they want it to", "longer than 30 days"):
+        assert said in generate, said
+    assert "A wait in the design that the package lacks" in rubric and "A waiting step whose check can end the wait wrongly" in rubric
+    assert "The walkthrough leaves out a wait" in rubric
+
+
+def test_a_recipe_with_a_report_wait_and_a_date_wait_loads_in_the_shape_generate_writes():
+    loaded = load_recipe(HOA)
+    assert loaded.warnings == []
+    steps = {s.id: s for s in loaded.recipe.steps}
+    waits = {i: (s.program, s.workspace, s.wait.until, s.wait.on_expire) for i, s in steps.items() if s.wait}
+    assert waits == {"hoa_answer": ("report_answer", "read", "30d", "escalate"), "start_day": ("date_reached", "none", "90d", "escalate")}
+    inputs = json.loads((HOA / "schemas" / "run_inputs.json").read_text(encoding="utf-8"))
+    assert {"hoa_answer_file", "start_date"} <= set(inputs["required"])
+    assert "Use a new place for each job" in inputs["properties"]["hoa_answer_file"]["description"]
+    for step in ("hoa_answer", "start_day"):
+        schema = json.loads((HOA / "schemas" / f"{step}_out.json").read_text(encoding="utf-8"))
+        assert "met" not in schema["properties"]
+    assert steps["start_day"].only_if == "steps.go_ahead.output.go"  # the owner's decision, never the wait's finding
+
+
+@pytest.mark.slow
+def test_its_checks_pass_their_examples_met_and_not_met(tmp_path):
+    from baton.program_test import run_program_examples
+
+    outcomes = run_program_examples(load_recipe(HOA).programs, tmp_path / "home", require_examples=True, repeat=2)
+    assert {o.program: len(o.examples) for o in outcomes} == {"report_answer": 4, "date_reached": 2}
+    assert all(o.ok for o in outcomes), [o.as_dict() for o in outcomes]

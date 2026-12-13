@@ -133,3 +133,11 @@ The version moves to `@20` in Slice 1, with `@19` frozen.
 - **Docs:** §5.7. **Manual:** `recipe-sources/recipe-builder.md`, `recipes/recipe-builder.md` (rebuilt).
 - **The run before it:** the full run of `2c12e5b` was red (40 failures) because it was started where `uv` was not on the path; that commit changed only docs. It was run again on the same commit.
 - **Accepted:** not yet; the owner has not tried it.
+
+### Slice 2: generating waiting steps
+
+- **Commit:** `2026-12-builder-waiting-stages: Slice 2, generating waiting steps`
+- **Summary:** the generate prompt writes each designed wait as a program step with `wait`, its check and its examples; says where a date and a report's place come from, what a check does with a file it can't make sense of, and that later steps follow the owner's decision and not the wait's finding; and lists the waits in the walkthrough, with the project's limit. The package review rubric has four rows for waits. `tests/fixtures/recipes/hoa-project` is a recipe in that shape, with a report wait and a date wait.
+- **Tests:** `tests/test_builder_waiting_stages.py`: the prompt and rubric wording, the fixture's shape, and its checks run on their examples (`slow`).
+- **Docs:** §5.7. **Manual:** `user/waiting-for-something.md` (*Telling it that something happened*), `recipe-sources/recipe-builder.md`, `recipes/recipe-builder.md` (rebuilt).
+- **Accepted:** not yet; the owner has not tried it.

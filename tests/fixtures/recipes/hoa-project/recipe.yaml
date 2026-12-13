@@ -1,0 +1,83 @@
+id: hoa-project
+version: 1
+format: baton-recipe/1
+capabilities_vocab: baton-capabilities/1
+description: Take a home project that needs the HOA's approval from a plan to an order list.
+scope:
+  covers: [a home project the HOA must approve]
+  not_for:
+    - { job: doing the building work }
+  varies_by: [the project, where the HOA's answer is written down, the start date]
+parent: null
+run_inputs:
+  schema: schemas/run_inputs.json
+steps:
+  - id: plan
+    title: Plan the work
+    requires: { capabilities: [structured_output] }
+    effect: none
+    prompt: prompts/plan.md
+    inputs:
+      - { name: project, from: run.inputs.project, required: true }
+    output_schema: schemas/plan_out.json
+    gates: [ { type: schema } ]
+  - id: apply
+    title: Send the plan to the HOA
+    depends_on: [plan]
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/apply.md
+    inputs:
+      - { name: plan, from: steps.plan.output, required: true }
+    output_schema: schemas/apply_out.json
+    gates: [ { type: schema } ]
+  - id: hoa_answer
+    title: The HOA's answer to the plan
+    depends_on: [apply]
+    program: report_answer
+    workspace: read
+    wait: { until: 30d, every: 1d, on_expire: escalate }
+    inputs:
+      - { name: place, from: run.inputs.hoa_answer_file, required: true }
+    output_schema: schemas/hoa_answer_out.json
+    gates: [ { type: schema } ]
+  - id: go_ahead
+    title: Decide whether to go ahead
+    depends_on: [hoa_answer]
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/go_ahead.md
+    inputs:
+      - { name: answer, from: steps.hoa_answer.output, required: true }
+    output_schema: schemas/go_ahead_out.json
+    gates: [ { type: schema } ]
+  - id: start_day
+    title: The agreed start date
+    depends_on: [go_ahead]
+    only_if: steps.go_ahead.output.go
+    program: date_reached
+    workspace: none
+    wait: { until: 90d, every: 1d, on_expire: escalate }
+    inputs:
+      - { name: date, from: run.inputs.start_date, required: true }
+    output_schema: schemas/start_day_out.json
+    gates: [ { type: schema } ]
+  - id: approve_order
+    title: Approve ordering the materials
+    depends_on: [start_day, plan]
+    only_if: steps.go_ahead.output.go
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/approve_order.md
+    inputs:
+      - { name: plan, from: steps.plan.output, required: true }
+    output_schema: schemas/approve_order_out.json
+    gates: [ { type: schema } ]
+  - id: order_list
+    title: Write the order list
+    depends_on: [approve_order]
+    only_if: steps.approve_order.output.approved
+    requires: { capabilities: [structured_output] }
+    effect: none
+    prompt: prompts/order_list.md
+    inputs:
+      - { name: plan, from: steps.plan.output, required: true }
+    output_schema: schemas/order_list_out.json
+    gates: [ { type: schema } ]

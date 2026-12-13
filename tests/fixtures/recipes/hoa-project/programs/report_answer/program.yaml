@@ -1,0 +1,6 @@
+id: report_answer
+description: Looks for the HOA's answer in the file this job named, and says whether it has come and which it was.
+runtime: { kind: python, version: ">=3.10" }
+entry: ["python", "{program}/report_answer.py", "{input}", "{output}", "{workspace}"]
+dependencies: { lock: requirements.lock }
+reach: { workspace: read, network: false, secrets: [] }

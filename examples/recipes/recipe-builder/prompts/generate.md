@@ -45,6 +45,25 @@ You work in the project; commit your work.
      `reach.workspace`, its inputs, an `output_schema` for `output.json`, its artifacts and a
      `schema` gate. A program that spends money or changes something others depend on runs only after
      a step where the owner approves (a `human` gate before it).
+   For a stage the design gives a `wait`, the program is a check that Baton runs again until it is met:
+   - the step, keeping the stage's id, adds `wait: { until, every, on_expire }`, copied from the design
+     (no `every` when the design gives none), and names its title for what it waits for. Its `output_schema`
+     leaves out `met`: Baton takes `met` off before it checks the output. Never `workspace: write`.
+   - the program always writes `met`: `{"met": false}` and nothing else while it has not happened, and
+     `met: true` with what the stage hands on when it has. It changes nothing.
+   - for a `date`, the step takes the date from the run input or output the design's `date_from` names;
+     the program compares it with today and never writes today's date.
+   - for a `report`, the run input named by `place_input` is required in the run inputs schema, with a
+     `description` that says what goes in the file, gives an example place, and says to use a new place for
+     each job. The step takes it as an input and has `workspace: read`; `program.yaml` passes the project as
+     the third argument (`"{workspace}"`). The program looks only there, refuses a place outside the
+     project, treats no file as not met, and exits 1 on a file it cannot make sense of (Baton looks again,
+     and tells the owner after three such looks in a row). Write each example's project files under
+     `examples/<name>/workspace/`.
+   - for a `source`, the program is engineered (below): write its step with its `wait` all the same.
+   - after `on_expire: skip`, no later step may have what the wait hands on as a `required` input.
+   - where the design has the owner decide after a wait, that is a person's step whose output says what
+     they chose, and later steps that depend on it have `only_if` naming that output, never the wait's.
    Run `baton programs test recipes/drafts/<run slug> --require-examples --allow-unbuilt` yourself and
    fix the program (not the example) until every example passes; the runtime runs it again as a gate.
    An example the owner approved is never changed to fit the code.
@@ -137,6 +156,12 @@ You work in the project; commit your work.
      nothing else, or the packages a program built to your examples needs) and what it may touch
      (for example "does not open your files and does not use the internet"). Say which programs will
      be built to examples you supply, and what those examples are.
+   - **What this process waits for:** each wait: what for, how it will learn that it happened (for a report:
+     who writes the file, what goes in it, and that each job has its own), how long it waits, and that the
+     owner is asked when time runs out, with their choices. Say that the process looks whenever their
+     assistant picks the work up, that this computer can also look regularly if they want it to, and that
+     nothing needs to stay open. When a wait is longer than 30 days, say that the project's own limit has
+     to be raised first, or the wait is cut to it.
    - **Parts an AI helper does that a program could do:** each one, what a program would have given
      (the same result every time, no cost each run, no AI service needed), what it would have cost,
      and why it was not used (your limit on programs, your choice, or too big for a small program).
