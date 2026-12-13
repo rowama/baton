@@ -251,6 +251,13 @@
                       },
                       "description": "Each file input, as <input name>.<ext> and its exact text (inputs/)"
                     },
+                    "workspace": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "string"
+                      },
+                      "description": "For a program that reads the project: each project file it finds, as its path and exact text (workspace/)"
+                    },
                     "expected": {
                       "type": "object",
                       "description": "What output.json must equal"
@@ -415,6 +422,189 @@
                           "in_out"
                         ]
                       }
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "wait": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "for",
+              "signal",
+              "lives",
+              "until",
+              "on_expire"
+            ],
+            "description": "A stage that only waits for something outside the process: what for, how the process learns it happened, how long, and what then (Decision 0219). Its program is the check",
+            "properties": {
+              "for": {
+                "type": "string",
+                "minLength": 1,
+                "description": "What it waits for, in the owner's terms: the answer, not the answer hoped for"
+              },
+              "signal": {
+                "enum": [
+                  "date",
+                  "source",
+                  "report"
+                ],
+                "description": "date: a date is reached; source: a check reads an outside source the owner names; report: someone or something writes an agreed file in the project"
+              },
+              "lives": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Where the information lives, in the owner's terms"
+              },
+              "date_from": {
+                "type": "string",
+                "minLength": 1,
+                "description": "For signal date: the run input or the earlier stage's output that gives the date, never a date fixed in the process"
+              },
+              "source": {
+                "type": "string",
+                "minLength": 1,
+                "description": "For signal source: the outside source the owner named"
+              },
+              "report": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "place_input",
+                  "holds"
+                ],
+                "description": "For signal report: the agreed file",
+                "properties": {
+                  "place_input": {
+                    "type": "string",
+                    "pattern": "^[a-z][a-z0-9_]*$",
+                    "description": "The run input by which each job gives the place of its own report file, so an earlier job's report cannot end this job's wait"
+                  },
+                  "holds": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "What whoever reports writes in it, in the owner's terms"
+                  }
+                }
+              },
+              "until": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*(m|h|d)$",
+                "description": "The longest it may wait (30d, 12h)"
+              },
+              "every": {
+                "type": "string",
+                "pattern": "^[1-9][0-9]*(m|h|d)$",
+                "description": "How often a check is worth running: advice for a scheduler"
+              },
+              "on_expire": {
+                "enum": [
+                  "escalate",
+                  "skip"
+                ],
+                "description": "At the deadline the owner is always asked. skip adds going on without it to their choices, only where the process can"
+              },
+              "expire_reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "With skip: why the process can go on without it"
+              }
+            },
+            "allOf": [
+              {
+                "if": {
+                  "properties": {
+                    "signal": {
+                      "const": "date"
+                    }
+                  },
+                  "required": [
+                    "signal"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "date_from"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "date_from"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "signal": {
+                      "const": "source"
+                    }
+                  },
+                  "required": [
+                    "signal"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "source"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "source"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "signal": {
+                      "const": "report"
+                    }
+                  },
+                  "required": [
+                    "signal"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "report"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "report"
+                    ]
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "on_expire": {
+                      "const": "skip"
+                    }
+                  },
+                  "required": [
+                    "on_expire"
+                  ]
+                },
+                "then": {
+                  "required": [
+                    "expire_reason"
+                  ]
+                },
+                "else": {
+                  "not": {
+                    "required": [
+                      "expire_reason"
                     ]
                   }
                 }
@@ -925,7 +1115,251 @@
               }
             }
           }
-        ]
+        ],
+        "dependentSchemas": {
+          "wait": {
+            "allOf": [
+              {
+                "properties": {
+                  "done_by": {
+                    "const": "program"
+                  },
+                  "traits": {
+                    "properties": {
+                      "effect": {
+                        "const": "none"
+                      },
+                      "repeatable": {
+                        "const": "required"
+                      },
+                      "check": {
+                        "const": "mechanical"
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "wait": {
+                      "properties": {
+                        "signal": {
+                          "const": "date"
+                        }
+                      },
+                      "required": [
+                        "signal"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "wait"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "program": {
+                      "properties": {
+                        "kind": {
+                          "const": "simple"
+                        },
+                        "reach": {
+                          "properties": {
+                            "workspace": {
+                              "const": "none"
+                            },
+                            "network": {
+                              "const": false
+                            }
+                          }
+                        },
+                        "examples": {
+                          "allOf": [
+                            {
+                              "contains": {
+                                "type": "object",
+                                "properties": {
+                                  "expected": {
+                                    "type": "object",
+                                    "properties": {
+                                      "met": {
+                                        "const": true
+                                      }
+                                    },
+                                    "required": [
+                                      "met"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "expected"
+                                ]
+                              }
+                            },
+                            {
+                              "contains": {
+                                "type": "object",
+                                "properties": {
+                                  "expected": {
+                                    "type": "object",
+                                    "properties": {
+                                      "met": {
+                                        "const": false
+                                      }
+                                    },
+                                    "required": [
+                                      "met"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "expected"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "wait": {
+                      "properties": {
+                        "signal": {
+                          "const": "report"
+                        }
+                      },
+                      "required": [
+                        "signal"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "wait"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "program": {
+                      "properties": {
+                        "kind": {
+                          "const": "simple"
+                        },
+                        "reach": {
+                          "properties": {
+                            "workspace": {
+                              "const": "read"
+                            },
+                            "network": {
+                              "const": false
+                            }
+                          }
+                        },
+                        "examples": {
+                          "allOf": [
+                            {
+                              "contains": {
+                                "type": "object",
+                                "properties": {
+                                  "expected": {
+                                    "type": "object",
+                                    "properties": {
+                                      "met": {
+                                        "const": true
+                                      }
+                                    },
+                                    "required": [
+                                      "met"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "expected"
+                                ]
+                              }
+                            },
+                            {
+                              "contains": {
+                                "type": "object",
+                                "properties": {
+                                  "expected": {
+                                    "type": "object",
+                                    "properties": {
+                                      "met": {
+                                        "const": false
+                                      }
+                                    },
+                                    "required": [
+                                      "met"
+                                    ]
+                                  }
+                                },
+                                "required": [
+                                  "expected"
+                                ]
+                              }
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "wait": {
+                      "properties": {
+                        "signal": {
+                          "const": "source"
+                        }
+                      },
+                      "required": [
+                        "signal"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "wait"
+                  ]
+                },
+                "then": {
+                  "properties": {
+                    "program": {
+                      "required": [
+                        "kind"
+                      ],
+                      "properties": {
+                        "kind": {
+                          "const": "engineered"
+                        },
+                        "reach": {
+                          "required": [
+                            "network"
+                          ],
+                          "properties": {
+                            "workspace": {
+                              "const": "none"
+                            },
+                            "network": {
+                              "const": true
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        }
       }
     },
     "handoff": {

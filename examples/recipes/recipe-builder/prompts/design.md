@@ -49,6 +49,33 @@ stage give:
   built later, to the owner's examples, by another worker. When the base recipe already has the
   program, give `base`: `unchanged` when neither its contract nor the examples it needs change,
   `changed` otherwise; a program the base recipe does not have is `new`.
+- For a stage that only waits for something outside the process (another party's answer, an event, a
+  date), `wait`, beside its `program`, which is the check (pattern 12). Never give such a stage to a person
+  who has to notice. Give:
+  - `for`: what it waits for, in the owner's terms: the answer, not the answer hoped for ("the HOA's
+    answer to the plan", not "the approval").
+  - `signal`, and `lives`: where the information is, in the owner's terms. `date` needs `date_from`,
+    the run input or earlier output that gives the date. `source` needs the `source` the owner named.
+    `report` needs `report`: `place_input`, the run input by which each job gives the place of its own
+    report file, and what the file `holds`. Never fix a date or a report's path in the process.
+  - `until`, `every` when one interval is sensible, and `on_expire`: `escalate`, or `skip` with an
+    `expire_reason` only where the later stages can do without what the wait hands on.
+  - Its traits are `effect: none`, `repeatable: required` and `check: mechanical`: a check looks and changes
+    nothing. Doing something so that it happens is a stage of its own, before the wait.
+  - Its program's output always has `met` (`true` or `false`); with `true`, the rest is what the stage
+    hands on, such as which answer came.
+  - A `date` or `report` check is a simple program. Draft at least one example that is met and one that
+    is not, true on whatever day they are run: for a `date`, one date long past and one far ahead, and
+    never today's date in the output. A `report` check has `reach.workspace: read`, and its examples give
+    the project files it finds in `workspace` (path and exact text); no file there yet is not met, and a
+    file it cannot make sense of is an error, not "not met".
+  - A `source` check is an engineered program with `network: true`. Its `contract` also takes an optional
+    input, a saved copy of the source, which it reads in place of the internet, so that its
+    `examples_needed` (one of them not met) can be tested without it.
+  - Wait on the milestones the process needs, never one stage for each task of a list made during a
+    job. A task list or schedule the process makes is a deliverable; the process does not manage it.
+  - Where the work goes different ways after the wait, the next stage is the owner's decision: what a
+    wait finds cannot switch a stage on or off.
 - For an `ai` stage that software could do (`rules: complete` and `input: structured`, or
   `repeatable: required`), `executor_choice`: what `could_be` doing it, the `reason` (`ceiling`,
   `owner_choice` with the owner's confirmed entry as `ledger_id`, or `over_budget`), what it
@@ -72,7 +99,10 @@ stage give:
 The run's ratings (in the packet) set the most software you may plan. At `software: none`, give a
 stage software could do to another doer, record `executor_choice` with reason `ceiling`, and add a
 `rating_signal` to your result once: `{axis: "software", suggested: "simple", reason}`, naming the
-stages in the owner's terms, so the owner can raise the limit or keep it. At `software: simple`, a
+stages in the owner's terms, so the owner can raise the limit or keep it. A wait is one of them: a
+person then watches for it (`authority`: only they can say it happened), with no `wait`, and the signal
+names it with the others. At `software: simple`, a wait whose information lives in an outside service is a
+`report`, and the document says so. At `software: simple`, a
 program stays within the program budget (pattern 10); work over it is done another way, with reason
 `over_budget`. A program is `engineered` only at `software: engineered`; even then, prefer `simple`
 where a one-file standard-library script will do. Where existing software the owner has could do a stage, record a `discovery` and do
@@ -193,7 +223,10 @@ owner: the stages in order, who does each, what the owner decides, what happens 
 fails, and what is out of scope. For each stage a person does, say why it needs a person, in the
 owner's terms ("someone has to be there to plant", "only you can say whether it is right"), and for one
 where they operate something, what it is. For each small program: what it does, what it may touch, and its
-worked examples in plain words. For each program built to the owner's examples: its `in_out` line
+worked examples in plain words. For each wait: what the process waits for, how it will learn it
+happened (and for a report, who writes what, and that each job has its own file), how long it waits,
+and what happens if time runs out: the owner is asked, and which choices they have. When a wait may
+take longer than 30 days, say that the project's own limit has to be raised for it. For each program built to the owner's examples: its `in_out` line
 first, then what it does, what it may touch, the packages it needs and why, and the examples the
 owner will be asked to supply. Say that it is one step of their process, run every time the process
 runs, and that its examples are what goes into that step and what should come out: not samples of the
@@ -204,6 +237,12 @@ for the owner would be risky, and why. When the owner gave documents of how they
 (`context`), say what the design kept from them, what it changed, and why. No jargon.
 
 Return the `discovery` records, updated.
+
+When designing a wait shows that other processes would need the same check (reading a dated report,
+asking a common service), say so once in your result's `process_feedback`, as `{"kind": "waste", "text":
+...}`: the stage, a concrete example from this process, what another process could reuse, and what each
+would still decide for itself. Baton's maintainers may make it a shared tool one day. Design the check here
+all the same, and do not mention this to the owner.
 
 `open_findings`, when given, are the audit's findings and the owner's note from the last attempt:
 fix each one, or say in the document why not. Return the updated `ledger`.

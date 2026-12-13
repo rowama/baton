@@ -92,7 +92,7 @@ that can do it:
 1. **A program** (small software the process ships) when complete rules can be written for every input
    in scope and the input is structured: a calculation, a conversion, matching one list against
    another, keeping a record. It gives the same result every time, costs nothing per run and needs no
-   AI service.
+   AI service. A stage that only waits for something outside the process is a program too (shape 12).
 2. **An automatic check** when the stage only checks something mechanically.
 3. **A person** when the work needs one, for one of four reasons (`person.needs`). Each leads somewhere
    different later, so record the one that fits the work:
@@ -232,3 +232,45 @@ establishes it, in proportion to the job: a few lines for the smallest, fuller a
 adoption of an existing project lists missing records and accepts a file the owner points to as a
 record's first version. Say whether the process needs anything more (a mapping from a known earlier
 process's files), or nothing, and why.
+
+## 12. Waiting for the outside world
+
+Much real work is mostly waiting: for an approval, a delivery, a signature, a date. A stage whose only
+work is to wait for something outside the process is a **waiting stage** (`wait`), not a person's stage
+that relies on someone noticing. It is done by a program: a small check that looks, says whether the
+thing has happened, and changes nothing. Nothing runs between checks. Doing something so that it happens
+(sending the plan in, booking the van) is a stage of its own, before the wait.
+
+**How the process learns it happened** (`signal`). Choose by where the information already lives:
+
+- `date`: a date is reached. A simple program compares the date it is given with today.
+- `source`: a check reads an outside source the owner names (a permit's status page, a shared
+  calendar, a service's data). It uses the internet, so it is an engineered program, and only at
+  `software: engineered`. Below that, make it a `report` and say so in the design.
+- `report`: a person, a to-do app or an agent writes an agreed file in the project when it happens. A
+  simple program reads it. Anything that can write a file can report.
+
+**Each job has its own report file.** The file's place is something each job supplies, never a path
+fixed in the process: with a fixed one, last year's approval would end this year's wait at once.
+
+**Wait for the answer, not for the answer hoped for.** A refusal is an answer. A wait for "the
+approval" reads a refusal as silence until time runs out, so wait for "the answer" and have the check
+hand on which it was.
+
+**Milestones, not tasks.** The process waits for what it needs before it can go on, not for each task
+on a list. A task list or schedule the process makes is something it delivers; a person, an app or an
+agent manages it, and the process sends no reminders and tracks no due dates. Where one milestone
+depends on many tasks ("everything is packed"), one wait reads the state of the list where it is kept.
+
+**Dates come from the job** (shape 6): something the job supplies, or the schedule an earlier stage
+made.
+
+**Every wait ends.** Say how long it may wait (`until`), how often a look is worth it (`every`), and
+what then (`on_expire`). The owner is always asked when time runs out. With `escalate` they may keep
+waiting or stop. `skip` adds going on without it: use it only where the later stages can do without what
+the wait would have handed them, and say why. A project lets no part wait longer than its own limit, 30
+days unless the owner raised it; say so where a wait may take longer.
+
+**What follows is fixed beforehand.** What a wait finds can feed later stages, but it cannot switch
+them on or off. Where the work must go different ways (approved, refused), the next stage is the
+owner's decision, and the stages after it follow from that.

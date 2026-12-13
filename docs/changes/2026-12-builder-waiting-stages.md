@@ -121,3 +121,15 @@ The version moves to `@20` in Slice 1, with `@19` frozen.
 - **Effort:** S
 
 ## Log
+
+### Slice 1: waits designed and audited
+
+- **Commit:** `2026-12-builder-waiting-stages: Slice 1, waits designed and audited`
+- **Summary:** recipe-builder@20. `design_out` stages gain `wait {for, signal, lives, until, every?, on_expire, expire_reason?}` with `date_from`, `source` or `report {place_input, holds}` for its signal; a wait's rules (signal, the check's kind and reach, traits, one example met and one not) are under `dependentSchemas`, so a stage without a wait is untouched. `program.examples[].workspace` gives the project files a report check finds. `static/patterns.md` gains shape 12 and pattern 10 points to it; readiness checks 41 to 46 are new; the design prompt says how to design each signal, what to do below the software ceiling, what the owner reads, and when to report a check others could share (`process_feedback`, kind `waste`). `@19` is frozen in `tests/fixtures/recipes/recipe-builder-v19`. No loader, format or runtime change.
+- **Found on the way:** written as `if`/`then` rules beside the others, the same constraints made the loader warn that the schema has no instance (`schema.no_instance`), because its bounded search tries the `then` branches first. `dependentSchemas` says the same and is judged by the validator alone.
+- **Not checked by code:** that `date_from` and `place_input` name a real run input or output, and that no later stage needs what a skipped wait would have handed on. Checks 42, 44 and 45 ask the audit to look.
+- **Left as it was:** `profile` recommends `software: simple` for rule-like work (Decision 0162, item 7), and that list does not name waiting. A process that mostly waits may be rated `none` first; the rating signal then lets the owner raise it.
+- **Tests:** `tests/test_builder_waiting_stages.py`. Version assertions name `@20`.
+- **Docs:** §5.7. **Manual:** `recipe-sources/recipe-builder.md`, `recipes/recipe-builder.md` (rebuilt).
+- **The run before it:** the full run of `2c12e5b` was red (40 failures) because it was started where `uv` was not on the path; that commit changed only docs. It was run again on the same commit.
+- **Accepted:** not yet; the owner has not tried it.

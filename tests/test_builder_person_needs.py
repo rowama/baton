@@ -31,9 +31,9 @@ def read(*parts: str) -> str:
     return " ".join(BUILDER.joinpath(*parts).read_text(encoding="utf-8").split())
 
 
-def test_v19_loads_and_v18_is_kept_as_a_fixture_without_the_field():
+def test_it_loads_and_v18_is_kept_as_a_fixture_without_the_field():
     loaded = load_recipe(BUILDER)
-    assert loaded.recipe.ref == "recipe-builder@19" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@20" and not loaded.warnings
     assert load_recipe(V18).recipe.ref == "recipe-builder@18"
     old = json.loads((V18 / "schemas" / "design_out.json").read_text(encoding="utf-8"))
     assert "person" not in old["properties"]["stages"]["items"]["properties"]

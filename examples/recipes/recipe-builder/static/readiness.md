@@ -47,14 +47,20 @@ names.
 | 38 | A record that is a set of files approved together is a bundle (`bundle: true`) produced by a stage that works in the project's files, standing and `serialize`; a single document is not made a bundle; no other record lives inside a bundle; a read of one file of another process's bundle names that `file` | high |
 | 39 | When the process revises an existing one, each of its records keeps its role and format unless the design says why: a renamed record lists its earlier names (`renamed_from`), and a raised format (one more than before) has a `format_reason` saying what an old reader would misread; a format is not raised for a change that cannot be misread | high |
 | 40 | Each stage a person does says why it needs a person (`person`), and the reason fits the work; an `operation` stage names the machine, device or outside software, and its `discovery_id`, when given, is a discovery record that says how it is reached; no stage is given to a person only to make a check independent of an AI worker | high |
+| 41 | A stage whose only work is to wait for something outside the process is a waiting stage (`wait`), not a person's stage that relies on someone noticing (at `software: none` a person watches, and the rating signal names it) | high |
+| 42 | Each wait says in the owner's terms what it waits for and where the information lives, by a signal that fits; it waits for the answer either way, not only for the one hoped for; and a report's place is supplied by each job, never a path fixed in the process, so an earlier job's report cannot end it | high |
+| 43 | The process waits on milestones it needs: no waiting stage for each task of a list made during a job, and no stage that manages tasks (reminders, due dates) | high |
+| 44 | No date a wait depends on is written into the process: it is a run input or an earlier stage's output | high |
+| 45 | Each wait has a limit that fits what it waits for and says what happens then; `skip` is used only where every later stage can do without what the wait hands on, with a reason that holds; a wait that may pass 30 days says the project's limit has to be raised | high |
+| 46 | Nothing is switched on or off by what a wait found: where the work goes different ways, an owner decision follows the wait | high |
 
 Judge 32 to 39 against pattern 11. Whether a body of work keeps an optional record is not the
 design's to decide: do not report a record for being optional, only for a default or a reason that
 does not hold.
 
-Judge 40 against patterns 2 and 10.
+Judge 40 against patterns 2 and 10, and 41 to 46 against pattern 12.
 
-Judge 23, 24, 26 and 28 against the run's `software` rating (the packet carries the run's ratings).
+Judge 23, 24, 26, 28 and 41 against the run's `software` rating (the packet carries the run's ratings).
 
 Judge 9 and 10 against the rung recorded in the ledger, not against what you think the owner should
 have chosen. The owner decides how general a process is.

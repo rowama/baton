@@ -47,7 +47,7 @@ After checking whether a process you already have covers the work, recipe builde
 
 You choose; your first answer settles it. On a quick run, it adopts one of the guides that come with Baton, adapts one to your kind of work, or writes a new one, and shows it to you: **Use this guide?** The guide is kept in your project's `guides/` folder, and your assistant then offers the quick run that uses it. If one of Baton's guides already fits as it is, your assistant can copy it for you without recipe builder at all (`baton guides copy`).
 
-A project that is still using an earlier version of recipe builder keeps it, and asks its questions as before. Version 15 also asked, beside the first approval, whether the work is used once, feeds other work or carries on; later versions design the records instead. Versions before 17 do not design sets of files kept together. Versions before 18 do not keep track of renamed records or of a record whose meaning changed. Versions before 19 do not say why a part needs a person.
+A project that is still using an earlier version of recipe builder keeps it, and asks its questions as before. Version 15 also asked, beside the first approval, whether the work is used once, feeds other work or carries on; later versions design the records instead. Versions before 17 do not design sets of files kept together. Versions before 18 do not keep track of renamed records or of a record whose meaning changed. Versions before 19 do not say why a part needs a person. Versions before 20 do not design parts that wait on their own.
 
 ## Work that carries on, and records it can keep {#continuity}
 
@@ -102,6 +102,20 @@ A part goes to a person for one of four reasons:
 The reason is there so you can check it: if a part is given to you and you don't see why, say so when you are asked about the design. You are not given a check only because an AI helper did the work; a helper from a different provider does that.
 
 If you said no programs, and the design finds parts a program could do, you are told once, with the parts named, and can raise the limit or keep it.
+
+### Parts that wait for something {#parts-that-wait}
+
+Much real work is waiting: for an approval, a delivery, a signed contract, a date. When you allowed small programs, recipe builder designs such a part as one that **waits** on its own: a small check looks now and then, and the work goes on once the thing has happened. Nobody has to notice. Without programs, a person watches for it instead, and recipe builder tells you once that raising the limit would change that.
+
+For each wait, the design says in plain words:
+
+- **what it waits for.** It is the answer, whichever way it goes: a refusal ends the wait as an approval does. If the work then goes different ways, the next part is your decision;
+- **how it will learn that it happened:** a date you gave is reached; or someone writes a short agreed file in your project (you, your assistant or an app), in a place you give for each job; or, where you allowed programs that need real engineering, a program looks at a web page or service you named;
+- **how long it waits,** and what happens if time runs out. You are always asked then. Where the work can do without it, going on without it is one of your choices.
+
+A process may write you a task list or a schedule, but it does not manage it: it sends no reminders and tracks no due dates. Use whatever you like for that. The process waits only for the few things it needs before it can go on.
+
+How a waiting part behaves once the work is running is in [work that waits for something](user.waiting-for-something).
 
 ## Programs built to your examples {#engineered-programs}
 
