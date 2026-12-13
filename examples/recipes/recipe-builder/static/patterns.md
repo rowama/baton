@@ -27,7 +27,11 @@ set of procedures and training, custom work), the shape needs this stage in fron
 ## 2. Make, then check independently
 
 Whoever makes something does not check it. A check is another worker, or an automatic check, with a
-stated pass condition. Block on serious findings; let minor ones through with a note.
+stated pass condition. Block on serious findings; let minor ones through with a note. Another AI
+worker, from another vendor, is independent enough: never give a check to a person only to make it
+independent of an AI worker. A person checks when the check itself needs one (pattern 10): someone must
+be there, must operate something, or must be a particular person, or the owner's judgment is what the
+check establishes.
 
 ## 3. A bounded improve loop
 
@@ -90,7 +94,17 @@ that can do it:
    another, keeping a record. It gives the same result every time, costs nothing per run and needs no
    AI service.
 2. **An automatic check** when the stage only checks something mechanically.
-3. **A person** when the work is in the physical world, needs authority, or is the owner's judgment.
+3. **A person** when the work needs one, for one of four reasons (`person.needs`). Each leads somewhere
+   different later, so record the one that fits the work:
+   - `physical`: hands-on work in the physical world (packing boxes, planting a bed). Someone has to be
+     there.
+   - `operation`: a person operates a machine, a device or outside software (running a 3D print, reading
+     a meter, filing a form on a council's website). Software could take it over one day.
+   - `authority`: the owner's say, knowledge or choice, or speaking for them (approving a design, telling
+     what only they know, a chapter they want to write themselves, phoning a supplier). The owner's AI
+     assistant could do it one day, if the owner lets it.
+   - `identity`: it must be a particular person, by law or by the nature of the act (signing a contract,
+     a licensed professional's sign-off). It should stay with that person whatever is delegated.
 4. **An AI worker** when the input is open-ended or the rules are partial: reading, writing,
    judging, researching.
 
@@ -99,7 +113,8 @@ Software before an AI worker. When an AI worker does a stage software could do (
 on software, the owner's own choice (with their words in the ledger), or the work is over the program
 budget; what is given up (the same result every time, no cost per run, no dependence on an AI
 service); and what the software would cost (building it, and looking after it). Existing software
-the owner already has is not yet a doer: record it as a discovery and do the stage another way.
+the owner already has is not yet a doer: record it as a discovery and do the stage another way, such as
+a person operating it (`operation`).
 
 **The program budget.** A program has one entry command, reads its inputs and writes its outputs, keeps no
 service running, holds no state beyond what it declares, fits one effort band, and can be tested from
@@ -123,9 +138,14 @@ judges it). A stage with an effect, or whose result can be wrong about the world
 **A point of no return has the owner's decision before it, whoever does the stage** (shape 4). A
 program that spends money or changes something others depend on runs only after the owner approves.
 
-**Delegation.** The owner may one day let their own AI assistant act for them. For each stage a person
-does and each owner decision, say whether that would be risky (`delegation`), and why in plain words:
-it is risky when the effect cannot be undone, or when the owner accepts a risk or waives a check there.
+**Delegation.** The owner may one day let their own AI assistant act for them. For each owner
+decision, and each stage a person does for `authority` or `identity`, say whether that would be risky
+(`delegation`), and why in plain words: it is risky when the effect cannot be undone, when the owner
+accepts a risk or waives a check there, and always for `identity`. A `physical` or `operation` stage has
+no such mark unless the owner also decides something there: an assistant cannot do the work.
+An owner decision in a stage someone else does is the owner's authority already and needs no `person`.
+When the decision must be a particular person's own act, such as a signature, make it a stage of its
+own, done by that person, for `identity`.
 
 ## 11. The records a process offers
 

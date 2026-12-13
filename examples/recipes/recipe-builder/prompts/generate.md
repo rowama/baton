@@ -128,7 +128,8 @@ You work in the project; commit your work.
    otherwise and why, what each job leaves for the next, how it is kept true, and what happens when
    two jobs run at once, in the owner's words.
 9. Write the `walkthrough` artifact (markdown) for the owner: what the process does, who does each
-   stage, what they decide, what happens when something fails, and what it covers and does not.
+   stage, why each stage a person does needs a person (the design's `person` reason, in the owner's
+   terms, and what they operate where it names something), what they decide, what happens when something fails, and what it covers and does not.
    Say plainly when and how the owner will choose how the work is done (decided now, in what they
    approved, or at a stage of the process before the work that depends on it), and what the process
    will do to find the options. Then these lists:

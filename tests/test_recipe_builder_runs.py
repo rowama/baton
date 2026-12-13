@@ -42,7 +42,7 @@ STAGES_V3 = [
 ]
 PHYSICAL = {"rules": "partial", "input": "open", "repeatable": "not_required", "result": "certain", "check": "judgment"}
 #: recipe-builder@4: every stage says what its work is like, what its check establishes, and whether delegating it is risky.
-STAGES = [
+STAGES_V4 = [
     {**STAGES_V3[0], "traits": {**PHYSICAL, "effect": "none", "basis": "A person looks at the ground; nothing changes yet."},
      "acceptance": {"kind": "judgment", "what": "The notes say where the bed goes and what the light is."},
      "delegation": {"risky": False, "reason": "Only notes are taken."}},
@@ -50,6 +50,9 @@ STAGES = [
      "acceptance": {"kind": "judgment", "what": "The owner sees the bed planted as the notes say."},
      "delegation": {"risky": False, "reason": "A planting can be redone."}},
 ]
+#: recipe-builder@19: a person's stage says why it needs a person; hands-on work carries a delegation mark only where the owner decides.
+BE_THERE = {"needs": "physical", "reason": "Someone has to be at the bed."}
+STAGES = [{**{k: v for k, v in STAGES_V4[0].items() if k != "delegation"}, "person": BE_THERE}, {**STAGES_V4[1], "person": BE_THERE}]
 
 PACKAGE = {
     "recipe.yaml": (
@@ -97,8 +100,8 @@ def profile(level: str, ledger: list[dict], software: str = "none") -> dict:
 
 def design(ledger: list[dict], summary: str = "Survey then plant", *, handoff: bool = True) -> dict:
     """A design result. ``handoff``: from recipe-builder@15 it carries the records the process offers (none here); a
-    pinned earlier version's schema refuses it."""
-    out = {"summary": summary, "stages": STAGES, "excluded": [], "discovery": [NONE_NEEDED], "ledger": ledger}
+    pinned earlier version's schema refuses it, as it does the `person` field of @19."""
+    out = {"summary": summary, "stages": STAGES if handoff else STAGES_V4, "excluded": [], "discovery": [NONE_NEEDED], "ledger": ledger}
     if handoff:
         out["handoff"] = None
     return {"output": out, "artifacts": {"design_doc": "# Planting a flower bed\n\nSurvey the site, then plant.\n"}}
@@ -248,10 +251,10 @@ def test_framing_can_propose_the_builder_and_starts_it_vendored_on_selection(tmp
     out = manual(cli, project, fr, "frame", {"goal": "Plant flower beds properly.", "parts": [part], "assumptions": []})
     assert out["outcome"] == "needs_human"
     sel = cli.run("decide", fr, "frame", "select", "--items", "process", "--note", "Yes, build that process.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@18")]
-    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@18"]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@19")]
+    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@19"]
     started = cli.run("status", sel["runs"][0]["run"])
-    assert started["recipe"] == "recipe-builder@18"
+    assert started["recipe"] == "recipe-builder@19"
 
 
 @pytest.mark.slow
@@ -444,6 +447,7 @@ def deferred_script(ledger):
                "owner_decision": "Use this way?", "on_failure": "revise",
                "traits": {**open_work, "result": "certain", "basis": "The owner's choice."},
                "acceptance": {"kind": "judgment", "what": "The owner's words name one way."},
+               "person": {"needs": "authority", "reason": "The way the work is done is the owner's to choose."},
                "delegation": {"risky": False, "reason": "The choice can be revisited before work starts."}},
               {"id": "build_plan", "title": "Make the plan", "done_by": "ai", "needs": ["a choice"], "hands_on": ["a plan"], "on_failure": "retry",
                "traits": {**open_work, "basis": "Writing a plan for the chosen way."},
@@ -1264,7 +1268,7 @@ def test_the_owners_procedures_reach_the_profile_the_research_and_the_design(pro
                   "--note", "Yes, learn from our manual.", expect=None)["run_id"]
     d = Director(cli, project, run, route=route, decisions={"audit": [("approve", "That is it.")]})
     st = d.drive()
-    assert st["recipe"] == "recipe-builder@18" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
+    assert st["recipe"] == "recipe-builder@19" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
     from projectkit import packet_dir
 
     inst = st["groups"]["shape"]["instances"][0]["id"]
@@ -1586,14 +1590,15 @@ def _event_profile() -> dict:
 
 
 def _event_stages() -> list[dict]:
-    gather, write = copy.deepcopy(STAGES)
+    ask = {"needs": "authority", "reason": "Only the owner knows the event."}
+    gather, write = copy.deepcopy(STAGES_V4)
     gather.update(id="gather", title="Gather the facts", needs=["the event"], hands_on=["the facts"])
     write.update(id="write_brief", title="Write the brief", needs=["the facts", "the series' last brief, when kept"],
                  hands_on=["an accepted brief"], owner_decision="Is the brief right?")
-    keep = copy.deepcopy(STAGES[0])
+    keep = copy.deepcopy(STAGES_V4[0])
     keep.update(id="keep_brief", title="Keep the series' brief", needs=["the accepted brief"], hands_on=["the series' brief"],
                 owner_decision="Is this the series' first brief?", **{"for": ["event_brief"]})
-    return [gather, write, keep]
+    return [{**stage, "person": ask} for stage in (gather, write, keep)]
 
 
 def _event_design() -> dict:

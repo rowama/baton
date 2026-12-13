@@ -53,9 +53,21 @@ stage give:
   `repeatable: required`), `executor_choice`: what `could_be` doing it, the `reason` (`ceiling`,
   `owner_choice` with the owner's confirmed entry as `ledger_id`, or `over_budget`), what it
   `gives_up` and what the software `would_cost`, in plain words.
-- For each stage a person does and each one with an owner decision, `delegation`: whether letting
-  the owner's AI assistant act for them there would be `risky`, and the `reason` in plain words.
-  It is risky when the effect is `irreversible`, or when the owner accepts a risk or waives a check.
+- For each stage a person does, and only for those, `person`: why it needs a person. `needs` is one of
+  `physical` (hands-on work in the physical world), `operation` (a person operates a machine, a device
+  or outside software), `authority` (the owner's say, knowledge or choice, or speaking for them) or
+  `identity` (it must be a particular person, by law or by the nature of the act); `reason` says why
+  in the owner's terms. Pattern 10 has examples. For `operation`, and only then, `operates` gives the
+  `name` of what is operated. When the owner has said how it is reached (a printer's web page, a
+  device's app, a site's address), record that as a `discovery` with `timing: settled` and
+  `status: closed`, and name it in `operates.discovery_id`. Do not ask the owner only for this.
+- Never give a check to a person only to make it independent of an AI worker (pattern 2): another
+  vendor's worker does that.
+- For each stage with an owner decision, and each stage a person does for `authority` or `identity`,
+  `delegation`: whether letting the owner's AI assistant act for them there would be `risky`, and the
+  `reason` in plain words. It is risky when the effect is `irreversible`, when the owner accepts a risk
+  or waives a check, and always for `identity`. A `physical` or `operation` stage with no owner
+  decision has no `delegation`.
 
 The run's ratings (in the packet) set the most software you may plan. At `software: none`, give a
 stage software could do to another doer, record `executor_choice` with reason `ceiling`, and add a
@@ -178,7 +190,9 @@ chooses which optional records to keep, and can start keeping one later.
 
 Write the same design as a readable document in the `design_doc` artifact (markdown), for the
 owner: the stages in order, who does each, what the owner decides, what happens when something
-fails, and what is out of scope. For each small program: what it does, what it may touch, and its
+fails, and what is out of scope. For each stage a person does, say why it needs a person, in the
+owner's terms ("someone has to be there to plant", "only you can say whether it is right"), and for one
+where they operate something, what it is. For each small program: what it does, what it may touch, and its
 worked examples in plain words. For each program built to the owner's examples: its `in_out` line
 first, then what it does, what it may touch, the packages it needs and why, and the examples the
 owner will be asked to supply. Say that it is one step of their process, run every time the process

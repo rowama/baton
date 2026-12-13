@@ -33,7 +33,7 @@ names.
 | 24 | A stage that must give the same result every time is not done by an AI worker unless the owner chose so, or the software rating is `none` and that is recorded | high |
 | 25 | Each acceptance check names what it establishes, and a stage with an effect or an uncertain result has a check that establishes more than format | high |
 | 26 | A program is within the program budget for the software rating, declares everything it touches, and, if it is simple, has at least one worked example the owner can read and judge | high |
-| 27 | Each stage a person does and each owner decision says whether delegating it is risky, with a reason the owner would understand; one whose effect cannot be undone, or where the owner accepts a risk or waives a check, is marked risky | high |
+| 27 | Each owner decision, and each stage a person does for `authority` or `identity`, says whether delegating it is risky, with a reason the owner would understand; one whose effect cannot be undone, where the owner accepts a risk or waives a check, or that must be a particular person's, is marked risky | high |
 | 28 | An engineered program appears only at the `software` rating `engineered`, and only where a simple program would not do; its contract gives input and output schemas, every package with a reason, and a budget reason that holds (one command, inputs in and outputs out, nothing kept running, testable from examples) | high |
 | 29 | An engineered program's `examples_needed` are at least three, one awkward, each saying in the owner's terms what goes in and what should come out, so the owner can supply them | high |
 | 30 | An engineered program's `in_out` says in one line, in the owner's terms, what goes into it and what comes out each time the process runs it, and the design document gives that line first and says the examples are for that one step, not samples of the whole process's work | medium |
@@ -46,10 +46,13 @@ names.
 | 37 | A record's own truth check checks only that record: no gate kept for a record also checks shared work, and no check the rest of the work needs is folded into a record's gate | high |
 | 38 | A record that is a set of files approved together is a bundle (`bundle: true`) produced by a stage that works in the project's files, standing and `serialize`; a single document is not made a bundle; no other record lives inside a bundle; a read of one file of another process's bundle names that `file` | high |
 | 39 | When the process revises an existing one, each of its records keeps its role and format unless the design says why: a renamed record lists its earlier names (`renamed_from`), and a raised format (one more than before) has a `format_reason` saying what an old reader would misread; a format is not raised for a change that cannot be misread | high |
+| 40 | Each stage a person does says why it needs a person (`person`), and the reason fits the work; an `operation` stage names the machine, device or outside software, and its `discovery_id`, when given, is a discovery record that says how it is reached; no stage is given to a person only to make a check independent of an AI worker | high |
 
 Judge 32 to 39 against pattern 11. Whether a body of work keeps an optional record is not the
 design's to decide: do not report a record for being optional, only for a default or a reason that
 does not hold.
+
+Judge 40 against patterns 2 and 10.
 
 Judge 23, 24, 26 and 28 against the run's `software` rating (the packet carries the run's ratings).
 

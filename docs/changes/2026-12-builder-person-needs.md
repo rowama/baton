@@ -1,14 +1,14 @@
 ---
 id: 2026-12-builder-person-needs
-title: "Recipe builder says why each stage a person does needs a person: hands-on work, operating equipment, the owner's authority, or a particular person"
-status: proposed
+title: "Recipe builder says why each stage a person does needs a person: hands-on work, operating a machine or outside software, the owner's authority, or a particular person"
+status: in-progress
 level: standard
-decisions: ["0161", "0162", "0174"]
+decisions: ["0161", "0162", "0174", "0215"]
 touches: [design/recipes.md]
 manual: [recipe-sources/recipe-builder.md, recipes/recipe-builder.md]
 ---
 
-# Recipe builder says why each stage a person does needs a person: hands-on work, operating equipment, the owner's authority, or a particular person
+# Recipe builder says why each stage a person does needs a person: hands-on work, operating a machine or outside software, the owner's authority, or a particular person
 
 ## Request
 
@@ -29,30 +29,24 @@ A related point: pattern 2 already says a check is "another worker, or an automa
 
 ### Acceptance criteria
 
-1. **Every stage a person does says why.** A stage with `done_by: person` gives `person {needs, reason}`: `needs` is one of `physical` (hands-on work in the physical world), `equipment` (a person operates a machine or device), `authority` (the owner's say: approval, acceptance or judgment) or `identity` (it must be a particular person, by law or by the nature of the act), and `reason` says why in the owner's words. The schema requires it.
-2. **Delegation follows the reason.** A `physical` or `equipment` stage carries no `delegation` mark, unless it also holds an owner decision, because an AI delegate cannot do the work (2026-11-ai-delegates, open question 3). An `identity` stage is marked `risky: true`. An `authority` stage carries its mark as today.
-3. **Equipment is recorded for later.** A stage that needs `equipment` names the equipment, and records how it is reached as a discovery when the owner knows (a printer's web page, a device's app), so a later device-binding change can find the stages it could take over.
-4. **A person checks only when the check needs a person.** Pattern 2 says so: a check goes to a person only when its reason is `physical`, `equipment` or `identity`, or when the owner's judgment is what the check establishes (`acceptance.kind: judgment` with `needs: authority`), never only to be independent of an AI worker.
+1. **Every stage a person does says why.** A stage with `done_by: person` gives `person {needs, reason}`: `needs` is one of `physical` (hands-on work in the physical world), `operation` (a person operates a machine, a device or outside software), `authority` (the owner's say, knowledge or choice, or speaking for them) or `identity` (it must be a particular person, by law or by the nature of the act), and `reason` says why in the owner's words. The schema requires it.
+2. **Delegation follows the reason.** A `physical` or `operation` stage carries no `delegation` mark, unless it also holds an owner decision, because an AI delegate cannot do the work (2026-11-ai-delegates, open question 3). An `identity` stage is marked `risky: true`. An `authority` stage carries its mark as today.
+3. **What is operated is recorded for later.** An `operation` stage names the machine, device or software (`operates.name`), and when the owner knows how it is reached (a printer's web page, a device's app), a discovery records it and the stage names that record (`operates.discovery_id`), so a later device-binding change can find the stages it could take over.
+4. **A person checks only when the check needs a person.** Pattern 2 says so: a check goes to a person only when its reason is `physical`, `operation` or `identity`, or when the owner's judgment is what the check establishes (`acceptance.kind: judgment` with `needs: authority`), never only to be independent of an AI worker.
 5. **The owner sees it.** The design document says, for each stage a person does, why it needs a person, in the owner's terms. The walkthrough carries it, and the package review checks that it arrived.
-6. **Readiness audits it.** A new readiness check: each person's stage has its reason, the reason fits the work, an `equipment` stage names its equipment, and no person's stage exists only to make a check independent.
+6. **Readiness audits it.** A new readiness check: each person's stage has its reason, the reason fits the work, an `operation` stage names what is operated, and no person's stage exists only to make a check independent.
 7. **Runs pinned to an earlier version keep it.** `recipe-builder@19`; `@18` frozen as a fixture.
 8. **Nothing changes in the runtime or the recipe format.** The reason stays in the design, its document and the walkthrough, as the delegation mark did at first. `human_judgment` keeps its meaning.
 
 ### Open questions
 
-Each has a suggested answer, assumed until the owner decides.
-
-1. **Four reasons, or fewer?** *Suggested:* four: `physical`, `equipment`, `authority`, `identity`. *Rationale:* each leads somewhere different: never automated, automatable by a machine, delegable to an agent, and never delegable. Merging `authority` with the owner's judgment keeps the list short, since both are the owner's say and both could go to a delegate.
-2. **Do stages with an owner decision, but done by someone else, say why too?** *Suggested:* no. An owner decision is `authority` by definition. Where the decision must be a particular person's (signing), the design records that stage as `done_by: person` with `needs: identity`. *Rationale:* one field per stage, set only where a person does the stage.
-3. **Should a `physical` or `equipment` stage carry a delegation mark?** *Suggested:* no (criterion 2), unless it holds an owner decision too. *Rationale:* a mark there says nothing true. The delegate change already keeps such steps with the owner.
-4. **Should the runtime's `human_judgment` capability split now?** *Suggested:* no. Keep it, and its meaning. *Rationale:* the runtime routes a person's step to a person whatever the reason. The split matters to design and to future promotion, not to routing today. A runtime split can follow when device binding or delegates need it.
-5. **Does the generated recipe carry the reason?** *Suggested:* not in this change. It stays in the design, the ledger file's copy of the design and the walkthrough. *Rationale:* keeps `baton-recipe/1` unchanged. 2026-11-ai-delegates will move the delegation marks into the recipe, and can carry this reason alongside when it does.
+None. The five raised here and two found while checking the Request against the design schema (common person's work that fitted no reason; nothing linking a stage to how its equipment is reached) were answered by the owner on 2026-12-13: Decision [0215](../decisions/0215-builder-person-needs-details.md). The second reason, first proposed as `equipment`, is `operation`.
 
 ## Design
 
 ### Doc edits
 
-- `design/recipes.md` §5.7: a paragraph *Why a person (recipe-builder@19)*, after *Step effects*: the `person {needs, reason}` field and its four values, the delegation rules (criteria 2 and 3), the independence rule in pattern 2, the new readiness check, the walkthrough and package review row, and `@18` frozen in `tests/fixtures/recipes/recipe-builder-v18`. The §5.7 table's `design` row names the field.
+- `design/recipes.md` §5.7: a paragraph *Why a person (recipe-builder@19)*, after *Step effects*: the `person {needs, reason, operates?}` field and its four values, the delegation rules (criteria 2 and 3), the independence rule in pattern 2, the new readiness check, the walkthrough and package review row, and `@18` frozen in `tests/fixtures/recipes/recipe-builder-v18`. The §5.7 table's `design` row names the field.
 
 ### Manual edits
 
@@ -64,7 +58,7 @@ Each has a suggested answer, assumed until the owner decides.
 - [0161](../decisions/0161-ai-delegates.md) (accepted): delegation marks, and a delegate never being a person for independence.
 - [0162](../decisions/0162-builder-step-design-details.md) (accepted): stage traits, and existing software not yet a doer (item 2).
 - [0174](../decisions/0174-first-use-feedback-people.md) (accepted): built-in profiles for people and `human_judgment`.
-- The five open questions become one record when the owner answers them.
+- [0215](../decisions/0215-builder-person-needs-details.md) (new): the four reasons, what follows from each, and where the reason is kept.
 
 ## Plan
 
@@ -72,12 +66,12 @@ One slice. The version moves to `@19`, with `@18` frozen as a fixture.
 
 ### Slice 1: why a person, designed and audited
 
-- **Outcome:** every stage a person does says why it needs a person; the delegation mark, the equipment discovery and the independence rule follow from that; the owner sees it in the design document and the walkthrough.
+- **Outcome:** every stage a person does says why it needs a person; the delegation mark, the record of what is operated and the independence rule follow from that; the owner sees it in the design document and the walkthrough.
 - **Criteria:**
   - `recipe-builder@19`; `@18` kept under `tests/fixtures/recipes/recipe-builder-v18` and still loads.
-  - 1: `design_out` gains `person {needs: physical | equipment | authority | identity, reason}`, required when `done_by` is `person` and refused otherwise.
+  - 1: `design_out` gains `person {needs: physical | operation | authority | identity, reason, operates?}`, required when `done_by` is `person` and refused otherwise.
   - 2: the schema requires `delegation` for a `person` stage only when `needs` is `authority` or `identity`, or the stage has an `owner_decision`; `identity` requires `delegation.risky: true`.
-  - 3: an `equipment` stage's `reason` names the equipment; the design prompt says to record how it is reached as a `discovery` when the owner knows.
+  - 3: `operates {name, discovery_id?}` is required for `operation` and refused otherwise; the design prompt says to record how it is reached as a `discovery` when the owner has said.
   - 4: `static/patterns.md` pattern 2 gains the independence sentence; pattern 10's third doer lists the four reasons.
   - 5: the design prompt asks for `person` on each stage a person does and puts its reason in the design document; the generate prompt's walkthrough says why each person's stage needs a person; `package_review_rubric.md` gains a row for a reason missing from the walkthrough.
   - 6: `static/readiness.md` check 40.
@@ -87,3 +81,12 @@ One slice. The version moves to `@19`, with `@18` frozen as a fixture.
 - **Effort:** M
 
 ## Log
+
+### Slice 1: why a person, designed and audited
+
+- **Commit:** `2026-12-builder-person-needs: Slice 1, why a person, designed and audited`
+- **Summary:** recipe-builder@19. `design_out` stages gain `person {needs, reason, operates?}`, required for a person's stage and refused for any other; `operates {name, discovery_id?}` is required for `operation` only. `delegation` is required for `authority`, `identity` and any owner decision, refused for `physical` and `operation` without one, and must be risky for `identity`. `static/patterns.md` pattern 2 says a person is never used only for independence, and pattern 10 gives the four reasons with examples. Readiness check 27 is reworded to the new rule and check 40 is new; the design, audit and generate prompts and the package review rubric carry the reason to the owner. `@18` is frozen in `tests/fixtures/recipes/recipe-builder-v18`. No loader, format or runtime change.
+- **Not checked by code:** that `operates.discovery_id` names a record in the design. Check 40 asks the audit to look; a mechanical check can come with the change that uses the link.
+- **Tests:** `tests/test_builder_person_needs.py` (the version and fixture, each schema rule, the discovery record the prompt asks for, the wording in the patterns, prompts and rubrics). The builder's scripted runs carry the field; the pinned `@4` and `@6` runs keep the older stage shape. Version assertions name `@19`.
+- **Docs:** §5.7; Decision 0215. **Manual:** `recipe-sources/recipe-builder.md`, `recipes/recipe-builder.md` (rebuilt).
+- **Accepted:** not yet; the owner has not tried it.

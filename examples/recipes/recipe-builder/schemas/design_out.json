@@ -476,6 +476,73 @@
               ]
             }
           },
+          "person": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "needs",
+              "reason"
+            ],
+            "description": "Why a stage a person does needs a person (Decision 0215)",
+            "properties": {
+              "needs": {
+                "enum": [
+                  "physical",
+                  "operation",
+                  "authority",
+                  "identity"
+                ],
+                "description": "physical: hands-on work in the physical world; operation: a person operates a machine, a device or outside software; authority: the owner's say, knowledge or choice, or speaking for them; identity: it must be a particular person, by law or by the nature of the act"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Why, in the owner's terms"
+              },
+              "operates": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name"
+                ],
+                "description": "For needs operation: what the person operates",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The machine, device or outside software, in the owner's terms"
+                  },
+                  "discovery_id": {
+                    "type": "string",
+                    "minLength": 1,
+                    "description": "The discovery record that says how it is reached (its web page, its app), when the owner knows"
+                  }
+                }
+              }
+            },
+            "if": {
+              "properties": {
+                "needs": {
+                  "const": "operation"
+                }
+              },
+              "required": [
+                "needs"
+              ]
+            },
+            "then": {
+              "required": [
+                "operates"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "operates"
+                ]
+              }
+            }
+          },
           "delegation": {
             "type": "object",
             "additionalProperties": false,
@@ -621,15 +688,49 @@
           },
           {
             "if": {
+              "properties": {
+                "done_by": {
+                  "const": "person"
+                }
+              },
+              "required": [
+                "done_by"
+              ]
+            },
+            "then": {
+              "required": [
+                "person"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "person"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
               "anyOf": [
                 {
                   "properties": {
-                    "done_by": {
-                      "const": "person"
+                    "person": {
+                      "properties": {
+                        "needs": {
+                          "enum": [
+                            "authority",
+                            "identity"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "needs"
+                      ]
                     }
                   },
                   "required": [
-                    "done_by"
+                    "person"
                   ]
                 },
                 {
@@ -648,6 +749,83 @@
               "required": [
                 "delegation"
               ]
+            }
+          },
+          {
+            "if": {
+              "allOf": [
+                {
+                  "properties": {
+                    "person": {
+                      "properties": {
+                        "needs": {
+                          "enum": [
+                            "physical",
+                            "operation"
+                          ]
+                        }
+                      },
+                      "required": [
+                        "needs"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "person"
+                  ]
+                },
+                {
+                  "not": {
+                    "properties": {
+                      "owner_decision": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "owner_decision"
+                    ]
+                  }
+                }
+              ]
+            },
+            "then": {
+              "not": {
+                "required": [
+                  "delegation"
+                ]
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "person": {
+                  "properties": {
+                    "needs": {
+                      "enum": [
+                        "identity"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "needs"
+                  ]
+                }
+              },
+              "required": [
+                "person"
+              ]
+            },
+            "then": {
+              "properties": {
+                "delegation": {
+                  "properties": {
+                    "risky": {
+                      "const": true
+                    }
+                  }
+                }
+              }
             }
           },
           {

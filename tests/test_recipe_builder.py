@@ -36,7 +36,7 @@ def loaded():
 
 def test_it_loads_cleanly_and_is_a_root_recipe_with_a_scope(loaded):
     r = loaded.recipe
-    assert r.ref == "recipe-builder@18" and r.provenance == "scratch"
+    assert r.ref == "recipe-builder@19" and r.provenance == "scratch"
     assert r.scope is not None and r.scope.covers and r.scope.not_for
     assert not loaded.warnings
 
@@ -287,7 +287,7 @@ def test_the_published_v3_still_loads_with_its_levels():
 
 
 def test_v8_loads_and_plans_at_every_pair_of_ratings(loaded):
-    assert loaded.recipe.ref == "recipe-builder@18" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@19" and not loaded.warnings
     for a in APPROACHES:
         for sw in SOFTWARE:
             plan = at(loaded, a, sw)
@@ -404,7 +404,8 @@ PROGRAM = {"id": "total_lines", "does": "Adds up the amounts.", "input": "a list
 PROGRAM_STAGE = {**AI_STAGE, "done_by": "program", "traits": RULES, "acceptance": {"kind": "rule", "what": "The total equals the sum."}, "program": PROGRAM}
 CHOICE = {"could_be": "a small program", "reason": "ceiling", "gives_up": "the same total every time, at no cost per run",
           "would_cost": "writing and checking a program"}
-PERSON = {**AI_STAGE, "done_by": "person", "delegation": {"risky": False, "reason": "Only notes are taken."}}
+PERSON = {**AI_STAGE, "done_by": "person", "person": {"needs": "authority", "reason": "Only the owner knows."},
+          "delegation": {"risky": False, "reason": "Only notes are taken."}}
 
 
 def design_valid(*stages):

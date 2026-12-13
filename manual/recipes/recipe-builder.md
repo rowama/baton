@@ -47,7 +47,7 @@ After checking whether a process you already have covers the work, recipe builde
 
 You choose; your first answer settles it. On a quick run, it adopts one of the guides that come with Baton, adapts one to your kind of work, or writes a new one, and shows it to you: **Use this guide?** The guide is kept in your project's `guides/` folder, and your assistant then offers the quick run that uses it. If one of Baton's guides already fits as it is, your assistant can copy it for you without recipe builder at all (`baton guides copy`).
 
-A project that is still using an earlier version of recipe builder keeps it, and asks its questions as before. Version 15 also asked, beside the first approval, whether the work is used once, feeds other work or carries on; later versions design the records instead. Versions before 17 do not design sets of files kept together. Versions before 18 do not keep track of renamed records or of a record whose meaning changed.
+A project that is still using an earlier version of recipe builder keeps it, and asks its questions as before. Version 15 also asked, beside the first approval, whether the work is used once, feeds other work or carries on; later versions design the records instead. Versions before 17 do not design sets of files kept together. Versions before 18 do not keep track of renamed records or of a record whose meaning changed. Versions before 19 do not say why a part needs a person.
 
 ## Work that carries on, and records it can keep {#continuity}
 
@@ -89,7 +89,17 @@ The design document shows you, in plain words:
 
 - each small program: what it does, what it may touch, and worked examples ("two lines of 1 and 2 make a total of 3") you can judge before anything is built;
 - each part an AI helper does that a program could do, what you give up (the same result every time, no cost each run) and what a program would have cost, and why it was not used;
+- for each part a person does, why it needs a person (below);
 - the parts where letting your own AI assistant act for you would be risky, such as a payment that cannot be taken back.
+
+A part goes to a person for one of four reasons:
+
+- **Someone has to be there.** It is hands-on work, such as packing boxes or planting a bed.
+- **Someone has to operate something:** a machine, a device, or a website or program Baton can't use itself, such as running a 3D print or filing a form on the council's site. The design names what it is and, if you said, how it is reached.
+- **It is yours to say.** It needs your approval, your judgment or something only you know, you chose to do it yourself, or it means speaking for you, such as phoning a supplier.
+- **It must be a particular person,** by law or because of what the act is, such as signing a contract. Letting an assistant do one of these is always marked risky.
+
+The reason is there so you can check it: if a part is given to you and you don't see why, say so when you are asked about the design. You are not given a check only because an AI helper did the work; a helper from a different provider does that.
 
 If you said no programs, and the design finds parts a program could do, you are told once, with the parts named, and can raise the limit or keep it.
 
@@ -131,7 +141,7 @@ Each folder holds the files that go in (the bank export and the invoice list, cu
 
 - A **plan** of the process, in a document in the project (`recipes/plans/`).
 - The **process** itself as a draft in your project (`recipes/drafts/`), checked automatically for mistakes. For a larger process, or one with programs, an independent reviewer also checks that each part's instructions ask only for what that part is allowed to hand back, so no helper is asked for something it can't deliver.
-- A **walkthrough** in plain language, so you can judge the process without reading it. It lists each small program in the process (what it does, what it needs installed, what it may touch) and each part an AI helper does that a program could have done, with the trade.
+- A **walkthrough** in plain language, so you can judge the process without reading it. It lists each small program in the process (what it does, what it needs installed, what it may touch) and each part an AI helper does that a program could have done, with the trade, and says why each part a person does needs a person.
 - When you allowed programs, the **programs** themselves, each with its worked examples. Each is run on its examples before you see the result, and an independent reviewer checks it does only what the design says.
 
 On a quick run, it produces only a **guide** in your project (`guides/`), which a quick run then follows.
