@@ -1,0 +1,33 @@
+{
+  "ledger": [
+    {
+      "id": "G1",
+      "statement": "A home project the HOA must approve goes from a plan to an order list",
+      "kind": "goal",
+      "scope": "class",
+      "status": "confirmed",
+      "basis": "the idea",
+      "owner_words": "Anything I build outside needs the HOA's okay before I order materials"
+    },
+    {
+      "id": "R1",
+      "statement": "Nothing is ordered before the HOA has answered and the start date has come",
+      "kind": "requirement",
+      "scope": "class",
+      "status": "confirmed",
+      "basis": "the idea",
+      "owner_words": "No ordering until they say yes and we are ready to start"
+    }
+  ],
+  "discovery": [
+    {
+      "id": "D1",
+      "question": "Is there an implementation choice that matters?",
+      "target_status": "none",
+      "timing": "not_needed",
+      "timing_reason": "The HOA says how it takes applications, and answers by letter",
+      "status": "closed"
+    }
+  ],
+  "handoff": null
+}

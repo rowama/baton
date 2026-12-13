@@ -141,3 +141,13 @@ The version moves to `@20` in Slice 1, with `@19` frozen.
 - **Tests:** `tests/test_builder_waiting_stages.py`: the prompt and rubric wording, the fixture's shape, and its checks run on their examples (`slow`).
 - **Docs:** §5.7. **Manual:** `user/waiting-for-something.md` (*Telling it that something happened*), `recipe-sources/recipe-builder.md`, `recipes/recipe-builder.md` (rebuilt).
 - **Accepted:** not yet; the owner has not tried it.
+
+### Slice 3: the builder's own trial
+
+- **Commit:** `2026-12-builder-waiting-stages: Slice 3, the builder's own trial`
+- **Summary:** a scripted builder run takes the HOA project from its idea to an accepted recipe with every gate passing. The draft is vendored and run twice. One job waits for the HOA's answer (another job's report does not end the wait; its own does), the owner goes ahead, it waits for the start date, and the owner approves before the order list is written. The other gets no answer in time: the owner is asked, keeps waiting, then records a refusal, says not to go ahead, and nothing is ordered. The design's shared-tool observation is in the project's process feedback after the run succeeded (criterion 12).
+- **How the date passes in the test:** the check compares with the computer's own date, so the test makes the program environment's Python say a later day. The recipe's files are not touched.
+- **Tests:** `tests/test_recipe_builder_runs.py` (`slow`); the scripted worker can now return `process_feedback`.
+- **Docs:** §5.7. **Manual:** none; the owner sees nothing new in this slice.
+- **Runs before it:** two full runs that overlapped each other and the quick gate were each red with one failure outside this change: `4f3c702` (documents only) on `test_real_use.py::test_remote_director_completes_a_multi_slice_work_item_across_sessions`, and Slice 1 (`cbdcd89`) on `test_harness_tools.py::test_absent_on_every_profile_escalates_at_once`. The full run of Slice 2, which contains both, was run with nothing else and is green. Load is the likely cause, not a proven one; nothing was changed for it.
+- **Accepted:** not yet; the owner has not tried it.

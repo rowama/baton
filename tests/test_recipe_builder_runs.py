@@ -1642,3 +1642,161 @@ def test_the_builder_builds_one_event_brief_recipe_for_a_one_off_or_a_series(pro
         p.relative_to(EVENT).as_posix() for p in EVENT.rglob("*") if p.is_file() and p.name != "ledger.json")
     assert recipe_check.check(pkg, project / "recipes" / "drafts" / f"{EVENT_SLUG}.ledger.json", True, True) == []
     assert load_recipe(pkg).recipe.optional_roles() == {"event_brief"}
+
+
+# -- The builder's own trial, a project that waits (change 2026-12-builder-waiting-stages, Slice 3; Decision 0219) --
+
+HOA = ROOT / "tests" / "fixtures" / "recipes" / "hoa-project"
+HOA_SLUG = "hoa-project"
+HOA_INPUTS = {"title": "HOA project", "idea": "Anything I build outside needs the HOA's okay before I order materials"}
+HOA_LEDGER = json.loads((HOA / "ledger.json").read_text(encoding="utf-8"))
+SHARED_CHECK = ("hoa_answer: this process needs a check that reads an answer and its date from a file each job names. Another process "
+                "waiting on a permit or a signed contract could reuse the reading; each would still decide the answers it accepts and where the file goes.")
+
+
+def _hoa_stage(stage_id: str, title: str, done_by: str, hands_on: str, **more) -> dict:
+    return {"id": stage_id, "title": title, "done_by": done_by, "needs": [], "hands_on": [hands_on], "owner_decision": None,
+            "on_failure": "escalate", "failure_note": "The owner is asked.", **more}
+
+
+def _hoa_check(program: str, reads: str, gives: str) -> dict:
+    """The design's program for a check, with the examples the package ships."""
+    examples = []
+    for ex in sorted((HOA / "programs" / program / "examples").iterdir()):
+        ws = ex / "workspace"
+        examples.append({"name": ex.name, "says": ex.name.replace("-", " "),
+                         **{k: json.loads((ex / f"{k}.json").read_text(encoding="utf-8")) for k in ("input", "expected")},
+                         **({"workspace": {p.relative_to(ws).as_posix(): p.read_text(encoding="utf-8") for p in sorted(ws.rglob("*")) if p.is_file()}}
+                            if ws.is_dir() else {})})
+    return {"id": program, "does": f"Says whether there is {gives} yet.", "input": reads, "output": gives,
+            "reach": {"workspace": "read" if program == "report_answer" else "none", "network": False, "secrets": []}, "examples": examples}
+
+
+def _hoa_design() -> dict:
+    work = {"traits": {**PHYSICAL, "effect": "none", "basis": "Reading and writing; nothing changes yet."},
+            "acceptance": {"kind": "judgment", "what": "The owner reads it."}}
+    looks = {"traits": {**RULES, "basis": "It has happened or it has not."}, "acceptance": {"kind": "rule", "what": "It says what it found."}}
+    say = {"person": {"needs": "authority", "reason": "Only you can say."}, "delegation": {"risky": False, "reason": "It can be changed."}}
+    spend = {"person": say["person"], "delegation": {"risky": True, "reason": "Ordered materials are paid for."}}
+    stages = [
+        _hoa_stage("plan", "Plan the work", "ai", "the plan and its materials", **work),
+        _hoa_stage("apply", "Send the plan to the HOA", "person", "when it was sent", **work, **say),
+        _hoa_stage("hoa_answer", "The HOA's answer to the plan", "program", "the answer and its date", **looks,
+                   program=_hoa_check("report_answer", "where this job's answer is written", "an answer"),
+                   wait={"for": "The HOA's answer to the plan", "signal": "report", "lives": "In the HOA's letter", "until": "30d", "every": "1d",
+                         "on_expire": "escalate", "report": {"place_input": "hoa_answer_file", "holds": "approved or refused, and the date"}}),
+        _hoa_stage("go_ahead", "Decide whether to go ahead", "person", "whether it goes ahead", **work, **say) | {"owner_decision": "Go ahead?"},
+        _hoa_stage("start_day", "The agreed start date", "program", "the date", **looks,
+                   program=_hoa_check("date_reached", "the agreed date", "a start"),
+                   wait={"for": "The agreed start date", "signal": "date", "lives": "You agree it when the job starts", "until": "90d", "every": "1d",
+                         "on_expire": "escalate", "date_from": "the run input start_date"}),
+        _hoa_stage("approve_order", "Approve ordering the materials", "person", "whether to order", **work, **spend) | {"owner_decision": "Order them?"},
+        _hoa_stage("order_list", "Write the order list", "ai", "the order list", **work),
+    ]
+    return {"output": {"summary": "Plan, ask the HOA, wait for the answer and the start date, then order", "stages": stages, "excluded": [], **HOA_LEDGER},
+            "artifacts": {"design_doc": "# A project the HOA must approve\n\nIt waits for the HOA's answer, either way, up to 30 days.\n"},
+            "process_feedback": [{"kind": "waste", "text": SHARED_CHECK}]}
+
+
+def _hoa_generated() -> dict:
+    files = {f"recipes/drafts/{HOA_SLUG}/{p.relative_to(HOA).as_posix()}": p.read_text(encoding="utf-8")
+             for p in sorted(HOA.rglob("*")) if p.is_file() and p.name != "ledger.json"}
+    ledger_file = json.dumps(HOA_LEDGER)
+    files[f"recipes/drafts/{HOA_SLUG}.ledger.json"] = ledger_file
+    return {"commit_files": files,
+            "output": {"package_path": f"recipes/drafts/{HOA_SLUG}", "ledger_path": f"recipes/drafts/{HOA_SLUG}.ledger.json",
+                       "summary": "A home project that waits for the HOA"},
+            "artifacts": {"walkthrough": "# A project the HOA must approve\n\n**What this process waits for:** the HOA's answer, and the start date.\n",
+                          "ledger": ledger_file}}
+
+
+def _pass_days(home: Path, days: int) -> None:
+    """Let ``days`` pass for the recipe's checks: each program environment's Python says today is that much later."""
+    sites = [p for p in home.rglob("site-packages") if p.is_dir()]
+    assert sites, "no program environment was built"
+    for site in sites:
+        (site / "sitecustomize.py").write_text(
+            "import datetime as d\n_real = d.date\n\n\nclass date(_real):\n    @classmethod\n    def today(cls):\n"
+            f"        return _real.today() + d.timedelta(days={days})\n\n\nd.date = date\n", encoding="utf-8")
+
+
+@pytest.mark.slow
+def test_the_builder_builds_a_process_that_waits_and_it_runs_through_both_waits(project_with):
+    """Criteria 9 and 12: a report wait, a date wait and the owner's decisions around them; the shared-tool observation is kept."""
+    from datetime import date, timedelta
+
+    from baton.engine import Api
+    from baton.supervisor import now as utc_now
+
+    materials = {"materials": [{"name": "fence panel", "quantity": "12"}]}
+    cli, project, script = project_with({
+        "profile": {"output": {**profile("simple", HOA_LEDGER["ledger"], software="simple")["output"], "discovery": HOA_LEDGER["discovery"]}},
+        "design": _hoa_design(), "audit": CLEAN, "generate": _hoa_generated(), "generate~review": CLEAN,
+        "plan": {"output": {"summary": "A back fence", **materials}}, "order_list": {"output": materials}})
+    build = cli.run("start", "recipe-builder", "--inputs", json.dumps(HOA_INPUTS))["run_id"]
+    assert Director(cli, project, build, route=route).drive()["state"] == "completed"
+    assert not [e for e in run_events(project, build) if e["type"] == "gate_failed"]
+
+    # Criterion 12: the run succeeded and its check works, and the observation still waits for a reader.
+    log = [json.loads(line) for line in (project / ".baton" / "project" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+    (seen,) = [e["data"] for e in log if e["type"] == "process_feedback"]
+    assert (seen["kind"], seen["text"], seen["run"], seen["source"]) == ("waste", SHARED_CHECK, build, "worker")
+    assert seen["qualified"].startswith("recipe-builder@20/") and seen["qualified"].endswith("/design")
+
+    cli.run("vendor", str(project / "recipes" / "drafts" / HOA_SLUG), "--approved", "--note", "Yes, use both checks.")
+    git(project, "add", "-A")
+    git(project, "commit", "-q", "-m", "Use the HOA process")
+
+    def state(run: str, step: str) -> str:
+        return cli("status", run, expect=None).payload["steps"][step]["state"]
+
+    def look(run: str, later: timedelta = timedelta()) -> str:
+        api = Api.open(project, director_id="alice@host1", home=cli.home, clock=lambda: utc_now() + later)
+        try:
+            return api.waits_check(run)["checked"][0]["result"]
+        finally:
+            api.close()
+
+    def report(place: str, answer: str) -> None:
+        (project / "answers").mkdir(exist_ok=True)
+        (project / place).write_text(json.dumps({"answer": answer, "date": "2026-12-20"}), encoding="utf-8")
+
+    def ask_the_hoa(name: str, place: str) -> str:
+        """A job, up to its wait for the HOA's answer."""
+        started = cli.run("start", HOA_SLUG, "--inputs", json.dumps({
+            "title": name, "project": name, "hoa_answer_file": place, "start_date": (date.today() + timedelta(days=10)).isoformat()}))
+        assert [w["step"] for w in started["waits"]["steps"] if w.get("cut_to")] == ["start_day"]  # 90d, cut to the project's 30d
+        run = started["run_id"]
+        cli.run("dispatch", run, "plan", "--worker", "builder", "--wait")
+        owner_does(cli, project, run, "apply", {"sent_on": "2026-12-13"})
+        cli("dispatch", run, "hoa_answer", "--worker", "program:report_answer", "--wait", expect=None)
+        return run
+
+    fence = ask_the_hoa("Back fence", "answers/back-fence.json")
+    assert state(fence, "hoa_answer") == "waiting" and look(fence) == "not_met"
+    report("answers/shed.json", "approved")  # another job's answer does not end this wait
+    assert look(fence) == "not_met"
+    report("answers/back-fence.json", "approved")
+    assert look(fence) == "met" and state(fence, "hoa_answer") == "passed"
+    owner_does(cli, project, fence, "go_ahead", {"go": True})
+    cli("dispatch", fence, "start_day", "--worker", "program:date_reached", "--wait", expect=None)
+    assert state(fence, "start_day") == "waiting" and look(fence) == "not_met"
+    _pass_days(cli.home, 10)
+    assert look(fence) == "met"
+    assert cli("status", fence, expect=None).payload["ready"] == ["approve_order"]  # nothing is ordered before the owner says so
+    owner_does(cli, project, fence, "approve_order", {"approved": True})
+    cli("dispatch", fence, "order_list", "--worker", "builder", "--wait", expect=None)
+    assert cli("status", fence, expect=None).payload["state"] == "completed"
+
+    # No answer in time: the owner decides, and keeps waiting. Then a refusal ends the wait too, and nothing is ordered.
+    deck = ask_the_hoa("Deck", "answers/deck.json")
+    assert look(deck, timedelta(days=31)) == "expired"
+    (asked,) = cli("status", deck, expect=None).payload["pending_decisions"]
+    assert asked["ref"] == "hoa_answer" and [o["decision"] for o in asked["options"]] == ["retry", "abandon"]
+    cli("decide", deck, "hoa_answer", "retry", "--note", "Give them more time.", expect=None)
+    report("answers/deck.json", "refused")
+    cli("dispatch", deck, "hoa_answer", "--worker", "program:report_answer", "--wait", expect=None)
+    assert state(deck, "hoa_answer") == "passed"
+    owner_does(cli, project, deck, "go_ahead", {"go": False, "notes": "They said no."})
+    st = cli("status", deck, expect=None).payload
+    assert st["state"] == "completed" and {st["steps"][s]["state"] for s in ("start_day", "approve_order", "order_list")} == {"skipped"}
