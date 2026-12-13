@@ -1,7 +1,7 @@
 ---
 id: 2026-12-builder-person-needs
 title: "Recipe builder says why each stage a person does needs a person: hands-on work, operating a machine or outside software, the owner's authority, or a particular person"
-status: in-progress
+status: user-testing
 level: standard
 decisions: ["0161", "0162", "0174", "0215"]
 touches: [design/recipes.md]
