@@ -7,8 +7,9 @@ log records only that a wait started, was met or expired (criterion 10):
 
 * ``.baton/cache/waits.json`` (machine-local): per waiting attempt, when it was
   last checked, and the count of failed checks in a row with the last
-  failure's reason. A good check resets the count; the third failure in a row
-  escalates the step (Decision 0165, item 2).
+  failure's reason. A check during which the project's files changed counts as
+  failed (Decision 0220). A good check resets the count; the third failure in
+  a row escalates the step (Decision 0165, item 2).
 * ``.baton/cache/locks/waits.lock``: held for a whole ``waits check``, so two
   checks never overlap; a second one reports that it is busy and exits.
 """
@@ -76,6 +77,20 @@ def forget(baton_dir: Path, run_id: str, step_path: str, attempt: int) -> None:
         tmp = p.with_suffix(".json.tmp")
         tmp.write_text(json.dumps(data, indent=2, sort_keys=True), encoding="utf-8")
         os.replace(tmp, p)
+
+
+def files_changed(changes: list[str], failure: str | None = None) -> str:
+    """Why a check that saw the project's files change gave no usable answer. Baton can't tell who changed them (Decision 0220)."""
+    shown = ", ".join(changes[:20]) + (f" and {len(changes) - 20} more" if len(changes) > 20 else "")
+    return (f"files in the project changed while the check ran, by the check or by something else: {shown}"
+            + (f"; it also failed: {failure}" if failure else ""))
+
+
+def first_check_text(started: dict[str, Any]) -> str:
+    """What the first check, at dispatch, came to, from its ``wait_started`` data."""
+    if started.get("changed"):
+        return f"its first check's answer was not used, and the next check looks again ({files_changed(started['changed'])})"
+    return "its check found the condition not met"
 
 
 def check_lock(baton_dir: Path) -> AbstractContextManager[bool]:

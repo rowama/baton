@@ -46,3 +46,5 @@ Every wait has a limit, so nothing waits forever and nothing is dropped without 
 | Stop waiting and set this aside | The part stops here; the rest of the work may not be able to finish without it |
 
 If the check itself keeps failing (the site it looks at is down, say), you are told after three failures in a row, with what went wrong, so a broken check never looks like nothing has happened yet.
+
+You can keep working in the project while a part waits. If files change while a check is looking, Baton can't tell whether you or the check changed them, so it ignores that look and checks again next time. Only if that happens three times in a row, or mixes with other failures to make three, are you told, with the names of the files. They may simply be your own work: choose to try again and the part goes on waiting, for a new period.

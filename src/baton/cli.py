@@ -702,7 +702,7 @@ def _outcome_text(out: dict) -> str:
         "waiver_pending": f"{out['step_path']}: waiver recorded",
         "abandoned": f"{out['step_path']} abandoned",
         "running": f"{out['step_path']} is still running",
-        "waiting": f"{out['step_path']} is waiting: its check found the condition not met (no process stays running)",
+        "waiting": f"{out['step_path']} is waiting (no process stays running)",
         "skipped": f"{out['step_path']} skipped: the work goes on without it",
         "confirmed": f"{out['step_path']} confirmed unchanged by the owner; its earlier result stands",
         "retriage_requested": f"{out['step_path']} is ready to re-triage; the new level then waits on the owner",

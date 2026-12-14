@@ -69,6 +69,6 @@ result = {"met": met, "price": price} if met else {"met": False}
 (out / "output.json").write_text(json.dumps(result), encoding="utf-8")
 ```
 
-A check should look and change nothing: a waiting step may be `workspace: read` or `none`, never `write`. A check that crashes, exits non-zero or reports no `met` is a failed check, not "not met". It is counted, and the third failure in a row goes to the owner. A check that finds nothing records nothing in the run's log; when it last ran is kept in `.baton/cache/waits.json` on this machine.
+A check should look and change nothing: a waiting step may be `workspace: read` or `none`, never `write`. A check that crashes, exits non-zero or reports no `met` is a failed check, not "not met". It is counted, and the third failure in a row goes to the owner. A check during which any file in the project changed counts as failed too, whoever changed it: its answer is not used, and the next check looks again. A check that finds nothing records nothing in the run's log; when it last ran is kept in `.baton/cache/waits.json` on this machine.
 
 Something outside Baton can also hand in a waiting step's result: `baton submit <run> <step> --result <folder holding result.json>`.

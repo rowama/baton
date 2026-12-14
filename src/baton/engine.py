@@ -1862,15 +1862,25 @@ def check_not_met(ctx: RunContext, step_path: str, n: int, result_dir: Path | No
     return (r / NOT_MET_FILE).is_file() and not (r / "result.json").is_file()
 
 
+def check_met(ctx: RunContext, step_path: str, n: int) -> bool:
+    """Whether a waiting step's first check, at dispatch, reported its condition met (a completed ``result.json``)."""
+    try:
+        res = json.loads((ctx.attempt_dir(step_path, n) / "result" / "result.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # expected: no result, or one intake will reject with its reason
+        return False
+    return isinstance(res, dict) and res.get("status") == "completed" and getattr(_step(ctx, step_path), "wait", None) is not None
+
+
 def start_wait(ctx: RunContext, step_path: str, n: int, waits_config: Any, *, actor: str = "runtime",
                workspace_changes: list[str] | None = None) -> Outcome:
     """The first check found the condition not met: the step waits, with its deadline, and no process stays (criterion 2).
 
     The wait is the step's ``until``, cut to the project's ``waits.max`` (Decision 0165, item 5).
-    A check that changed the working tree escalates at once, as any read or none step would.
+    With ``workspace_changes`` the check's answer was thrown away, whichever it was (Decision 0220).
     """
     from .models import duration_seconds
     from .supervisor import fmt
+    from .waits import first_check_text
 
     step = _step(ctx, step_path)
     w = step.wait
@@ -1885,12 +1895,10 @@ def start_wait(ctx: RunContext, step_path: str, n: int, waits_config: Any, *, ac
         data["every"] = w.every
     if asked > limit:
         data["cut_to"] = str(waits_config.max)  # the project's longest wait (the owner is told at start)
-    ctx.log.append("wait_started", actor=actor, step_path=step_path, attempt=n, data=data)
     if workspace_changes:
-        reasons = _workspace_reasons(step_path, workspace_changes)
-        ctx.log.append("step_escalated", step_path=step_path, attempt=n, data={"reason": "workspace_modified", "changed": workspace_changes, "reasons": reasons})
-        return Outcome(step_path, n, "escalated", reasons)
-    return Outcome(step_path, n, "waiting", [f"{step_path} waits until {deadline}: its check found the condition not met"])
+        data["changed"] = workspace_changes
+    ctx.log.append("wait_started", actor=actor, step_path=step_path, attempt=n, data=data)
+    return Outcome(step_path, n, "waiting", [f"{step_path} waits until {deadline}: {first_check_text(data)}"])
 
 
 def expire_wait(ctx: RunContext, step_path: str, n: int) -> Outcome:
@@ -1906,11 +1914,15 @@ def expire_wait(ctx: RunContext, step_path: str, n: int) -> Outcome:
     return Outcome(step_path, n, "escalated", reasons)
 
 
-def checks_failed(ctx: RunContext, step_path: str, n: int, failures: int, last: str) -> Outcome:
-    """The check failed too many times in a row: a broken check must not look like a quiet market (Decision 0165, item 2)."""
+def checks_failed(ctx: RunContext, step_path: str, n: int, failures: int, last: str, changes: list[str] | None = None) -> Outcome:
+    """The check failed too many times in a row: a broken check must not look like a quiet market (Decision 0165, item 2).
+
+    A check that saw the project's files change (``changes``, the last one's) counts as failed (Decision 0220).
+    """
     reasons = [f"the check of {step_path} failed {failures} times in a row; the last time: {last}"]
     ctx.log.append("step_escalated", step_path=step_path, attempt=n,
-                   data={"reason": "wait_check_failed", "failures": failures, "reasons": reasons})
+                   data={"reason": "workspace_modified" if changes else "wait_check_failed", "failures": failures,
+                         **({"changed": changes} if changes else {}), "reasons": reasons})
     return Outcome(step_path, n, "escalated", reasons)
 
 
@@ -5251,8 +5263,10 @@ class Api:
             outcome = "running"
         elif st.attempt == n and st.state == "waiting":
             outcome = "waiting"
+            from .waits import first_check_text
+
             started = record.last("wait_started", step_path, n)
-            reasons = [f"{step_path} waits until {started.data.get('deadline')}: its check found the condition not met"] if started else []
+            reasons = [f"{step_path} waits until {started.data.get('deadline')}: {first_check_text(started.data)}"] if started else []
         elif "step_passed" in types:
             outcome = _passed_outcome(ctx, next(e for e in reversed(mine) if e.type == "step_passed"))
         elif st.attempt == n and st.state == "verifying" and any(e.type == "step_ready" and e.data.get("review_of") == step_path and e.data.get("attempt") == n for e in ctx.log.events()):
@@ -5340,12 +5354,13 @@ class Api:
                 has_result = (ctx.attempt_dir(path, n) / "result" / "result.json").is_file()
                 changes = self._reconcile_tree(did, d)
                 before = ctx.log.state().last_seq
-                if has_result:
+                first = self._first_check(ctx, path, n, changes, worker=str(d.get("profile")))
+                if first is not None:
+                    outcome = first
+                    action = "wait_started"
+                elif has_result:
                     outcome = submit(ctx, path, actor=f"worker:{d.get('profile')}", workspace_changes=changes)
                     action = "intake"
-                elif check_not_met(ctx, path, n):
-                    outcome = start_wait(ctx, path, n, self.project.config.waits, actor=f"worker:{d.get('profile')}", workspace_changes=changes)
-                    action = "wait_started"
                 else:
                     cls = classify.supervisor_died()
                     data: dict[str, Any] = {"supervisor": "dead", "marker": lv.marker is not None}
@@ -5376,8 +5391,9 @@ class Api:
         Past its deadline a step stops waiting and the owner decides. Otherwise its
         check runs in the foreground: met, the result is taken in, gated, recorded
         and the hooks fire, as the supervisor would; not met, only the last-checked
-        time is kept; failed, the failure is counted and the third in a row
-        escalates. Two checks never overlap: a second one returns ``busy``.
+        time is kept; failed, or run while the project's files changed (Decision
+        0220), the failure is counted and the third in a row escalates. Two checks
+        never overlap: a second one returns ``busy``.
         """
         from . import waits
 
@@ -5395,6 +5411,36 @@ class Api:
                         checked.append(self._check_wait(rid, path, st.attempt))
             self.start_queued()
             return {"busy": False, "checked": checked}
+
+    def _first_check(self, ctx: RunContext, path: str, n: int, changes: list[str], *, worker: str) -> Outcome | None:
+        """Start the wait after a waiting step's first check, made at dispatch; None when there is no wait to start.
+
+        Not met, the step waits. When the project's files changed while the check
+        ran, its answer is thrown away, met or not, and counts as the first failed
+        check (Decision 0220). A check that failed is an ordinary program failure (§8.8).
+        """
+        from . import supervisor, waits
+
+        if not check_not_met(ctx, path, n) and not (changes and check_met(ctx, path, n)):
+            return None
+        if changes:
+            result = ctx.attempt_dir(path, n) / "result"
+            remove_tree(result)  # so `submit` never takes in the answer that was thrown away
+            result.mkdir()
+        outcome = start_wait(ctx, path, n, self.project.config.waits, actor=f"worker:{worker}", workspace_changes=changes)
+        if changes:
+            self._count_failed_check(ctx.run_id, path, n, supervisor.fmt(ctx.log.clock()), waits.files_changed(changes))
+        return outcome
+
+    def _count_failed_check(self, run_id: str, path: str, n: int, stamp: str, reason: str) -> int:
+        """Count a check that gave no usable answer, outside the log (§8.8); returns how many there are in a row."""
+        from . import waits
+
+        baton = self.project.baton
+        failures = int(waits.entry(baton, run_id, path, n).get("failures") or 0) + 1
+        waits.update(baton, run_id, path, n, last_checked=stamp, failures=failures, last_failure=reason)
+        diag.note("waits.check_failed", "engine:Api._count_failed_check", run=run_id, step_path=path, attempt=n, failures=failures, reason=reason)
+        return failures
 
     def _check_wait(self, run_id: str, path: str, n: int) -> dict[str, Any]:
         from . import supervisor, waits
@@ -5415,36 +5461,30 @@ class Api:
                 remove_tree(tmp)
                 return base | {"result": "moved_on", "state": st.state}  # handed in or decided meanwhile
             stamp = supervisor.fmt(ctx.log.clock())
+            if changes:
+                failure = waits.files_changed(changes, failure)  # its answer is not used, met or not (Decision 0220)
             met = failure is None and (tmp / "result.json").is_file()
-            if not changes and failure is None and not met:
+            if failure is None and not met:
                 remove_tree(tmp)
                 waits.update(baton, run_id, path, n, last_checked=stamp, failures=0)
                 diag.note("waits.not_met", "engine:Api._check_wait", run=run_id, step_path=path, attempt=n)  # routine: diagnostics only
                 return base | {"result": "not_met", "last_checked": stamp}
-            if not changes and failure is not None:
+            if failure is not None:
                 remove_tree(tmp)
-                failures = int(waits.entry(baton, run_id, path, n).get("failures") or 0) + 1
-                waits.update(baton, run_id, path, n, last_checked=stamp, failures=failures, last_failure=failure)
-                diag.note("waits.check_failed", "engine:Api._check_wait", run=run_id, step_path=path, attempt=n, failures=failures, reason=failure)
+                failures = self._count_failed_check(run_id, path, n, stamp, failure)
                 if failures < waits.FAILED_CHECKS_LIMIT:
                     return base | {"result": "check_failed", "failures": failures, "reasons": [failure]}
 
         def body(c: RunContext) -> Outcome:
-            if changes:
-                remove_tree(tmp)
-                reasons = _workspace_reasons(path, changes)
-                c.log.append("step_escalated", step_path=path, attempt=n, data={"reason": "workspace_modified", "changed": changes, "reasons": reasons})
-                return Outcome(path, n, "escalated", reasons)
             if not met:
-                remove_tree(tmp)
-                return checks_failed(c, path, n, waits.FAILED_CHECKS_LIMIT, str(failure))
+                return checks_failed(c, path, n, waits.FAILED_CHECKS_LIMIT, str(failure), changes)
             c.log.append("wait_met", actor=f"worker:{worker}", step_path=path, attempt=n, data={"checked": supervisor.fmt(c.log.clock())})
             result = c.attempt_dir(path, n) / "result"
             remove_tree(result)
             tmp.rename(result)
             return submit(c, path, actor=f"worker:{worker}", worker_exit=child.as_dict() if child else None)
 
-        return base | self._end_wait(run_id, path, n, "met" if met and not changes else "escalated", body)
+        return base | self._end_wait(run_id, path, n, "met" if met else "escalated", body)
 
     def _run_check(self, ctx: RunContext, path: str, n: int) -> tuple[Path, ChildResult | None, str | None, list[str]]:
         """Run a waiting step's check in the foreground, its step's effort band as its limit (§6.3).
@@ -5653,8 +5693,8 @@ class Api:
                 outcome = self._capability_absent(ctx, step_path, attempt, child, denied, workspace_changes)
             elif exhausted:
                 outcome = self._quota_exhausted(ctx, step_path, attempt, child, worker, workspace_changes)
-            elif not child.timed_out and check_not_met(ctx, step_path, attempt):
-                outcome = start_wait(ctx, step_path, attempt, self.project.config.waits, actor=f"worker:{worker}", workspace_changes=workspace_changes)
+            elif not child.timed_out and (first := self._first_check(ctx, step_path, attempt, workspace_changes, worker=worker)) is not None:
+                outcome = first
             else:
                 outcome = finish_child(ctx, step_path, attempt, child, actor=f"worker:{worker}", signals=signals, workspace_changes=workspace_changes)
                 self._flag_rejected(ctx, step_path, attempt, worker)

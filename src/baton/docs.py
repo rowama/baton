@@ -22,6 +22,7 @@ from .data import read_text
 from .models import Event, Group, recorded_questions
 from .packet import RunContext
 from .store import StoreError, atomic_write
+from .waits import files_changed
 
 JSON_BLOCK_LIMIT = 16 * 1024
 
@@ -79,7 +80,9 @@ def _waiting_lines(step_path: str, state: Any, mine: list[Event]) -> list[str]:
     every = f"; worth checking every {d['every']}" if d.get("every") else ""
     cut = f" (cut from {d['until']} to the project's {d['cut_to']})" if d.get("cut_to") else ""
     then = "the owner may go on without it" if d.get("on_expire") == "skip" else "the owner decides"
-    return [f"- Waiting: its check (program `{d.get('program')}`) found the condition not met at {ev.ts}; it waits until {d.get('deadline')}{cut}{every}; "
+    found = (f"gave no usable answer at {ev.ts} ({files_changed(d['changed'])})" if d.get("changed")
+             else f"found the condition not met at {ev.ts}")
+    return [f"- Waiting: its check (program `{d.get('program')}`) {found}; it waits until {d.get('deadline')}{cut}{every}; "
             f"then {then}. `baton waits check` checks it again."]
 
 

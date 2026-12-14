@@ -40,6 +40,10 @@ args = sys.argv[1:]
 out = Path(args[args.index("--output") + 1])
 flag = Path(FLAG)
 mode = flag.read_text(encoding="utf-8").strip() if flag.exists() else "no"
+if mode.startswith("writes-"):  # the project's files change while it runs
+    n = len(list(Path(PROJECT).glob("written-*.txt")))
+    (Path(PROJECT) / f"written-{n}.txt").write_text("x", encoding="utf-8")
+    mode = mode.split("-", 1)[1]
 if mode == "crash":
     print("ConnectionError: the price feed is down", file=sys.stderr)
     sys.exit(2)
@@ -68,7 +72,7 @@ class Setup:
         self.flag = tmp_path / "flag.txt"
         src = tmp_path / "src" / "program-demo"
         shutil.copytree(PROGRAM_DEMO, src)
-        (src / "programs" / "backtest" / "backtest.py").write_text(f"FLAG = {str(self.flag)!r}\n" + CHECK, encoding="utf-8")
+        (src / "programs" / "backtest" / "backtest.py").write_text(f"FLAG = {str(self.flag)!r}\nPROJECT = {str(tmp_path / 'proj')!r}\n" + CHECK, encoding="utf-8")
         rp = src / "recipe.yaml"
         data = yaml.safe_load(rp.read_text(encoding="utf-8"))
         next(s for s in data["steps"] if s["id"] == "backtest")["wait"] = wait or {"until": "14d", "every": "30m"}
@@ -232,6 +236,71 @@ def test_failed_checks_are_counted_and_the_third_in_a_row_goes_to_the_owner(tmp_
     esc = s.last("step_escalated")["data"]
     assert esc["reason"] == "wait_check_failed" and esc["failures"] == 3 and "price feed is down" in esc["reasons"][0]
     assert s.hooks()[-1]["BATON_OUTCOME"] == "failed"
+
+
+@pytest.mark.slow
+def test_files_changed_during_one_check_do_not_end_the_wait(tmp_path):
+    """Change 2026-12-wait-check-other-writers: that check's answer is not used, met or not, and the next check looks again."""
+    s = Setup(tmp_path)
+    s.dispatch()
+    n = len(s.events())
+    s.flag_to("writes-yes")
+    out = s.check()["checked"][0]
+    assert (out["result"], out["failures"]) == ("check_failed", 1)
+    assert "by the check or by something else: written-0.txt" in out["reasons"][0]
+    assert s.state() == "waiting" and len(s.events()) == n  # counted outside the log
+    s.flag_to("yes")  # nobody writes this time
+    assert [(c["result"], c["outcome"]) for c in s.check()["checked"]] == [("met", "passed")]
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("answer", ["yes", "no"])
+def test_files_changed_during_the_first_check_start_the_wait(tmp_path, answer):
+    s = Setup(tmp_path)
+    s.flag_to(f"writes-{answer}")
+    out = s.dispatch()
+    assert out["outcome"] == "waiting" and "written-0.txt" in out["reasons"][0]
+    assert s.state() == "waiting" and "step_escalated" not in s.types()
+    assert s.last("wait_started")["data"]["changed"] == ["written-0.txt"]
+    record = (s.project / ".baton" / "runs" / s.run / "docs" / "backtest.md").read_text(encoding="utf-8")
+    assert "gave no usable answer" in record and "found the condition not met" not in record
+    assert waits.entry(s.project / ".baton", s.run, "backtest", 1)["failures"] == 1
+    s.cli("submit", s.run, "backtest", expect=1)  # the answer thrown away can't be handed in
+    s.flag_to("yes")
+    assert [(c["result"], c["outcome"]) for c in s.check()["checked"]] == [("met", "passed")]
+
+
+@pytest.mark.slow
+def test_a_check_that_writes_every_time_reaches_the_owner_at_the_third(tmp_path):
+    s = Setup(tmp_path)
+    s.dispatch()
+    s.flag_to("writes-no")
+    assert [s.check()["checked"][0]["result"] for _ in range(3)] == ["check_failed", "check_failed", "escalated"]
+    esc = s.last("step_escalated")["data"]
+    assert esc["reason"] == "workspace_modified" and esc["failures"] == 3 and esc["changed"] == ["written-2.txt"]
+    assert "3 times in a row" in esc["reasons"][0] and "written-2.txt" in esc["reasons"][0]
+    (pending,) = s.status()["pending_decisions"]
+    assert "retry" in labels.decision_names(pending["options"])
+    s.cli("decide", s.run, "backtest", "retry", "--note", "Those were mine.", expect=None)
+    s.flag_to("no")
+    assert s.dispatch()["outcome"] == "waiting"
+
+
+@pytest.mark.slow
+def test_a_failed_check_and_one_that_saw_files_change_share_one_count(tmp_path):
+    s = Setup(tmp_path)
+    s.dispatch()
+    s.flag_to("writes-no")
+    s.check()
+    s.flag_to("no")
+    assert s.check()["checked"][0]["result"] == "not_met"  # a good check resets it
+    for mode in ("writes-no", "writes-crash"):
+        s.flag_to(mode)
+        out = s.check()["checked"][0]
+    assert out["failures"] == 2 and "it also failed" in out["reasons"][0] and "price feed is down" in out["reasons"][0]
+    s.flag_to("crash")
+    assert s.check()["checked"][0]["result"] == "escalated"
+    assert s.last("step_escalated")["data"]["reason"] == "wait_check_failed"
 
 
 @pytest.mark.slow
