@@ -1,7 +1,7 @@
 ---
 id: 2026-12-builder-waiting-stages
 title: "Recipe builder designs stages that wait for something outside the process, and how the process learns it happened"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0063", "0154", "0162", "0165", "0201", "0218", "0219"]
 touches: [principles.md, design/recipes.md]
