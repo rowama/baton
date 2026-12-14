@@ -471,7 +471,7 @@
 
   function check(s, c, i) {
     const state = plan && plan.checks[s.path] && !c.implicit ? plan.checks[s.path][i] : "yes";
-    return [c.type === "human" ? h("strong", {}, c.text) : c.text, ".",
+    return [c.type === "human" ? h("strong", {}, c.text) : c.text, /[.?!]$/.test(c.text) ? "" : ".",
       c.command ? h("pre", {}, c.command) : "", c.limit ? h("div", { class: "muted small" }, "It may take up to " + c.limit + " (" + FROM[c.limit_from] + ").") : "",
       c.labels && Object.keys(c.labels).length ? h("div", { class: "muted small" }, "Your choices: " + Object.values(c.labels).map((l) => "“" + l + "”").join(" or ") + ".") : "",
       c.independence ? h("div", { class: "muted small" }, c.independence + ".") : "", c.locks ? h("div", { class: "muted small" }, c.locks + ".") : "",

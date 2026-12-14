@@ -1,7 +1,7 @@
 ---
 id: 2026-12-recipe-explorer
 title: "Explore a recipe from the local Baton catalog or GitHub as a process map"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0121", "0197", "0216", "0217", "0222"]
 touches: [design/director-interface.md]
@@ -122,3 +122,5 @@ Approved by the owner on 2026-12-14.
 2026-12-14 — **Slice 2, explore the process.** The details panel, files read in place, the ratings row, group details, the whole recipe's settings and files, and Escape back one level. Comparing the page with the runtime found slice 1's wording wrong: a condition on two ratings said "and", but either one is enough (`tailoring.applies`). It now says "or", and a test reads every such sentence back and compares it with `build_plan` at each combination for three recipes. So recipe-builder 19's audit also asks the owner for a standard process without software. An opening that answers after Cancel is dropped. Seen in a browser at 1360 and 390 px: the audit's details, a prompt and back, the quick route, and Escape returning the focus.
 
 2026-12-14 — **Slice 3, open a GitHub recipe.** `explore_github.py` turns a link into one commit and copies a package out of it without a checkout; the picker offers *GitHub repository*. The page now ends in order when it is stopped from outside (`baton ui` again, or `--stop`), so the copies go then too. Tests use repositories on disk: links and refusals, several recipes, branches and tags with slashes, a branch that moves between opening and reading a prompt, links out of the package, filters and submodules that would run a program, each sign-in in turn, and git's refusals in plain words. Also tried in a browser against GitHub itself: this project's public repository (a list, a folder link, a bookmark after a restart) and a name that does not exist. **Not tried:** a real private repository; only the order of the sign-ins and the refusals are tested. It belongs in the owner's trial.
+
+2026-12-14 — **Ready for the owner's trial (slice 4).** The first three slices are built and the full suite is green on slice 3. Looking at a project's older copy, a damaged recipe and dark mode found one fault, a second full stop after a question, now fixed. The trial: run `baton ui`, choose *Recipes*, open recipe-builder, and find an approval, a return path and a file; then open a private GitHub repository that holds a recipe, which no test covers. Record which details the owner opens repeatedly, as input to the later change on personal detail levels.
