@@ -16,6 +16,7 @@ ui:
   ui.models.rate: user.choose-models#rate-from-evaluations
   ui.models.assessment: user.choose-models#try-cheaper-models
   ui.recipes.open: user.explore-a-recipe#open
+  ui.recipes.github: user.explore-a-recipe#github
   ui.recipes.map: user.explore-a-recipe#map
   ui.recipes.ratings: user.explore-a-recipe#ratings
 errors:

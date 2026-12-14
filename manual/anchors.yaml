@@ -431,6 +431,7 @@ published:
 - user.explore-a-recipe
 - user.explore-a-recipe#details
 - user.explore-a-recipe#everything
+- user.explore-a-recipe#github
 - user.explore-a-recipe#here-now
 - user.explore-a-recipe#map
 - user.explore-a-recipe#open

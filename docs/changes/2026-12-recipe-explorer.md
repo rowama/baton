@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0121", "0197", "0216", "0217", "0222"]
 touches: [design/director-interface.md]
-manual: [user/explore-a-recipe.md, context.yaml]
+manual: [user/explore-a-recipe.md, admin/network-and-security.md, context.yaml]
 ---
 
 # Explore a recipe from the local Baton catalog or GitHub as a process map
@@ -90,6 +90,7 @@ Use the selected package and Baton's existing `build_plan` and tailoring rules a
 ### Manual edits
 
 - `manual/user/explore-a-recipe.md` will walk an owner from Open through the quick and full routes, into one audit rule and back, including what to do if a GitHub package cannot be opened.
+- `manual/admin/network-and-security.md` lists GitHub among what Baton contacts, and whose sign-in is used.
 - `manual/context.yaml` will connect the explorer's help to that topic.
 
 ### Decisions
@@ -119,3 +120,5 @@ Approved by the owner on 2026-12-14.
 2026-12-14 — **Slice 1, open a local recipe.** The Recipes tab, the picker (catalog and project copies) and the map, with groups that open in place. `explore.py` makes the description, `ui/explore.js` draws it, and `recipe.inspect_recipe` reads a recipe Baton would refuse to run. Seen in a browser at 1280 and 390 px wide with recipe-builder 20 and backyard-project. The page's listing no longer loads every package, which took 6 s. Tests: `tests/test_explore.py`, `tests/test_ui_explore.py`, `tests/test_ui_explore_js.py`.
 
 2026-12-14 — **Slice 2, explore the process.** The details panel, files read in place, the ratings row, group details, the whole recipe's settings and files, and Escape back one level. Comparing the page with the runtime found slice 1's wording wrong: a condition on two ratings said "and", but either one is enough (`tailoring.applies`). It now says "or", and a test reads every such sentence back and compares it with `build_plan` at each combination for three recipes. So recipe-builder 19's audit also asks the owner for a standard process without software. An opening that answers after Cancel is dropped. Seen in a browser at 1360 and 390 px: the audit's details, a prompt and back, the quick route, and Escape returning the focus.
+
+2026-12-14 — **Slice 3, open a GitHub recipe.** `explore_github.py` turns a link into one commit and copies a package out of it without a checkout; the picker offers *GitHub repository*. The page now ends in order when it is stopped from outside (`baton ui` again, or `--stop`), so the copies go then too. Tests use repositories on disk: links and refusals, several recipes, branches and tags with slashes, a branch that moves between opening and reading a prompt, links out of the package, filters and submodules that would run a program, each sign-in in turn, and git's refusals in plain words. Also tried in a browser against GitHub itself: this project's public repository (a list, a folder link, a bookmark after a restart) and a name that does not exist. **Not tried:** a real private repository; only the order of the sign-ins and the refusals are tested. It belongs in the owner's trial.

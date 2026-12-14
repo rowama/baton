@@ -257,6 +257,8 @@ button.link { vertical-align: top; background: none; border: 0; padding: 0; colo
 .small { font-size: .85rem; } .tag { font-size: .74rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 999px; padding: 0 .45rem; margin-left: .4rem; white-space: nowrap; }
 .rec-exact { margin-top: 1rem; }
 .rec-rest { margin-top: 2rem; } .rec-rest > details { margin: .5rem 0; } .rec-rest > details > summary { font-weight: 600; cursor: pointer; } .rec-files { list-style: none; padding: 0; columns: 22rem; } .rec-files li { break-inside: avoid; margin: .15rem 0; }
+.rec-where { border: 0; padding: 0; margin: 1rem 0; display: flex; gap: 1.4rem; font-weight: 500; }
+.rec-github input { flex: 1; min-width: min(24rem, 100%); }
 @media (max-width: 1000px) {
   .rec-work.with-panel { display: block; }
   #rec-panel { position: fixed; z-index: 25; left: 0; right: 0; bottom: 0; top: auto; max-height: 78vh; border-radius: 16px 16px 0 0; box-shadow: 0 -12px 32px rgba(16, 24, 40, .25); }

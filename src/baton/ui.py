@@ -21,6 +21,7 @@ import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -670,7 +671,7 @@ def _explore(fn: Callable[[], Any]) -> Any:
     try:
         return fn()
     except explore.ExploreError as e:
-        status = HTTPStatus.NOT_FOUND if e.code in ("explore.no_file", "explore.no_recipe") else HTTPStatus.UNPROCESSABLE_ENTITY
+        status = HTTPStatus.NOT_FOUND if e.code in ("explore.no_file", "explore.no_recipe", "explore.not_open") else HTTPStatus.UNPROCESSABLE_ENTITY
         raise UiError(status, e.code, e.message, e.problems) from e
     except EngineError as e:
         raise UiError(HTTPStatus.CONFLICT, e.code, str(e)) from e
@@ -693,11 +694,48 @@ def _recipes(home: Path, _body: dict[str, Any], args: dict[str, str]) -> Any:
     return out
 
 
-def _package(home: Path, args: dict[str, str]) -> tuple[Path, dict[str, Any]]:
-    """The folder of the package an address names, and how to name its source; never a path from the browser."""
+class _Snapshots:
+    """What the explorer has fetched from GitHub, made on first use and removed when the page closes (Decision 0222, item 4)."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._kept: Any = None
+
+    def get(self) -> Any:
+        from .explore_github import Snapshots
+
+        with self._lock:
+            if self._kept is None:
+                self._kept = Snapshots()
+            return self._kept
+
+    def clear(self) -> None:
+        with self._lock:
+            kept, self._kept = self._kept, None
+        if kept is not None:
+            kept.clear()
+
+
+SNAPSHOTS = _Snapshots()
+
+
+def _recipes_github(_home: Path, body: dict[str, Any], _args: dict[str, str]) -> Any:
+    """The recipe packages behind a GitHub link, at one commit; or, from a bookmark, the same commit again."""
+    if body.get("commit") is not None:
+        repo, commit, path = _text(body, "repo"), _text(body, "commit"), _text(body, "path", required=False)
+        return _explore(lambda: SNAPSHOTS.get().reopen(repo, commit, path or ""))
+    link = _text(body, "link")
+    return _explore(lambda: SNAPSHOTS.get().open(link))
+
+
+def _package(home: Path, args: dict[str, str]) -> tuple[Path, tuple[str, ...], dict[str, Any]]:
+    """The folder of the package an address names, the links left out of it, and how to name its source; never a path
+    on disk from the browser."""
     from . import explore
 
     kind, ref = args.get("?from"), args.get("?recipe", "")
+    if kind == "github":
+        return _explore(lambda: SNAPSHOTS.get().package(args.get("?repo", ""), args.get("?commit", ""), args.get("?path", "")))
     if kind == "catalog":
         roots, source = _explore(explore.catalog_roots), {"kind": kind, "label": "Baton's catalog"}
     elif kind == "project":
@@ -710,21 +748,21 @@ def _package(home: Path, args: dict[str, str]) -> tuple[Path, dict[str, Any]]:
         raise UiError(HTTPStatus.NOT_FOUND, "explore.no_recipe", f"{ref or 'That recipe'} is not in {'this project' if kind == 'project' else 'the catalog'} now. "
                       "It may have been replaced by another version.")
     folder, row = roots[ref]
-    return folder, {**source, **({"problem": row["problem"]} if row.get("problem") else {})}
+    return folder, (), {**source, **({"problem": row["problem"]} if row.get("problem") else {})}
 
 
 def _recipe_map(home: Path, _body: dict[str, Any], args: dict[str, str]) -> Any:
     from . import explore
 
-    folder, source = _package(home, args)
-    return {"source": source, **_explore(lambda: explore.open_package(folder))}
+    folder, links, source = _package(home, args)
+    return {"source": source, **_explore(lambda: explore.open_package(folder, links))}
 
 
 def _recipe_route(home: Path, _body: dict[str, Any], args: dict[str, str]) -> Any:
     """What would run at the ratings chosen: every other query field that starts ``rate.`` names an axis."""
     from . import explore
 
-    folder, _ = _package(home, args)
+    folder, _, _ = _package(home, args)
     chosen = {k[len("?rate."):]: v for k, v in args.items() if k.startswith("?rate.")}
     return _explore(lambda: explore.route(folder, chosen))
 
@@ -734,10 +772,10 @@ def _recipe_file(home: Path, _body: dict[str, Any], args: dict[str, str]) -> Any
     was drawn from: a package that changed since is refused, so a map never shows another version's file."""
     from . import explore
 
-    folder, _ = _package(home, args)
-    if args.get("?sha256") and _explore(lambda: explore.open_package(folder))["sha256"] != args["?sha256"]:
+    folder, links, _ = _package(home, args)
+    if args.get("?sha256") and _explore(lambda: explore.open_package(folder, links))["sha256"] != args["?sha256"]:
         raise UiError(HTTPStatus.CONFLICT, "explore.changed", "This recipe's files changed since you opened it. Open it again to see it as it is now.")
-    return _explore(lambda: explore.read_file(folder, args.get("?file", "")))
+    return _explore(lambda: explore.read_file(folder, args.get("?file", ""), links))
 
 
 ROUTES: dict[tuple[str, str], Route] = {
@@ -768,6 +806,7 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("POST", "/api/p/<name>/interactions/<id>/draft"): _draft,
     ("GET", "/api/recipes"): _recipes,
     ("GET", "/api/recipes/map"): _recipe_map,
+    ("POST", "/api/recipes/github"): _recipes_github,
     ("GET", "/api/recipes/route"): _recipe_route,
     ("GET", "/api/recipes/file"): _recipe_file,
 }
@@ -867,6 +906,10 @@ class Server:
                     self.httpd.shutdown()
                     return
 
+        # `baton ui` again (or --stop) ends this process with SIGTERM: close in order, so private copies are removed.
+        before = None
+        if threading.current_thread() is threading.main_thread():
+            before = signal.signal(signal.SIGTERM, lambda *_: self.quit())
         self.write_registration()
         t = threading.Thread(target=watch, daemon=True)
         t.start()
@@ -879,6 +922,9 @@ class Server:
             self.httpd.server_close()
             self.remove_registration()
             UPLOADS.clear()
+            SNAPSHOTS.clear()
+            if before is not None:
+                signal.signal(signal.SIGTERM, before)
         return why["v"]
 
     def quit(self) -> None:
@@ -1118,8 +1164,6 @@ def open_browser(url: str) -> bool:
 
 def stop(home: Path) -> dict[str, Any]:
     """Close the page this machine is serving (``baton ui --stop``): ends its process and clears ``ui.json``."""
-    import signal
-
     live = running(home)
     if not live:
         return {"stopped": False, "reason": "no setup page is running"}

@@ -52,7 +52,11 @@ def read_text(p: Path) -> str:
 
 
 def load_yaml(p: Path) -> Any:
+    return parse_yaml(read_text(p))
+
+
+def parse_yaml(text: str) -> Any:
     try:
-        return yaml.load(read_text(p), Loader=_StrictLoader)  # noqa: S506 - SafeLoader subclass
+        return yaml.load(text, Loader=_StrictLoader)  # noqa: S506 - SafeLoader subclass
     except yaml.YAMLError as e:
         raise YamlError(str(e)) from e

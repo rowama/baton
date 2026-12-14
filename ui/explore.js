@@ -8,7 +8,7 @@
   /** The map's address for a package, the opened groups, the selected step and the chosen ratings. */
   function address(pkg, open, step, rates) {
     const q = new URLSearchParams();
-    for (const [k, v] of Object.entries(pkg || {})) if (v != null && v !== "") q.set(k, v);
+    for (const [k, v] of Object.entries(pkg || {})) if (v != null && (v !== "" || k === "path")) q.set(k, v);
     for (const g of [...(open || [])].sort()) q.append("open", g);
     if (step) q.set("step", step);
     for (const [a, v] of Object.entries(rates || {})) if (v) q.set("rate." + a, v);
@@ -20,7 +20,7 @@
   function parseAddress(search) {
     const q = new URLSearchParams(search || "");
     const pkg = {};
-    for (const k of ["from", "project", "recipe", "repo", "commit", "ref", "path"]) if (q.get(k) != null) pkg[k] = q.get(k);
+    for (const k of ["from", "project", "recipe", "repo", "commit", "path"]) if (q.get(k) != null) pkg[k] = q.get(k);
     const rates = {};
     for (const [k, v] of q) if (k.startsWith("rate.") && v) rates[k.slice(5)] = v;
     return { pkg: pkg.from ? pkg : null, open: q.getAll("open"), step: q.get("step") || null, rates };
@@ -144,19 +144,65 @@
   // -- choosing a recipe -----------------------------------------------------------------------------------------
 
   let project = null;  // the project whose copies the picker lists
+  let where = "local";  // which source the picker shows
+  let link = "", found = null;  // the GitHub link being opened, and the recipes found there
 
   async function picker(message, problems) {
     document.title = "Open a recipe · Baton";
     $("rec-map").hidden = true;
     const box = $("rec-picker"); box.hidden = false;
-    const list = h("div", { class: "rec-list", "aria-live": "polite" }, h("p", { class: "muted" }, "Reading the recipes on this computer…"));
+    const list = h("div", { class: "rec-list" });
+    const tab = (id, text) => h("label", { class: "check" }, h("input", { type: "radio", name: "rec-where", value: id, checked: where === id, onchange: () => { where = id; fillSource(list); } }), text);
     const cancel = d ? h("button", { type: "button", class: "quiet", onclick: closePicker }, "Cancel") : null;
     box.replaceChildren(...[
       h("div", { class: "page-head row" }, h("div", {}, h("h1", { tabindex: "-1" }, "Open a recipe", " ", help("ui.recipes.open", "opening a recipe")),
         h("p", { class: "sub" }, "See what a process does, where you decide and what you get. Opening one only reads it.")), cancel),
+      h("fieldset", { class: "rec-where" }, h("legend", { class: "sr" }, "Where the recipe is"), tab("local", "Local catalog"), tab("github", "GitHub repository")),
       failure(message, problems), list].filter(Boolean));
     box.querySelector("h1").focus();
-    await fillLocal(list);
+    await fillSource(list);
+  }
+
+  async function fillSource(box) {
+    if (where === "github") { fillGitHub(box); return; }
+    box.replaceChildren(h("p", { class: "muted", role: "status" }, "Reading the recipes on this computer…"));
+    await fillLocal(box);
+  }
+
+  function fillGitHub(box) {
+    const at = h("input", { id: "rec-link", type: "text", inputmode: "url", autocomplete: "off", spellcheck: "false", placeholder: "https://github.com/owner/repository", value: link });
+    const go = h("button", { type: "submit" }, "Find recipes");
+    const out = h("div", { "aria-live": "polite" }, found ? foundList() : null);
+    const form = h("form", { class: "card rec-github" }, h("label", { class: "label", for: "rec-link" }, "Link to a repository, or to a recipe's folder ", help("ui.recipes.github", "opening from GitHub")),
+      h("div", { class: "row-start" }, at, go), h("p", { class: "muted small" }, "Private repositories open too, if this computer is signed in to GitHub with an account that can read them."));
+    form.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      link = at.value.trim(); found = null;
+      if (!link) { out.replaceChildren(failure("Paste a link first.")); at.focus(); return; }
+      go.disabled = true; out.replaceChildren(h("p", { class: "muted", role: "status" }, "Looking on GitHub…"));
+      const asked = link, mine = ++asking;
+      try {
+        const got = await call("POST", "/api/recipes/github", { link });
+        if (asked !== link || mine !== asking || !document.contains(form)) return;  // canceled, or another link was asked for
+        if (got.packages.length === 1 && !got.packages[0].problem) { await openRecipe(address_of(got, got.packages[0])); return; }
+        found = got; out.replaceChildren(foundList()); out.querySelector("h2").focus();
+      } catch (err) { out.replaceChildren(failure(err.message, err.problems)); at.focus(); }
+      finally { go.disabled = false; }
+    });
+    box.replaceChildren(form, out);
+  }
+
+  const address_of = (got, p) => ({ from: "github", repo: got.repo, commit: got.commit, path: p.path });
+
+  function foundList() {
+    const title = found.repo + (found.ref ? " at " + found.ref : "") + " (" + found.commit.slice(0, 10) + ")";
+    return h("section", {}, h("h2", { tabindex: "-1" }, "Recipes in " + title), h("ul", { class: "rec-choices" }, found.packages.map((p) => {
+      const b = h("button", { type: "button", class: "quiet rec-choice" }, h("span", { class: "name" }, p.id),
+        h("span", { class: "muted" }, (p.version != null ? "version " + p.version + " · " : "") + (p.path ? "folder " + p.path : "top folder")),
+        p.description ? h("span", { class: "rec-desc" }, p.description) : null, p.problem ? h("span", { class: "warn" }, p.problem) : null);
+      b.addEventListener("click", () => openRecipe(address_of(found, p), b));
+      return h("li", {}, b);
+    })), found.more ? h("p", { class: "muted" }, found.more + " more are not listed. Paste a link to a folder to see those in it.") : null);
   }
 
   function failure(message, problems) {
@@ -201,12 +247,20 @@
     })) : h("p", { class: "muted" }, empty));
   }
 
+  /** A package's description; a GitHub one the page no longer holds is fetched again, at the same commit. */
+  async function readMap(next) {
+    try { return await call("GET", "/api/recipes/map" + query(next)); }
+    catch (e) { if (e.code !== "explore.not_open") throw e; }
+    await call("POST", "/api/recipes/github", { repo: next.repo, commit: next.commit, path: next.path });
+    return call("GET", "/api/recipes/map" + query(next));
+  }
+
   async function openRecipe(next, btn, view) {
     if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); btn.append(h("span", { class: "muted", role: "status" }, "Opening…")); }
     let got;
     const mine = ++asking;
-    try { got = await call("GET", "/api/recipes/map" + query(next)); }
-    catch (e) { if (mine === asking) await picker(e.message, e.problems); return; }
+    try { got = await readMap(next); }
+    catch (e) { if (mine !== asking) return; where = next.from === "github" ? "github" : "local"; await picker(e.message, e.problems); return; }
     if (mine !== asking) return;
     pkg = next; d = got; all = index(d.steps);
     open = new Set(((view && view.open) || []).filter((p) => all[p] && all[p].kind === "group"));
@@ -502,6 +556,7 @@
   async function route() {
     const at = parseAddress(location.search);
     if (at.pkg && at.pkg.project) project = at.pkg.project;
+    if (at.pkg && !d && at.pkg.from === "github") $("rec-picker").replaceChildren(h("p", { class: "muted", role: "status" }, "Opening from GitHub…")), $("rec-picker").hidden = false;
     if (!at.pkg) { if (location.search.includes("project=")) project = new URLSearchParams(location.search).get("project"); return picker(); }
     if (d && JSON.stringify(at.pkg) === JSON.stringify(pkg)) {
       open = new Set(at.open.filter((p) => all[p])); selected = all[at.step] ? at.step : null; rates = at.rates; file = null;

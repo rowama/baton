@@ -23,7 +23,36 @@ Choose a recipe from the list. Its map opens. Opening a recipe only reads it: no
 
 To also see the copies one of your projects uses, choose the project under **Also list the recipes used by**. A project keeps the version it started with, so you may see an older version there beside a newer one in the catalog. The list says where each one comes from. A project is offered once you have run `baton ui` in its folder.
 
+To open one from GitHub, choose **GitHub repository** ([how](user.explore-a-recipe#github)).
+
 **Open recipe** on a map lets you choose a different one. **Cancel** takes you back to the map you had, as you left it. If the other recipe cannot be opened, the page says why and your map is still there.
+
+## Open a recipe from GitHub {#github}
+
+Choose **GitHub repository**, paste the link from your browser and choose **Find recipes**. You can paste a link to:
+
+- a repository, such as `https://github.com/owner/repository`;
+- a recipe's folder in it, on any branch or tag;
+- a recipe's `recipe.yaml`.
+
+If there is one recipe, it opens. If there are several, choose one; each is listed with its version and folder.
+
+The map says which repository, folder and version of the repository you are looking at. Everything you read comes from that one version, even if somebody changes the recipe meanwhile. To see the newer one, paste the link again. A bookmark of the map leads back to the same version.
+
+Baton keeps a private copy while the page is open and removes it when the page closes. Opening a recipe does not install it or say that it is safe to run.
+
+**A private repository** opens if this computer is already signed in to GitHub with an account that can read it. To sign in, use GitHub's own command-line tool in a terminal:
+
+```
+gh auth login
+```
+
+**If it does not open**, the page says why under the link, and you can correct it there:
+
+- *GitHub does not show it to this computer*: the name is mistyped, or the repository is private and this computer is not signed in to the right account. GitHub does not say which.
+- *No branch or tag called that*: it was renamed or removed. Paste a link to the repository itself.
+- *No Baton recipe was found*: a recipe is a folder with a `recipe.yaml` in Baton's form.
+- *GitHub could not be reached*: check your connection. The recipes on this computer still open.
 
 ## Read the map {#map}
 

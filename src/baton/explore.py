@@ -65,6 +65,13 @@ def _signature(root: Path) -> tuple[tuple[str, int, int], ...]:
     return tuple(out)
 
 
+def forget(under: Path) -> None:
+    """Drop what is remembered of packages below a folder that is being removed."""
+    with _lock:
+        for key in [k for k in _listed if k.partition(":")[2].startswith(f"{under}{os.sep}")]:
+            del _listed[key]
+
+
 def _cached(key: str, sig: Any, make: Any) -> Any:
     with _lock:
         hit = _listed.get(key)
@@ -146,14 +153,15 @@ def _vendored_row(ref: str, root: Path, entry: dict[str, Any]) -> dict[str, Any]
 # --------------------------------------------------------------------------
 
 
-def package_files(root: Path) -> list[dict[str, Any]]:
-    """The package's files by relative path. A symbolic link is listed and never followed."""
-    out = []
+def package_files(root: Path, links: tuple[str, ...] = ()) -> list[dict[str, Any]]:
+    """The package's files by relative path. A symbolic link is listed and never followed; ``links`` are those left out
+    of a copy read from GitHub."""
+    out: list[dict[str, Any]] = [{"path": p, "link": True} for p in links]
     for folder, dirs, names in os.walk(root, followlinks=False):
         here = Path(folder)
-        links = [d for d in dirs if (here / d).is_symlink()]
-        dirs[:] = sorted(d for d in dirs if d != "__pycache__" and d not in links)
-        for n in sorted([*names, *links]):
+        linked = [d for d in dirs if (here / d).is_symlink()]
+        dirs[:] = sorted(d for d in dirs if d != "__pycache__" and d not in linked)
+        for n in sorted([*names, *linked]):
             p = here / n
             row: dict[str, Any] = {"path": p.relative_to(root).as_posix()}
             if p.is_symlink():
@@ -166,14 +174,14 @@ def package_files(root: Path) -> list[dict[str, Any]]:
     return sorted(out, key=lambda r: r["path"])
 
 
-def read_file(root: Path, rel: str) -> dict[str, Any]:
+def read_file(root: Path, rel: str, links: tuple[str, ...] = ()) -> dict[str, Any]:
     """One file of the package as text, by its name in ``package_files``; or one of Baton's own formats (``baton:…``)."""
     if rel.startswith("baton:"):
         schema = versions.runtime_schema(rel)
         if schema is None:
             raise ExploreError("explore.no_file", f"Baton has no format called {rel}.")
         return {"path": rel, "text": json.dumps(schema, indent=2, ensure_ascii=False), "owner": "baton"}
-    row = next((f for f in package_files(root) if f["path"] == rel), None)
+    row = next((f for f in package_files(root, links) if f["path"] == rel), None)
     if row is None:
         raise ExploreError("explore.no_file", f"This recipe has no file called {rel}.")
     if row.get("link"):
@@ -239,11 +247,11 @@ def rating_words(applies_to: Any) -> str:
 
 
 class _Describer:
-    def __init__(self, loaded: LoadedRecipe, problems: list[dict[str, str]]) -> None:
+    def __init__(self, loaded: LoadedRecipe, problems: list[dict[str, str]], links: tuple[str, ...] = ()) -> None:
         self.loaded, self.recipe, self.root = loaded, loaded.recipe, Path(loaded.root)
         self.problems = problems
         self.vocab: Vocabulary = loaded.vocab
-        self.files = package_files(self.root)
+        self.files = package_files(self.root, links)
         self.paths = {f["path"] for f in self.files}
         self.nodes: dict[str, Node] = {}
         self.where: dict[str, str] = {}  # step id -> its path (`shape/audit`)
@@ -801,21 +809,21 @@ def route(root: Path, chosen: dict[str, str]) -> dict[str, Any]:
 # --------------------------------------------------------------------------
 
 
-def open_package(root: Path) -> dict[str, Any]:
+def open_package(root: Path, links: tuple[str, ...] = ()) -> dict[str, Any]:
     """The whole description of the package in ``root``, kept until one of its files changes. A recipe Baton would refuse to run is described with its
     problems when its steps can be read (Decision 0222, item 2); otherwise ``ExploreError`` names why not."""
-    return _cached(f"map:{root}", _signature(root), lambda: _open(root))
+    return _cached(f"map:{root}", _signature(root), lambda: _open(root, links))
 
 
 def _inspected(root: Path) -> tuple[LoadedRecipe | None, list[Any]]:
     return _cached(f"package:{root}", _signature(root), lambda: inspect_recipe(root))
 
 
-def _open(root: Path) -> dict[str, Any]:
+def _open(root: Path, links: tuple[str, ...]) -> dict[str, Any]:
     loaded, issues = _inspected(root)
     problems = [{"code": i.code, "where": i.where, "message": i.message} for i in issues if i.severity == "error"]
     if loaded is None:
         too_new = any(p["code"] in ("format.unsupported", "vocab.unsupported", "recipe.unknown_key", "gate.unknown_type") for p in problems)
         raise ExploreError("explore.unreadable", "This recipe cannot be shown: " + (
             "it may be written for a different version of Baton." if too_new else "its steps cannot be read."), problems)
-    return _Describer(loaded, problems).describe()
+    return _Describer(loaded, problems, links).describe()
