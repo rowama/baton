@@ -417,8 +417,6 @@ Principle 5 (§1.1) in practice. The Director stands between the runtime's struc
 
 ### 13.9 The local setup page (`baton ui`)
 
-**Proposed recipe explorer.** The owner chose a process map with expandable groups and step details. **Open recipe** will offer the local Baton catalog and a GitHub repository. Local Open includes current-project copies. GitHub Open includes public and already-accessible private repositories. Personal detail levels follow owner testing of the defaults. The [change proposal](../changes/2026-12-recipe-explorer.md) tracks delivery. Decisions: [0216](../decisions/0216-recipe-explorer-process-map.md), [0217](../decisions/0217-recipe-explorer-scope.md).
-
 **Trying cheaper models** (change `2026-11-model-assessment`). Above the models table: two switches, *try cheaper models on steps below strong* and *shadow strong steps with one candidate* (both off until the owner turns them on; a shadow is never seen in a run, only in the record), the daily limit in dollars ($0: free models only) with **Save** (`PUT /api/assessment`), and today's reserved or spent amount with the words that estimates are conservative but a provider can charge more. The table's **Tier** column shows a model's track record by tier and, for a model put back, "put back at <tier>" with **Promote at <tier>** (`POST /api/models/<profile>/standing {tier, standing}`); a **put back** filter shows only those. Decisions: [0179](../decisions/0179-trial-and-shadow-routing-details.md), items 4 and 5; [0182](../decisions/0182-assessment-grading-put-back-budget.md).
 
 An optional client over the one core (§1.4 #13; Decisions: [0121](../decisions/0121-optional-ui-is-a-client.md), [0122](../decisions/0122-ui-scope-and-packaging.md), [0125](../decisions/0125-ui-adds-no-concept.md)). It lets the owner connect subscriptions and API accounts and manage the models Baton may use without editing a file, and answer what Baton asks them in any project the page knows (below: **Requests**). Baton works the same whether it exists or not: no runtime module imports `ui.py`, and the full suite passes without the front-end files.
@@ -483,6 +481,19 @@ An optional client over the one core (§1.4 #13; Decisions: [0121](../decisions/
 - *Confirmation* (Decision 0170, item 1). Confirm shows the choice and its effect, the `summary` hint's fields (or all of them; a table as a table) and an optional note, then calls `answer` with `via: local_page`; without a note the runtime records "confirmed in local_page". A request that changed meanwhile is refused as stale, and the page says so and points to what is waiting now.
 - *What it cannot render.* A request with `renderable: false` (or a choice whose `answer` is) shows the message and context and the answer-file commands (`baton answer <id> --template`, then `--file … --via answer_file`).
 - *No state.* Closing the page loses nothing; a request stays open until it is answered.
+
+**Recipes: the recipe explorer** (change `2026-12-recipe-explorer`; Decisions: [0216](../decisions/0216-recipe-explorer-process-map.md), [0217](../decisions/0217-recipe-explorer-scope.md), [0222](../decisions/0222-recipe-explorer-details.md)). The *Recipes* tab (`/recipes`) opens a recipe package as a process map. It only reads: no recipe code runs, nothing is installed, and no project file, pin or run changes.
+
+- *One description.* `explore.py` turns a package into one JSON description: purpose, starting information, steps and groups, when each runs, links, what each reads and hands on, who does it, checks, owner decisions, files, the exact lines of `recipe.yaml`, and where each effective value comes from (`step`, `recipe` or `baton`). `explore.js` draws it and works out no rule. Nothing in the runtime imports either. Wording is fixed sentences around the recipe's own titles and declarations (Decision 0222, item 1).
+- *Choosing.* The picker lists the catalog (the highest shipped version of each id, read from each `recipe.yaml` alone, since checking every package takes seconds) and, for a project the page knows, the copies in its lockfile, read without opening the project. A copy that is missing, damaged or no longer matches its pinned hash is listed with that reason. The open map is replaced only once the other recipe has been read.
+- *Reading for a person, not a run.* `recipe.inspect_recipe` returns a recipe with errors when its steps were read and their links resolve; the page names each problem and says Baton would not run it (Decision 0222, item 2). Otherwise `explore.unreadable`. Everything that runs or vendors still uses `load_recipe`.
+- *The map.* The trunk is what always runs first. The steps after it fall into lanes, sets that share no dependency, each headed by the ratings under which it is entered when there is more than one. A step stands below what it runs after. A group is one box until opened, and then shows its steps, what it repeats for, where it goes back to and its limit. Conditional boxes are dashed and say when they run.
+- *Addresses.* `/recipes?from=catalog|project&project=<name>&recipe=<id>@<version>&open=<group>&step=<path>`: the source, never a path on disk.
+
+| Route | Does | CLI equivalent |
+|---|---|---|
+| `GET /api/recipes[?project=<name>]` | What can be opened: the catalog, the projects the page knows, and one project's copies | `recipes` |
+| `GET /api/recipes/map?from=…&recipe=…` | One package's description | `plan <folder>` prints its steps and gates |
 
 `render.js` turns the Markdown subset (§13.10) into DOM nodes, never HTML strings, so nothing in a topic can inject markup; `tests/test_ui_render.py` runs it under node.
 

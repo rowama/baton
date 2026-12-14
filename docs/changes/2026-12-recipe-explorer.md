@@ -1,7 +1,7 @@
 ---
 id: 2026-12-recipe-explorer
 title: "Explore a recipe from the local Baton catalog or GitHub as a process map"
-status: accepted
+status: in-progress
 level: major
 decisions: ["0121", "0197", "0216", "0217", "0222"]
 touches: [design/director-interface.md]
@@ -44,7 +44,7 @@ What reading and probing the code at `5ca1484` showed. Where it leaves the owner
 | **The shipped recipe-builder is now version 20.** Version 19 is kept, frozen, in `tests/fixtures/recipes/recipe-builder-v19`. | Decision 0222, item 3 |
 | **`build_plan` accepts ratings the recipe rules out.** It plans `approach: quick` with `software: engineered`, which recipe-builder's `profile_out.json` forbids by an `if`/`then` rule. | Ratings, below |
 | **A GitHub repository can be read without a checkout.** Git fetched one commit's file list without contents, then one named file's contents, and worked with `gh auth git-credential` as its sign-in. | GitHub, below |
-| **Listing the catalog loads every recipe,** 2.4 s on the owner's machine. | Local, below |
+| **Listing the catalog loads every recipe,** 2.4 s in one process and 6 s through the page. | Local, below |
 
 ### Open questions
 
@@ -71,7 +71,7 @@ Use the selected package and Baton's existing `build_plan` and tailoring rules a
 
 **Ratings.** The map first shows every step. Choosing ratings (or one level) dims what `build_plan` says would not run. A combination that a triage `if`/`then` rule on the ratings alone excludes is not offered. A rule that depends on anything else is not evaluated, and the step's details point to the schema. `only_if`, `when_unbound` and `for` stay conditional at every rating, since they depend on a later answer or on the project.
 
-**Local.** The picker lists `catalog()` and, for a project chosen among those the page knows, `vendored()`. A project's page preselects that project. A vendored copy that is missing or differs from its lockfile hash is listed with that reason. The listing is kept in memory and reread when a package's files change, so only the first one is slow.
+**Local.** The picker lists the recipes `catalog()` would and, for a project chosen among those the page knows, `vendored()`. A project's page preselects that project. A vendored copy that is missing or differs from its lockfile hash is listed with that reason. The listing reads only each `recipe.yaml`, and a package's description is kept in memory until its files change.
 
 **GitHub.** Accepts a `github.com` repository, `/tree/<ref>/<folder>` or `/blob/<ref>/…/recipe.yaml` link.
 - *Resolve.* `git ls-remote` turns the branch, tag or default branch into a commit; a branch name containing `/` is matched against the repository's real names. A full commit id is used as it is.
@@ -115,3 +115,5 @@ Approved by the owner on 2026-12-14.
 2026-12-13 — Design checked against the code before approval. Added the findings, five open questions with suggested answers, and the mechanics for layout, ratings, local listing and GitHub reads. Nothing is built.
 
 2026-12-14 — The owner accepted all five suggested answers (Decision 0222) and the design. Building starts with the local slice.
+
+2026-12-14 — **Slice 1, open a local recipe.** The Recipes tab, the picker (catalog and project copies) and the map, with groups that open in place. `explore.py` makes the description, `ui/explore.js` draws it, and `recipe.inspect_recipe` reads a recipe Baton would refuse to run. Seen in a browser at 1280 and 390 px wide with recipe-builder 20 and backyard-project. The page's listing no longer loads every package, which took 6 s. Tests: `tests/test_explore.py`, `tests/test_ui_explore.py`, `tests/test_ui_explore_js.py`.

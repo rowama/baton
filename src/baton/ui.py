@@ -50,11 +50,14 @@ VIA = "local_page"
 STATIC = {"/": ("index.html", "text/html; charset=utf-8"), "/app.js": ("app.js", "text/javascript; charset=utf-8"),
           "/app.css": ("app.css", "text/css; charset=utf-8"), "/render.js": ("render.js", "text/javascript; charset=utf-8"),
           "/manual.js": ("manual.js", "text/javascript; charset=utf-8"), "/help.js": ("help.js", "text/javascript; charset=utf-8"),
-          "/requests.js": ("requests.js", "text/javascript; charset=utf-8")}
+          "/requests.js": ("requests.js", "text/javascript; charset=utf-8"),
+          "/explore.js": ("explore.js", "text/javascript; charset=utf-8")}
 #: The manual reader's pages are one shell; the script reads the path (`/manual/<part>/<slug>#anchor`).
 MANUAL_PAGES = "/manual"
 #: A project's request pages are the same shell: `/p/<name>/requests` and `/p/<name>/requests/<id>`.
 PROJECT_PAGES = "/p/"
+#: The recipe explorer's page (§13.9; Decisions 0216, 0217, 0222) is the same shell.
+RECIPE_PAGE = "/recipes"
 MAX_BODY = 64 * 1024
 #: A file the owner gives a person's step through the page (Decision 0171, item 6).
 MAX_UPLOAD = 100 * 1024 * 1024
@@ -65,9 +68,10 @@ INLINE_IMAGES = {"image/png", "image/jpeg", "image/gif", "image/webp"}
 class UiError(Exception):
     """A refusal the page shows: an HTTP status, a code and a message in plain words."""
 
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(self, status: int, code: str, message: str, problems: list[dict[str, str]] | None = None) -> None:
         super().__init__(message)
         self.status, self.code, self.message = status, code, message
+        self.problems = problems  # each thing wrong with a recipe the explorer could not open
 
 
 #: Tests replace discovery (it runs the harness CLIs); the page otherwise uses the real one.
@@ -654,6 +658,68 @@ def request_url(base_url: str, name: str, request: str | None = None) -> str:
 
 
 
+# --------------------------------------------------------------------------
+# The recipe explorer (Decisions 0216, 0217, 0222): read-only, over ``explore.py``
+# --------------------------------------------------------------------------
+
+
+def _explore(fn: Callable[[], Any]) -> Any:
+    from . import explore
+    from .packet import EngineError
+
+    try:
+        return fn()
+    except explore.ExploreError as e:
+        status = HTTPStatus.NOT_FOUND if e.code in ("explore.no_file", "explore.no_recipe") else HTTPStatus.UNPROCESSABLE_ENTITY
+        raise UiError(status, e.code, e.message, e.problems) from e
+    except EngineError as e:
+        raise UiError(HTTPStatus.CONFLICT, e.code, str(e)) from e
+
+
+def _recipes(home: Path, _body: dict[str, Any], args: dict[str, str]) -> Any:
+    """What can be opened here: Baton's catalog and, for a project the page knows, its own copies (Decision 0217, item 1)."""
+    from . import explore
+
+    known = sorted(n for n, f in _read_projects(home).items() if _is_project(Path(f)))
+    name = args.get("?project")
+    out: dict[str, Any] = {"projects": known, "project": None, "vendored": [],
+                           "catalog": [row for _, row in _explore(explore.catalog_roots).values()]}
+    if name in known:
+        out["project"] = name
+        try:
+            out["vendored"] = [row for _, row in _explore(lambda: explore.vendored_roots(project_root(home, name))).values()]
+        except UiError as e:  # the catalog stays available whatever is wrong with the project
+            out["problem"] = e.message
+    return out
+
+
+def _package(home: Path, args: dict[str, str]) -> tuple[Path, dict[str, Any]]:
+    """The folder of the package an address names, and how to name its source; never a path from the browser."""
+    from . import explore
+
+    kind, ref = args.get("?from"), args.get("?recipe", "")
+    if kind == "catalog":
+        roots, source = _explore(explore.catalog_roots), {"kind": kind, "label": "Baton's catalog"}
+    elif kind == "project":
+        name = args.get("?project", "")
+        root = project_root(home, name)
+        roots, source = _explore(lambda: explore.vendored_roots(root, ref)), {"kind": kind, "project": name, "label": f"used by {name}"}
+    else:
+        raise UiError(HTTPStatus.BAD_REQUEST, "explore.no_recipe", "That address does not name a recipe.")
+    if ref not in roots:
+        raise UiError(HTTPStatus.NOT_FOUND, "explore.no_recipe", f"{ref or 'That recipe'} is not in {'this project' if kind == 'project' else 'the catalog'} now. "
+                      "It may have been replaced by another version.")
+    folder, row = roots[ref]
+    return folder, {**source, **({"problem": row["problem"]} if row.get("problem") else {})}
+
+
+def _recipe_map(home: Path, _body: dict[str, Any], args: dict[str, str]) -> Any:
+    from . import explore
+
+    folder, source = _package(home, args)
+    return {"source": source, **_explore(lambda: explore.open_package(folder))}
+
+
 ROUTES: dict[tuple[str, str], Route] = {
     ("GET", "/api/state"): _state,
     ("POST", "/api/accounts"): _connect,
@@ -680,6 +746,8 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("POST", UPLOAD_ROUTE): _upload,
     ("POST", "/api/p/<name>/interactions/<id>/answer"): _answer,
     ("POST", "/api/p/<name>/interactions/<id>/draft"): _draft,
+    ("GET", "/api/recipes"): _recipes,
+    ("GET", "/api/recipes/map"): _recipe_map,
 }
 
 
@@ -848,8 +916,8 @@ class Server:
             def _json(self, status: int, payload: Any, extra: dict[str, str] | None = None) -> None:
                 self._send(status, json.dumps(payload, ensure_ascii=False, default=str).encode("utf-8"), "application/json", extra)
 
-            def _refuse(self, status: int, code: str, message: str) -> None:
-                self._json(status, {"ok": False, "error": code, "message": message})
+            def _refuse(self, status: int, code: str, message: str, problems: list[dict[str, str]] | None = None) -> None:
+                self._json(status, {"ok": False, "error": code, "message": message, **({"problems": problems} if problems else {})})
 
             def _allowed_hosts(self) -> set[str]:
                 return {f"127.0.0.1:{server.port}", f"localhost:{server.port}"}
@@ -935,7 +1003,7 @@ class Server:
                     self._json(HTTPStatus.OK, {"ok": True, "quit": True})
                     return server.quit()
                 except UiError as e:
-                    return self._refuse(e.status, e.code, e.message)
+                    return self._refuse(e.status, e.code, e.message, e.problems)
                 except Exception as e:  # noqa: BLE001 - a bug in a route must not reveal request contents or stop the page
                     diag.note("ui.route_failed", "ui:_route", error=type(e).__name__, route=f"{method} {path}")
                     return self._refuse(HTTPStatus.INTERNAL_SERVER_ERROR, "ui.failed", "Something went wrong; see `baton diag`.")
@@ -962,8 +1030,9 @@ class Server:
 
 
 def _is_page(path: str) -> bool:
-    """A path the one page shell serves (its script reads the path): the manual reader, a project's request pages."""
-    if path == MANUAL_PAGES or path.startswith(MANUAL_PAGES + "/"):
+    """A path the one page shell serves (its script reads the path): the manual reader, the recipe explorer, a project's
+    request pages."""
+    if path == RECIPE_PAGE or path == MANUAL_PAGES or path.startswith(MANUAL_PAGES + "/"):
         return True
     return _match("/p/<name>/requests", path) is not None or _match("/p/<name>/requests/<id>", path) is not None
 

@@ -95,6 +95,16 @@ def validate_recipe(root: str | Path) -> tuple[LoadedRecipe | None, list[Issue]]
     return loaded, checker.issues
 
 
+def inspect_recipe(root: str | Path) -> tuple[LoadedRecipe | None, list[Issue]]:
+    """``validate_recipe`` for a reader, never for a run: a recipe with errors is still returned when its steps were
+    read and their links make sense (Decision 0222, item 2). Anything that runs or vendors uses ``load_recipe``."""
+    checker = _Checker(Path(root))
+    loaded = checker.run()
+    if loaded is None and checker.steps_readable:
+        loaded = checker.loaded()
+    return loaded, checker.issues
+
+
 # ---------------------------------------------------------------------------
 # Scopes: the step lists a step id can be resolved in
 # ---------------------------------------------------------------------------
@@ -132,6 +142,7 @@ class _Checker:
         self.places: dict[str, _Place] = {}
         self.top: _Scope
         self.programs: dict[str, programs.LoadedProgram | None] = {}  # None: named but not loadable
+        self.steps_readable = False  # the steps were read and their links resolve, whatever else is wrong
 
     # -- reporting -------------------------------------------------------
 
@@ -167,7 +178,9 @@ class _Checker:
         self._index()
         if any(i.severity == "error" for i in self.issues[n_before:]):
             return None
+        n_graph = len(self.issues)
         self._check_graph()
+        self.steps_readable = not any(i.severity == "error" for i in self.issues[n_graph:])
         self._check_run_inputs()
         self._check_project_inputs()
         self._check_project_outputs()
@@ -191,6 +204,9 @@ class _Checker:
         self._lint_text_files()
         if self.has_errors():
             return None
+        return self.loaded()
+
+    def loaded(self) -> LoadedRecipe:
         return LoadedRecipe(
             recipe=self.recipe,
             root=self.root,

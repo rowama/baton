@@ -37,7 +37,7 @@ def test_the_local_runtimes_say_no_key_is_needed():
 def test_the_page_uses_only_help_ids_the_map_knows_and_the_map_has_no_dead_ids():
     ctx = manual.context()
     used = set()
-    for f in ("index.html", "app.js"):
+    for f in ("index.html", "app.js", "explore.js"):
         used |= set(re.findall(r'["\']((?:ui)\.[a-z.-]+)["\']', (ROOT / "ui" / f).read_text(encoding="utf-8")))
     assert used == set(ctx["ui"]), (used ^ set(ctx["ui"]))
     m = manual.Manual()
@@ -52,8 +52,8 @@ def test_the_page_opens_a_provider_topic_that_exists_for_every_directory_entry()
     assert all(f"providers.{manual_gen.slug(n)}" in m.topics for n in manual_gen._providers())
 
 
-def test_every_refusal_the_map_explains_is_a_real_account_error_code():
-    src = (ROOT / "src" / "baton" / "accounts.py").read_text(encoding="utf-8")
+def test_every_refusal_the_map_explains_is_a_real_error_code():
+    src = "".join((ROOT / "src" / "baton" / f).read_text(encoding="utf-8") for f in ("accounts.py", "explore.py"))
     for code in manual.context()["errors"]:
         assert f'"{code}"' in src, code
 

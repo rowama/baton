@@ -159,7 +159,7 @@
 
   // ---- start -------------------------------------------------------------------
   const tabs = document.querySelectorAll("[data-tab]");
-  const where = inManual() ? "manual" : (/^\/p\/[^/]+\/requests/.test(here()) ? "requests" : "setup");
+  const where = inManual() ? "manual" : (/^\/p\/[^/]+\/requests/.test(here()) ? "requests" : here() === "/recipes" ? "recipes" : "setup");
   for (const t of tabs) if (t.dataset.tab === where) t.setAttribute("aria-current", "page");
   window.BatonManual = { inManual };
   if (inManual()) {

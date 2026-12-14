@@ -15,7 +15,10 @@ ui:
   ui.models.check: user.choose-models#check-abilities
   ui.models.rate: user.choose-models#rate-from-evaluations
   ui.models.assessment: user.choose-models#try-cheaper-models
+  ui.recipes.open: user.explore-a-recipe#open
+  ui.recipes.map: user.explore-a-recipe#map
 errors:
+  explore.unreadable: user.explore-a-recipe#problems
   accounts.key_refused: user.connect-an-account#key-refused
   accounts.no_key: user.connect-an-account#here-now
   accounts.key_from_environment: admin.secrets#where-keys-are-kept

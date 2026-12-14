@@ -13,6 +13,7 @@
   <a class="brand" href="/" aria-label="Baton setup"><span class="mark" aria-hidden="true"></span>Baton</a>
   <nav class="tabs" aria-label="Sections">
     <a href="/" data-tab="setup">Setup</a>
+    <a href="/recipes" data-tab="recipes">Recipes</a>
     <a href="/manual" data-tab="manual">Manual</a>
     <a href="/" data-tab="requests" hidden>Waiting for you</a>
   </nav>
@@ -38,6 +39,13 @@
   <main id="req" tabindex="-1"></main>
 </div>
 
+<div id="view-recipes" hidden>
+  <main id="rec">
+    <div id="rec-picker" hidden></div>
+    <div id="rec-map" hidden></div>
+  </main>
+</div>
+
 <div id="view-manual" hidden>
   <button id="nav-toggle" class="quiet nav-toggle" aria-expanded="false" aria-controls="nav">Contents</button>
   <div class="reader">
@@ -51,6 +59,7 @@
 <script src="/manual.js"></script>
 <script src="/help.js"></script>
 <script src="/requests.js"></script>
+<script src="/explore.js"></script>
 <script src="/app.js"></script>
 </body>
 </html>
