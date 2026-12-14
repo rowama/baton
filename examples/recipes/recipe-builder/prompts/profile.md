@@ -171,9 +171,9 @@ process being built, not the owner's experience.
 ### `software`: the most software the builder may write for this process
 
 Some parts of a process are better done by a small program than by an AI worker: a calculation, a
-conversion, matching one list against another, keeping a record. A program gives the same result
-every time, costs nothing each time it runs and does not depend on any AI service. It has to be
-written and checked first, and someone has to look after it if the work changes.
+conversion, matching one list against another, keeping a record, looking whether something the work
+waits for has happened. A program gives the same result every time, costs nothing each time it runs
+and does not depend on any AI service. It has to be written and checked first, and someone has to look after it if the work changes.
 
 | Value | Meaning |
 |---|---|
@@ -181,9 +181,12 @@ written and checked first, and someone has to look after it if the work changes.
 | `simple` | Small programs, each one file, that read what they are given and write a result, with nothing to install and no internet. The owner sees each one, with worked examples, before it is built, and it is reviewed independently afterwards. |
 | `engineered` | Programs that need real engineering: reading a real export, matching records by rules with exceptions, or a package to install. A program is one step of the process, run every time the process runs. Each is built to examples of that step (what goes in and what should come out; at least three, one of them a case the owner finds awkward), which the owner supplies, works out with a spec expert who asks only the decisions that are theirs, or has drafted, tested and independently reviewed, in up to three rounds. It asks more of the owner: real examples, more decisions, and looking after the program when the work changes. Anything bigger than one program with one job is a separate software project. |
 
-Recommend `simple` when the idea shows rule-like work (calculating, converting, matching, recording);
-`engineered` only when that work has exceptions or real data formats (an export from another system,
-matching with special cases), and say in the reason what it will ask of the owner; otherwise `none`.
+Recommend `simple` when the idea shows rule-like work (calculating, converting, matching, recording),
+or when the process mostly waits for things outside it (an approval, a delivery, a signature, a date):
+a small check then notices that it has happened and the work goes on, where otherwise a person has to
+watch for it. Say that in the reason, and what the process waits for. Waiting alone is never a reason for
+`engineered`. Recommend `engineered` only when rule-like work has exceptions or real data formats (an
+export from another system, matching with special cases), and say in the reason what it will ask of the owner; otherwise `none`.
 With `engineered`, the reason names the steps you think would be programs and says, in the owner's
 terms, that a program is one step of the process being built, run every time the process runs, and
 that its examples are what goes into that step and what should come out: not samples of the whole

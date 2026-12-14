@@ -105,7 +105,7 @@ If you said no programs, and the design finds parts a program could do, you are 
 
 ### Parts that wait for something {#parts-that-wait}
 
-Much real work is waiting: for an approval, a delivery, a signed contract, a date. When you allowed small programs, recipe builder designs such a part as one that **waits** on its own: a small check looks now and then, and the work goes on once the thing has happened. Nobody has to notice. Without programs, a person watches for it instead, and recipe builder tells you once that raising the limit would change that.
+Much real work is waiting: for an approval, a delivery, a signed contract, a date. When you allowed small programs, recipe builder designs such a part as one that **waits** on its own: a small check looks now and then, and the work goes on once the thing has happened. Nobody has to notice. When your process mostly waits, recipe builder recommends small programs for that reason. Without programs, a person watches for it instead, and recipe builder tells you once that raising the limit would change that.
 
 For each wait, the design says in plain words:
 

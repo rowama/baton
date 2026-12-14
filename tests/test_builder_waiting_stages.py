@@ -1,4 +1,4 @@
-"""Change 2026-12-builder-waiting-stages (Decisions 0218, 0219): recipe-builder@20 designs stages that wait for
+"""Change 2026-12-builder-waiting-stages (Decisions 0218, 0219, 0221): recipe-builder@20 designs stages that wait for
 something outside the process, and how the process learns it happened."""
 
 from __future__ import annotations
@@ -129,6 +129,14 @@ def test_the_patterns_and_the_design_prompt_teach_waits():
     # At a ceiling below the wait's needs (criterion 10; Decision 0219, item 3).
     assert "A wait is one of them: a person then watches for it" in design
     assert "a wait whose information lives in an outside service is a `report`, and the document says so" in design
+
+
+def test_the_profile_recommends_small_programs_for_a_process_that_mostly_waits():
+    """Decision 0221: a wait needs a check, so a ceiling of ``none`` would make every wait a person's to notice."""
+    profile = read("prompts", "profile.md")
+    assert "or when the process mostly waits for things outside it (an approval, a delivery, a signature, a date)" in profile
+    assert "Say that in the reason, and what the process waits for." in profile
+    assert "Waiting alone is never a reason for `engineered`." in profile
 
 
 def test_readiness_audits_waits_and_the_audit_looks_for_them():

@@ -359,3 +359,5 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0217 Recipe explorer scope for local copies, GitHub access and customizable detail](decisions/0217-recipe-explorer-scope.md) | accepted |
 | [0218 Time management stays outside Baton: a process may produce a task list or a schedule, but a person, an app or an agent manages it and reports back where the process agreed](decisions/0218-time-management-outside-baton.md) | accepted |
 | [0219 Builder waiting stages: a wait is a program stage with a wait block and one of three signals, a report is a file whose place each job supplies, an outside source needs an engineered check, and the owner decides after the wait](decisions/0219-builder-waiting-stages-details.md) | accepted |
+| [0220 A waiting step's check that sees the project's files change is run again at the next check, and goes to the owner only after three in a row](decisions/0220-wait-check-sees-files-change.md) | accepted |
+| [0221 Recipe builder's profile recommends small programs when a process mostly waits, as it does for rule-like work](decisions/0221-profile-recommends-programs-for-waiting.md) | accepted |

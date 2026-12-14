@@ -3,7 +3,7 @@ id: 2026-12-builder-waiting-stages
 title: "Recipe builder designs stages that wait for something outside the process, and how the process learns it happened"
 status: user-testing
 level: major
-decisions: ["0063", "0154", "0162", "0165", "0201", "0218", "0219"]
+decisions: ["0063", "0154", "0162", "0165", "0201", "0218", "0219", "0221"]
 touches: [principles.md, design/recipes.md]
 manual: [recipe-sources/recipe-builder.md, recipes/recipe-builder.md, user/waiting-for-something.md]
 ---
@@ -97,6 +97,7 @@ Approved by the owner with the Request, 2026-12-13.
 - [0201](../decisions/0201-only-if.md) (accepted): `only_if` from an owner-answered source only.
 - [0218](../decisions/0218-time-management-outside-baton.md) (new): time management stays outside Baton.
 - [0219](../decisions/0219-builder-waiting-stages-details.md) (new): the wait block, the three signals, the job's own report file, and what follows a wait.
+- [0221](../decisions/0221-profile-recommends-programs-for-waiting.md) (new, after Slice 3): `profile` recommends small programs when a process mostly waits.
 
 ## Plan
 
@@ -120,6 +121,14 @@ The version moves to `@20` in Slice 1, with `@19` frozen.
 - **Criteria:** the run goes from profile to accept with every gate passing; the recipe, kept as a fixture, waits on the report file (not met, then met when the file is written), waits on the date (met when the clock passes it), and asks the owner before ordering; an expired wait escalates to the owner; the design's shared-tool observation is in the project's process feedback after the run succeeds.
 - **Effort:** S
 
+### Slice 4: small programs recommended for a process that mostly waits
+
+Added after Slice 3, from the owner's answer to the question Slice 1 left (Decision 0221).
+
+- **Outcome:** the first question the owner is asked recommends small programs when the process mostly waits, and says why.
+- **Criteria:** the profile prompt recommends `software: simple` for such a process and gives the reason in the owner's terms; waiting alone never recommends `engineered`; manual.
+- **Effort:** S
+
 ## Log
 
 ### Slice 1: waits designed and audited
@@ -128,7 +137,7 @@ The version moves to `@20` in Slice 1, with `@19` frozen.
 - **Summary:** recipe-builder@20. `design_out` stages gain `wait {for, signal, lives, until, every?, on_expire, expire_reason?}` with `date_from`, `source` or `report {place_input, holds}` for its signal; a wait's rules (signal, the check's kind and reach, traits, one example met and one not) are under `dependentSchemas`, so a stage without a wait is untouched. `program.examples[].workspace` gives the project files a report check finds. `static/patterns.md` gains shape 12 and pattern 10 points to it; readiness checks 41 to 46 are new; the design prompt says how to design each signal, what to do below the software ceiling, what the owner reads, and when to report a check others could share (`process_feedback`, kind `waste`). `@19` is frozen in `tests/fixtures/recipes/recipe-builder-v19`. No loader, format or runtime change.
 - **Found on the way:** written as `if`/`then` rules beside the others, the same constraints made the loader warn that the schema has no instance (`schema.no_instance`), because its bounded search tries the `then` branches first. `dependentSchemas` says the same and is judged by the validator alone.
 - **Not checked by code:** that `date_from` and `place_input` name a real run input or output, and that no later stage needs what a skipped wait would have handed on. Checks 42, 44 and 45 ask the audit to look.
-- **Left as it was:** `profile` recommends `software: simple` for rule-like work (Decision 0162, item 7), and that list does not name waiting. A process that mostly waits may be rated `none` first; the rating signal then lets the owner raise it.
+- **Left as it was:** `profile` recommends `software: simple` for rule-like work (Decision 0162, item 7), and that list does not name waiting. A process that mostly waits may be rated `none` first; the rating signal then lets the owner raise it. Settled in Slice 4.
 - **Tests:** `tests/test_builder_waiting_stages.py`. Version assertions name `@20`.
 - **Docs:** §5.7. **Manual:** `recipe-sources/recipe-builder.md`, `recipes/recipe-builder.md` (rebuilt).
 - **The run before it:** the full run of `2c12e5b` was red (40 failures) because it was started where `uv` was not on the path; that commit changed only docs. It was run again on the same commit.
@@ -150,4 +159,13 @@ The version moves to `@20` in Slice 1, with `@19` frozen.
 - **Tests:** `tests/test_recipe_builder_runs.py` (`slow`); the scripted worker can now return `process_feedback`.
 - **Docs:** §5.7. **Manual:** none; the owner sees nothing new in this slice.
 - **Runs before it:** two full runs that overlapped each other and the quick gate were each red with one failure outside this change: `4f3c702` (documents only) on `test_real_use.py::test_remote_director_completes_a_multi_slice_work_item_across_sessions`, and Slice 1 (`cbdcd89`) on `test_harness_tools.py::test_absent_on_every_profile_escalates_at_once`. The full run of Slice 2, which contains both, was run with nothing else and is green. Load is the likely cause, not a proven one; nothing was changed for it.
+- **Accepted:** not yet; the owner has not tried it.
+
+### Slice 4: small programs recommended for a process that mostly waits
+
+- **Commit:** `2026-12-builder-waiting-stages: Slice 4, small programs recommended for a process that mostly waits`
+- **Summary:** the profile prompt recommends `software: simple` when the process mostly waits for things outside it, as well as for rule-like work, and says in the reason what it waits for (Decision 0221). Still `@20`: nobody has used it yet. The prompt is judged by a model, so the tests hold only its wording.
+- **Also in this commit:** Decision 0220 and the design of `2026-12-wait-check-other-writers`, answered by the owner at the same time. That change is not built.
+- **Tests:** `tests/test_builder_waiting_stages.py`.
+- **Docs:** §5.7. **Manual:** `recipe-sources/recipe-builder.md`, `recipes/recipe-builder.md` (rebuilt).
 - **Accepted:** not yet; the owner has not tried it.
