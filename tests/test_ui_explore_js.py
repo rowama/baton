@@ -51,9 +51,9 @@ def test_selecting_a_step_adds_what_it_reads_and_who_reads_it(steps):
 
 def test_an_address_brings_back_the_recipe_the_open_groups_and_the_step():
     pkg = {"from": "project", "project": "my-books", "recipe": "recipe-builder@19"}
-    (url,) = js(["address", pkg, S("shape", "build_programs"), "shape/audit"])
+    (url,) = js(["address", pkg, S("shape", "build_programs"), "shape/audit", {"approach": "quick", "software": ""}])
     back, none = js(["parseAddress", url.split("?")[1]], ["parseAddress", ""])
-    assert back == {"pkg": pkg, "open": ["build_programs", "shape"], "step": "shape/audit"}
+    assert back == {"pkg": pkg, "open": ["build_programs", "shape"], "step": "shape/audit", "rates": {"approach": "quick"}}
     assert none["pkg"] is None
 
 

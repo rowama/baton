@@ -85,3 +85,24 @@ def test_a_damaged_project_leaves_the_catalog_and_a_recipe_that_cannot_be_read_n
     shutil.rmtree(books)
     _, out = get(page, "/api/recipes?project=books")
     assert out["projects"] == [] and out["catalog"]
+
+
+def test_a_prompt_is_read_in_place_and_a_changed_package_is_refused(page, books):
+    q = "from=project&project=books&recipe=fit-check@5"
+    _, d = get(page, "/api/recipes/map?" + q)
+    prompt = d["steps"][0]["files"][0]["path"]
+    status, out = get(page, f"/api/recipes/file?{q}&file={prompt}&sha256={d['sha256']}")
+    kept = books / ".baton" / "recipes" / "fit-check@5" / prompt
+    assert status == 200 and out["text"] == kept.read_text(encoding="utf-8")
+    assert get(page, f"/api/recipes/file?{q}&file=../../project.yaml&sha256={d['sha256']}")[0] == 404
+    kept.write_text("other words", encoding="utf-8")
+    status, out = get(page, f"/api/recipes/file?{q}&file={prompt}&sha256={d['sha256']}")
+    assert status == 409 and out["error"] == "explore.changed"
+
+
+def test_choosing_a_rating_says_what_runs(page):
+    _, out = get(page, "/api/recipes")
+    ref = next(x["recipe"] for x in out["catalog"] if x["id"] == "backyard-project")
+    status, got = get(page, f"/api/recipes/route?from=catalog&recipe={ref}&rate.level=minor")
+    assert status == 200 and got["steps"]["permits"] == "no" and got["choices"]["level"] == ["minor", "standard", "major"]
+    assert get(page, f"/api/recipes/route?from=catalog&recipe={ref}&rate.size=big")[0] == 422

@@ -5,22 +5,25 @@
 (function () {
   // ---- pure parts (tests/test_ui_explore_js.py runs them under node) -------------------------------------------
 
-  /** The map's address for a package, the opened groups and the selected step. */
-  function address(pkg, open, step) {
+  /** The map's address for a package, the opened groups, the selected step and the chosen ratings. */
+  function address(pkg, open, step, rates) {
     const q = new URLSearchParams();
     for (const [k, v] of Object.entries(pkg || {})) if (v != null && v !== "") q.set(k, v);
     for (const g of [...(open || [])].sort()) q.append("open", g);
     if (step) q.set("step", step);
+    for (const [a, v] of Object.entries(rates || {})) if (v) q.set("rate." + a, v);
     const s = q.toString();
     return "/recipes" + (s ? "?" + s : "");
   }
 
-  /** What an address names: {pkg, open, step}; pkg is null when it names no recipe. */
+  /** What an address names: {pkg, open, step, rates}; pkg is null when it names no recipe. */
   function parseAddress(search) {
     const q = new URLSearchParams(search || "");
     const pkg = {};
     for (const k of ["from", "project", "recipe", "repo", "commit", "ref", "path"]) if (q.get(k) != null) pkg[k] = q.get(k);
-    return { pkg: pkg.from ? pkg : null, open: q.getAll("open"), step: q.get("step") || null };
+    const rates = {};
+    for (const [k, v] of q) if (k.startsWith("rate.") && v) rates[k.slice(5)] = v;
+    return { pkg: pkg.from ? pkg : null, open: q.getAll("open"), step: q.get("step") || null, rates };
   }
 
   /** Every step and group by path. */
@@ -129,9 +132,12 @@
 
   // What is open now. Opening another recipe replaces it only once the other one has been read.
   let pkg = null, d = null, all = {}, open = new Set(), selected = null;
+  let rates = {}, plan = null;  // the ratings chosen, and what would run at them (the server's answer)
+  let file = null;  // the package file being read in the panel
+  let asking = 0;  // the latest opening asked for; an earlier one that answers late is dropped
 
   function remember(push) {
-    const url = address(pkg, open, selected);
+    const url = address(pkg, open, selected, rates);
     if (url !== location.pathname + location.search) history[push ? "pushState" : "replaceState"](null, "", url);
   }
 
@@ -161,6 +167,7 @@
     h("ul", {}, problems.map((p) => h("li", {}, h("code", {}, p.where), " ", p.message)))) : null;
 
   function closePicker() {
+    asking++;  // what was still being read is no longer wanted
     $("rec-picker").hidden = true; $("rec-map").hidden = false;
     document.title = d.id + " · Baton";
     draw();
@@ -197,15 +204,19 @@
   async function openRecipe(next, btn, view) {
     if (btn) { btn.disabled = true; btn.setAttribute("aria-busy", "true"); btn.append(h("span", { class: "muted", role: "status" }, "Opening…")); }
     let got;
+    const mine = ++asking;
     try { got = await call("GET", "/api/recipes/map" + query(next)); }
-    catch (e) { await picker(e.message, e.problems); return; }
+    catch (e) { if (mine === asking) await picker(e.message, e.problems); return; }
+    if (mine !== asking) return;
     pkg = next; d = got; all = index(d.steps);
     open = new Set(((view && view.open) || []).filter((p) => all[p] && all[p].kind === "group"));
     selected = view && all[view.step] ? view.step : null;
     for (let p = selected; p && p.includes("/");) { p = p.slice(0, p.lastIndexOf("/")); open.add(p); }
+    rates = (view && view.rates) || {}; plan = null; file = null;
     $("rec-picker").hidden = true; $("rec-map").hidden = false;
     document.title = d.id + " · Baton";
-    render(); remember(!view);
+    render(); drawRates(); remember(!view);
+    if (Object.keys(rates).length) await rate();
     if (!view) $("rec-title").focus();
   }
 
@@ -238,13 +249,15 @@
           "It puts no files in your project. Its results stay in Baton's record of the work.", 3)),
       h("div", { class: "rec-bar row" }, h("h2", {}, "The process ", help("ui.recipes.map", "reading the map")),
         h("div", { class: "row-start" }, legend(), h("button", { type: "button", class: "quiet", id: "rec-whole", onclick: whole }, "Whole map"))),
-      h("div", { class: "rec-board", id: "rec-board" }),
+      d.ratings ? h("div", { class: "rec-rates row-start", id: "rec-rates" }) : null,
+      h("div", { class: "rec-work", id: "rec-work" }, h("div", { class: "rec-board", id: "rec-board" }), h("aside", { id: "rec-panel", "aria-label": "Details", hidden: true })),
+      everythingElse(),
     ].filter(Boolean));
     draw();
   }
 
   const words = (s) => String(s).replace(/[_-]+/g, " ");
-  const legend = () => h("span", { class: "rec-legend muted small" }, h("span", { class: "key after" }, "runs after"), h("span", { class: "key loop" }, "goes back"));
+  const legend = () => h("span", { class: "rec-legend muted small" }, h("span", { class: "key after" }, "runs after"), h("span", { class: "key loop" }, "goes back"), h("span", { class: "key reads" }, "reads the output of"));
 
   function stepLink(path, text) {
     if (!all[path]) return text;
@@ -254,12 +267,54 @@
   /** Bring a step into view, opening the groups that hold it. */
   function show(path) {
     for (let p = path; p.includes("/");) { p = p.slice(0, p.lastIndexOf("/")); open.add(p); }
-    selected = path;
-    draw(); remember();
-    const b = nodeButton(path); if (b) { b.focus(); b.scrollIntoView({ block: "center" }); }
+    select(path);
+    const b = nodeButton(path); if (b) b.scrollIntoView({ block: "center" });
   }
 
-  function whole() { open = new Set(); selected = null; draw(); remember(); $("rec-whole").focus(); }
+  /** Open a step's details (or close them, with null) and put the keyboard where the reader now is. */
+  function select(path) {
+    const was = selected;
+    selected = path; file = null;
+    draw(); remember();
+    const to = path ? $("rec-panel").querySelector("h2") : nodeButton(was) || $("rec-whole");
+    if (to) to.focus({ preventScroll: !!path });
+  }
+
+  function whole() {
+    open = new Set(); selected = null; file = null; rates = {}; plan = null;
+    drawRates(); draw(); remember(); $("rec-title").focus({ preventScroll: true });
+  }
+
+  // -- ratings ---------------------------------------------------------------------------------------------------
+
+  function drawRates(problem) {
+    const box = $("rec-rates"); if (!box) return;
+    const selects = d.ratings.axes.map((a) => {
+      const can = plan ? plan.choices[a.name] : a.scale;
+      const s = h("select", { id: "rate-" + a.name }, h("option", { value: "" }, "Any"),
+        a.scale.map((v) => h("option", { value: v, selected: rates[a.name] === v, disabled: !can.includes(v) }, can.includes(v) ? v : v + " (not with this)")));
+      s.addEventListener("change", async () => {
+        if (s.value) rates[a.name] = s.value; else delete rates[a.name];
+        await rate(); remember(); const again = $("rate-" + a.name); if (again) again.focus();
+      });
+      return h("span", {}, h("label", { for: "rate-" + a.name }, a.label + " "), s);
+    });
+    box.replaceChildren(h("span", { class: "muted" }, "Show what runs when:"), ...selects, help("ui.recipes.ratings", "choosing ratings"),
+      ...(problem ? [h("span", { class: "warn", role: "alert" }, problem)] : []));
+  }
+
+  async function rate() {
+    const asked = pkg, chosen = { ...rates };
+    let got = null, problem = "";
+    if (Object.keys(chosen).length) {
+      try { got = await call("GET", "/api/recipes/route" + query(pkg, Object.fromEntries(Object.entries(chosen).map(([a, v]) => ["rate." + a, v])))); }
+      catch (e) { problem = e.message; rates = {}; }
+      if (asked !== pkg) return;  // another recipe was opened meanwhile
+    }
+    plan = got; drawRates(problem); draw();
+  }
+
+  const runs = (path) => (plan ? plan.steps[path] || "yes" : "yes");
 
   const nodeButton = (path) => [...$("rec-board").querySelectorAll("button.node-main")].find((b) => b.dataset.path === path) || null;
 
@@ -271,7 +326,8 @@
     board.replaceChildren(svg, ...d.layout.trunk.map(row),
       ...(lanes.length ? [h("div", { class: "rec-lanes" + (lanes.length > 1 ? " many" : "") }, lanes.map((l) =>
         h("div", { class: "rec-lane" }, l.label ? h("p", { class: "lane-label" }, l.label) : null, l.rows.map(row))))] : []));
-    $("rec-whole").disabled = !open.size && !selected;
+    $("rec-whole").disabled = !open.size && !selected && !plan;
+    drawPanel();
     drawLinks();
   }
 
@@ -283,19 +339,133 @@
     if (isGroup && s.group.loop) badges.push("repeats, at most " + s.group.loop.max + " rounds");
     if (!isGroup && s.asks_you) badges.push(s.who.kind === "person" ? "a person does this" : "you decide");
     if (!isGroup && s.who.kind === "program") badges.push("a program does this");
+    const off = runs(s.path) === "no";
+    if (off) badges.unshift("does not run");
     const main = h("button", { type: "button", class: "node-main", "data-path": s.path, "aria-expanded": isGroup ? String(isOpen) : null,
-      "aria-pressed": isGroup ? null : String(selected === s.path) },
+      "aria-haspopup": isGroup ? null : "dialog" },
       h("span", { class: "name" }, s.title), s.when.length ? h("span", { class: "node-when" }, whenText(s.when)) : null,
       badges.length ? h("span", { class: "node-badges" }, badges.map((b) => h("span", { class: "badge" }, b))) : null);
     main.addEventListener("click", () => {
-      if (isGroup) { if (isOpen) { open.delete(s.path); if (selected && selected.startsWith(s.path + "/")) selected = null; } else open.add(s.path); }
-      else selected = selected === s.path ? null : s.path;
+      if (!isGroup) { select(selected === s.path ? null : s.path); return; }
+      if (isOpen) { open.delete(s.path); if (selected && (selected + "/").startsWith(s.path + "/")) { selected = null; file = null; } } else open.add(s.path);
       draw(); remember();
       const b = nodeButton(s.path); if (b) b.focus();
     });
-    return h("div", { class: "node " + s.kind + (isOpen ? " open" : "") + (selected === s.path ? " selected" : "") + (s.when.length ? " conditional" : ""), "data-box": s.path }, main,
+    return h("div", { class: "node " + s.kind + (isOpen ? " open" : "") + (selected === s.path ? " selected" : "") + (s.when.length ? " conditional" : "") + (off ? " off" : ""), "data-box": s.path }, main,
       isOpen ? h("div", { class: "node-inside" }, s.group.sentences.map((t) => h("p", { class: "muted small" }, t + ".")),
+        h("p", {}, h("button", { type: "button", class: "link small-link", onclick: () => select(s.path) }, "About this group")),
         rowsOf(s.steps).map((r) => h("div", { class: "rec-row" }, r.map(node)))) : null);
+  }
+
+  // -- the details panel -----------------------------------------------------------------------------------------
+
+  const FROM = { step: "set on this step", recipe: "set for the whole recipe", baton: "Baton's default" };
+  const part = (title, ...kids) => { const k = kids.flat(Infinity).filter(Boolean); return k.length ? h("section", {}, h("h3", {}, title), k) : null; };
+  const bullets = (rows) => (rows.length ? h("ul", {}, rows.map((r) => h("li", {}, r))) : null);
+  const fileLink = (f, text) => (f.missing ? h("span", { class: "warn" }, text || f.path, " (missing from the recipe)")
+    : h("button", { type: "button", class: "link", onclick: () => read(f.path) }, text || f.path));
+
+  function drawPanel() {
+    const box = $("rec-panel"), s = selected && all[selected];
+    $("rec-work").classList.toggle("with-panel", !!(s || file));
+    box.hidden = !(s || file);
+    if (box.hidden) { box.replaceChildren(); return; }
+    const close = h("button", { type: "button", class: "quiet small", onclick: () => select(null) }, "Close");
+    if (file) { box.replaceChildren(fileHead(close), h("div", { id: "rec-file" }, fileBody())); return; }
+    const crumbs = [h("button", { type: "button", class: "link", onclick: whole }, "Whole map")];
+    const parts = s.path.split("/");
+    for (let i = 1; i < parts.length; i++) { const p = parts.slice(0, i).join("/"); crumbs.push(" › ", h("button", { type: "button", class: "link", onclick: () => select(p) }, all[p].title)); }
+    box.replaceChildren(...[h("div", { class: "row" }, h("p", { class: "crumbs" }, crumbs), close), h("h2", { tabindex: "-1" }, s.title),
+      ...(s.kind === "group" ? groupDetails(s) : stepDetails(s)),
+      s.declaration ? h("details", { class: "rec-exact" }, h("summary", {}, "Exactly as declared"),
+        h("p", { class: "muted small" }, s.declaration.file + ", lines " + s.declaration.line + " to " + s.declaration.last), h("pre", {}, s.declaration.text)) : null].filter(Boolean));
+  }
+
+  function timing(s) {
+    const outer = [];
+    for (let p = s.path; p.includes("/");) { p = p.slice(0, p.lastIndexOf("/")); for (const w of all[p].when) outer.push(["With “" + all[p].title + "”: " + w.text.charAt(0).toLowerCase() + w.text.slice(1) + "."]); }
+    const own = s.when.map((w) => [w.text + ".", w.step ? [" ", stepLink(w.step, "See that step")] : ""]);
+    const now = plan && runs(s.path) !== "yes" ? [[h("strong", {}, runs(s.path) === "no" ? "It does not run at the ratings you chose." : "At the ratings chosen so far, it may or may not run.")]] : [];
+    return part("When it runs", bullets([...now, ...own, ...outer, ...(own.length + outer.length ? [] : ["Always."]),
+      ...(s.after.length ? [["After ", s.after.map((a, i) => [i ? ", " : "", stepLink(a, all[a].title)]), ". A part that is skipped does not hold it up."]] : [])]));
+  }
+
+  function groupDetails(s) {
+    return [part("What it does", bullets(s.group.sentences.map((t) => t + "."))), timing(s),
+      part("Its steps", bullets(s.steps.map((x) => stepLink(x.path, x.title)))), readers(s)];
+  }
+
+  const readers = (s) => part("Who uses its result", bullets(s.readers.map((r) => [stepLink(r.step, all[r.step].title), h("span", { class: "muted" }, " as " + words(r.input))])));
+
+  function stepDetails(s) {
+    const w = s.who;
+    const origin = (i) => [h("span", { class: "name" }, words(i.name)), i.required ? "" : h("span", { class: "muted" }, " (if there is one)"), h("br"),
+      i.step ? stepLink(i.step, i.text) : i.file ? fileLink(s.files.find((f) => f.path === i.file) || { path: i.file }, i.file) : i.text, i.supplied_by === "project" || i.supplied_by === "run"
+        ? h("span", { class: "tag" }, i.supplied_by === "run" ? "known once the work starts" : "from your project") : i.supplied_by === "baton" ? h("span", { class: "tag" }, "from Baton") : ""];
+    return [timing(s),
+      part("Who does it", h("p", {}, w.text + "."), w.detail ? h("p", {}, w.detail) : null, w.wait ? h("p", {}, w.wait) : null,
+        bullets([...(w.independence ? [w.independence + "."] : []), ...(w.touches || []).map((t) => t + "."),
+          "Up to " + s.attempts.value + (s.attempts.value === 1 ? " try" : " tries") + " before it comes to you (" + FROM[s.attempts.from] + ")."]),
+        (w.needs || []).length && w.kind !== "person" ? h("details", {}, h("summary", {}, "What it must be able to do"), bullets(w.needs.map((n) => n.text + "."))) : null),
+      part("Checks and your decisions", bullets(s.checks.map((c, i) => check(s, c, i)))),
+      part("What it reads", s.inputs.length ? bullets(s.inputs.map(origin)) : h("p", { class: "muted" }, "Nothing beyond its instructions.")),
+      part("What it hands on", bullets([s.result ? ["A result in a set form: ", fileLink(s.result)] : null,
+        ...s.outputs.map((o) => [h("span", { class: "name" }, words(o.name)), o.required ? "" : h("span", { class: "muted" }, " (if it makes one)"), o.publish ? [", saved in your project as ", h("code", {}, o.publish)] : ""]),
+        s.proposes || null].filter(Boolean))), readers(s),
+      part("Its files", bullets(s.files.map((f) => [f.what + ": ", fileLink(f), f.owner === "baton" ? h("span", { class: "tag" }, "from Baton") : ""])))];
+  }
+
+  function check(s, c, i) {
+    const state = plan && plan.checks[s.path] && !c.implicit ? plan.checks[s.path][i] : "yes";
+    return [c.type === "human" ? h("strong", {}, c.text) : c.text, ".",
+      c.command ? h("pre", {}, c.command) : "", c.limit ? h("div", { class: "muted small" }, "It may take up to " + c.limit + " (" + FROM[c.limit_from] + ").") : "",
+      c.labels && Object.keys(c.labels).length ? h("div", { class: "muted small" }, "Your choices: " + Object.values(c.labels).map((l) => "“" + l + "”").join(" or ") + ".") : "",
+      c.independence ? h("div", { class: "muted small" }, c.independence + ".") : "", c.locks ? h("div", { class: "muted small" }, c.locks + ".") : "",
+      c.type === "review" ? h("div", { class: "small" }, "It checks against ", fileLink(s.files.find((f) => f.path === c.file) || { path: c.file })) : "",
+      c.when.length ? h("div", { class: "muted small" }, whenText(c.when) + ".") : "", c.advisory ? h("div", { class: "muted small" }, c.advisory) : "",
+      state === "no" && runs(s.path) !== "no" ? h("div", { class: "small" }, h("strong", {}, "Not at the ratings you chose.")) : ""];
+  }
+
+  // -- reading a file --------------------------------------------------------------------------------------------
+
+  async function read(path) {
+    const asked = file = { path, loading: true };
+    draw();
+    $("rec-panel").querySelector("h2").focus({ preventScroll: true });
+    let got;
+    try { got = await call("GET", "/api/recipes/file" + query(pkg, { file: path, sha256: d.sha256 })); }
+    catch (e) { got = { path, problem: e.message }; }
+    if (file !== asked) return;  // closed, or another file was chosen meanwhile
+    file = got; $("rec-file").replaceChildren(fileBody());
+  }
+
+  function fileHead(close) {
+    const s = selected && all[selected];
+    const back = s ? h("button", { type: "button", class: "quiet small", onclick: () => { file = null; draw(); $("rec-panel").querySelector("h2").focus({ preventScroll: true }); } }, "Back to " + s.title) : null;
+    return h("div", {}, h("div", { class: "row" }, back || h("span"), s ? null : close), h("h2", { tabindex: "-1", class: "rec-path" }, file.path),
+      file.path.startsWith("baton:") ? h("p", { class: "muted small" }, "One of Baton's own formats. It is not a file in the recipe.") : null);
+  }
+
+  function fileBody() {
+    if (file.loading) return h("p", { class: "muted", role: "status" }, "Opening…");
+    if (file.problem) return h("p", { class: "warn", role: "alert" }, file.problem);
+    return file.text != null ? h("pre", { class: "rec-text", tabindex: "0", "aria-label": file.path }, file.text) : h("p", {}, file.note);
+  }
+
+  // -- the rest of the recipe ------------------------------------------------------------------------------------
+
+  const SETTINGS = { id: "Name", version: "Version", format: "The recipe format it is written in", capabilities_vocab: "The list of abilities it names", description: "Purpose",
+    scope: "What it is for, and not for", parent: "The recipe it was made from", retired: "Retired", run_inputs: "What is given at the start", project_inputs: "Documents it can use from your project",
+    project_outputs: "Documents it keeps for later work", defaults: "Defaults", complexity: "Ratings", sme: "Experts it can ask", continuity: "How it relates to later work" };
+
+  function everythingElse() {
+    const size = (n) => (n < 1024 ? n + " bytes" : Math.round(n / 1024) + " KB");
+    const tries = all[Object.keys(all).find((p) => all[p].kind === "step" && all[p].who.kind !== "program")];
+    return h("section", { class: "rec-rest" }, h("h2", {}, "Everything else in this recipe"),
+      h("details", {}, h("summary", {}, "Settings for the whole recipe"), tries ? h("p", {}, "Each part gets up to " + tries.attempts.value + " tries before it comes to you (" + FROM[tries.attempts.from] + ").") : null,
+        d.settings.map((x) => h("div", {}, h("h3", {}, SETTINGS[x.name] || words(x.name)), h("pre", {}, x.text)))),
+      h("details", {}, h("summary", {}, "All " + d.files.length + " files"), h("ul", { class: "rec-files" }, d.files.map((f) =>
+        h("li", {}, fileLink(f), f.link ? h("span", { class: "muted small" }, " a link, not opened") : f.size != null ? h("span", { class: "muted small" }, " " + size(f.size)) : "")))));
   }
 
   function drawLinks() {
@@ -334,14 +504,18 @@
     if (at.pkg && at.pkg.project) project = at.pkg.project;
     if (!at.pkg) { if (location.search.includes("project=")) project = new URLSearchParams(location.search).get("project"); return picker(); }
     if (d && JSON.stringify(at.pkg) === JSON.stringify(pkg)) {
-      open = new Set(at.open.filter((p) => all[p])); selected = all[at.step] ? at.step : null;
-      $("rec-picker").hidden = true; $("rec-map").hidden = false; draw(); return;
+      open = new Set(at.open.filter((p) => all[p])); selected = all[at.step] ? at.step : null; rates = at.rates; file = null;
+      $("rec-picker").hidden = true; $("rec-map").hidden = false; await rate(); return;
     }
     return openRecipe(at.pkg, null, at);
   }
 
   $("view-setup").hidden = true; $("view-recipes").hidden = false;
   new ResizeObserver(drawLinks).observe($("rec-map"));
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || e.defaultPrevented || document.body.classList.contains("help-open") || $("rec-map").hidden || !$("rec-panel") || $("rec-panel").hidden) return;
+    if (file && selected) { file = null; draw(); $("rec-panel").querySelector("h2").focus({ preventScroll: true }); } else select(null);
+  });
   window.addEventListener("popstate", route);
   route();
 })();

@@ -720,6 +720,26 @@ def _recipe_map(home: Path, _body: dict[str, Any], args: dict[str, str]) -> Any:
     return {"source": source, **_explore(lambda: explore.open_package(folder))}
 
 
+def _recipe_route(home: Path, _body: dict[str, Any], args: dict[str, str]) -> Any:
+    """What would run at the ratings chosen: every other query field that starts ``rate.`` names an axis."""
+    from . import explore
+
+    folder, _ = _package(home, args)
+    chosen = {k[len("?rate."):]: v for k, v in args.items() if k.startswith("?rate.")}
+    return _explore(lambda: explore.route(folder, chosen))
+
+
+def _recipe_file(home: Path, _body: dict[str, Any], args: dict[str, str]) -> Any:
+    """One file of the open package as text, by its name in the package's own list. ``sha256`` is the package the map
+    was drawn from: a package that changed since is refused, so a map never shows another version's file."""
+    from . import explore
+
+    folder, _ = _package(home, args)
+    if args.get("?sha256") and _explore(lambda: explore.open_package(folder))["sha256"] != args["?sha256"]:
+        raise UiError(HTTPStatus.CONFLICT, "explore.changed", "This recipe's files changed since you opened it. Open it again to see it as it is now.")
+    return _explore(lambda: explore.read_file(folder, args.get("?file", "")))
+
+
 ROUTES: dict[tuple[str, str], Route] = {
     ("GET", "/api/state"): _state,
     ("POST", "/api/accounts"): _connect,
@@ -748,6 +768,8 @@ ROUTES: dict[tuple[str, str], Route] = {
     ("POST", "/api/p/<name>/interactions/<id>/draft"): _draft,
     ("GET", "/api/recipes"): _recipes,
     ("GET", "/api/recipes/map"): _recipe_map,
+    ("GET", "/api/recipes/route"): _recipe_route,
+    ("GET", "/api/recipes/file"): _recipe_file,
 }
 
 

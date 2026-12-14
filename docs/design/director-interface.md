@@ -488,12 +488,17 @@ An optional client over the one core (§1.4 #13; Decisions: [0121](../decisions/
 - *Choosing.* The picker lists the catalog (the highest shipped version of each id, read from each `recipe.yaml` alone, since checking every package takes seconds) and, for a project the page knows, the copies in its lockfile, read without opening the project. A copy that is missing, damaged or no longer matches its pinned hash is listed with that reason. The open map is replaced only once the other recipe has been read.
 - *Reading for a person, not a run.* `recipe.inspect_recipe` returns a recipe with errors when its steps were read and their links resolve; the page names each problem and says Baton would not run it (Decision 0222, item 2). Otherwise `explore.unreadable`. Everything that runs or vendors still uses `load_recipe`.
 - *The map.* The trunk is what always runs first. The steps after it fall into lanes, sets that share no dependency, each headed by the ratings under which it is entered when there is more than one. A step stands below what it runs after. A group is one box until opened, and then shows its steps, what it repeats for, where it goes back to and its limit. Conditional boxes are dashed and say when they run.
-- *Addresses.* `/recipes?from=catalog|project&project=<name>&recipe=<id>@<version>&open=<group>&step=<path>`: the source, never a path on disk.
+- *Details.* Selecting a step or group opens a panel beside the map (over it on a narrow screen): when it runs, who does it, its checks and the owner's decisions, what it reads and from where, what it hands on and to where, its files, and its exact lines of `recipe.yaml`. A value the recipe does not set itself says where it comes from; one that only a project or a run supplies says so. Links lead to the step named. Escape steps back one level, from a file to its step and from a step to the map, and returns the focus. *Everything else in this recipe* holds the whole recipe's settings and files.
+- *Ratings.* Choosing a rating fades what does not run. `explore.route` asks `build_plan` at every combination the recipe allows and answers `yes`, `no` or `maybe` for each step and check, so the page repeats no rule. A combination is left out only when an `if`/`then` rule about the ratings alone, in the ratings step's result schema, refuses it. A condition on several ratings reads "or", because any one is enough (§5.5).
+- *Files.* A file is read by its path in the package's own list. It is shown as text, up to 1 MiB; a symbolic link, a larger file or one that is not text is named with the reason it is not shown. The page sends the package hash it is showing, and a package that has changed since answers 409 `explore.changed` in place of mixing two versions.
+- *Addresses.* `/recipes?from=catalog|project&project=<name>&recipe=<id>@<version>&open=<group>&step=<path>&rate.<axis>=<value>`: the source, never a path on disk.
 
 | Route | Does | CLI equivalent |
 |---|---|---|
 | `GET /api/recipes[?project=<name>]` | What can be opened: the catalog, the projects the page knows, and one project's copies | `recipes` |
 | `GET /api/recipes/map?from=…&recipe=…` | One package's description | `plan <folder>` prints its steps and gates |
+| `GET /api/recipes/route?from=…&recipe=…&rate.<axis>=…` | What runs at those ratings | `plan <folder> --rating axis=value` |
+| `GET /api/recipes/file?from=…&recipe=…&file=…&sha256=…` | One file of the package, as text | - |
 
 `render.js` turns the Markdown subset (§13.10) into DOM nodes, never HTML strings, so nothing in a topic can inject markup; `tests/test_ui_render.py` runs it under node.
 

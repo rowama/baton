@@ -15,8 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from baton import data, explore, project
-from baton.recipe import RecipeError, load_recipe, package_sha256
+from baton import data, explore, project, tailoring
+from baton.recipe import RecipeError, build_plan, load_recipe, package_sha256
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures" / "recipes"
@@ -193,3 +193,127 @@ def test_a_changed_file_is_read_again(copy):
     before = explore.open_package(root)["sha256"]
     (root / "static" / "note.md").write_text("new")
     assert explore.open_package(root)["sha256"] != before
+
+
+# -- one step, down to its files ----------------------------------------------
+
+
+def test_the_audit_says_what_it_blocks_on_who_may_do_it_and_when_you_decide(v19):
+    audit = flat(v19["steps"])["shape/audit"]
+    review = next(c for c in audit["checks"] if c["type"] == "findings")
+    assert review["severities"] == ["critical", "high"] and review["text"] == "This review must find nothing critical or high"
+    assert audit["who"]["independence"] == "Must be a different provider's model from the one that did “Design the process”"
+    asks = next(c for c in audit["checks"] if c["type"] == "human")
+    assert texts(asks["when"]) == ["Only when approach is standard or complex, or software is simple or engineered"]
+    inputs = {i["name"]: i for i in audit["inputs"]}
+    assert inputs["design"]["step"] == "shape/design" and inputs["rubric"]["file"] == "static/readiness.md"
+    assert inputs["context"]["supplied_by"] == "project"
+    assert {"baton:findings", "static/readiness.md", "prompts/audit.md"} <= {f["path"] for f in audit["files"]}
+    assert "block_on: [critical, high]" in audit["declaration"]["text"] and audit["declaration"]["text"].startswith("- id: audit")
+    assert "id: generate" not in flat(v19["steps"])["shape"]["declaration"]["text"]
+
+
+def test_effective_values_say_where_they_come_from(v19):
+    assert flat(v19["steps"])["profile"]["attempts"] == {"value": 3, "from": "recipe"}
+    demo = flat(explore.open_package(FIXTURES / "program-demo")["steps"])
+    assert demo["report"]["attempts"] == {"value": 3, "from": "baton"} and demo["backtest"]["attempts"] == {"value": 1, "from": "baton"}
+    scripts = [c for s in flat(v19["steps"]).values() for c in s.get("checks", []) if c["type"] == "script"]
+    assert all(c["limit_from"] == "step" for c in scripts) and scripts[0]["command"].startswith("baton guides check")
+
+
+def test_the_settings_are_the_recipes_own_lines(v19):
+    s = {x["name"]: x["text"] for x in v19["settings"]}
+    assert "steps" not in s and s["defaults"] == "defaults:\n  max_attempts: 3"
+    assert s["complexity"].startswith("complexity:") and "triage_step: profile" in s["complexity"]
+
+
+def test_files_are_text_from_the_package_alone(copy, tmp_path):
+    root = copy("fit-check")
+    (tmp_path / "secret.txt").write_text("outside")
+    (root / "static" / "away.md").symlink_to(tmp_path / "secret.txt")
+    (root / "linked").symlink_to(tmp_path)
+    (root / "static" / "pic.bin").write_bytes(b"\x89PNG\0\xff")
+    (root / "static" / "page.html").write_text("<script>alert(1)</script>")
+    assert explore.read_file(root, "static/page.html")["text"] == "<script>alert(1)</script>"
+    for link in ("static/away.md", "linked"):
+        out = explore.read_file(root, link)
+        assert "text" not in out and "link to another file" in out["note"]
+    assert "not text" in explore.read_file(root, "static/pic.bin")["note"]
+    for outside in ("../secret.txt", str(tmp_path / "secret.txt"), "linked/secret.txt", "static/../../secret.txt", "nope.md", "baton:nope"):
+        with pytest.raises(explore.ExploreError):
+            explore.read_file(root, outside)
+    assert "findings" in explore.read_file(root, "baton:findings")["text"]
+
+
+def test_a_very_large_file_is_named_with_its_size(copy, monkeypatch):
+    root = copy("fit-check")
+    monkeypatch.setattr(explore, "MAX_TEXT", 10)
+    out = explore.read_file(root, "recipe.yaml")
+    assert "too large" in out["note"] and "text" not in out
+
+
+# -- ratings -------------------------------------------------------------------
+
+
+V19 = FIXTURES / "recipe-builder-v19"
+
+
+def test_the_quick_route_and_the_full_route():
+    quick = explore.route(V19, {"approach": "quick"})
+    assert quick["steps"]["guide"] == "yes" and quick["steps"]["shape"] == "no" and quick["steps"]["accept"] == "no"
+    full = explore.route(V19, {"approach": "standard", "software": "engineered"})
+    assert full["steps"]["guide"] == "no" and {full["steps"][s] for s in ("research", "shape/audit", "generate", "build_programs", "accept")} == {"yes"}
+    assert full["checks"]["shape/audit"] == ["yes", "yes"]
+    assert explore.route(V19, {"approach": "simple", "software": "none"})["checks"]["shape/audit"] == ["yes", "no"]
+    assert explore.route(V19, {"approach": "standard", "software": "none"})["checks"]["shape/audit"] == ["yes", "yes"]  # either rating is enough
+    assert explore.route(V19, {"approach": "simple"})["steps"]["examples"] == "maybe"
+
+
+def test_ratings_the_recipe_rules_out_are_not_offered():
+    assert explore.route(V19, {"approach": "quick"})["choices"]["software"] == ["none"]
+    assert explore.route(V19, {"software": "engineered"})["choices"]["approach"] == ["simple", "standard", "complex"]
+    impossible = explore.route(V19, {"approach": "quick", "software": "engineered"})
+    assert impossible["possible"] is False
+
+
+def test_only_a_rule_about_the_ratings_alone_rules_anything_out():
+    cx = load_recipe(CATALOG / "backyard-project").recipe.complexity
+    never_major = {"properties": {"level": {"enum": ["minor", "standard"]}}}
+    about_level = {"if": {"properties": {"level": {"const": "major"}}}, "then": never_major}
+    about_more = {"if": {"properties": {"level": {"const": "major"}, "site": {"const": "steep"}}}, "then": never_major}
+    assert explore.ruled_out(about_level, cx, {"level": "major"}) and not explore.ruled_out(about_level, cx, {"level": "minor"})
+    assert not explore.ruled_out(about_more, cx, {"level": "major"})
+    assert not explore.ruled_out({"allOf": [{"if": {"required": ["site"]}, "then": never_major}]}, cx, {"level": "major"})
+
+
+def test_a_single_scale_has_one_rating_and_a_bad_one_is_refused():
+    got = explore.route(CATALOG / "backyard-project", {"level": "minor"})
+    assert got["steps"]["permits"] == "no" and got["steps"]["build"] == "yes"
+    with pytest.raises(explore.ExploreError):
+        explore.route(CATALOG / "backyard-project", {"level": "huge"})
+    with pytest.raises(explore.ExploreError):
+        explore.route(FIXTURES / "program-demo", {})
+
+
+@pytest.mark.parametrize("folder", [V19, CATALOG / "backyard-project", CATALOG / "software-feature"])
+def test_what_a_condition_says_is_what_the_runtime_does(folder):
+    """Read each "Only when …" sentence back as a reader would, and compare it with ``build_plan`` at every rating."""
+    loaded = load_recipe(folder)
+    cx = loaded.recipe.complexity
+    top = [s for s in explore.open_package(folder)["steps"] if any(w["kind"] == "rating" for w in s["when"])]
+    assert top
+    for c in tailoring.combinations(cx):
+        plan = build_plan(loaded, ratings=dict(c)) if tailoring.is_multi(cx) else build_plan(loaded, level=c[tailoring.LEVEL_AXIS])
+        runs = {s.path: s.included for s in plan.levels[0].steps}
+        for s in top:
+            text = next(w["text"] for w in s["when"] if w["kind"] == "rating").removeprefix("Only when ")
+            said = False
+            for either in text.split(", or "):
+                axis, _, values = either.partition(" is ")
+                value = c[tailoring.LEVEL_AXIS if axis == "the rating" else axis]
+                said = said or value in values.replace(" or ", ", ").split(", ")
+            assert said == runs[s["path"]], (s["path"], text, c)
+
+
+def test_a_condition_on_two_ratings_reads_as_either():
+    assert explore.rating_words({"approach": ["standard", "complex"], "software": ["engineered"]}) == "approach is standard or complex, or software is engineered"

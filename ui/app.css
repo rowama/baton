@@ -226,7 +226,7 @@ button.rec-choice { width: 100%; height: 100%; display: flex; flex-direction: co
 .rec-glance { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(17rem, 100%), 1fr)); gap: .8rem; align-items: start; }
 .rec-glance .card { margin: 0; } .rec-glance ul { margin: 0; padding-left: 1.1rem; } .rec-glance li { margin: .3rem 0; }
 .rec-bar { margin: 1.6rem 0 .6rem; } #view-recipes .rec-bar h2 { margin: 0; }
-button.link { background: none; border: 0; padding: 0; color: var(--accent); text-align: left; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; font-weight: inherit; }
+button.link { vertical-align: top; background: none; border: 0; padding: 0; color: var(--accent); text-align: left; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; font-weight: inherit; }
 .rec-legend { display: inline-flex; gap: 1rem; } .rec-legend .key::before { content: ""; display: inline-block; width: 1.6rem; border-top: 2px solid var(--muted); vertical-align: middle; margin-right: .4rem; }
 .rec-legend .key.loop::before { border-top: 2px dotted var(--warn); } .rec-legend .key.reads::before { border-top: 2px dashed var(--accent); }
 .rec-board { position: relative; padding: .5rem 2.6rem 1rem; }
@@ -246,6 +246,21 @@ button.link { background: none; border: 0; padding: 0; color: var(--accent); tex
 .node-badges { display: flex; flex-wrap: wrap; gap: .3rem; } .node-badges .badge { font-size: .76rem; font-weight: 600; padding: .05rem .5rem; border-radius: 999px; background: var(--accent-soft); color: var(--accent); }
 .node.group > .node-main .name::after { content: " ›"; color: var(--muted); } .node.group.open > .node-main .name::after { content: " ⌄"; }
 .node-inside { padding: .2rem 2.4rem 0; border-top: 1px solid var(--line); } .node-inside > p { text-align: center; } .node-inside .rec-row { margin: 1rem 0 1.6rem; }
+.node.off { opacity: .45; } .node.off .node.off { opacity: 1; } .node .small-link { font-size: .85rem; } .node-inside > p { margin: .5rem 0; }
+.rec-rates { margin: 0 0 .8rem; } .rec-rates label { font-weight: 600; }
+.rec-work.with-panel { display: grid; grid-template-columns: minmax(0, 1fr) minmax(22rem, 28rem); gap: 1.2rem; align-items: start; }
+#rec-panel { position: sticky; top: calc(var(--header) + .75rem); max-height: calc(100vh - var(--header) - 1.5rem); overflow: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); padding: .9rem 1.2rem 1.2rem; overflow-wrap: anywhere; }
+#rec-panel h2 { font-size: 1.2rem; margin: .3rem 0 .5rem; } #rec-panel .rec-path { font: 600 1rem var(--mono); }
+#rec-panel h3, .rec-rest h3 { font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); margin: 1.1rem 0 .3rem; }
+#rec-panel p { margin: .3rem 0; } #rec-panel ul { margin: .2rem 0; padding-left: 1.1rem; } #rec-panel li { margin: .4rem 0; } #rec-panel .crumbs { margin: 0; }
+#rec-panel pre, .rec-rest pre { background: var(--sunk); border: 1px solid var(--line); border-radius: 8px; padding: .6rem .8rem; font: .82rem/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; margin: .4rem 0; }
+.small { font-size: .85rem; } .tag { font-size: .74rem; font-weight: 600; color: var(--muted); border: 1px solid var(--line-strong); border-radius: 999px; padding: 0 .45rem; margin-left: .4rem; white-space: nowrap; }
+.rec-exact { margin-top: 1rem; }
+.rec-rest { margin-top: 2rem; } .rec-rest > details { margin: .5rem 0; } .rec-rest > details > summary { font-weight: 600; cursor: pointer; } .rec-files { list-style: none; padding: 0; columns: 22rem; } .rec-files li { break-inside: avoid; margin: .15rem 0; }
+@media (max-width: 1000px) {
+  .rec-work.with-panel { display: block; }
+  #rec-panel { position: fixed; z-index: 25; left: 0; right: 0; bottom: 0; top: auto; max-height: 78vh; border-radius: 16px 16px 0 0; box-shadow: 0 -12px 32px rgba(16, 24, 40, .25); }
+}
 @media (max-width: 860px) {
   #view-recipes main { padding: 1rem .75rem 3rem; } .rec-board { padding: .5rem 1.6rem 1rem; } .many .rec-lane, .node-inside { padding-left: 1.5rem; padding-right: 1.5rem; }
   .tabs a { padding: .4rem .5rem; }

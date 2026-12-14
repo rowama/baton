@@ -44,6 +44,34 @@ Each box on the map is a part of the process.
 
 The wording comes from the recipe itself: its own titles, and what it declares about each part.
 
+## Look at one part {#details}
+
+Choose a box to open its details beside the map. They say:
+
+- when it runs, and what it comes after;
+- who does it: an AI helper, a program that comes with the recipe, or a person, and whether it may change your project's files;
+- what it reads, and which part each thing comes from;
+- what it hands on, and who uses it;
+- its checks, and what you are asked to decide.
+
+Dashed lines on the map join it to the parts whose results it reads and the parts that read its own. Follow any underlined name to go there.
+
+**Its files** lists the instructions, forms and checklists the part uses. Choose one to read it, then **Back to** returns you to the part. Files are shown as plain text and never run. **Exactly as declared** shows the recipe's own lines.
+
+Something marked *known once the work starts* or *from your project* is not in the recipe: you, or the project, supply it when the work runs. *From Baton* marks what Baton itself supplies.
+
+Press Esc or **Close** to put the details away.
+
+## Show one route {#ratings}
+
+Many recipes rate the work first, such as by size, and do more or less because of it. Under **Show what runs when**, choose a rating. Parts that would not run are faded and marked *does not run*. A part that depends on a rating you have not chosen yet, or on an answer you give later, stays on the map with its condition.
+
+Ratings the recipe does not allow together are marked *not with this*.
+
+## Read everything {#everything}
+
+Below the map, **Everything else in this recipe** holds its settings, as the recipe's own lines, and every file.
+
 ## A recipe with problems {#problems}
 
 If a recipe has something wrong with it, such as a missing file, the map still opens when the steps can be read. A notice lists each problem, and says that Baton would not run the recipe as it is. Ask whoever made it for a corrected version.

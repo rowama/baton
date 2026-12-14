@@ -17,6 +17,7 @@ ui:
   ui.models.assessment: user.choose-models#try-cheaper-models
   ui.recipes.open: user.explore-a-recipe#open
   ui.recipes.map: user.explore-a-recipe#map
+  ui.recipes.ratings: user.explore-a-recipe#ratings
 errors:
   explore.unreadable: user.explore-a-recipe#problems
   accounts.key_refused: user.connect-an-account#key-refused

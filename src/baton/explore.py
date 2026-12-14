@@ -25,7 +25,7 @@ from . import data, refs, tailoring, versions
 from .intake import DEFAULT_SCRIPT_TIMEOUT_S
 from .models import Artifact, FindingsGate, Group, HumanGate, ReviewGate, ScriptGate, Step
 from .packet import EngineError
-from .recipe import RECIPE_FILE, LoadedRecipe, inspect_recipe, package_sha256
+from .recipe import RECIPE_FILE, LoadedRecipe, build_plan, inspect_recipe, package_sha256
 from .vocab import Vocabulary
 
 #: A file's text is shown up to this size; a larger one is named with its size.
@@ -232,9 +232,10 @@ def place_words(template: str) -> str:
 
 
 def rating_words(applies_to: Any) -> str:
-    """``approach is standard or complex and software is engineered``; ``the rating is major`` on a single scale."""
+    """``approach is standard or complex, or software is engineered``; ``the rating is major`` on a single scale. Any one
+    axis is enough (``tailoring.applies``)."""
     cond = tailoring.conditions(applies_to) or {}
-    return " and ".join(f"{'the rating' if a == tailoring.LEVEL_AXIS else words(a)} is {_or(v)}" for a, v in cond.items())
+    return ", or ".join(f"{'the rating' if a == tailoring.LEVEL_AXIS else words(a)} is {_or(v)}" for a, v in cond.items())
 
 
 class _Describer:
@@ -386,7 +387,7 @@ class _Describer:
         if req is not None and "human_judgment" in req.capabilities:
             out["kind"], out["text"] = "person", "A person"
         else:
-            out["kind"], out["text"] = "worker", "An AI worker" + (f" rated {req.tier} or better" if req is not None and req.tier else "")
+            out["kind"], out["text"] = "worker", "An AI helper" + (f" rated {req.tier} or better" if req is not None and req.tier else "")
         out["touches"] = [{"write": "May change your project's files", "read": "Reads your project's files", "none": "Does not see your project's files"}[n.workspace]]
         if n.independence:
             out["independence"] = self.independence(n.independence)
@@ -708,15 +709,91 @@ def layout(nodes: list[Any], scales: dict[str, list[str]] | None = None) -> dict
     def label(ids: list[str]) -> str:
         """The ratings under which a lane is entered: those of its steps that can follow the trunk directly."""
         entries = [tailoring.conditions(by_id[i].applies_to) or {} for i in ids if not deps[i] or any(d in trunk for d in deps[i])]
-        shared = [a for a in (entries[0] if entries else {}) if all(a in e for e in entries)]
-        text = []
-        for a in shared:
-            seen = {v for e in entries for v in e[a]}
-            scale = (scales or {}).get(a) or sorted(seen)
-            text.append(f"{'the rating' if a == tailoring.LEVEL_AXIS else words(a)} is {_or(v for v in scale if v in seen)}")
-        return "When " + " and ".join(text) if text else ""
+        if not entries or not all(entries):  # one of them needs no rating
+            return ""
+        either: dict[str, list[str]] = {}
+        for a in dict.fromkeys(a for e in entries for a in e):
+            seen = {v for e in entries for v in e.get(a, [])}
+            either[a] = [v for v in (scales or {}).get(a) or sorted(seen) if v in seen]
+        return f"When {rating_words(either)}"
 
     return {"trunk": rows(trunk), "lanes": [{"label": label(ids) if len(lanes) > 1 else "", "rows": rows(ids)} for ids in lanes.values()]}
+
+
+# --------------------------------------------------------------------------
+# Ratings: what would run
+# --------------------------------------------------------------------------
+
+
+def _about_ratings_only(test: Any, key: str, multi: bool) -> bool:
+    """Whether an ``if`` looks at the ratings' values and nothing else, so knowing them settles it."""
+    def only(s: Any, names: Iterable[str] | None, inner: Any) -> bool:
+        return (isinstance(s, dict) and set(s) <= {"type", "properties", "required"}
+                and all((names is None or k in names) and inner(v) for k, v in (s.get("properties") or {}).items())
+                and all(names is None or k in names for k in s.get("required") or []))
+
+    def value(s: Any) -> bool:
+        return isinstance(s, dict) and set(s) <= {"const", "enum", "type", "not"}
+
+    ratings = (lambda s: only(s, None, lambda axis: only(axis, ["value"], value))) if multi else value
+    return bool(isinstance(test, dict) and test.get("properties")) and only(test, [key], ratings)
+
+
+def ruled_out(schema: Any, cx: Any, ratings: dict[str, str]) -> bool:
+    """Whether the rating step's own ``if``/``then`` rules exclude this combination: only a rule that depends on the
+    ratings alone counts, so a combination is never called impossible when the recipe could allow it."""
+    from jsonschema import Draft202012Validator
+
+    if not isinstance(schema, dict):
+        return False
+    multi = tailoring.is_multi(cx)
+    key = "ratings" if multi else "level"
+    given = {key: {a: {"value": v} for a, v in ratings.items()} if multi else ratings[tailoring.LEVEL_AXIS]}
+    for rule in [schema, *(r for r in schema.get("allOf") or [] if isinstance(r, dict))]:
+        if "if" not in rule or not _about_ratings_only(rule["if"], key, multi):
+            continue
+        then = rule.get("then" if Draft202012Validator(rule["if"]).is_valid(given) else "else")
+        part = (then.get("properties") or {}).get(key) if isinstance(then, dict) else None
+        if not isinstance(part, dict) or "$ref" in json.dumps(part):
+            continue
+        for e in Draft202012Validator(part).iter_errors(given[key]):
+            if not multi or (len(e.absolute_path) == 2 and e.absolute_path[1] == "value"):
+                return True
+    return False
+
+
+def route(root: Path, chosen: dict[str, str]) -> dict[str, Any]:
+    """What would run at the ratings chosen so far, by ``build_plan``: each step and each declared check is ``yes``,
+    ``no`` or, while an axis is open, ``maybe``. ``choices`` are the values still possible beside the others chosen."""
+    loaded, _ = _inspected(root)
+    cx = loaded.recipe.complexity if loaded is not None else None
+    if loaded is None or cx is None:
+        raise ExploreError("explore.no_ratings", "This recipe has no ratings to choose.")
+    scales = tailoring.scales(cx)
+    for a, v in chosen.items():
+        if v not in scales.get(a, []):
+            raise ExploreError("explore.bad_rating", f"This recipe has no rating {words(a)}: {v}.")
+    triage = next((n for n in loaded.recipe.steps if n.id == cx.triage_step), None)
+    schema = loaded.schemas.get(getattr(triage, "output_schema", None) or "")
+    possible = [c for c in (dict(x) for x in tailoring.combinations(cx)) if not ruled_out(schema, cx, c)]
+    fits = [c for c in possible if all(c[a] == v for a, v in chosen.items())]
+    choices = {a: [v for v in s if any(c[a] == v and all(c[b] == w for b, w in chosen.items() if b != a) for c in possible)] for a, s in scales.items()}
+    steps: dict[str, set[bool]] = {}
+    checks: dict[str, list[set[bool]]] = {}
+    for c in fits:
+        plan = build_plan(loaded, ratings=c) if tailoring.is_multi(cx) else build_plan(loaded, level=c[tailoring.LEVEL_AXIS])
+        for s in plan.levels[0].steps:
+            steps.setdefault(s.path, set()).add(s.included)
+            declared = [g for g in s.gates if not g.implicit]
+            row = checks.setdefault(s.path, [set() for _ in declared])
+            for at, g in zip(row, declared):
+                at.add(g.included)
+
+    def say(seen: set[bool]) -> str:
+        return "maybe" if len(seen) > 1 else "yes" if True in seen else "no"
+
+    return {"chosen": chosen, "possible": bool(fits), "choices": choices,
+            "steps": {p: say(v) for p, v in steps.items()}, "checks": {p: [say(x) for x in v] for p, v in checks.items() if v}}
 
 
 # --------------------------------------------------------------------------
@@ -730,8 +807,12 @@ def open_package(root: Path) -> dict[str, Any]:
     return _cached(f"map:{root}", _signature(root), lambda: _open(root))
 
 
+def _inspected(root: Path) -> tuple[LoadedRecipe | None, list[Any]]:
+    return _cached(f"package:{root}", _signature(root), lambda: inspect_recipe(root))
+
+
 def _open(root: Path) -> dict[str, Any]:
-    loaded, issues = inspect_recipe(root)
+    loaded, issues = _inspected(root)
     problems = [{"code": i.code, "where": i.where, "message": i.message} for i in issues if i.severity == "error"]
     if loaded is None:
         too_new = any(p["code"] in ("format.unsupported", "vocab.unsupported", "recipe.unknown_key", "gate.unknown_type") for p in problems)
