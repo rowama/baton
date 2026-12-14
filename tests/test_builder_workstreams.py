@@ -43,7 +43,7 @@ def loaded():
 
 
 def test_v16_loads_and_v15_is_kept_as_a_fixture(loaded):
-    assert loaded.recipe.ref == "recipe-builder@21" and not loaded.warnings  # @20: change 2026-12-builder-waiting-stages
+    assert loaded.recipe.ref == "recipe-builder@22" and not loaded.warnings  # @20: change 2026-12-builder-waiting-stages
     assert load_recipe(FIXTURES / "recipe-builder-v16").recipe.ref == "recipe-builder@16"
     assert load_recipe(FIXTURES / "recipe-builder-v17").recipe.ref == "recipe-builder@17"
     v15 = load_recipe(FIXTURES / "recipe-builder-v15")

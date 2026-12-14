@@ -342,3 +342,23 @@ def test_a_rating_says_what_it_means_and_what_each_choice_brings_in(v19):
     assert "your decision in “Audit the design”" in old["software"]["brings"]["simple"]
     single = explore.open_package(CATALOG / "backyard-project")["ratings"]["axes"][0]
     assert single["brings"]["minor"] == [] and "Check permits and neighbours" in single["brings"]["major"]
+
+
+@pytest.mark.slow
+def test_a_recipe_as_the_builder_writes_it_explains_its_one_scale(tmp_path):
+    """recipe-builder@22's ``generate`` puts the meaning on ``level``; its review checks it (Decision 0224)."""
+    builder = CATALOG / "recipe-builder" / "prompts"
+    said = " ".join((builder / "generate.md").read_text(encoding="utf-8").split())
+    assert "a `description` on `level` that says what is rated, then one line for each value, `<value>: <what it means>`" in said
+    assert "never add one to have something to describe" in said
+    assert "does not say, in the owner's terms, what is rated and what each value means" in (builder / "package_review_rubric.md").read_text(encoding="utf-8")
+
+    root = tmp_path / "yard"
+    shutil.copytree(CATALOG / "backyard-project", root)
+    form = root / next(s for s in explore.open_package(root)["steps"] if s["id"] == "triage")["result"]["path"]
+    schema = json.loads(form.read_text(encoding="utf-8"))
+    schema["properties"]["level"]["description"] = "How big the project is.\nminor: an afternoon.\nstandard: a few days.\nmajor: needs a permit."
+    form.write_text(json.dumps(schema), encoding="utf-8")
+    assert load_recipe(root).warnings == []
+    assert explore.open_package(root)["ratings"]["axes"][0]["about"].split("\n") == [
+        "How big the project is.", "minor: an afternoon.", "standard: a few days.", "major: needs a permit."]

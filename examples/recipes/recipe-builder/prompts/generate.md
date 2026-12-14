@@ -13,6 +13,12 @@ You work in the project; commit your work.
 2. Include a `scope` block that states what the recipe covers, what it is not for (naming a recipe
    that is, when you know one) and what varies by job. Set `parent: {id, version}` to the recipe in
    `profile.existing_recipe`/the base recipe when you built from one, otherwise `parent: null`.
+   If the recipe rates its work (`complexity`), say what each rating means, for an owner who has not
+   read the recipe, in the rating step's output schema: a `description` on `level` that says what is
+   rated, then one line for each value, `<value>: <what it means>`. (For a recipe with axes, the first
+   goes on each axis and the lines on its `value`.) Use the owner's terms and plain words. Where a
+   rating's name could be taken for something in the owner's own work, say which it is not. Describe the
+   ratings the design has; never add one to have something to describe.
 3. A fact about the owner's one job (an `instance` ledger entry) goes in no prompt and no static
    file. Write it into an example run input instead.
 4. Write the final ledger file to `recipes/drafts/<run slug>.ledger.json` and attach it as the

@@ -3,7 +3,7 @@ id: 2026-12-recipe-explorer
 title: "Explore a recipe from the local Baton catalog or GitHub as a process map"
 status: user-testing
 level: major
-decisions: ["0121", "0197", "0216", "0217", "0222", "0223"]
+decisions: ["0121", "0197", "0216", "0217", "0222", "0223", "0224"]
 touches: [design/director-interface.md, design/recipes.md]
 manual: [user/explore-a-recipe.md, admin/network-and-security.md, context.yaml]
 ---
@@ -96,7 +96,7 @@ Use the selected package and Baton's existing `build_plan` and tailoring rules a
 ### Decisions
 
 - [0121](../decisions/0121-optional-ui-is-a-client.md) keeps the page an optional client. [0197](../decisions/0197-comfortable-for-non-experts.md) governs owner-facing language.
-- [0216](../decisions/0216-recipe-explorer-process-map.md) records the owner's chosen interaction and two sources. [0217](../decisions/0217-recipe-explorer-scope.md) records the owner’s release choices. [0222](../decisions/0222-recipe-explorer-details.md) settles the five questions the design raised. [0223](../decisions/0223-recipe-explorer-explains-itself.md) records what the first trial asked for.
+- [0216](../decisions/0216-recipe-explorer-process-map.md) records the owner's chosen interaction and two sources. [0217](../decisions/0217-recipe-explorer-scope.md) records the owner’s release choices. [0222](../decisions/0222-recipe-explorer-details.md) settles the five questions the design raised. [0223](../decisions/0223-recipe-explorer-explains-itself.md) records what the first trial asked for. [0224](../decisions/0224-builder-explains-ratings.md) has recipe-builder explain the ratings of the recipes it writes.
 
 ## Plan
 
@@ -126,3 +126,5 @@ Approved by the owner on 2026-12-14.
 2026-12-14 — **Ready for the owner's trial (slice 4).** The first three slices are built and the full suite is green on slice 3. Looking at a project's older copy, a damaged recipe and dark mode found one fault, a second full stop after a question, now fixed. The trial: run `baton ui`, choose *Recipes*, open recipe-builder, and find an approval, a return path and a file; then open a private GitHub repository that holds a recipe, which no test covers. Record which details the owner opens repeatedly, as input to the later change on personal detail levels.
 
 2026-12-14 — **Slice 4, the owner's first trial.** The owner found three things unclear (Decision 0223), now changed. (1) The key "reads the output of" ran against its arrow: it is "output flows to", and "runs after", which had the same fault, is "then". The output lines have a switch in the key. Every line explains itself when pointed at; an output line names each thing it carries. (2) The names after "as" are what the receiving step calls each thing it is given. The panel now says "receives: design, document, …", and each name has a popup with what it stands for and holds. (3) The rating *Software* had no meaning anywhere in the recipe but its prompt. recipe-builder 21 describes both ratings in the rating step's result schema, with no change to the recipe format; a recipe without descriptions shows what each choice brings in. Also: on a narrow screen the page's tabs scroll in place of running off the header. The owner has yet to say whether the result is clear, and to try a private GitHub repository. Other shipped recipes do not describe their ratings yet, and recipe-builder is not told to describe those of the recipes it makes.
+
+2026-12-14 — **Slice 5, recipe-builder explains the ratings of the recipes it writes** (Decision 0224). recipe-builder 22: `generate` writes what is rated and what each value means into the rating step's output schema, and the package review checks it. It is a new version because 21 is already on GitHub. Tests: the two prompts' wording, and that a one-scale recipe in the shape `generate` is told to write loads and is explained in the explorer. No live run has yet made a recipe this way. The other shipped recipes with ratings (software-feature, backyard-project) still do not describe theirs.

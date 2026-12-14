@@ -52,7 +52,7 @@ def read(*parts: str) -> str:
 
 def test_v20_loads_and_v19_is_kept_as_a_fixture_without_waits():
     loaded = load_recipe(BUILDER)
-    assert loaded.recipe.ref == "recipe-builder@21" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@22" and not loaded.warnings
     assert load_recipe(V19).recipe.ref == "recipe-builder@19"
     old = json.loads((V19 / "schemas" / "design_out.json").read_text(encoding="utf-8"))
     assert "wait" not in old["properties"]["stages"]["items"]["properties"]
