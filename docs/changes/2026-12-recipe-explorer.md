@@ -1,9 +1,9 @@
 ---
 id: 2026-12-recipe-explorer
 title: "Explore a recipe from the local Baton catalog or GitHub as a process map"
-status: proposed
+status: accepted
 level: major
-decisions: ["0121", "0197", "0216", "0217"]
+decisions: ["0121", "0197", "0216", "0217", "0222"]
 touches: [design/director-interface.md]
 manual: [user/explore-a-recipe.md, context.yaml]
 ---
@@ -16,7 +16,7 @@ manual: [user/explore-a-recipe.md, context.yaml]
 
 An owner opening a recipe wants to understand what will happen, where their judgment is needed, and what they will get. Today they can read the manual for a shipped recipe or piece the answer together from YAML, prompts, schemas and checks. A recipe in another repository may have no manual entry at all.
 
-On 2026-12-13 the owner tried three designs using [recipe-builder version 19](../../examples/recipes/recipe-builder/recipe.yaml) and chose the **process map**. In the chosen view, “Understand the request” forks into a quick guide and a full process. Opening “Design and audit” shows the two steps and the return path. Selecting “Audit the design” reveals what the reviewer checks. The owner also requested an **Open recipe** action with local Baton catalog and GitHub repository sources. These are choices about the feature. Delivery still requires approval of the change.
+On 2026-12-13 the owner tried three designs using [recipe-builder version 19](../../tests/fixtures/recipes/recipe-builder-v19/recipe.yaml) and chose the **process map**. In the chosen view, “Understand the request” forks into a quick guide and a full process. Opening “Design and audit” shows the two steps and the return path. Selecting “Audit the design” reveals what the reviewer checks. The owner also requested an **Open recipe** action with local Baton catalog and GitHub repository sources. The owner approved the change on 2026-12-14.
 
 ### Acceptance criteria
 
@@ -33,6 +33,23 @@ On 2026-12-13 the owner tried three designs using [recipe-builder version 19](..
 
 The owner settled the three release choices on 2026-12-13. Open includes catalog and current-project copies, and both public and accessible private GitHub repositories. The first release uses default detail levels. Personalization follows the owner’s trial. [Decision 0217](../decisions/0217-recipe-explorer-scope.md).
 
+### Checked against the code (2026-12-13)
+
+What reading and probing the code at `5ca1484` showed. Where it leaves the owner a choice, it was put to the owner as a question.
+
+| Finding | Where it went |
+|---|---|
+| **The mockup's wording was written by hand for recipe-builder.** A recipe step declares a `title` and rules, and no plain-language description. Its prompt is written for the worker. The mockup's "Understand the request" is titled "Understand the process" in the package. | Decision 0222, item 1 |
+| **The loader is all or nothing.** With one prompt file missing, `validate_recipe` returns no recipe, so criterion 6 (name the missing file and go on) needs a reading the loader does not give today. | Decision 0222, item 2 |
+| **The shipped recipe-builder is now version 20.** Version 19 is kept, frozen, in `tests/fixtures/recipes/recipe-builder-v19`. | Decision 0222, item 3 |
+| **`build_plan` accepts ratings the recipe rules out.** It plans `approach: quick` with `software: engineered`, which recipe-builder's `profile_out.json` forbids by an `if`/`then` rule. | Ratings, below |
+| **A GitHub repository can be read without a checkout.** Git fetched one commit's file list without contents, then one named file's contents, and worked with `gh auth git-credential` as its sign-in. | GitHub, below |
+| **Listing the catalog loads every recipe,** 2.4 s on the owner's machine. | Local, below |
+
+### Open questions
+
+None. The owner accepted the suggested answer to all five on 2026-12-14. [Decision 0222](../decisions/0222-recipe-explorer-details.md).
+
 ## Design
 
 ### Proposed interaction
@@ -48,6 +65,22 @@ Use the selected package and Baton's existing `build_plan` and tailoring rules a
 
 **Source handling.** Today `project.catalog()` lists the highest shipped version per ID. The proposed [catalog change](2026-12-recipe-catalog.md) would add indexed sources. Use today's catalog for local Open and adopt the shared listing when available. A one-time GitHub preview can read a repository containing recipe packages before that catalog change ships. If two folders declare the same ID and version, the picker shows both paths. Preview conveys no approval to install, publish or run a recipe. The catalog's publisher decisions and [third-party publication change](2026-12-third-party-recipes.md) remain with those changes.
 
+**One description, two readers.** A new module, `explore.py`, turns a loaded package into one JSON description: identity, purpose, inputs, steps, groups, conditions, links, gates, owner decisions and files. `ui.py` serves it and a new `ui/explore.js` draws it. Nothing in the runtime imports either. The description holds declared values and where each came from (the step, the recipe's `defaults`, or Baton itself), so the page never works out a rule.
+
+**Layout.** Steps that always run form the trunk. Where the steps after it fall into sets that share no link, each set is a lane labeled with its condition, which gives recipe-builder its quick and full lanes. A recipe whose steps all connect, such as `backyard-project`, is one lane with conditions on its steps. Steps are placed by what they run after, so independent ones sit side by side. A solid arrow means "runs after". Selecting a step adds dashed links for "reads the output of". Both are also written as text in the step's details, for a keyboard or screen reader.
+
+**Ratings.** The map first shows every step. Choosing ratings (or one level) dims what `build_plan` says would not run. A combination that a triage `if`/`then` rule on the ratings alone excludes is not offered. A rule that depends on anything else is not evaluated, and the step's details point to the schema. `only_if`, `when_unbound` and `for` stay conditional at every rating, since they depend on a later answer or on the project.
+
+**Local.** The picker lists `catalog()` and, for a project chosen among those the page knows, `vendored()`. A project's page preselects that project. A vendored copy that is missing or differs from its lockfile hash is listed with that reason. The listing is kept in memory and reread when a package's files change, so only the first one is slow.
+
+**GitHub.** Accepts a `github.com` repository, `/tree/<ref>/<folder>` or `/blob/<ref>/…/recipe.yaml` link.
+- *Resolve.* `git ls-remote` turns the branch, tag or default branch into a commit; a branch name containing `/` is matched against the repository's real names. A full commit id is used as it is.
+- *Read.* Git fetches that commit into an empty bare repository without file contents, then the contents of each `recipe.yaml`, then those of the chosen package. Nothing is checked out, so no hook, filter or submodule runs.
+- *Keep.* The package's ordinary files are written to the temporary folder and loaded from there, so every later read is of that commit. A symbolic link is never followed; it is listed as one the explorer does not open. Limits on time, file count and size are stated when they are reached.
+- *Sign-in.* Without prompting: the GitHub CLI's sign-in if there is one, then git's own, then an SSH key. Baton never reads or stores the token, and git's messages are translated rather than shown. GitHub answers the same for a private repository and one that does not exist, so the page says it could be either.
+
+**Files.** The page asks for a file by its name in the package's own list, never by a path on disk. Text is shown as text; anything else is named with its size.
+
 **Personal detail levels.** The five-star interaction is to promote a field while looking at it, for example “Show owner approvals on the overview.” Proposed preferences specify the first depth for a field and can be restored to the defaults. They affect presentation only. The owner will try the default map before selecting fields and controls for a follow-up change.
 
 ### Doc edits
@@ -62,11 +95,11 @@ Use the selected package and Baton's existing `build_plan` and tailoring rules a
 ### Decisions
 
 - [0121](../decisions/0121-optional-ui-is-a-client.md) keeps the page an optional client. [0197](../decisions/0197-comfortable-for-non-experts.md) governs owner-facing language.
-- [0216](../decisions/0216-recipe-explorer-process-map.md) records the owner's chosen interaction and two sources. [0217](../decisions/0217-recipe-explorer-scope.md) records the owner’s release choices.
+- [0216](../decisions/0216-recipe-explorer-process-map.md) records the owner's chosen interaction and two sources. [0217](../decisions/0217-recipe-explorer-scope.md) records the owner’s release choices. [0222](../decisions/0222-recipe-explorer-details.md) settles the five questions the design raised.
 
 ## Plan
 
-Candidate slices for owner review.
+Approved by the owner on 2026-12-14.
 
 | Slice | Observable outcome and test | Effort |
 |---|---|---|
@@ -78,3 +111,7 @@ Candidate slices for owner review.
 ## Log
 
 2026-12-13 — Proposal recorded after the owner's mockup selection and three scope decisions. Implementation and owner testing are pending.
+
+2026-12-13 — Design checked against the code before approval. Added the findings, five open questions with suggested answers, and the mechanics for layout, ratings, local listing and GitHub reads. Nothing is built.
+
+2026-12-14 — The owner accepted all five suggested answers (Decision 0222) and the design. Building starts with the local slice.
