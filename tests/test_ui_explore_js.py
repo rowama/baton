@@ -38,15 +38,23 @@ def test_a_closed_group_is_one_box_and_opening_it_shows_its_steps_and_the_way_ba
     assert {"from": "shape", "to": "generate", "kind": "after"} in closed
     assert not any("/" in x["from"] + x["to"] or x["kind"] == "loop" for x in closed)
     assert {"from": "shape/design", "to": "shape/audit", "kind": "after"} in opened
-    assert {"from": "shape/audit", "to": "shape/design", "kind": "loop"} in opened
+    assert {"from": "shape/audit", "to": "shape/design", "kind": "loop", "group": "shape"} in opened
     assert not any(x["kind"] == "reads" for x in opened)
 
 
 def test_selecting_a_step_adds_what_it_reads_and_who_reads_it(steps):
     (links,) = js(["links", steps, S("shape"), "shape/audit"])
     reads = [x for x in links if x["kind"] == "reads"]
-    assert {"from": "shape/design", "to": "shape/audit", "kind": "reads"} in reads
-    assert {"from": "profile", "to": "shape/audit", "kind": "reads"} in reads
+    # one line stands for every input it carries, so pointing at it can name them all
+    assert {(x["from"], x["to"]): [i["input"] for i in x["items"]] for x in reads} == {
+        ("shape/design", "shape/audit"): ["design", "document", "previous_design", "previous_document"],
+        ("profile", "shape/audit"): ["profile", "profile_answers"], ("research", "shape/audit"): ["research"]}
+
+
+def test_a_line_to_a_closed_group_says_which_of_its_steps_reads_what(steps):
+    (links,) = js(["links", steps, S(), "profile"])
+    (line,) = [x for x in links if x["kind"] == "reads" and x["to"] == "shape"]
+    assert {"step": "shape/audit", "input": "profile"} in line["items"] and {"step": "shape/design", "input": "profile"} in line["items"]
 
 
 def test_an_address_brings_back_the_recipe_the_open_groups_and_the_step():

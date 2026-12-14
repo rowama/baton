@@ -227,7 +227,11 @@ button.rec-choice { width: 100%; height: 100%; display: flex; flex-direction: co
 .rec-glance .card { margin: 0; } .rec-glance ul { margin: 0; padding-left: 1.1rem; } .rec-glance li { margin: .3rem 0; }
 .rec-bar { margin: 1.6rem 0 .6rem; } #view-recipes .rec-bar h2 { margin: 0; }
 button.link { vertical-align: top; background: none; border: 0; padding: 0; color: var(--accent); text-align: left; text-decoration: underline; text-underline-offset: .18em; text-decoration-thickness: 1px; font-weight: inherit; }
-.rec-legend { display: inline-flex; gap: 1rem; } .rec-legend .key::before { content: ""; display: inline-block; width: 1.6rem; border-top: 2px solid var(--muted); vertical-align: middle; margin-right: .4rem; }
+.rec-legend { display: inline-flex; flex-wrap: wrap; gap: .3rem 1rem; } .rec-legend .flows { display: inline-flex; align-items: center; gap: .35rem; cursor: pointer; } .rec-legend .flows[hidden] { display: none; } .rec-legend .flows input { width: .85rem; height: .85rem; margin: 0; }
+button.term { background: none; border: 0; padding: 0; color: inherit; font: inherit; text-align: left; text-decoration: underline dotted var(--muted); text-underline-offset: .22em; cursor: help; } button.term:hover { filter: none; } .rec-rates button.term, button.term.name { font-weight: 600; }
+#rec-tip { position: fixed; z-index: 60; max-width: min(26rem, calc(100vw - 16px)); max-height: 60vh; overflow: auto; background: var(--surface); color: var(--fg); border: 1px solid var(--line-strong); border-radius: 10px; box-shadow: 0 8px 28px rgba(16, 24, 40, .22); padding: .6rem .85rem; font-size: .88rem; }
+#rec-tip p { margin: .25rem 0; } #rec-tip ul { margin: .2rem 0; padding-left: 1.1rem; } #rec-tip li { margin: .15rem 0; }
+.link-hit { fill: none; stroke: transparent; stroke-width: 11; pointer-events: stroke; cursor: help; } .link-line.hot { stroke-width: 3.5; } .node.linked { border-color: var(--accent); } .rec-legend .key::before { content: ""; display: inline-block; width: 1.6rem; border-top: 2px solid var(--muted); vertical-align: middle; margin-right: .4rem; }
 .rec-legend .key.loop::before { border-top: 2px dotted var(--warn); } .rec-legend .key.reads::before { border-top: 2px dashed var(--accent); }
 .rec-board { position: relative; padding: .5rem 2.6rem 1rem; }
 .rec-links { position: absolute; left: 0; top: 0; pointer-events: none; z-index: 1; overflow: visible; }
@@ -265,5 +269,5 @@ button.link { vertical-align: top; background: none; border: 0; padding: 0; colo
 }
 @media (max-width: 860px) {
   #view-recipes main { padding: 1rem .75rem 3rem; } .rec-board { padding: .5rem 1.6rem 1rem; } .many .rec-lane, .node-inside { padding-left: 1.5rem; padding-right: 1.5rem; }
-  .tabs a { padding: .4rem .5rem; }
+  .tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; } .tabs a { padding: .4rem .5rem; white-space: nowrap; }
 }

@@ -317,3 +317,28 @@ def test_what_a_condition_says_is_what_the_runtime_does(folder):
 
 def test_a_condition_on_two_ratings_reads_as_either():
     assert explore.rating_words({"approach": ["standard", "complex"], "software": ["engineered"]}) == "approach is standard or complex, or software is engineered"
+
+
+def test_a_named_input_says_what_it_is_made_of(v19):
+    by = {i["name"]: i for i in flat(v19["steps"])["shape/audit"]["inputs"]}
+    assert by["design"]["text"] == "The result of “Design the process”, from this round"
+    assert {"name": "stages", "text": ""} in by["design"]["holds"]
+    said = {h["name"]: h["text"] for h in by["design"]["holds"]}
+    assert said["excluded"] == "Stated limits of this version" and not any("Decision" in t or "§" in t for t in said.values())
+    assert by["document"]["about"] == "A document (text/markdown)"
+    idea = next(i for i in flat(v19["steps"])["profile"]["inputs"] if i["name"] == "idea")
+    assert idea["about"] == "The process, in the owner's words"
+
+
+@pytest.mark.slow
+def test_a_rating_says_what_it_means_and_what_each_choice_brings_in(v19):
+    now = {a["name"]: a for a in explore.open_package(CATALOG / "recipe-builder")["ratings"]["axes"]}
+    assert "not about software the work already uses" in now["software"]["about"]
+    for a in now.values():  # every value the owner can choose is explained
+        assert all(f"\n{v}: " in a["about"] for v in a["scale"]), a["name"]
+    old = {a["name"]: a for a in v19["ratings"]["axes"]}  # a recipe that does not say
+    assert old["software"]["about"] == "" and v19["ratings"]["file"] == "prompts/profile.md"
+    assert old["software"]["brings"]["none"] == [] and "Build each program to its examples" in old["software"]["brings"]["engineered"]
+    assert "your decision in “Audit the design”" in old["software"]["brings"]["simple"]
+    single = explore.open_package(CATALOG / "backyard-project")["ratings"]["axes"][0]
+    assert single["brings"]["minor"] == [] and "Check permits and neighbours" in single["brings"]["major"]

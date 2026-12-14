@@ -40,24 +40,26 @@
     return path;
   }
 
-  /** The links to draw: "after" (runs after), "loop" (goes back) and, for the selected step, "reads". */
+  /** The links to draw: "after" (what runs next), "loop" (goes back, for ``group``) and, for the selected step, "reads"
+   *  (where its inputs and its output flow; ``items`` names each input carried, so one line can stand for several). */
   function links(steps, open, selected) {
-    const all = index(steps), out = [], seen = new Set();
-    const add = (from, to, kind) => {
+    const all = index(steps), out = [], seen = {};
+    const add = (from, to, kind, more) => {
       const a = drawn(from, open), b = drawn(to, open), key = a + ">" + b + ">" + kind;
       // A step inside an open group is not linked to the group that holds it.
-      if (a === b || seen.has(key) || a.startsWith(b + "/") || b.startsWith(a + "/")) return;
-      seen.add(key); out.push({ from: a, to: b, kind });
+      if (a === b || a.startsWith(b + "/") || b.startsWith(a + "/")) return;
+      if (seen[key]) { if (more && more.items) seen[key].items.push(...more.items); return; }
+      out.push(seen[key] = { from: a, to: b, kind, ...more });
     };
     for (const s of Object.values(all)) {
       if (drawn(s.path, open) !== s.path) continue;
       for (const a of s.after) add(a, s.path, "after");
-      if (s.kind === "group" && open.has(s.path) && s.group.loop) for (const j of s.group.loop.judges) add(j, s.group.loop.back_to, "loop");
+      if (s.kind === "group" && open.has(s.path) && s.group.loop) for (const j of s.group.loop.judges) add(j, s.group.loop.back_to, "loop", { group: s.path });
     }
     const sel = selected && all[selected];
     if (sel) {
-      for (const i of sel.inputs || []) if (i.step) add(i.step, sel.path, "reads");
-      for (const r of sel.readers || []) add(sel.path, r.step, "reads");
+      for (const i of sel.inputs || []) if (i.step) add(i.step, sel.path, "reads", { items: [{ step: sel.path, input: i.name }] });
+      for (const r of sel.readers || []) add(sel.path, r.step, "reads", { items: [{ step: r.step, input: r.input }] });
     }
     return out;
   }
@@ -311,7 +313,89 @@
   }
 
   const words = (s) => String(s).replace(/[_-]+/g, " ");
-  const legend = () => h("span", { class: "rec-legend muted small" }, h("span", { class: "key after" }, "runs after"), h("span", { class: "key loop" }, "goes back"), h("span", { class: "key reads" }, "reads the output of"));
+
+  // The key reads along the arrow. Output lines are drawn for the selected part only, so their switch appears with them.
+  let flows = true;
+  try { flows = localStorage.getItem("baton.recipes.flows") !== "off"; } catch (e) { /* storage is off: shown each time */ }
+  function legend() {
+    const box = h("input", { type: "checkbox", id: "rec-flows", checked: flows });
+    box.addEventListener("change", () => {
+      flows = box.checked; drawLinks();
+      try { localStorage.setItem("baton.recipes.flows", flows ? "on" : "off"); } catch (e) { /* not remembered */ }
+    });
+    return h("span", { class: "rec-legend muted small" }, h("label", { class: "flows", id: "rec-flows-key", hidden: true, title: "Show or hide these lines" }, box, h("span", { class: "key reads" }, "output flows to")),
+      h("span", { class: "key after" }, "then"), h("span", { class: "key loop" }, "goes back to"));
+  }
+
+  // -- explanations ----------------------------------------------------------------------------------------------
+  // One small popup, for a word with a dotted underline and for the lines of the map. It opens on hover, focus or tap,
+  // stays while the pointer is on it, and closes on Escape.
+
+  let tipFor = null, tipTimer = 0;
+  const tip = h("div", { id: "rec-tip", role: "tooltip", hidden: true });
+  document.body.append(tip);
+  tip.addEventListener("pointerenter", () => clearTimeout(tipTimer));
+  tip.addEventListener("pointerleave", () => hideTip(150));
+
+  function showTip(owner, content, at) {
+    clearTimeout(tipTimer);
+    if (tipFor === owner && !tip.hidden) return;
+    hideTip();
+    tipFor = owner; tip.replaceChildren(...[content()].flat(Infinity).filter(Boolean)); tip.hidden = false;
+    owner.setAttribute("aria-describedby", "rec-tip"); owner.classList.add("hot");
+    const r = at ? { left: at.x, top: at.y - 6, bottom: at.y + 6 } : owner.getBoundingClientRect(), t = tip.getBoundingClientRect();
+    tip.style.left = Math.max(8, Math.min(r.left, innerWidth - t.width - 8)) + "px";
+    tip.style.top = (r.bottom + 6 + t.height < innerHeight ? r.bottom + 6 : Math.max(8, r.top - t.height - 6)) + "px";
+  }
+
+  function hideTip(after) {
+    clearTimeout(tipTimer);
+    if (after) { tipTimer = setTimeout(hideTip, after); return; }
+    if (tipFor) { tipFor.removeAttribute("aria-describedby"); tipFor.classList.remove("hot"); }
+    tipFor = null; tip.hidden = true;
+  }
+
+  /** A word that explains itself. */
+  function term(text, content, attrs) {
+    const b = h("button", { type: "button", class: "term", ...attrs }, text);
+    b.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") showTip(b, content); });
+    b.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse") hideTip(150); });
+    b.addEventListener("focus", () => showTip(b, content)); b.addEventListener("blur", () => hideTip(150));
+    b.addEventListener("click", () => showTip(b, content));
+    return b;
+  }
+
+  const lower = (t) => t.charAt(0).toLowerCase() + t.slice(1);
+  const stop = (t) => (/[.?!]$/.test(t) ? t : t + ".");
+
+  /** What a named input is: whose name it is, what it stands for and what that holds. */
+  function inputTip(path, name) {
+    const i = all[path].inputs.find((x) => x.name === name);
+    const holds = i.holds || [], shown = holds.slice(0, 8);
+    return [h("p", {}, h("strong", {}, words(name)), " is what “" + all[path].title + "” calls " + stop(lower(i.text))),
+      i.about ? h("p", {}, stop(i.about)) : null,
+      shown.length ? [h("p", {}, "It holds:"), h("ul", {}, shown.map((x) => h("li", {}, h("strong", {}, x.name), x.text ? ": " + x.text : "")), holds.length > shown.length ? h("li", {}, (holds.length - shown.length) + " more") : null)] : null];
+  }
+
+  /** What a rating means, in the recipe's own words; or, from a recipe that does not say, what each choice brings in. */
+  function axisTip(a) {
+    if (a.about) return a.about.split("\n").map((t) => {
+      const v = a.scale.find((x) => t.startsWith(x + ": "));
+      return h("p", {}, v ? [h("strong", {}, v), t.slice(v.length)] : t);
+    });
+    return [h("p", {}, "This recipe does not explain “" + lower(a.label) + "” in a few words." + (d.ratings.file ? " Its rules for choosing are in " + d.ratings.file + ", under “Everything else in this recipe”." : "")),
+      h("p", {}, "What each choice brings in:"), h("ul", {}, a.scale.map((v) => h("li", {}, h("strong", {}, v), ": ", a.brings[v].length ? a.brings[v].join("; ") : "nothing more")))];
+  }
+
+  function lineTip(l) {
+    const a = all[l.from].title, b = all[l.to].title;
+    if (l.kind === "after") return h("p", {}, "“" + a + "”, then “" + b + "”. If the first is skipped, the second does not wait for it.");
+    if (l.kind === "loop") return all[l.group].group.sentences.map((t) => h("p", {}, stop(t)));
+    return [h("p", {}, "Output of “" + a + "” flows to “" + b + "”:"), h("ul", {}, l.items.map((x) => {
+      const i = all[x.step].inputs.find((y) => y.name === x.input);
+      return h("li", {}, h("strong", {}, words(x.input)), x.step === l.to ? "" : " (in “" + all[x.step].title + "”)", ": " + stop(lower(i.text)), i.required ? "" : " Only if there is one.");
+    }))];
+  }
 
   function stepLink(path, text) {
     if (!all[path]) return text;
@@ -351,7 +435,8 @@
         if (s.value) rates[a.name] = s.value; else delete rates[a.name];
         await rate(); remember(); const again = $("rate-" + a.name); if (again) again.focus();
       });
-      return h("span", {}, h("label", { for: "rate-" + a.name }, a.label + " "), s);
+      s.setAttribute("aria-labelledby", "rate-name-" + a.name);
+      return h("span", {}, term(a.label, () => axisTip(a), { id: "rate-name-" + a.name }), " ", s);
     });
     box.replaceChildren(h("span", { class: "muted" }, "Show what runs when:"), ...selects, help("ui.recipes.ratings", "choosing ratings"),
       ...(problem ? [h("span", { class: "warn", role: "alert" }, problem)] : []));
@@ -374,6 +459,7 @@
 
   function draw() {
     const board = $("rec-board"); if (!board) return;
+    hideTip();
     const row = (ids) => h("div", { class: "rec-row" }, ids.map((id) => node(all[id])));
     const svg = document.createElementNS(SVG, "svg"); svg.setAttribute("class", "rec-links"); svg.setAttribute("aria-hidden", "true");
     const lanes = d.layout.lanes;
@@ -449,11 +535,17 @@
       part("Its steps", bullets(s.steps.map((x) => stepLink(x.path, x.title)))), readers(s)];
   }
 
-  const readers = (s) => part("Who uses its result", bullets(s.readers.map((r) => [stepLink(r.step, all[r.step].title), h("span", { class: "muted" }, " as " + words(r.input))])));
+  /** Who uses its output, one row a step, with the names that step gives what it receives. */
+  function readers(s) {
+    const by = new Map();
+    for (const r of s.readers) by.set(r.step, [...(by.get(r.step) || []), r.input]);
+    return part("Who uses its output", bullets([...by].map(([p, names]) => [stepLink(p, all[p].title), h("span", { class: "muted" }, " receives: "),
+      names.map((n, i) => [i ? ", " : "", term(words(n), () => inputTip(p, n))])])));
+  }
 
   function stepDetails(s) {
     const w = s.who;
-    const origin = (i) => [h("span", { class: "name" }, words(i.name)), i.required ? "" : h("span", { class: "muted" }, " (if there is one)"), h("br"),
+    const origin = (i) => [term(words(i.name), () => inputTip(s.path, i.name), { class: "term name" }), i.required ? "" : h("span", { class: "muted" }, " (if there is one)"), h("br"),
       i.step ? stepLink(i.step, i.text) : i.file ? fileLink(s.files.find((f) => f.path === i.file) || { path: i.file }, i.file) : i.text, i.supplied_by === "project" || i.supplied_by === "run"
         ? h("span", { class: "tag" }, i.supplied_by === "run" ? "known once the work starts" : "from your project") : i.supplied_by === "baton" ? h("span", { class: "tag" }, "from Baton") : ""];
     return [timing(s),
@@ -531,14 +623,16 @@
       boxes[el.dataset.box] = { x: r.left - base.left, y: r.top - base.top, w: r.width, h: r.height, path: el.dataset.box };
     }
     svg.setAttribute("width", board.clientWidth); svg.setAttribute("height", board.scrollHeight);
-    const defs = document.createElementNS(SVG, "defs"), kids = [defs];
+    const defs = document.createElementNS(SVG, "defs"), kids = [defs], hits = [];
     for (const kind of ["after", "loop", "reads"]) {
       const m = document.createElementNS(SVG, "marker"), p = document.createElementNS(SVG, "path");
-      for (const [k, v] of Object.entries({ id: "arrow-" + kind, viewBox: "0 0 8 8", refX: 7, refY: 4, markerWidth: 7, markerHeight: 7, orient: "auto" })) m.setAttribute(k, v);
+      for (const [k, v] of Object.entries({ id: "arrow-" + kind, viewBox: "0 0 8 8", refX: 7, refY: 4, markerUnits: "userSpaceOnUse", markerWidth: 10, markerHeight: 10, orient: "auto" })) m.setAttribute(k, v);
       p.setAttribute("d", "M0 0L8 4L0 8z"); p.setAttribute("class", "head " + kind); m.append(p); defs.append(m);
     }
-    const used = { left: 0, right: 0 };
-    for (const l of links(d.steps, open, selected)) {
+    const used = { left: 0, right: 0 }, lines = links(d.steps, open, selected);
+    $("rec-flows-key").hidden = !lines.some((l) => l.kind === "reads");
+    for (const l of lines) {
+      if (l.kind === "reads" && !flows) continue;
       const a = boxes[l.from], b = boxes[l.to]; if (!a || !b) continue;
       // Only boxes beside these two can be in the way, not the ones that hold them or lie inside them.
       const near = Object.values(boxes).filter((c) => !a.path.startsWith(c.path + "/") && !b.path.startsWith(c.path + "/") && !c.path.startsWith(a.path + "/") && !c.path.startsWith(b.path + "/"));
@@ -546,8 +640,14 @@
       const p = document.createElementNS(SVG, "path");
       p.setAttribute("d", curve(a, b, side ? { side, boxes: near, gap: 12 + 7 * (used[side]++ % 4), nudge: l.kind === "reads" ? 6 : 0 } : {}));
       p.setAttribute("class", "link-line " + l.kind); p.setAttribute("marker-end", "url(#arrow-" + l.kind + ")");
-      kids.push(p);
+      const hit = document.createElementNS(SVG, "path");  // a wider, unseen line to point at
+      hit.setAttribute("d", p.getAttribute("d")); hit.setAttribute("class", "link-hit");
+      const over = (on) => { p.classList.toggle("hot", on); for (const el of board.querySelectorAll("[data-box]")) if (el.dataset.box === l.from || el.dataset.box === l.to) el.classList.toggle("linked", on); };
+      hit.addEventListener("pointerenter", (e) => { over(true); showTip(hit, () => lineTip(l), { x: e.clientX, y: e.clientY }); });
+      hit.addEventListener("pointerleave", () => { over(false); hideTip(150); });
+      kids.push(p); hits.push(hit);
     }
+    kids.push(...hits);
     svg.replaceChildren(...kids);
   }
 
@@ -568,6 +668,7 @@
   $("view-setup").hidden = true; $("view-recipes").hidden = false;
   new ResizeObserver(drawLinks).observe($("rec-map"));
   document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !tip.hidden) { hideTip(); e.preventDefault(); return; }
     if (e.key !== "Escape" || e.defaultPrevented || document.body.classList.contains("help-open") || $("rec-map").hidden || !$("rec-panel") || $("rec-panel").hidden) return;
     if (file && selected) { file = null; draw(); $("rec-panel").querySelector("h2").focus({ preventScroll: true }); } else select(null);
   });

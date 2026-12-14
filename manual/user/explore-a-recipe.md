@@ -64,10 +64,12 @@ Above the map are the recipe's purpose and three short lists:
 
 Each box on the map is a part of the process.
 
-- A solid line means *runs after*. Parts side by side do not wait for each other.
+- A solid arrow means *then*: the part it points to comes next. Parts side by side do not wait for each other.
 - A dashed box runs only sometimes. The box says when.
 - Where the process splits into separate routes, each route has its own column, headed by when it is taken.
-- A box marked with a number of steps is a group. Choose it to see the steps inside, and choose it again to close it. A dotted line shows where a group goes back to when its work needs another round.
+- A box marked with a number of steps is a group. Choose it to see the steps inside, and choose it again to close it. A dotted arrow shows where a group goes back to when its work needs another round.
+
+Point at any line to see what it means. Any word with a dotted underline explains itself too: point at it, tap it, or move to it with the Tab key.
 
 **Whole map** closes everything and returns to the start. The page's address remembers what you opened, so you can bookmark it.
 
@@ -83,7 +85,9 @@ Choose a box to open its details beside the map. They say:
 - what it hands on, and who uses it;
 - its checks, and what you are asked to decide.
 
-Dashed lines on the map join it to the parts whose results it reads and the parts that read its own. Follow any underlined name to go there.
+While a part is chosen, dashed arrows show where output flows: into it from the parts it reads, and from it to the parts that use its own. Point at one to see what it carries. To hide these arrows, clear **output flows to** in the key above the map; Baton remembers your choice.
+
+Each part has its own names for the things it reads, such as *design* or *profile*. Point at a name to see what it stands for and what is in it. Choose an underlined link to go to the part it names.
 
 **Its files** lists the instructions, forms and checklists the part uses. Choose one to read it, then **Back to** returns you to the part. Files are shown as plain text and never run. **Exactly as declared** shows the recipe's own lines.
 
@@ -93,7 +97,9 @@ Press Esc or **Close** to put the details away.
 
 ## Show one route {#ratings}
 
-Many recipes rate the work first, such as by size, and do more or less because of it. Under **Show what runs when**, choose a rating. Parts that would not run are faded and marked *does not run*. A part that depends on a rating you have not chosen yet, or on an answer you give later, stays on the map with its condition.
+Many recipes rate the work first, such as by size, and do more or less because of it. Point at a rating's name to see what it means in this recipe. In the recipe builder, for example, *Software* is about small programs written to do steps of your process automatically, not software you already use.
+
+Under **Show what runs when**, choose a rating. Parts that would not run are faded and marked *does not run*. A part that depends on a rating you have not chosen yet, or on an answer you give later, stays on the map with its condition.
 
 Ratings the recipe does not allow together are marked *not with this*.
 

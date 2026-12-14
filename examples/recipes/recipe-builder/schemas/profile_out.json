@@ -21,6 +21,7 @@
       "properties": {
         "approach": {
           "type": "object",
+          "description": "How much process to build.",
           "required": [
             "value",
             "reason"
@@ -33,7 +34,8 @@
                 "simple",
                 "standard",
                 "complex"
-              ]
+              ],
+              "description": "quick: one document, written from a guide. Nothing is designed or built.\nsimple: one person or one kind of helper, nothing costly or hard to undo.\nstandard: several kinds of helper, physical work, or a few decisions.\ncomplex: money or legal exposure, regulation, or steps that cannot be undone."
             },
             "reason": {
               "type": "string",
@@ -43,6 +45,7 @@
         },
         "software": {
           "type": "object",
+          "description": "The most software that may be written to carry out steps of the process automatically, such as a calculation or matching one list against another. It is not about software the work already uses, or software the work is about.",
           "required": [
             "value",
             "reason"
@@ -54,7 +57,8 @@
                 "none",
                 "simple",
                 "engineered"
-              ]
+              ],
+              "description": "none: no programs. People and AI helpers do every step.\nsimple: small programs with nothing to install, each shown with worked examples before it is built.\nengineered: programs that need real engineering, such as reading another system's export or matching records that have exceptions. Each is built to approved examples."
             },
             "reason": {
               "type": "string",

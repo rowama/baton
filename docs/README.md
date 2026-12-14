@@ -362,3 +362,4 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0220 A waiting step's check that sees the project's files change is run again at the next check, and goes to the owner only after three in a row](decisions/0220-wait-check-sees-files-change.md) | accepted |
 | [0221 Recipe builder's profile recommends small programs when a process mostly waits, as it does for rule-like work](decisions/0221-profile-recommends-programs-for-waiting.md) | accepted |
 | [0222 Recipe explorer details: wording from the recipe's own titles and rules, a damaged recipe is shown with its problems, GitHub copies last as long as the page, and no new command](decisions/0222-recipe-explorer-details.md) | accepted |
+| [0223 Recipe explorer after the first trial: lines read along the arrow, output lines can be hidden, and lines, names and ratings explain themselves](decisions/0223-recipe-explorer-explains-itself.md) | accepted |

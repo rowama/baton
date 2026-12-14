@@ -251,10 +251,10 @@ def test_framing_can_propose_the_builder_and_starts_it_vendored_on_selection(tmp
     out = manual(cli, project, fr, "frame", {"goal": "Plant flower beds properly.", "parts": [part], "assumptions": []})
     assert out["outcome"] == "needs_human"
     sel = cli.run("decide", fr, "frame", "select", "--items", "process", "--note", "Yes, build that process.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@20")]
-    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@20"]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@21")]
+    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@21"]
     started = cli.run("status", sel["runs"][0]["run"])
-    assert started["recipe"] == "recipe-builder@20"
+    assert started["recipe"] == "recipe-builder@21"
 
 
 @pytest.mark.slow
@@ -1268,7 +1268,7 @@ def test_the_owners_procedures_reach_the_profile_the_research_and_the_design(pro
                   "--note", "Yes, learn from our manual.", expect=None)["run_id"]
     d = Director(cli, project, run, route=route, decisions={"audit": [("approve", "That is it.")]})
     st = d.drive()
-    assert st["recipe"] == "recipe-builder@20" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
+    assert st["recipe"] == "recipe-builder@21" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
     from projectkit import packet_dir
 
     inst = st["groups"]["shape"]["instances"][0]["id"]
@@ -1741,7 +1741,7 @@ def test_the_builder_builds_a_process_that_waits_and_it_runs_through_both_waits(
     log = [json.loads(line) for line in (project / ".baton" / "project" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     (seen,) = [e["data"] for e in log if e["type"] == "process_feedback"]
     assert (seen["kind"], seen["text"], seen["run"], seen["source"]) == ("waste", SHARED_CHECK, build, "worker")
-    assert seen["qualified"].startswith("recipe-builder@20/") and seen["qualified"].endswith("/design")
+    assert seen["qualified"].startswith("recipe-builder@21/") and seen["qualified"].endswith("/design")
 
     cli.run("vendor", str(project / "recipes" / "drafts" / HOA_SLUG), "--approved", "--note", "Yes, use both checks.")
     git(project, "add", "-A")

@@ -480,6 +480,25 @@ class _Describer:
                     out.append({"step": self.where[other.id], "input": i.name, "ref": i.from_})
         return out
 
+    def about(self, raw: str) -> dict[str, Any]:
+        """What an input is made of, from the form its source declares: its own description, and what it holds."""
+        ref = _ref(raw)
+        if ref is None:
+            return {}
+        if ref.kind == "run_input":
+            ri = self.recipe.run_inputs
+            schema: Any = (self.loaded.schemas.get(ri.schema_) if ri is not None else None) or {}
+            return _about((schema.get("properties") or {}).get(ref.name))
+        if ref.kind in ("step_artifact", "sibling_artifact", "previous_step_artifact"):
+            made = next((a for a in getattr(self.nodes.get(ref.step or ""), "artifacts", []) if a.name == ref.name), None)
+            return {"about": f"A document ({made.media_type})"} if made is not None and made.media_type else {}
+        if ref.kind not in ("step_output", "sibling_output", "previous_step_output"):
+            return {}
+        schema = self.loaded.schemas.get(getattr(self.nodes.get(ref.step or ""), "output_schema", None) or "")
+        for name in ref.path or ():
+            schema = (schema.get("properties") or {}).get(name) if isinstance(schema, dict) else None
+        return _about(schema)
+
     def attempts(self, n: Step) -> dict[str, Any]:
         if n.program is not None:
             return {"value": n.max_attempts or 1, "from": "step" if n.max_attempts else "baton"}
@@ -501,7 +520,7 @@ class _Describer:
         who = self.who(n)
         out |= {
             "kind": "step", "who": who, "checks": checks, "files": self.step_files(n),
-            "inputs": [{"name": i.name, "ref": i.from_, "required": i.required, **self.origin(i.from_)} for i in n.inputs],
+            "inputs": [{"name": i.name, "ref": i.from_, "required": i.required, **self.origin(i.from_), **self.about(i.from_)} for i in n.inputs],
             "result": self.file(n.output_schema, "Form of the result") if n.output_schema else None,
             "outputs": self.output_rows(n), "attempts": self.attempts(n),
             "asks_you": who["kind"] == "person" or any(c["type"] == "human" for c in checks) or n.proposes_runs,
@@ -594,9 +613,28 @@ class _Describer:
         if cx is None:
             return None
         multi = tailoring.is_multi(cx)
-        return {"step": self.where.get(cx.triage_step), "single": not multi, "text": self.triage_text(),
-                "axes": [{"name": a, "label": "Rating" if a == tailoring.LEVEL_AXIS else words(a).capitalize(), "scale": s}
+        triage = self.nodes.get(cx.triage_step)
+        form: Any = self.loaded.schemas.get(getattr(triage, "output_schema", None) or "") or {}
+        rated = form.get("properties") or {}
+        if multi:
+            rated = (rated.get("ratings") or {}).get("properties") or {}
+        return {"step": self.where.get(cx.triage_step), "single": not multi, "text": self.triage_text(), "file": getattr(triage, "prompt", None),
+                "axes": [{"name": a, "label": "Rating" if a == tailoring.LEVEL_AXIS else words(a).capitalize(), "scale": s,
+                          "about": _axis_about(rated.get(a)), "brings": {v: self.brings(a, v) for v in s}}
                          for a, s in tailoring.scales(cx).items()]}
+
+    def brings(self, axis: str, value: str) -> list[str]:
+        """The parts and checks that name this rating as one they run at."""
+        def named(applies_to: Any) -> bool:
+            return value in (tailoring.conditions(applies_to) or {}).get(axis, [])
+
+        out = []
+        for n in self.nodes.values():
+            if named(n.applies_to):
+                out.append(self.title(n.id))
+            kinds = {"human": "your decision", "review": "a review"}
+            out += [f"{kinds.get(g.type, 'a check')} in {self.q(n.id)}" for g in getattr(n, "gates", []) if named(g.applies_to)]
+        return out
 
     def describe(self) -> dict[str, Any]:
         r = self.recipe
@@ -611,6 +649,29 @@ class _Describer:
             "steps": self.rows, "layout": layout(r.steps, tailoring.scales(r.complexity) if r.complexity else None),
             "settings": self.source.settings(), "files": sorted([*self.files, *self.missing.values()], key=lambda f: f["path"]),
         }
+
+
+_POINTER = re.compile(r"\s*\((?:Decisions?|§)[^()]*\)")  # a note to the recipe's maintainers, not to its reader
+
+
+def _plain(schema: Any) -> str:
+    text = (schema.get("description") or schema.get("title") or "") if isinstance(schema, dict) else ""
+    return _POINTER.sub("", text).strip() if isinstance(text, str) else ""
+
+
+def _about(schema: Any) -> dict[str, Any]:
+    """A form's own description, and the names it holds with theirs."""
+    if not isinstance(schema, dict):
+        return {}
+    holds = [{"name": words(k), "text": _plain(v)} for k, v in (schema.get("properties") or {}).items()]
+    return {k: v for k, v in (("about", _plain(schema)), ("holds", holds)) if v}
+
+
+def _axis_about(schema: Any) -> str:
+    """What a rating means, in the recipe's words: the description of the rating, then that of its values."""
+    if not isinstance(schema, dict):
+        return ""
+    return "\n".join(t for t in (_plain(schema), _plain((schema.get("properties") or {}).get("value"))) if t)
 
 
 class _Source:
