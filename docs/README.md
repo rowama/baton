@@ -365,3 +365,4 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0223 Recipe explorer after the first trial: lines read along the arrow, output lines can be hidden, and lines, names and ratings explain themselves](decisions/0223-recipe-explorer-explains-itself.md) | accepted |
 | [0224 Recipe builder writes what each rating means into every recipe that rates its work](decisions/0224-builder-explains-ratings.md) | accepted |
 | [0225 A Director can register a webhook that Baton calls itself to wake it: signed, approved once by the owner entering its key, per Director, retried, and dropped from the wake path when it fails](decisions/0225-director-webhook-wake.md) | accepted |
+| [0226 A Director may ask Baton to open a native system dialog for a secret only the owner can give; it is optional, falls back to the terminal, and counts as the owner's own act](decisions/0226-owner-input-dialogs.md) | accepted |

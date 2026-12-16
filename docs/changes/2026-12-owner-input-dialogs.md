@@ -3,7 +3,7 @@ id: 2026-12-owner-input-dialogs
 title: "When Baton needs something only the owner can type, such as a key, the Director can open a system dialog box for it instead of asking the owner to run a command"
 status: proposed
 level: standard
-decisions: ["0121", "0225"]
+decisions: ["0226", "0121", "0225"]
 touches: [principles.md, design/director-interface.md, design/platform-and-security.md]
 manual: []
 ---
@@ -35,7 +35,7 @@ The owner's request (2026-12-15): "I want the director to be able to start a Win
 
 ### Open questions
 
-Each has a suggested answer, assumed until the owner decides.
+None. The owner accepted all five suggested answers on 2026-12-15 (Decision [0226](../decisions/0226-owner-input-dialogs.md)). They are kept below as asked, for the record.
 
 1. **Does this fit "no required GUI" (§1.3, Decision [0121](../decisions/0121-optional-ui-is-a-client.md))?** *Suggested:* yes, recorded as a decision. The dialog is optional, every value it collects can still be given at the terminal, and Baton depends on no GUI toolkit. It is an input prompt, not the broader owner-interaction UI that 0121 says is not yet authorized. *Rationale:* 0121 forbids depending on a UI, and this adds a convenience with a fallback. The owner's direction should still be on record.
 2. **Native tools or tkinter?** *Suggested:* native tools, as in criterion 3. *Rationale:* they look like system dialogs, need no new dependency, and only they can reach the Windows desktop from WSL. Tkinter is missing on many Linux installs and inside WSL would need a Linux display.
@@ -62,12 +62,13 @@ Each has a suggested answer, assumed until the owner decides.
 
 ### Manual edits
 
-- To be listed once the owner answers the open questions. Probably `manual/admin/directors.md` (the key dialog) and `manual/admin/troubleshooting.md` ("The dialog didn't appear").
+- `manual/admin/directors.md`: the key dialog, as part of the wake topic from 2026-12-webhook-wake: what you will see, and which computer it opens on.
+- `manual/admin/troubleshooting.md`: "The dialog didn't appear": no desktop, no dialog tool, or it timed out, and the command to run instead.
 
 ### Decisions
 
-- New record (proposed, to be created when the owner answers): open questions 1 to 5.
-- [0121](../decisions/0121-optional-ui-is-a-client.md): unchanged, if question 1 is answered as suggested.
+- [0226](../decisions/0226-owner-input-dialogs.md) (new, accepted): open questions 1 to 5, as suggested.
+- [0121](../decisions/0121-optional-ui-is-a-client.md): unchanged. The dialog is an optional input prompt, not a required UI.
 - [0225](../decisions/0225-director-webhook-wake.md): the key is the endpoint's approval, whether typed at the terminal or in the dialog.
 
 ## Plan
