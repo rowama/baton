@@ -362,7 +362,9 @@ def test_three_failed_outcomes_make_it_failing_and_one_success_heals_it(tmp_path
         r.statuses = [500] * 16  # three outcomes and one test, four tries each
         for _ in range(3):
             wake.deliver(tmp_path, INFO, "d", "proj", sleep=lambda s: None)
-        assert wake.test(tmp_path, "d", sleep=lambda s: None)["sent"] is False
+        with pytest.raises(wake.WakeError) as e:
+            wake.test(tmp_path, "d", sleep=lambda s: None)
+        assert e.value.code == "wake.not_delivered" and "HTTP 500" in str(e.value)
         assert wake.load(tmp_path)["d"]["failed_outcomes"] == 3
         wake.test(tmp_path, "d", sleep=lambda s: None)
         wake.confirm(tmp_path, "d", json.loads(r.got[-1]["body"])["code"])
@@ -423,7 +425,7 @@ def test_the_cli_tests_confirms_lists_and_removes(tmp_path, receiver):
         out = baton("wake", "test", "grok-bot", expect=1)
     finally:
         del os.environ["BATON_WAKE_BACKOFF_S"]
-    assert out["sent"] is False and "HTTP 500" in out["message"]
+    assert out["error"] == "wake.not_delivered" and "HTTP 500" in out["message"]
 
 
 @pytest.mark.slow
@@ -442,3 +444,114 @@ def test_eligible_reports_a_verified_webhook_and_doctor_its_trouble(tmp_path, re
     assert "notice" in s.cli.run("eligible", s.run, "describe")["wake"]
     doc = s.cli("doctor", "--no-run", expect=None).payload
     assert any("wake endpoint mine (127.0.0.1) is failing" in w for w in doc["warnings"])
+
+
+# ---------------------------------------------------------------------------
+# The Director's side
+# ---------------------------------------------------------------------------
+
+
+def _same(a: dict, b: dict) -> dict:
+    """Two payloads compared without their times."""
+    drop = {"registered_at", "verified", "duration_s", "last_delivery", "ok"}
+    return {k: v for k, v in a.items() if k not in drop} == {k: v for k, v in b.items() if k not in drop}
+
+
+@pytest.mark.slow
+def test_the_mcp_tools_give_the_cli_results(tmp_path, monkeypatch, receiver):
+    import asyncio
+
+    from mcp import Client
+    from typer.testing import CliRunner
+
+    from baton.cli import app
+    from baton.mcp_server import build_server
+    from projectkit import setup_fit_check
+
+    _cli, project = setup_fit_check(tmp_path)
+    mcp_home, cli_home = tmp_path / "mcp-home", tmp_path / "cli-home"
+    monkeypatch.setenv("BATON_HOME", str(mcp_home))
+    monkeypatch.delenv("BATON_HARNESS", raising=False)
+    env = {"BATON_HOME": str(cli_home), "BATON_DIRECTOR": "grok-bot", "BATON_PROJECT": str(project), "BATON_HARNESS": ""}
+
+    def cli(*args: str, input: str | None = None) -> dict:
+        return json.loads(CliRunner(env=env).invoke(app, [*args, "--json"], input=input).stdout)
+
+    async def main() -> dict:
+        out = {}
+        async with Client(build_server(project, "grok-bot")) as c:
+            async def call(tool: str, args: dict) -> dict:
+                r = await c.call_tool(tool, args)
+                return _tool_error(r) if r.is_error else r.structured_content
+
+            out["register"] = await call("wake_register", {"url": receiver.url})
+            wake.store_key(mcp_home, "grok-bot", KEY)
+            out["test"] = await call("wake_test", {"name": "grok-bot"})
+            code = json.loads(receiver.got[-1]["body"])["code"]
+            out["wrong"] = await call("wake_confirm", {"name": "grok-bot", "code": "nope"})
+            out["confirm"] = await call("wake_confirm", {"name": "grok-bot", "code": code})
+            out["list"] = await call("wake_list", {})
+            out["remove"] = await call("wake_remove", {"name": "grok-bot"})
+            out["gone"] = await call("wake_remove", {"name": "grok-bot"})
+        return out
+
+    m = asyncio.run(main())
+    assert m["register"]["needs_owner"] is True and m["test"]["sent"] is True and m["confirm"]["state"] == "verified"
+    assert m["wrong"]["error"] == "wake.wrong_code" and m["wrong"]["exit_code"] == 1 and m["gone"]["error"] == "wake.unknown"
+    assert json.loads(receiver.got[-1]["body"])["project"] == project.name
+
+    c = {"register": cli("wake", "register", "--url", receiver.url)}
+    cli("wake", "key", "grok-bot", input=KEY + "\n")
+    c["test"] = cli("wake", "test", "grok-bot")
+    code = json.loads(receiver.got[-1]["body"])["code"]
+    c["wrong"] = cli("wake", "confirm", "grok-bot", "nope")
+    c["confirm"] = cli("wake", "confirm", "grok-bot", code)
+    c["list"] = cli("wake", "list")
+    c["remove"] = cli("wake", "remove", "grok-bot")
+    c["gone"] = cli("wake", "remove", "grok-bot")
+    for k in ("register", "test", "confirm", "remove"):
+        assert _same(m[k], c[k]), k
+    assert [_same(a, b) for a, b in zip(m["list"]["endpoints"], c["list"]["endpoints"])] == [True]
+    for k in ("wrong", "gone"):
+        assert {x: m[k][x] for x in ("error", "message")} == {x: c[k][x] for x in ("error", "message")}
+
+
+def _tool_error(result) -> dict:
+    text = result.content[0].text
+    return json.loads(text[text.index("{"):])
+
+
+@pytest.mark.slow
+def test_a_detached_director_sets_up_its_wake_and_is_woken_when_the_owner_is_needed(tmp_path, receiver):
+    """The scenario of criterion 9: register, the owner's key, test, confirm, detach, woken; no notice given."""
+    import time
+
+    from test_async import Setup
+    from projectkit import GOOD_PROFILE, VERDICT
+
+    s = Setup(tmp_path)
+    s.cli.run("lease", s.run, "release")
+    s.cli.director = "grok-bot"  # a Director that ends its turn
+    s.cli.run("lease", s.run, "claim")
+    reg = s.cli("wake", "register", "--url", receiver.url, "--auth", "standard-webhooks", expect=4).payload
+    assert reg["needs_owner"] is True and "baton wake key grok-bot" in reg["message"]
+    secret = "whsec_" + base64.b64encode(b"k" * 32).decode()
+    wake.store_key(s.home, "grok-bot", secret)  # the owner, at the terminal
+    s.cli.run("wake", "test", "grok-bot")
+    code = json.loads(receiver.got[-1]["body"])["code"]  # the Director, woken by the test
+    s.cli.run("wake", "confirm", "grok-bot", code)
+
+    s.behave("good", output=GOOD_PROFILE)
+    s.cli.run("dispatch", s.run, "describe", "--worker", "bot", "--wait", expect=None)
+    s.behave("good", output=VERDICT)
+    elig = s.cli.run("eligible", s.run, "assess")
+    assert elig["wake"] == {"configured": True, "webhook": "grok-bot"}
+    d = s.cli.run("dispatch", s.run, "assess", "--worker", "bot")  # detached: no --wait
+    assert not any("wake" in w for w in d.get("warnings", []))
+    deadline = time.monotonic() + 120
+    while time.monotonic() < deadline and not any(json.loads(g["body"]).get("outcome") == "needs_human" for g in receiver.got):
+        time.sleep(0.2)
+    woke = [json.loads(g["body"]) for g in receiver.got if json.loads(g["body"]).get("outcome") == "needs_human"]
+    assert woke and woke[0]["run"] == s.run and woke[0]["step"] == "assess" and woke[0]["director"] == "grok-bot"
+    assert woke[0]["step_state"] == "awaiting_human"
+    assert s.cli("status", s.run, expect=4).payload["steps"]["assess"]["state"] == "awaiting_human"

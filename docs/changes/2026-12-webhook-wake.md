@@ -5,7 +5,7 @@ status: in-progress
 level: standard
 decisions: ["0225", "0058", "0059", "0060", "0061"]
 touches: [principles.md, design/runtime.md, design/director-interface.md, design/platform-and-security.md]
-manual: [admin/directors.md, admin/troubleshooting.md, context.yaml]
+manual: [admin/directors.md, admin/director-commands.md, admin/troubleshooting.md, context.yaml]
 ---
 
 # A Director can register its own webhook, and Baton calls it to wake the Director when a step finishes
@@ -128,4 +128,11 @@ What's missing is on Baton's side. A Director has no way to register such an end
 - **Found on the way:** `wake key --json` printed its hidden prompt on stdout, before the JSON. The prompt now goes to stderr.
 - **Tests:** `tests/test_wake.py`: test and confirm (right, wrong, older and reused codes; no key); the wake path and `wake_info` for each state, for another Director, and beside a shell hook; failing after three outcomes, the doctor warning naming the last error, healing by one success and by test and confirm, a failed test counting nothing; doctor's warnings for keyless and unproved endpoints and an unreadable `wake.yaml`; the CLI's test, confirm, list (host only) and remove; and, through the CLI on a real project, `eligible` and `doctor` for a verified and then a failing endpoint.
 - **Docs:** `runtime.md` §8.7, `director-interface.md` §13.4. **Manual:** `admin/directors.md` (proving it, `wake list` and `remove`, *Your assistant stopped being woken*), `admin/troubleshooting.md` (the two doctor findings).
+
+### Slice 3: The Director's side
+
+- **Commit:** `2026-12-webhook-wake: Slice 3, the Director's side`
+- **Summary:** MCP tools `wake_register`, `wake_test`, `wake_confirm`, `wake_list` and `wake_remove`, calling the same functions as the CLI (`wake key` stays CLI-only, §13.2). A test event that is not delivered is now a refusal, `wake.not_delivered`, in both, instead of a result with `sent: false`. The `baton-director` skill (and §13.3) tells a Director that can make its own wake address to register it before detaching, relay the key message after saying where the key is, never take the key, test and confirm, read `status` when a wake arrives, and `wake remove` when it deletes the address.
+- **Tests:** `tests/test_wake.py`: the MCP tools give the CLI's results, refusals included; the scenario, through the CLI on a real project: a Director that takes the run over registers with Standard Webhooks, the owner gives the key, it tests and confirms, `eligible` reports the webhook, a detached dispatch gives no wake warning, and the step that needs the owner wakes it through a local receiver. `tests/test_director_surface.py`: the five new tools.
+- **Docs:** `director-interface.md` §13.1 (the wake calls, `wake.webhook` in `eligible`), §13.3 (the skill's wake rules). **Manual:** `admin/director-commands.md`. Skill: `skills/baton-director/SKILL.md`.
 

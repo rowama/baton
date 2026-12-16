@@ -466,13 +466,11 @@ def test(home: Path, name: str, *, project_name: str | None = None,
                "message": f"Baton test wake. Confirm it with: baton wake confirm {name} {code}"}
     result = send(home, name, entry, payload, sender=sender, sleep=sleep)
     _note_delivery(home, name, result, count=False)
-    out: dict[str, Any] = {"tested": name, "sent": result["ok"], "tries": result["tries"]}
-    if "status" in result:
-        out["status"] = result["status"]
     if not result["ok"]:
-        out["message"] = f"the test event was not delivered ({result.get('error', 'unknown error')})"
-    else:
-        out["next"] = f"when the test event wakes you, call wake_confirm with its code (`baton wake confirm {name} <code>`)"
+        raise WakeError("wake.not_delivered", f"the test event to {name} was not delivered after {result['tries']} tries "
+                        f"({result.get('error', 'unknown error')}); it is not your wake path")
+    out: dict[str, Any] = {"tested": name, "sent": True, "tries": result["tries"], "status": result.get("status"),
+                           "next": f"when the test event wakes you, call wake_confirm with its code (`baton wake confirm {name} <code>`)"}
     return out
 
 

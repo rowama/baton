@@ -2128,11 +2128,7 @@ def wake_test(
     from . import wake
 
     out = _call(as_json, lambda: wake.test(_wake_home(), name, project_name=_wake_project_name()))
-    if out["sent"]:
-        _emit(out, as_json, f"Sent a test event to {name}. When it wakes you, confirm its code: baton wake confirm {name} <code>")
-        return
-    _emit(out, as_json, f"ERROR: {out['message']}")
-    raise typer.Exit(EXIT_PROBLEM)
+    _emit(out, as_json, f"Sent a test event to {name}. When it wakes you, confirm its code: baton wake confirm {name} <code>")
 
 
 @wake_app.command("confirm")

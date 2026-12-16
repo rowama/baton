@@ -227,6 +227,45 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         return t.call(lambda api: api.waits_schedule(install=install, remove=remove))
 
     @tool
+    def wake_register(url: str, auth: str = "bearer", name: str | None = None) -> dict[str, Any]:
+        """Register your own inbound wake address (one per Director). needs_owner: relay message after saying where the owner copies the key; never take the key yourself."""
+        import os
+
+        from . import wake
+
+        return t.call(lambda api: wake.register(api.project.home, api.director.id, url, auth=auth, name=name,
+                                                harness=os.environ.get("BATON_HARNESS")))
+
+    @tool
+    def wake_test(name: str) -> dict[str, Any]:
+        """Send a test event with a one-time code to your wake address; when it wakes you, call wake_confirm with the code."""
+        from . import wake
+        from .supervisor import project_name
+
+        return t.call(lambda api: wake.test(api.project.home, name, project_name=project_name(api.project)))
+
+    @tool
+    def wake_confirm(name: str, code: str) -> dict[str, Any]:
+        """Prove your wake address with the code its latest test event carried; only then does it wake you."""
+        from . import wake
+
+        return t.call(lambda api: wake.confirm(api.project.home, name, code))
+
+    @tool
+    def wake_list() -> dict[str, Any]:
+        """The wake addresses on this machine: name, Director, host (never the URL), state and last call."""
+        from . import wake
+
+        return t.call(lambda api: wake.list_endpoints(api.project.home))
+
+    @tool
+    def wake_remove(name: str) -> dict[str, Any]:
+        """Remove a wake address and its stored key, when you deleted it on your side."""
+        from . import wake
+
+        return t.call(lambda api: wake.remove(api.project.home, name))
+
+    @tool
     def submit(run: str, step: str, result: str | None = None) -> dict[str, Any]:
         """Hand in a manual or external worker's result directory (default: the attempt's result/); intake and gates run now."""
         return t.call(lambda api: api.submit(run, step, result))
