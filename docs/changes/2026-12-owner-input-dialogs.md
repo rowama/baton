@@ -1,11 +1,11 @@
 ---
 id: 2026-12-owner-input-dialogs
 title: "When Baton needs something only the owner can type, such as a key, the Director can open a system dialog box for it instead of asking the owner to run a command"
-status: accepted
+status: in-progress
 level: standard
 decisions: ["0226", "0121", "0225"]
 touches: [principles.md, design/director-interface.md, design/platform-and-security.md]
-manual: []
+manual: [admin/directors.md, admin/director-commands.md, admin/troubleshooting.md]
 ---
 
 # When Baton needs something only the owner can type, the Director can open a system dialog box for it
@@ -86,3 +86,13 @@ None. The owner accepted all five suggested answers on 2026-12-15 (Decision [022
 Depends on [2026-12-webhook-wake](2026-12-webhook-wake.md) for `baton wake key`.
 
 ## Log
+
+### Slice 1: The dialog for the wake key
+
+- **Commit:** `2026-12-owner-input-dialogs: Slice 1, the dialog for the wake key`
+- **Summary:** new module `owner_dialog.py`: `ask_secret(title, message, why) -> Answer` finds the system's dialog tool (PowerShell with Windows Forms on Windows and, through `powershell.exe`, on WSL; `osascript` on macOS; `zenity`, else `kdialog`, on a Linux desktop) and returns `answered` with the value, `cancelled`, `timed_out` or `unavailable` with a reason; never a hang (5 minutes, the child killed 15 s later). The PowerShell script exits 10, 11 and 12 for Cancel, its own timer and no interactive desktop, so a PowerShell failure is never taken for Cancel. The value moves only over the child's stdout; `Answer`'s `repr` leaves it out. `wake.key_by_dialog` stores it as `wake key` does and returns only the outcome; otherwise `needs_owner` with plain words and the terminal command. `baton wake key <name> --gui [--from "<where>"]` (exit 4 unless stored; `--gui` with `--key-stdin` is a usage error), and the MCP tool `wake_key(name, where?)`, which only opens the dialog. The Director skill offers it before asking the owner for a command line.
+- **Interface choice:** the request's criterion 1 asked for an MCP form, but §13.2 kept `wake key` CLI-only so that no key would pass through MCP. `wake_key` keeps that rule: it has no key argument, and the key goes from the dialog to the secret store on the machine running Baton.
+- **Manual runs:** WSL to Windows 11, on Merkle (2026-12-15): `ask_secret` with a 4 s limit found `powershell.exe`, showed the form, and its timer closed it (`timed_out`, exit 11). Still to do in user testing: one run on native Windows and one on macOS, each storing a key and cancelling, and the question in Decision 0226, item 3, of whether a command started through the Grok Bot machine connector can show a window on the owner's desktop.
+- **Tests:** `tests/test_owner_dialog.py`: for Windows, WSL, macOS and Linux with fake tools on `PATH`, each of answer, Cancel, timeout and failure maps to its outcome, and the value is in neither the argv nor stdin; kdialog when zenity is missing, and killed at the limit; no desktop and no tool give `unavailable` with the reason; each command masks the field (the PowerShell script decoded, quotes escaped); `key_by_dialog` stores and returns only the outcome, and for cancel, an empty OK, timeout and unavailable stores nothing and gives the terminal command in plain words; an unknown name opens no dialog; `wake key --gui` through the CLI; `wake_key` through MCP. `tests/test_director_surface.py`: the new tool.
+- **Docs:** `principles.md` §1.3, §2; `director-interface.md` §13.1, §13.2, §13.3; `platform-and-security.md` §15.1, §15.2. **Manual:** `admin/directors.md` (*The box that asks for the key*), `admin/troubleshooting.md` (*The box didn't appear*), `admin/director-commands.md` and the generated reference (`--gui`, `--from`).
+

@@ -1081,6 +1081,8 @@ Explained in the manual: [Setting up an AI assistant (the Director)](admin.direc
 |---|---|
 | `name <str>` | The wake endpoint's name, as `baton wake list` shows it. |
 | `--key-stdin` | Read the key from standard input (otherwise it is asked for, hidden). |
+| `--gui` | Ask in a system dialog box on this computer's screen instead; only the outcome is printed. |
+| `--from <str>` | With --gui: where the owner copies the key from, in a few words, shown in the box. |
 | `--json` | Machine-readable output. |
 
 ### baton wake list {#baton-wake-list}

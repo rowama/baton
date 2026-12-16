@@ -74,6 +74,14 @@ baton wake key <name>
 
 and paste the key when asked. Nothing is shown as you paste. Baton keeps the key on this computer (in the system keyring, or an owner-only file under `~/.baton/secrets/`) and never shows it to anyone again. Giving the key is your approval of that wake address: the assistant registering it again later asks nothing more.
 
+### The box that asks for the key {#wake-key-box}
+
+Usually you don't have to type that command. Your assistant can ask Baton to open a box for the key instead: a small window titled *Baton: key for waking your assistant*, which says where to copy the key from, with a field that hides what you paste, and OK and Cancel. Paste the key and press OK. Your assistant learns only whether a key was kept, never the key.
+
+The box opens on the screen of **the computer that runs Baton**, which may not be the one you are chatting on: your assistant tells you which one to look at. If Baton runs in WSL, it opens on your Windows desktop. On a Mac it is a system dialog, and on Linux it needs a desktop with `zenity` or `kdialog` (most have one). Nothing is installed for it, and it opens only when your assistant asks.
+
+If you close the box, leave it for 5 minutes (it then closes itself), or it cannot open, nothing is kept: your assistant gives you the `baton wake key` command to type instead. See [the box didn't appear](admin.troubleshooting#dialog-missing).
+
 Then your assistant proves it works: `baton wake test <name>` sends a test message with a one-time code, and only when that message wakes the assistant and it hands the code back (`baton wake confirm <name> <code>`) does Baton count on it. Until then, the assistant still tells you when to check back.
 
 To see the wake addresses on this computer, run `baton wake list`: each one's name, assistant, the site it points to (never the full address) and whether it works. `baton wake remove <name>` deletes one and its key, for example after the assistant deleted the routine on its side.

@@ -2094,6 +2094,8 @@ def wake_register(
 def wake_key(
     name: Annotated[str, typer.Argument(help="The wake endpoint's name, as `baton wake list` shows it.")],
     key_stdin: Annotated[bool, typer.Option("--key-stdin", help="Read the key from standard input (otherwise it is asked for, hidden).")] = False,
+    gui: Annotated[bool, typer.Option("--gui", help="Ask in a system dialog box on this computer's screen instead; only the outcome is printed.")] = False,
+    where: Annotated[Optional[str], typer.Option("--from", help="With --gui: where the owner copies the key from, in a few words, shown in the box.")] = None,
     as_json: JsonOpt = False,
 ) -> None:
     """The owner gives a wake endpoint's key: kept on this computer, never shown, never an argument. Giving it approves the endpoint."""
@@ -2103,6 +2105,15 @@ def wake_key(
 
     home = _wake_home()
     _call(as_json, lambda: wake.require(home, name))  # an unknown name is refused before the owner types anything
+    if gui:
+        if key_stdin:
+            _fail(as_json, EXIT_USAGE, "usage.wake_key", "give --gui or --key-stdin, not both")
+        out = _call(as_json, lambda: wake.key_by_dialog(home, name, where=where))
+        if out["outcome"] == "stored":
+            _emit(out, as_json, f"Kept the key for {name} in the {out['stored_in']}; your assistant can now test it.")
+            return
+        _emit(out, as_json, f"{out['outcome'].replace('_', ' ')}: {out['message']}")
+        raise typer.Exit(_owner_exit())
     key = sys.stdin.readline() if key_stdin else typer.prompt("Key for waking your assistant", hide_input=True, default="", show_default=False, err=True)
     out = _call(as_json, lambda: wake.store_key(home, name, key))
     _emit(out, as_json, f"Kept the key for {name} in the {out['stored_in']}; your assistant can now test it.")

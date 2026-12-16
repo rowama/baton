@@ -303,6 +303,46 @@ def store_key(home: Path, name: str, key: str) -> dict[str, Any]:
         return {"stored": name, "stored_in": where, "state": state(home, name, eps[name])}
 
 
+DIALOG_TITLE = "Baton: key for waking your assistant"
+DIALOG_WHY = "Baton keeps it on this computer and never shows it again, not even to your assistant."
+
+
+def _fallback(name: str, outcome: str, reason: str | None) -> str:
+    """The plain words the Director relays when the dialog did not store a key (Decision 0226, item 3)."""
+    then = f"Nothing was kept. If you'd rather type it, on the computer running Baton run `{key_command(name)}` and paste the key when asked."
+    if outcome == "cancelled":
+        return "The box was closed without a key. " + then
+    if outcome == "timed_out":
+        return "Nobody answered the box in time, so it closed. " + then
+    return (f"Baton couldn't open a box on the screen of the computer running it ({reason}). Instead, on that computer, "
+            f"run `{key_command(name)}` and paste the key when asked.")
+
+
+def key_by_dialog(home: Path, name: str, *, where: str | None = None, timeout_s: int | None = None,
+                  asker: Callable[..., Any] | None = None) -> dict[str, Any]:
+    """The owner gives the key in a native dialog (``wake key --gui``): only the outcome comes back, never the value.
+
+    ``stored``; or ``cancelled``, ``timed_out``, ``unavailable`` with ``needs_owner``, the words to relay and the
+    terminal command (Decision 0226).
+    """
+    from . import owner_dialog
+
+    require(home, name)
+    asker = asker or owner_dialog.ask_secret
+    where = " ".join((where or "").split())[:120]
+    message = "Paste the key for waking your assistant" + (f" (from {where})" if where else "") + "."
+    answer = asker(DIALOG_TITLE, message, DIALOG_WHY, **({"timeout_s": timeout_s} if timeout_s else {}))
+    if answer.outcome == "answered" and (answer.value or "").strip():
+        stored = store_key(home, name, answer.value)
+        return {"key": name, "outcome": "stored", "stored_in": stored["stored_in"], "state": stored["state"], "needs_owner": False}
+    outcome = "cancelled" if answer.outcome == "answered" else answer.outcome  # OK on an empty field keeps nothing
+    out: dict[str, Any] = {"key": name, "outcome": outcome, "needs_owner": True, "owner_command": key_command(name),
+                           "message": _fallback(name, outcome, answer.reason)}
+    if answer.reason:
+        out["reason"] = answer.reason
+    return out
+
+
 def list_endpoints(home: Path) -> dict[str, Any]:
     return {"endpoints": [describe(home, n, e) for n, e in sorted(load(home).items())]}
 

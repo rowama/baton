@@ -39,6 +39,7 @@ An owner talks to an assistant, and the assistant runs these commands (or the sa
 | `waits check` | Check each part that is waiting for something outside to happen, once, and exit: one that is met is taken in and the work goes on; one past its deadline goes to the owner. Safe to run at any time; two never overlap |
 | `waits schedule` | Show the scheduler entry that would run `waits check` regularly on this computer; `--install` and `--remove` only when the owner asked ([scheduling the check](admin.scheduling-checks#here-now)) |
 | `wake register --url <url> [--auth bearer\|standard-webhooks]` | An assistant that made its own wake address registers it, one per assistant. Until the owner has given its key, the answer says the owner is needed, with the words to pass on ([letting your assistant be woken](admin.directors#wake-webhook)) |
+| `wake key <name> --gui [--from "<where>"]` | Open a box on the screen of the computer running Baton, where the owner pastes the key; only whether a key was kept comes back. Otherwise the answer says the owner is needed, with the command to type instead ([the box that asks for the key](admin.directors#wake-key-box)) |
 | `wake test <name>` / `wake confirm <name> <code>` | Send a test message with a one-time code; the assistant hands the code back once the message has woken it, and only then does Baton count on that address |
 | `wake list` / `wake remove <name>` | The wake addresses on this computer (the site only, never the full address) and whether each works; remove one and its key |
 

@@ -237,6 +237,13 @@ def build_server(project: str | Path | None = None, director: str | None = None)
                                                 harness=os.environ.get("BATON_HARNESS")))
 
     @tool
+    def wake_key(name: str, where: str | None = None) -> dict[str, Any]:
+        """Open a system dialog on the screen of the computer running Baton for the owner to paste your wake address's key (the CLI's wake key --gui). Tell the owner first to look at that computer's screen. where: a few words on where they copy the key from. Only the outcome returns, never the key: stored, or cancelled/timed_out/unavailable with needs_owner and a message to relay."""
+        from . import wake
+
+        return t.call(lambda api: wake.key_by_dialog(api.project.home, name, where=where))
+
+    @tool
     def wake_test(name: str) -> dict[str, Any]:
         """Send a test event with a one-time code to your wake address; when it wakes you, call wake_confirm with the code."""
         from . import wake

@@ -26,6 +26,7 @@ published:
 - admin.directors#reach
 - admin.directors#wake
 - admin.directors#wake-failing
+- admin.directors#wake-key-box
 - admin.directors#wake-webhook
 - admin.files-and-paths
 - admin.files-and-paths#here-now
@@ -102,6 +103,7 @@ published:
 - admin.troubleshooting
 - admin.troubleshooting#check
 - admin.troubleshooting#diagnostics
+- admin.troubleshooting#dialog-missing
 - admin.troubleshooting#doctor
 - admin.troubleshooting#exit-codes
 - admin.troubleshooting#here-now

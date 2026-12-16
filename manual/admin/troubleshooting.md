@@ -37,6 +37,21 @@ baton diag
 | a login profile would bill an API key | A key in the environment would override a subscription login. It is removed by `env_deny`; check the profile |
 | open platform incident | A failure classified as the platform's, not the work's. Ask the platform expert, or see `baton diag` |
 
+## The box didn't appear {#dialog-missing}
+
+When your assistant asks Baton to open a box for a key (`baton wake key <name> --gui`), the box opens on the screen of the computer that runs Baton, not necessarily the one you chat on. If you don't see it:
+
+- **Look at the right computer.** With Baton in WSL, it is on the Windows desktop, perhaps behind other windows.
+- **No desktop there.** Baton started from a background service, or over SSH with no display, cannot show a box. Your assistant is told so (`unavailable`), with the reason.
+- **No dialog tool.** On Linux, Baton uses `zenity`, else `kdialog`; with neither installed, it cannot show a box. On WSL, Windows interop must be on for `powershell.exe` to run.
+- **It closed itself.** After 5 minutes with no answer, the box closes and nothing is kept.
+
+In every case, run the command instead, on the computer that runs Baton, and paste the key when asked:
+
+```sh
+baton wake key <name>
+```
+
 ## check {#check}
 
 Run it in CI and as a pre-commit hook. It fails on a broken hash chain, a stored blob that does not match its hash, a missing `.baton/.gitattributes` rule, a vendored recipe that no longer matches its pinned hash, or a secret in a committed file.
