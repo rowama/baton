@@ -366,3 +366,10 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0224 Recipe builder writes what each rating means into every recipe that rates its work](decisions/0224-builder-explains-ratings.md) | accepted |
 | [0225 A Director can register a webhook that Baton calls itself to wake it: signed, approved once by the owner entering its key, per Director, retried, and dropped from the wake path when it fails](decisions/0225-director-webhook-wake.md) | accepted |
 | [0226 A Director may ask Baton to open a native system dialog for a secret only the owner can give; it is optional, falls back to the terminal, and counts as the owner's own act](decisions/0226-owner-input-dialogs.md) | accepted |
+| [0227 Baton enforces declared correction routes and limits across steps](decisions/0227-bounded-corrections.md) | accepted |
+| [0228 An extension allows exactly the number of additional rounds the owner approves](decisions/0228-exact-extensions.md) | accepted |
+| [0229 A recipe can make a structured program verdict binding independently of execution and report validity](decisions/0229-program-verdicts.md) | accepted |
+| [0230 Production, verification and acceptance for handoff can occur at different points in a run](decisions/0230-record-acceptance.md) | accepted |
+| [0231 Which returns, resets, extensions and recovery attempts Baton may authorize](decisions/0231-correction-choices.md) | proposed |
+| [0232 How to handle incomplete inspection and exceptions to a program verdict](decisions/0232-verdict-choices.md) | proposed |
+| [0233 Which records can wait for acceptance and what happens to related or rejected work](decisions/0233-acceptance-choices.md) | proposed |
