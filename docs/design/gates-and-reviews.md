@@ -18,6 +18,8 @@
 
 Common options: `advisory: true` (records, never blocks); `applies_to: [levels]`, or in a recipe with axes `applies_to: {axis: [values]}` (it applies when any listed axis's rating matches; gates that differ by axis are separate entries, §5.5; Decision: [0144](../decisions/0144-tailoring-axes.md)); any blocking `script`, `review`, `findings`, `independence` or `protected` occurrence can be waived (§9.3), never `locked`. Gate reasons and open findings become `prior_feedback` on retry or `group.previous_iteration.findings` in a loop.
 
+For the proposed program verdict gate, a defect confirmed by the designated reviewer blocks clearance on the same terms as a defect found by the program. Record its source and require correction or a permitted owner waiver that covers that defect on the held result. Decision: [0234](../decisions/0234-program-verdict-resolution.md).
+
 ### 9.2 Findings and dispositions
 
 Runtime-owned findings schema (`baton:findings`); reviewers must return it, so nothing is parsed from prose:

@@ -659,3 +659,5 @@ A check writes `output.json` with `met: true` or `met: false`. Met, the rest of 
 
 A program step has one attempt unless it raises it with `max_attempts: <n>` (allowed only on a program step: `step.max_attempts_needs_program`; Decision 0156, item 4), and its effort is `S` unless it declares one (§8.7). `baton plan` shows a program step as done `by program <id>`. A program step has no routing (§8.4): its program is its one executor, and the Director cannot substitute a worker. How a program runs (its environment, its inputs file, its output folder) is the `program` adapter (§6.3); what `dispatched` records is in §8.2.
 
+
+The proposed program verdict gate requires pinned packet inputs for the inspected work and its comparison data. A check over several files receives a captured version of the file set or package. Decision: [0234](../decisions/0234-program-verdict-resolution.md).

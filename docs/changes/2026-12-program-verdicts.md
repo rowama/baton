@@ -3,7 +3,7 @@ id: 2026-12-program-verdicts
 title: "A program can give a binding verdict on work it checks"
 status: proposed
 level: major
-decisions: ["0025", "0026", "0036", "0156", "0180", "0229", "0232"]
+decisions: ["0025", "0026", "0036", "0156", "0180", "0229", "0232", "0234"]
 touches: [principles.md, design/recipes.md, design/packets.md, design/runtime.md, design/gates-and-reviews.md, design/director-interface.md, design/versioning.md]
 manual: [user/check-on-your-work.md, user/when-something-is-wrong.md, user/answer-questions-and-decide.md, user/explore-a-recipe.md]
 ---
@@ -44,27 +44,102 @@ A gate evaluates what the program reports. It cannot prove that the program impl
 
 The owner accepted the recommendations for Q5–Q6 in [0232](../decisions/0232-verdict-choices.md).
 
+The owner also accepted the rules for correction order, defects found during review and pinned inputs in [0234](../decisions/0234-program-verdict-resolution.md).
+
 ## Design
 
-Proposed for the owner's review under [0232](../decisions/0232-verdict-choices.md).
+### Declaration and validation
 
-**One declared gate.** Extend the gate types with a program verdict. The recipe identifies the inspected work, the report field carrying the verdict and any fields identifying defects and unresolved obligations. Baton checks those references and allowed combinations when loading the recipe and verifies each report against that contract at intake. Keep ordinary result data opaque unless declared. The same declaration supplies the rule shown by inspection and used at runtime.
+Put the gate on the program step that produces the report. For example, this fragment of an inspector step compares a submitted package with an approved limit. Field names below are proposed recipe syntax.
 
-**Process the report once.** First check execution and provenance, then report validity, then the substantive result. A broken check follows existing program failure handling. A valid rejection retains the report and opens the declared correction or an escalation, with no retry of a working inspector merely because it found a defect. A gate that otherwise passes remains pending while required review items are unresolved. Only work needed for resolution or independent work can proceed past that point.
+```yaml
+id: inspect
+program: inspect-package
+depends_on: [write, design]
+inputs:
+  - {name: candidate, from: steps.write.artifacts.package}
+  - {name: specification, from: steps.design.output}
+output_schema: schemas/inspection.json
+gates:
+  - type: program_verdict
+    subject: candidate
+    passed: passed
+    defects: mismatches
+    unresolved: questions
+    resolve_with: owner
+    waivable: false
+```
 
-**Account for every unresolved item.** Link each item by stable identity to the report and inspected content. Let the designated review or owner decision record the disposition and evidence for that item. Compare the requested and answered sets mechanically. Missing, duplicate, extra or stale answers cannot establish coverage. If one report includes defects and unresolved items, keep both visible. Resolving the latter does not clear the former.
+A release step declares `depends_on: [inspect]`. A sibling that depends only on `design` stays runnable. The gate affects paths that depend on the inspector. It cannot retroactively hold a record already published by `write`. Use the record-acceptance proposal when publication itself needs clearance.
 
-**Scope exceptions.** A negative verdict is waivable only by explicit recipe permission and a recorded owner reason for that particular result. Restrict the existing waiver mechanism for this gate to the held result. No advance waiver, extension or general retry can waive a future verdict. Preserve the original outcome and show the exception alongside it. A missing, malformed or untrusted report supplies no verdict to waive. A replacement submission requires its own clearance.
+The subject names a required input of this step. Both the subject and comparison data must come from pinned packet inputs. For a file set or package, supply a captured version. Its source and hashes identify the inspected work. The correction destination comes from the recipe's correction route and can differ from the producer.
+
+Each selected report field must be a required top-level property of the program's JSON output. The loader must be able to establish its type in every schema alternative. Reject a worker step, an optional or unknown subject, repeated selectors, an ambiguous schema, or an unresolved list without a designated resolver. Report the step, gate and offending reference at package inspection and load.
+
+For `resolve_with: owner`, generate an itemized interaction. The reviewer alternative supplies `reviewer_requires`, a rubric and independence settings as for a review gate. A resolver declaration is meaningful only with an unresolved selector. An ordinary program may use any of these output names freely.
+
+Require a boolean for the verdict. A recipe can omit the defect selector for a simple yes/no check. When selected, defects are an array of objects with a unique nonempty `id` and a description, plus any recipe-defined evidence such as file, expected value and actual value. A false verdict must then have at least one defect, and a true verdict must have none. The optional unresolved array uses the same minimum item shape and a disjoint set of IDs. Here `passed: true` means all *examined* items passed. The gate clears only after every required item has a recorded disposition. Any confirmed defect also needs correction or a permitted exception. This report contains both a mismatch and an unanswered question.
+
+```json
+{
+  "passed": false,
+  "mismatches": [{"id": "round-limit", "description": "Expected three rounds, found six"}],
+  "questions": [{"id": "wording", "description": "Does the explanation match the approved wording?"}]
+}
+```
+
+Changing only `passed` to true makes the report contradictory. Enforce these cross-field checks at intake even if the recipe schema accepts the JSON. Reject advisory mode on a declared binding verdict. A report-only inspector needs no gate.
+
+### Intake and evidence
+
+Today the runner emits a failed envelope both when the child exits unsuccessfully and when a successful child omits or corrupts its output. For verdict-enabled attempts the runner must carry its observed child outcome and report-read error separately through the supervisor to intake. The supervisor supplies timeout or launch failure. Derive these facts from the runtime-owned dispatch and runner, never from fields the inspected program writes, the wrapper's exit code alone, or error text. Verify the packet and attempt before trusting the evidence. An absent or unverifiable execution record leaves execution unknown.
+
+| Evidence at intake | Recorded outcome | Action |
+|---|---|---|
+| Child failed, timed out or could not be verified | Execution failed, timed out or unknown. Report untrusted. Verdict unknown. | Use the applicable worker, timeout, platform or provenance path. Charge no writer correction. |
+| Successful child, unusable report or invalid artifact provenance | Execution succeeded. Report missing, invalid or untrusted, with a diagnostic. Verdict unknown. | Hold the inspector. Recover under its applicable report or provenance handling. |
+| Valid negative report | Execution succeeded. Report valid. Verdict failed. | Retain defects and unresolved items. Hold affected dependents and deliver evidence to the correction route or escalation. |
+| Valid positive report with unanswered items | Execution succeeded. Report valid. Checked items passed. Clearance pending. | Open the designated resolution and hold dependents. |
+| Valid positive report, all required items satisfied | Execution succeeded. Report valid. Verdict passed and clearance complete. | Continue the remaining gates. |
+
+Store the report and artifacts in the run's content-addressed store. Under the run lock, record the gate index, full inspector step path including instance and iteration, attempt, packet hash, output hash, program and lock hashes, and the subject's source occurrence and version. The packet supplies the ordered inputs and their hashes. Retain the originating submission even on rejection. In the correction packet's existing prior feedback include the prior work, report reference, mismatches and open items. A writer must be able to open the evidence while ordinary dependents remain blocked.
+
+### Clearance, review and correction
+
+Hold the inspector in verification while a designated reviewer or owner resolves items. A reviewer uses the existing review dispatch and independence rules. The owner uses the existing structured decision interaction. Supply the report, inspected version and outstanding IDs to the resolver directly, since a normal downstream step dependent on the inspector cannot run yet.
+
+Require one explicit conclusion and supporting evidence for each requested ID. For example, the resolver can return `{id: wording, outcome: satisfied, evidence: …}` for the outstanding item. The runtime attaches the dispatch or decision identity. Preserve adverse conclusions as well as satisfactory ones. A reviewer-confirmed defect blocks clearance under the same correction and waiver rules as a program-confirmed defect, including when the original report said all examined items passed. Bind the response to the held occurrence and subject version. Validate the entire set before applying it. An empty findings list, a duplicate ID, a missing ID, an unrequested ID or evidence for another version leaves the hold in place. Preserve the original machine verdict alongside the resolution.
+
+When a valid report contains both a confirmed defect and unanswered items, keep both lists on the original report and start correction before requesting review. Inspect the replacement and review its outstanding items. If the owner elects a permitted exception for the original version, resolve its outstanding items before releasing it.
+
+A valid negative is a completed inspection. Bypass the generic gate-failure path that retries the inspector. Use the declared bounded correction route once, or present the held result for resolution if no route exists. For a loop judge, preserve the failed condition and evidence under Decision 0026 and use one return and one charge. A judge return consumes the correction for that occurrence.
+
+Independent branches remain eligible. Consumers requiring clearance depend on the inspector's successful verification. For a dependency that provides clearance, require the inspector and its gate to be active whenever the consumer is active. Refuse an incompatible or unverifiable combination of tailoring conditions at load. At runtime a skipped or expired check supplies no clearance to that consumer. Record acceptance, where configured by its companion change, must check clearance for the same candidate immediately before handoff.
+
+Key evaluation, resolver response, waiver and correction to the held occurrence. Under the run lock, replay completes any outstanding transition exactly once. Recheck the occurrence on dispatch, on an owner answer and before clearance is consumed. A replacement submission initially has no clearance, even if its path or bytes match a previous submission. Keep the previous evidence in history. Re-running an unrelated check, reporting the writer's success or editing a status projection has no effect on this gate.
+
+Waivers default to disabled. A permitted owner waiver cites the held inspection and the adverse program or review evidence and records the owner's reason using the existing waiver decision and event. Require the expected occurrence in the action so a delayed answer cannot waive a newer failure at the same gate. Record the IDs covered and the reviewed evidence available at decision time. A later adverse disposition lies outside that decision. The waiver covers confirmed defects on that result only. Unanswered items still require individual dispositions and remaining gates still run. The record and its dependents show the adverse result and the exception together. A missing report, an advance waiver or a grant of extra rounds cannot supply clearance.
+
+### Inspection and acceptance evidence
+
+Package inspection and the explorer derive the subject, verdict fields, resolver, waiver permission and blocking effect from the loaded gate. Show the same rule in the CLI and MCP plan. Run status, explain and the pending owner interaction derive execution, report validity, verdict, remaining obligations and any exception from the same recorded occurrence. For example, “The check ran and found six rounds where the approved design allows three. The package needs correction.” For a missing report, “The check ran but produced no report. The package is waiting for a usable check.”
+
+Exercise the five intake cases above through program dispatch, intake and the gate engine. Use a test recipe with two independent checks. One compares a candidate's six rounds with the approved three. The other reads the recipe-supplied list of unchanged files and compares their bytes with pinned originals, including a missing file and a one-byte change. Assert the exact report and versions delivered to the writer, and that a pass from one inspector cannot clear the other. Assert that a mixed report starts correction before review, a reviewer-confirmed defect blocks an otherwise passing report, and a live workspace path cannot stand in for a pinned candidate or comparison input. Include incomplete and mismatched responses, a reasoned waiver, stale owner answers, a replacement candidate and replay after interruption. Verify readiness and dispatch for the held consumer, resolver and unrelated work, plus the status and inspection views.
+
+Keep existing recipe and packet readers on their current format where the change is additive. The strict gate discriminator lets an older runtime reject a recipe using the new type at load. Pinned runs without the gate continue with their original intake, findings, script, judge and waiver semantics. On waiting checks, `met: false` is a wait observation and supplies no report. Only a final `met: true` result can enter verdict evaluation. Test these cases and keep the demonstration in fixtures, outside the active recipe-builder draft.
 
 ### Doc edits
 
-- `principles.md` §2 and `design/recipes.md` §5.3 and §5.9 cover the gate and declaration checks. `design/packets.md` §7.2 covers report evidence.
-- `design/runtime.md` §8.8 and §8.10 distinguish execution or report failures from adverse verdicts. `design/gates-and-reviews.md` §9.1–§9.3 covers clearance and exceptions.
+- `principles.md` §2 and `design/recipes.md` §5.3 and §5.9 cover the gate and declaration checks. `design/packets.md` §7.1 and §7.2 cover correction packets, runner evidence and report provenance.
+- `design/runtime.md` §8.2, §8.5, §8.8 and §8.10 record clearance and distinguish execution or report failures from adverse verdicts. `design/gates-and-reviews.md` §9.1–§9.3 covers clearance and exceptions.
 - `design/director-interface.md` §13.1, §13.8 and §13.9 cover visible reasons and effective checks. `design/versioning.md` §14.2 covers compatibility.
 
 ### Manual edits
 
-Show how to tell a broken check from a rejected result, what still needs review and what any permitted exception covers in the status, troubleshooting, decisions and explorer topics.
+- `user/check-on-your-work.md` shows execution, report validity and clearance for one inspected version.
+- `user/when-something-is-wrong.md` explains who can fix a broken inspector, a malformed report or a confirmed defect in the work.
+- `user/answer-questions-and-decide.md` shows how to resolve named items and what the recorded reason for an exception covers.
+- `user/explore-a-recipe.md` shows where to find the subject and blocking effect of a declared verdict.
 
 ### Decisions
 
@@ -77,3 +152,7 @@ Define implementation slices after the owner approves the Request and Design.
 ## Log
 
 2026-12-16. Proposed after reviewing the recipe-builder@23 draft and Baton at `08c4640`. The owner accepted Q5–Q6. Request and Design remain proposed. No implementation or change to the active run.
+
+2026-12-16. Expanded the proposed design with a recipe declaration, runner and intake outcomes, version-bound evidence, resolution and replay rules, and acceptance cases. Three choices were submitted for owner review.
+
+2026-12-16. The owner concurred with all three recommendations in Decision 0234. Incorporated the rules for mixed reports, reviewer-confirmed defects and pinned inputs. Request and Design await approval.
