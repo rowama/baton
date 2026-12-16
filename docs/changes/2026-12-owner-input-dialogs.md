@@ -1,0 +1,87 @@
+---
+id: 2026-12-owner-input-dialogs
+title: "When Baton needs something only the owner can type, such as a key, the Director can open a system dialog box for it instead of asking the owner to run a command"
+status: proposed
+level: standard
+decisions: ["0121", "0225"]
+touches: [principles.md, design/director-interface.md, design/platform-and-security.md]
+manual: []
+---
+
+# When Baton needs something only the owner can type, the Director can open a system dialog box for it
+
+## Request
+
+### Problem
+
+Some things only the owner can give Baton, because the Director must never see them. The first is the webhook key in [2026-12-webhook-wake](2026-12-webhook-wake.md): the Director cannot read it, and it must not pass through the conversation. Today the owner would have to open a command line on the machine running Baton and type `baton wake key <name>`. A layperson owner (Principle 6) may not know how to do that, especially when Baton runs inside WSL. That is friction that does not pay for itself (Principle 2).
+
+The owner's request (2026-12-15): "I want the director to be able to start a Windows (or Linux or Apple) GUI dialog in order to minimize having the user open a command line and run a command. At this point, I think there are very few use cases; in fact, `baton wake key` may be the only one. Anyhow, if the Director calls it with `--gui`, then the user gets a system dialog box asking for the information."
+
+### Acceptance criteria
+
+1. **`--gui` opens a system dialog.** `baton wake key <name> --gui` (and its MCP form) opens a native dialog on the owner's desktop. The dialog says, in plain words, what is asked and why, for example "Paste the key for waking your assistant (from its Routines panel). Baton keeps it on this computer and never shows it again". It has a masked field, OK and Cancel.
+2. **The value never reaches the Director.** The command's result is only `stored`, `cancelled`, `timed_out` or `unavailable`, never the value. The value goes from the dialog straight into Baton's secret store, by the same path the terminal prompt uses.
+3. **It works on each operating system, with nothing new to install:**
+   - Windows: PowerShell with Windows Forms.
+   - Linux running in WSL: the same, through `powershell.exe`, so the dialog opens on the Windows desktop the owner sees.
+   - macOS: `osascript` (`display dialog … with hidden answer`).
+   - Linux desktops: `zenity`, else `kdialog`.
+   - The value comes back over the child's standard output, never as a command-line argument or a file. **[VERIFY]** each tool's masking and its exit code on cancel.
+4. **It never hangs and never fails silently.** If there is no desktop to show the dialog on, no dialog tool, or no answer within the timeout (default 5 minutes), the result is `unavailable` or `timed_out`. It carries a plain message for the Director to relay, with the terminal command the owner can run instead. Nothing is stored.
+5. **One helper, ready for later uses.** The dialog is one internal function, `owner_dialog.ask_secret(title, message, why) -> value | outcome`. Any command that needs an owner-only value can offer `--gui` later. In this change only `wake key` does.
+6. **Without `--gui`, nothing changes.** Baton never opens a dialog on its own.
+7. **Manual and design are current.**
+
+### Open questions
+
+Each has a suggested answer, assumed until the owner decides.
+
+1. **Does this fit "no required GUI" (§1.3, Decision [0121](../decisions/0121-optional-ui-is-a-client.md))?** *Suggested:* yes, recorded as a decision. The dialog is optional, every value it collects can still be given at the terminal, and Baton depends on no GUI toolkit. It is an input prompt, not the broader owner-interaction UI that 0121 says is not yet authorized. *Rationale:* 0121 forbids depending on a UI, and this adds a convenience with a fallback. The owner's direction should still be on record.
+2. **Native tools or tkinter?** *Suggested:* native tools, as in criterion 3. *Rationale:* they look like system dialogs, need no new dependency, and only they can reach the Windows desktop from WSL. Tkinter is missing on many Linux installs and inside WSL would need a Linux display.
+3. **Where does the dialog open when the Director is remote?** *Suggested:* on the machine running Baton, which is where the owner pastes the key, and the Director tells the owner in plain words which computer to look at. If that machine has no interactive desktop (Baton started from a background service, or an SSH session with no display), the result is `unavailable` with the terminal fallback. **[VERIFY]** on Merkle whether a command started through the Grok Bot machine connector can show a window on the owner's desktop.
+4. **Only secrets, or any value?** *Suggested:* only secrets, in this change. *Rationale:* other owner input already goes through the conversation or the local page (§13.9), and the owner sees few other uses. The helper can grow a plain-text version when a real use appears.
+5. **Is the dialog the owner's own act?** *Suggested:* yes. A value entered in a dialog on the owner's desktop counts as the owner's, as the terminal prompt does. For the wake key it is the endpoint's approval (Decision [0225](../decisions/0225-director-webhook-wake.md), item 3). *Rationale:* the Director cannot type into the dialog, and it is the same act as the terminal prompt.
+
+### Out of scope
+
+- **Dialogs for decisions, questions or person steps.** Those stay in the conversation and the local page (§13.8, §13.9).
+- **A notification when work finishes.** That is the wake's job, [2026-12-webhook-wake](2026-12-webhook-wake.md).
+
+## Design
+
+### Doc edits
+
+- `principles.md` §1.3 and §2: a short note that an optional dialog for owner-only values is allowed, with the decision link; no new concept (a `--gui` option on a command).
+- `design/director-interface.md`:
+  - §13.2: `--gui` on `wake key`, its four outcomes and the fallback message;
+  - §13.3: the skill offers `--gui` before asking the owner to open a command line, and relays the fallback when it is `unavailable`.
+- `design/platform-and-security.md`:
+  - §15.1: the dialog tool on each operating system, including WSL to the Windows desktop;
+  - §15.2: the value moves only over the child's standard output, is never an argument and never written to disk.
+
+### Manual edits
+
+- To be listed once the owner answers the open questions. Probably `manual/admin/directors.md` (the key dialog) and `manual/admin/troubleshooting.md` ("The dialog didn't appear").
+
+### Decisions
+
+- New record (proposed, to be created when the owner answers): open questions 1 to 5.
+- [0121](../decisions/0121-optional-ui-is-a-client.md): unchanged, if question 1 is answered as suggested.
+- [0225](../decisions/0225-director-webhook-wake.md): the key is the endpoint's approval, whether typed at the terminal or in the dialog.
+
+## Plan
+
+### The dialog for the wake key
+
+- **Outcome:** `baton wake key <name> --gui` opens a system dialog, stores what the owner enters, and tells the Director only whether it worked.
+- **Criteria:**
+  - Each platform's dialog command is built correctly, and its output and exit codes are mapped to `stored`, `cancelled` and `timed_out` (tests with a fake dialog tool on `PATH`).
+  - With no desktop or no tool, the result is `unavailable` with the terminal fallback message.
+  - A sentinel value never appears in the result, logs, events or the child's argument list.
+  - One manual run on each of Windows, WSL and macOS, recorded in the Log.
+- **Effort:** M
+
+Depends on [2026-12-webhook-wake](2026-12-webhook-wake.md) for `baton wake key`.
+
+## Log
