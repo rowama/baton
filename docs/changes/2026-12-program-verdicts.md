@@ -40,17 +40,21 @@ This was a test of the report contract while the program was still unbuilt. It e
 
 A gate evaluates what the program reports. It cannot prove that the program implements the right test. Examples, independent review and domain judgment still belong to recipe authors and owners. This proposal changes no live draft or vendored recipe.
 
-### Open questions
+### Owner decisions
 
-Awaiting the owner. [0232](../decisions/0232-verdict-choices.md) records these recommendations.
-
-**Q5. May a program leave named items for review?** Allow explicit unresolved items. Require a recorded outcome for every item before work depending on clearance can proceed. Keep confirmed defects blocking. Some obligations need judgment. A reviewer reporting no findings cannot prove that every outstanding item was covered.
-
-**Q6. Can the owner waive a negative verdict?** Only where the recipe explicitly allows it, for one identified result and a recorded reason. Missing or malformed evidence never becomes a passing verdict. This preserves a deliberate exception without silently approving a replacement version or treating an unavailable check as proof.
+The owner accepted the recommendations for Q5–Q6 in [0232](../decisions/0232-verdict-choices.md).
 
 ## Design
 
-Detailed design awaits the answers above. The following edits are planned for implementation.
+Proposed for the owner's review under [0232](../decisions/0232-verdict-choices.md).
+
+**One declared gate.** Extend the gate types with a program verdict. The recipe identifies the inspected work, the report field carrying the verdict and any fields identifying defects and unresolved obligations. Baton checks those references and allowed combinations when loading the recipe and verifies each report against that contract at intake. Keep ordinary result data opaque unless declared. The same declaration supplies the rule shown by inspection and used at runtime.
+
+**Process the report once.** First check execution and provenance, then report validity, then the substantive result. A broken check follows existing program failure handling. A valid rejection retains the report and opens the declared correction or an escalation, with no retry of a working inspector merely because it found a defect. A gate that otherwise passes remains pending while required review items are unresolved. Only work needed for resolution or independent work can proceed past that point.
+
+**Account for every unresolved item.** Link each item by stable identity to the report and inspected content. Let the designated review or owner decision record the disposition and evidence for that item. Compare the requested and answered sets mechanically. Missing, duplicate, extra or stale answers cannot establish coverage. If one report includes defects and unresolved items, keep both visible. Resolving the latter does not clear the former.
+
+**Scope exceptions.** A negative verdict is waivable only by explicit recipe permission and a recorded owner reason for that particular result. Restrict the existing waiver mechanism for this gate to the held result. No advance waiver, extension or general retry can waive a future verdict. Preserve the original outcome and show the exception alongside it. A missing, malformed or untrusted report supplies no verdict to waive. A replacement submission requires its own clearance.
 
 ### Doc edits
 
@@ -64,7 +68,7 @@ Show how to tell a broken check from a rejected result, what still needs review 
 
 ### Decisions
 
-[0229](../decisions/0229-program-verdicts.md) settles the binding verdict. Preserve the distinction between worker failure under [0180](../decisions/0180-worker-failures-escalate.md) and a gate failure. Reconcile any exception with [0036](../decisions/0036-waivers.md). [0232](../decisions/0232-verdict-choices.md) remains open.
+[0229](../decisions/0229-program-verdicts.md) settles the binding verdict. Preserve the distinction between worker failure under [0180](../decisions/0180-worker-failures-escalate.md) and a gate failure. Reconcile any exception with [0036](../decisions/0036-waivers.md). [0232](../decisions/0232-verdict-choices.md) records the owner’s answers.
 
 ## Plan
 
@@ -72,4 +76,4 @@ Define implementation slices after the owner approves the Request and Design.
 
 ## Log
 
-2026-12-16. Proposed after reviewing the recipe-builder@23 draft and Baton at `08c4640`. No implementation or change to the active run.
+2026-12-16. Proposed after reviewing the recipe-builder@23 draft and Baton at `08c4640`. The owner accepted Q5–Q6. Request and Design remain proposed. No implementation or change to the active run.

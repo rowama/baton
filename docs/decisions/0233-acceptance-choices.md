@@ -1,9 +1,9 @@
 ---
 id: "0233"
 title: "Which records can wait for acceptance and what happens to related or rejected work"
-status: proposed
-date: null
-source: "Recommendations for owner review on 2026-12-16."
+status: accepted
+date: 2026-12-16
+source: "Owner, 2026-12-16, “Agree with all nine”, approving the recommendations for questions 7 through 9."
 sections: ["§8.9", "§10.4", "§14.2"]
 ---
 
@@ -16,8 +16,6 @@ The same risk arises for a folder, a single document or a set of related records
 See [the change proposal](../changes/2026-12-record-acceptance.md).
 
 ## Decision
-
-Awaiting the owner. These are recommendations.
 
 **Q7. Which records can wait for acceptance?** Offer the same choice for bundles and individual project records, including published artifacts and workspace files. Preserve existing timing when omitted and honor pinned runs. A signed report can be just as consequential as a codebase. Existing recipes should not gain new waits.
 

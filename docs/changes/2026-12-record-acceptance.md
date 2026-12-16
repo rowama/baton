@@ -32,19 +32,23 @@ A consumer starting between writing and approval can therefore bind an unfinishe
 
 Acceptance governs handoff through Baton. Access to a shared working directory is separate from reading a pinned input. This change neither installs the generated recipe nor starts a consumer. A later rejection of already accepted work would require a new decision and version. It cannot rewrite another run's history.
 
-### Open questions
+### Owner decisions
 
-Awaiting the owner. [0233](../decisions/0233-acceptance-choices.md) records these recommendations.
-
-**Q7. Which records can wait for acceptance?** Offer the same choice for bundles and individual project records, including published artifacts and workspace files. Preserve existing timing when omitted and honor pinned runs. A signed report can be just as consequential as a codebase. Existing recipes should not gain new waits.
-
-**Q8. May the recipe require related records to be accepted together?** Yes. Make the complete set visible together or leave all prior versions in place. Independent outputs keep separate acceptance points. Otherwise a reader can get a new package with the old ledger after a partial publication or interruption.
-
-**Q9. What happens to rejected or abandoned work?** Preserve a recoverable candidate with its provenance and leave the previous accepted version available. Require an explicit decision for disposal or further use. This protects unfinished work and prevents an abandoned draft from becoming the next run's starting point.
+The owner accepted the recommendations for Q7–Q9 in [0233](../decisions/0233-acceptance-choices.md).
 
 ## Design
 
-Detailed design awaits the answers above. The following edits are planned for implementation.
+Proposed for the owner's review under [0233](../decisions/0233-acceptance-choices.md).
+
+**Choose when to hand on a record.** Extend a recipe's output declaration with an optional later acceptance point and the evidence it requires. Apply it to a published artifact, a workspace file or a bundle. The original producer remains responsible for its work. Recipes that omit this choice keep their existing publication timing. A recipe may name related outputs that must become visible together. Check that their conditions can be met together on every applicable path.
+
+**Keep work available inside the run.** Capture a recoverable version when the producer succeeds. Let declared later steps add to it, including a program build inside a group. Bind checks to the resulting artifact hashes or committed tree and the inputs they examined. Keep intermediate files separate from the accepted version used by readers. For a shared workspace, read through the recorded snapshot for handoff, irrespective of what is currently checked out. Keep the steward's write grant and recovery protections.
+
+**Authorize the reviewed content.** At acceptance verify that the required evidence, any permitted exceptions and any owner approval all refer to the candidate being handed on. Recheck the producer's authority, version of the accepted base, format and content under the applicable locks. If a check or the owner rejects the work, leave the prior version available and preserve the candidate. Changes after verification reopen affected checks and require renewed approval where applicable.
+
+**Publish together.** For a package and ledger, prepare both immutable versions first. Use one durable acceptance decision for the set. Readers select only complete accepted sets, and recovery can finish interrupted publication without exposing a mixed pair or generating duplicates. A reader already using version 5 stays pinned. A new reader after acceptance binds version 6. With no prior acceptance, first-use rules continue to apply.
+
+**Recover without publishing.** A rejected or abandoned candidate stays identifiable by run, content, producing work and reason. Stop treating it as active when the run ends. Preserve the last accepted snapshot independently. Recovery, further use or disposal requires an explicit choice and the current authority to act. Merely finding a newer working file cannot publish it.
 
 ### Doc edits
 
@@ -58,7 +62,7 @@ Explain which draft can be recovered, what the owner is accepting and which vers
 
 ### Decisions
 
-[0230](../decisions/0230-record-acceptance.md) settles the handoff boundary. Preserve [0196](../decisions/0196-handoff-contract-details.md) continuity, [0206](../decisions/0206-coordination-stops-at-reporting.md) reporting without propagation and [0210](../decisions/0210-bundles-details.md) single-writer and recovery guarantees. [0233](../decisions/0233-acceptance-choices.md) remains open.
+[0230](../decisions/0230-record-acceptance.md) settles the handoff boundary. Preserve [0196](../decisions/0196-handoff-contract-details.md) continuity, [0206](../decisions/0206-coordination-stops-at-reporting.md) reporting without propagation and [0210](../decisions/0210-bundles-details.md) single-writer and recovery guarantees. [0233](../decisions/0233-acceptance-choices.md) records the owner’s answers.
 
 ## Plan
 
@@ -66,4 +70,4 @@ Define implementation slices after the owner approves the Request and Design.
 
 ## Log
 
-2026-12-16. Proposed after reviewing the recipe-builder@23 draft and Baton at `08c4640`. No implementation or change to the active run.
+2026-12-16. Proposed after reviewing the recipe-builder@23 draft and Baton at `08c4640`. The owner accepted Q7–Q9. Request and Design remain proposed. No implementation or change to the active run.

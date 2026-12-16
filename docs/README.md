@@ -370,6 +370,6 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0228 An extension allows exactly the number of additional rounds the owner approves](decisions/0228-exact-extensions.md) | accepted |
 | [0229 A recipe can make a structured program verdict binding independently of execution and report validity](decisions/0229-program-verdicts.md) | accepted |
 | [0230 Production, verification and acceptance for handoff can occur at different points in a run](decisions/0230-record-acceptance.md) | accepted |
-| [0231 Which returns, resets, extensions and recovery attempts Baton may authorize](decisions/0231-correction-choices.md) | proposed |
-| [0232 How to handle incomplete inspection and exceptions to a program verdict](decisions/0232-verdict-choices.md) | proposed |
-| [0233 Which records can wait for acceptance and what happens to related or rejected work](decisions/0233-acceptance-choices.md) | proposed |
+| [0231 Which returns, resets, extensions and recovery attempts Baton may authorize](decisions/0231-correction-choices.md) | accepted |
+| [0232 How to handle incomplete inspection and exceptions to a program verdict](decisions/0232-verdict-choices.md) | accepted |
+| [0233 Which records can wait for acceptance and what happens to related or rejected work](decisions/0233-acceptance-choices.md) | accepted |

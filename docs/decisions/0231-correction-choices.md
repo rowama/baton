@@ -1,9 +1,9 @@
 ---
 id: "0231"
 title: "Which returns, resets, extensions and recovery attempts Baton may authorize"
-status: proposed
-date: null
-source: "Recommendations for owner review on 2026-12-16."
+status: accepted
+date: 2026-12-16
+source: "Owner, 2026-12-16, “Agree with all nine”, approving the recommendations for questions 1 through 4."
 sections: ["§5.4", "§8.5", "§8.8", "§8.9", "§13.8"]
 ---
 
@@ -16,8 +16,6 @@ A normal correction, a new instruction and an interrupted attempt can all lead t
 See [the change proposal](../changes/2026-12-bounded-corrections.md).
 
 ## Decision
-
-Awaiting the owner. These are recommendations.
 
 **Q1. When can a return proceed without asking?** Allow an ordinary return to a single earlier step or group entry declared by the recipe. Ask when the destination is ambiguous or repeating the work needs permission. Keep ad hoc revision owner-approved. Routine corrections can proceed like existing review rounds. Judgment, irreversible actions and new authority stay with the owner.
 

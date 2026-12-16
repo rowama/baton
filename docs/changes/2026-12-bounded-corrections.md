@@ -35,21 +35,25 @@ Even the existing group path gives an imprecise choice. In run `r_20261215_e9b8`
 
 Corrections stay in one run. No project triggers, new scheduler, general expression language or automatic dispatch. A declared return makes eligible work available through the normal dispatch path. This change does not authorize arbitrary revision inside a group. A changed candidate must meet its [acceptance requirements](2026-12-record-acceptance.md) again.
 
-### Open questions
+### Owner decisions
 
-Awaiting the owner. [0231](../decisions/0231-correction-choices.md) records these recommendations.
-
-**Q1. When can a return proceed without asking?** Allow an ordinary return to a single earlier step or group entry declared by the recipe. Ask when the destination is ambiguous or repeating the work needs permission. Keep ad hoc revision owner-approved. Routine corrections can proceed like existing review rounds. Judgment, irreversible actions and new authority stay with the owner.
-
-**Q2. When do counts reset?** Keep each subject's count for the run across revisions. Allow a new review allowance for fresh owner guidance only where the recipe declares that effect and the owner sees it. Preserve the separate owner send-back count. Otherwise changing the draft or switching the source of examples can erase the very limit meant to bound the work.
-
-**Q3. What should an unqualified retry at a group limit grant?** Grant one additional round for a new decision, including on existing loops. Show the exact number for larger grants. Preserve previously recorded grants and reject a stale answer to a changed offer. Old recipes already use the singular wording. Reinterpreting past decisions would make replay disagree with work already done.
-
-**Q4. When can Baton restart a worker on its own?** Let a recipe permit one restart after a confirmed crash or timeout with no result, only once the worker has stopped and repetition is safe. Escalate explicit failure and any doubt about side effects. Keep existing platform recovery safeguards. A lost response can follow a successful external action. Repeating it could duplicate a payment or submission.
+The owner accepted the recommendations for Q1–Q4 in [0231](../decisions/0231-correction-choices.md).
 
 ## Design
 
-Detailed design awaits the answers above. The following edits are planned for implementation.
+Proposed for the owner's review under [0231](../decisions/0231-correction-choices.md).
+
+**One rule, several sources.** Extend the existing group and gate machinery. A recipe declares a bounded correction with a stable name, a counted outcome, a subject, the checks and return destinations it covers, a positive limit and available owner choices. Resolve those references against the applicable plan. Reject cycles with an unbounded route or a reset that can repeat indefinitely. Keep the dependency graph for forward work. A correction reopens earlier work within that graph. It cannot introduce steps or start another run.
+
+**A concrete example.** The package rule covers the rule check, the review of unresolved rules and the final package review when applicable. All three inspect the same identified draft. Entering review for the first time starts round one. A qualifying correction followed by resubmission starts the next round, even if the writer returns identical bytes. A repeated delivery of an existing result, a crash, or another finding on the same submission does not. Intermediate builds have their own checks. Record the blocking evidence before making the writer eligible again.
+
+**Independent counts.** For a gate limit, count distinct completed outcomes of the named kind. For an owner rejection, bind the decision to the affected subject and, where applicable, case. Use stable program identities across source changes and revisions. Replacing a source as part of the same rejection adds no second charge. Keep the owner's total for the run. A recipe can grant fresh review rounds for new confirmed guidance only when that effect and quantity are explicit. Preserve all earlier counts in the record.
+
+**Return and resume.** Use the existing revision and iteration paths to carry the prior work and reasons, reopen a group at its declared entry and invalidate dependent evidence. A single authorized route can proceed automatically. Otherwise present the permitted alternatives or request necessary permission. Wait for in-flight work to settle. A recipe may separately allow one safe restart after a confirmed crash or timeout without a result. Require evidence the worker stopped and repetition is safe. An explicit failure or uncertain effect goes directly to the owner.
+
+**One enforcement point.** Under the run lock, check the proposed transition against the pinned rules and recorded grants before making work eligible. Recheck at dispatch so stale clients cannot bypass the hold. Associate each charge and grant with its triggering event. Resume interrupted transitions from the log without charging twice. Rebuild status and owner choices from the same facts. Disallow an extension on the wrong subject, a consumed decision or a superseded request.
+
+**Existing loops.** A new unqualified retry at a group limit grants one round. Show the exact grant and resulting ceiling in the interaction, including when proposing a larger extension. Preserve the meaning of historical full allowances on replay. If an outstanding offer changes meaning, replace the question before accepting a reply. Separate controls for stopping, simplifying through a declared return, extending and accepting a permitted risk keep their distinct effects.
 
 ### Doc edits
 
@@ -63,7 +67,7 @@ Explain how many rounds remain, what failed, what will be repeated and exactly w
 
 ### Decisions
 
-[0227](../decisions/0227-bounded-corrections.md) and [0228](../decisions/0228-exact-extensions.md) settle the direction. Retain the group judge, waiver, recovery and previous-work rules. Address the limit on ad hoc revision in [0034](../decisions/0034-revise-in-groups-deferred.md) explicitly. [0231](../decisions/0231-correction-choices.md) remains open.
+[0227](../decisions/0227-bounded-corrections.md) and [0228](../decisions/0228-exact-extensions.md) settle the direction. Retain the group judge, waiver, recovery and previous-work rules. Address the limit on ad hoc revision in [0034](../decisions/0034-revise-in-groups-deferred.md) explicitly. [0231](../decisions/0231-correction-choices.md) records the owner’s answers.
 
 ## Plan
 
@@ -71,4 +75,4 @@ Define implementation slices after the owner approves the Request and Design.
 
 ## Log
 
-2026-12-16. Proposed after reviewing the recipe-builder@23 draft and Baton at `08c4640`. No implementation or change to the active run.
+2026-12-16. Proposed after reviewing the recipe-builder@23 draft and Baton at `08c4640`. The owner accepted Q1–Q4. Request and Design remain proposed. No implementation or change to the active run.

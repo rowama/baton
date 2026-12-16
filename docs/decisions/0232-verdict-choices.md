@@ -1,9 +1,9 @@
 ---
 id: "0232"
 title: "How to handle incomplete inspection and exceptions to a program verdict"
-status: proposed
-date: null
-source: "Recommendations for owner review on 2026-12-16."
+status: accepted
+date: 2026-12-16
+source: "Owner, 2026-12-16, “Agree with all nine”, approving the recommendations for questions 5 through 6."
 sections: ["§5.9", "§9.1", "§9.3"]
 ---
 
@@ -16,8 +16,6 @@ A check can identify a defect, identify a question it cannot settle, or fail to 
 See [the change proposal](../changes/2026-12-program-verdicts.md).
 
 ## Decision
-
-Awaiting the owner. These are recommendations.
 
 **Q5. May a program leave named items for review?** Allow explicit unresolved items. Require a recorded outcome for every item before work depending on clearance can proceed. Keep confirmed defects blocking. Some obligations need judgment. A reviewer reporting no findings cannot prove that every outstanding item was covered.
 
