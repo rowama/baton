@@ -2103,9 +2103,75 @@ def wake_key(
 
     home = _wake_home()
     _call(as_json, lambda: wake.require(home, name))  # an unknown name is refused before the owner types anything
-    key = sys.stdin.readline() if key_stdin else typer.prompt("Key for waking your assistant", hide_input=True, default="", show_default=False)
+    key = sys.stdin.readline() if key_stdin else typer.prompt("Key for waking your assistant", hide_input=True, default="", show_default=False, err=True)
     out = _call(as_json, lambda: wake.store_key(home, name, key))
     _emit(out, as_json, f"Kept the key for {name} in the {out['stored_in']}; your assistant can now test it.")
+
+
+def _wake_project_name() -> str | None:
+    """The project's name for a test event, when the command runs in one; outside a project, none."""
+    from .project import Project
+    from .supervisor import project_name
+
+    try:
+        return project_name(Project.open(_opts.project))
+    except (EngineError, OSError):  # expected: outside a project, a test event names none
+        return None
+
+
+@wake_app.command("test")
+def wake_test(
+    name: Annotated[str, typer.Argument(help="The wake endpoint's name.")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Send a test event carrying a one-time code. The endpoint counts only once the Director it woke confirms that code."""
+    from . import wake
+
+    out = _call(as_json, lambda: wake.test(_wake_home(), name, project_name=_wake_project_name()))
+    if out["sent"]:
+        _emit(out, as_json, f"Sent a test event to {name}. When it wakes you, confirm its code: baton wake confirm {name} <code>")
+        return
+    _emit(out, as_json, f"ERROR: {out['message']}")
+    raise typer.Exit(EXIT_PROBLEM)
+
+
+@wake_app.command("confirm")
+def wake_confirm(
+    name: Annotated[str, typer.Argument(help="The wake endpoint's name.")],
+    code: Annotated[str, typer.Argument(help="The code the test event that woke you carried.")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Prove the endpoint: the code of its latest test event, which reached you only through the wake."""
+    from . import wake
+
+    out = _call(as_json, lambda: wake.confirm(_wake_home(), name, code))
+    _emit(out, as_json, f"{name} is verified: Baton wakes you through it when work finishes.")
+
+
+@wake_app.command("list")
+def wake_list(as_json: JsonOpt = False) -> None:
+    """Each wake endpoint on this machine: name, Director, host (never the full address), state and last call."""
+    from . import wake
+
+    out = _call(as_json, lambda: wake.list_endpoints(_wake_home()))
+    lines = []
+    for e in out["endpoints"]:
+        last = e.get("last_delivery")
+        when = f"; last call {last['at']} {'ok' if last['ok'] else 'failed: ' + last.get('error', '')}" if last else ""
+        lines.append(f"{e['name']}: {e['director']} at {e['host']} ({e['auth']}); {e['state'].replace('_', ' ')}{when}")
+    _emit(out, as_json, "\n".join(lines) or "No wake endpoint is registered on this machine.")
+
+
+@wake_app.command("remove")
+def wake_remove(
+    name: Annotated[str, typer.Argument(help="The wake endpoint's name.")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Delete a wake endpoint and its stored key."""
+    from . import wake
+
+    out = _call(as_json, lambda: wake.remove(_wake_home(), name))
+    _emit(out, as_json, f"Removed {name}" + (" and its key." if out["key_removed_from"] else "."))
 
 
 programs_app = typer.Typer(no_args_is_help=True, help="Programs the vendored recipes ship: scripts run with no model (§5.9).")

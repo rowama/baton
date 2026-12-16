@@ -1059,6 +1059,18 @@ Webhooks that wake a Director when work finishes.
 
 Explained in the manual: [Setting up an AI assistant (the Director)](admin.directors#here-now).
 
+### baton wake confirm {#baton-wake-confirm}
+
+Prove the endpoint: the code of its latest test event, which reached you only through the wake.
+
+Explained in the manual: [Setting up an AI assistant (the Director)](admin.directors#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `name <str>` | The wake endpoint's name. |
+| `code <str>` | The code the test event that woke you carried. |
+| `--json` | Machine-readable output. |
+
 ### baton wake key {#baton-wake-key}
 
 The owner gives a wake endpoint's key: kept on this computer, never shown, never an argument. Giving it approves the endpoint.
@@ -1069,6 +1081,16 @@ Explained in the manual: [Setting up an AI assistant (the Director)](admin.direc
 |---|---|
 | `name <str>` | The wake endpoint's name, as `baton wake list` shows it. |
 | `--key-stdin` | Read the key from standard input (otherwise it is asked for, hidden). |
+| `--json` | Machine-readable output. |
+
+### baton wake list {#baton-wake-list}
+
+Each wake endpoint on this machine: name, Director, host (never the full address), state and last call.
+
+Explained in the manual: [Setting up an AI assistant (the Director)](admin.directors#here-now).
+
+| Argument or option | What it does |
+|---|---|
 | `--json` | Machine-readable output. |
 
 ### baton wake register {#baton-wake-register}
@@ -1082,6 +1104,28 @@ Explained in the manual: [Setting up an AI assistant (the Director)](admin.direc
 | `--url <str>` | The endpoint Baton POSTs to: https, or http to this computer's loopback address. |
 | `--auth <str>` | bearer, or standard-webhooks (signed). |
 | `--name <str>` | The endpoint's name (default: from your Director identity). |
+| `--json` | Machine-readable output. |
+
+### baton wake remove {#baton-wake-remove}
+
+Delete a wake endpoint and its stored key.
+
+Explained in the manual: [Setting up an AI assistant (the Director)](admin.directors#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `name <str>` | The wake endpoint's name. |
+| `--json` | Machine-readable output. |
+
+### baton wake test {#baton-wake-test}
+
+Send a test event carrying a one-time code. The endpoint counts only once the Director it woke confirms that code.
+
+Explained in the manual: [Setting up an AI assistant (the Director)](admin.directors#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `name <str>` | The wake endpoint's name. |
 | `--json` | Machine-readable output. |
 
 ## baton workers {#baton-workers}

@@ -267,3 +267,178 @@ def test_the_supervisor_wakes_the_director_holding_the_run(tmp_path, receiver):
     assert [e["data"]["source"] for e in fired] == ["webhook:mine"]
     log = json.dumps(s.events())
     assert URL_SECRET not in log and KEY not in log and "127.0.0.1" not in log
+
+
+# ---------------------------------------------------------------------------
+# Proved, counted and falling back
+# ---------------------------------------------------------------------------
+
+
+def _fake_project(home: Path, hooks: dict | None = None):
+    from types import SimpleNamespace
+
+    from baton.models import HooksConfig
+
+    return SimpleNamespace(home=home, config=SimpleNamespace(hooks=HooksConfig.model_validate(hooks or {}), project={}), root=home,
+                           store=SimpleNamespace(run_ids=lambda: []))
+
+
+def _proved(home: Path, r: Receiver, director: str = "d", name: str = "d") -> None:
+    wake.register(home, director, r.url, name=name)
+    wake.store_key(home, name, KEY)
+    wake.test(home, name, sleep=lambda s: None)
+    code = json.loads(r.got[-1]["body"])["code"]
+    assert wake.confirm(home, name, code) == {"confirmed": name, "state": "verified"}
+
+
+@pytest.mark.not_slow("a loopback receiver, under 1 s")
+def test_test_and_confirm_with_the_right_code_verify_the_endpoint(tmp_path, receiver):
+    wake.register(tmp_path, "d", receiver.url)
+    with pytest.raises(wake.WakeError) as e:
+        wake.test(tmp_path, "d")
+    assert e.value.code == "wake.needs_key" and "baton wake key d" in str(e.value)
+    wake.store_key(tmp_path, "d", KEY)
+    out = wake.test(tmp_path, "d", project_name="proj")
+    assert out["sent"] is True and out["tested"] == "d"
+    first = json.loads(receiver.got[0]["body"])
+    assert first["outcome"] == "test" and first["format"] == "baton-wake/1" and first["project"] == "proj" and first["code"]
+    assert first["code"] not in json.dumps(out) and first["code"] not in wake.path(tmp_path).read_text(encoding="utf-8")
+    with pytest.raises(wake.WakeError) as e:
+        wake.confirm(tmp_path, "d", "wrong")
+    assert e.value.code == "wake.wrong_code"
+    wake.test(tmp_path, "d")
+    second = json.loads(receiver.got[1]["body"])["code"]
+    with pytest.raises(wake.WakeError):
+        wake.confirm(tmp_path, "d", first["code"])  # an older test's code
+    assert wake.state(tmp_path, "d", wake.load(tmp_path)["d"]) == "unverified"
+    assert wake.confirm(tmp_path, "d", second)["state"] == "verified"
+    with pytest.raises(wake.WakeError):
+        wake.confirm(tmp_path, "d", second)  # used once
+
+
+@pytest.mark.not_slow("a loopback receiver, under 1 s")
+def test_a_verified_endpoint_is_the_wake_path_and_others_give_the_notice(tmp_path, receiver):
+    from baton import supervisor
+
+    project = _fake_project(tmp_path)
+    assert supervisor.wake_info(project, 3600, False, director="d")["configured"] is False
+    wake.register(tmp_path, "d", receiver.url)
+    assert "notice" in supervisor.wake_info(project, 3600, False, director="d")  # waiting for its key
+    wake.store_key(tmp_path, "d", KEY)
+    assert "notice" in supervisor.wake_info(project, 3600, False, director="d")  # not proved yet
+    wake.test(tmp_path, "d")
+    wake.confirm(tmp_path, "d", json.loads(receiver.got[-1]["body"])["code"])
+    assert supervisor.wake_info(project, 3600, False, director="d") == {"configured": True, "webhook": "d"}
+    assert supervisor.wake_path(project, "d") == "webhook:d"
+    assert supervisor.wake_info(project, 3600, False, director="someone-else")["configured"] is False
+    hooked = _fake_project(tmp_path, {"on_needs_human": "x"})
+    assert supervisor.wake_info(hooked, 3600, False, director="d") == {"configured": True, "hook": "on_needs_human"}
+
+
+@pytest.mark.not_slow("a loopback receiver with no pauses, under 1 s")
+def test_three_failed_outcomes_make_it_failing_and_one_success_heals_it(tmp_path):
+    from baton import doctor, supervisor
+
+    r = Receiver()
+    try:
+        _proved(tmp_path, r)
+        project = _fake_project(tmp_path)
+        assert doctor._endpoint_check(project)[:2] == ([], [])
+        r.statuses = [500] * 12
+        for n in range(3):
+            assert wake.deliver(tmp_path, INFO, "d", "proj", sleep=lambda s: None)[0]["ok"] is False
+            assert wake.load(tmp_path)["d"]["failed_outcomes"] == n + 1
+        assert wake.state(tmp_path, "d", wake.load(tmp_path)["d"]) == "failing"
+        assert supervisor.wake_path(project, "d") is None
+        assert "notice" in supervisor.wake_info(project, 3600, False, director="d")
+        problems, warnings, listed = doctor._endpoint_check(project)
+        assert problems == [] and len(warnings) == 1 and "d (127.0.0.1) is failing" in warnings[0] and "HTTP 500" in warnings[0]
+        assert listed[0]["state"] == "failing"
+        assert doctor._wake_check(project, "d")[1][0].startswith(doctor.NO_WAKE)
+        assert wake.deliver(tmp_path, INFO, "d", "proj", sleep=lambda s: None)[0]["ok"] is True  # still called while failing
+        assert wake.state(tmp_path, "d", wake.load(tmp_path)["d"]) == "verified"
+        assert doctor._wake_check(project, "d") == ([], [])
+        # A new test and confirm heal it too; a failed test is not an outcome and counts nothing.
+        r.statuses = [500] * 16  # three outcomes and one test, four tries each
+        for _ in range(3):
+            wake.deliver(tmp_path, INFO, "d", "proj", sleep=lambda s: None)
+        assert wake.test(tmp_path, "d", sleep=lambda s: None)["sent"] is False
+        assert wake.load(tmp_path)["d"]["failed_outcomes"] == 3
+        wake.test(tmp_path, "d", sleep=lambda s: None)
+        wake.confirm(tmp_path, "d", json.loads(r.got[-1]["body"])["code"])
+        assert wake.state(tmp_path, "d", wake.load(tmp_path)["d"]) == "verified"
+    finally:
+        r.close()
+
+
+@pytest.mark.not_slow("in-process, no network")
+def test_doctor_names_endpoints_not_proved_or_waiting_for_their_key(tmp_path):
+    from baton import doctor
+
+    wake.register(tmp_path, "a", "https://a.example/1", name="a")
+    wake.register(tmp_path, "b", "https://b.example/1", name="b")
+    wake.store_key(tmp_path, "b", KEY)
+    _problems, warnings, listed = doctor._endpoint_check(_fake_project(tmp_path))
+    assert [e["state"] for e in listed] == ["needs_key", "unverified"]
+    assert "a (a.example) is waiting for its key: the owner runs `baton wake key a`" in warnings[0]
+    assert "b (b.example) is not proved yet" in warnings[1]
+    wake.path(tmp_path).write_text("endpoints: [nope]\n", encoding="utf-8")
+    assert doctor._endpoint_check(_fake_project(tmp_path))[0][0].startswith(str(wake.path(tmp_path)))
+
+
+@pytest.mark.not_slow("CliRunner and a loopback receiver, under 1 s")
+def test_the_cli_tests_confirms_lists_and_removes(tmp_path, receiver):
+    from typer.testing import CliRunner
+
+    from baton.cli import app
+
+    env = {"BATON_HOME": str(tmp_path / "home"), "BATON_DIRECTOR": "grok-bot", "BATON_PROJECT": str(tmp_path / "nowhere")}
+
+    def baton(*args: str, input: str | None = None, expect: int = 0) -> dict:
+        r = CliRunner(env=env).invoke(app, [*args, "--json"], input=input)
+        assert r.exit_code == expect, r.stdout
+        return json.loads(r.stdout)
+
+    baton("wake", "register", "--url", receiver.url, expect=4)
+    baton("wake", "key", "grok-bot", input=KEY + "\n")
+    out = baton("wake", "test", "grok-bot")
+    assert out["sent"] is True and json.loads(receiver.got[0]["body"])["project"] is None  # outside a project
+    assert baton("wake", "confirm", "grok-bot", "nope", expect=1)["error"] == "wake.wrong_code"
+    code = json.loads(receiver.got[0]["body"])["code"]
+    assert baton("wake", "confirm", "grok-bot", code)["state"] == "verified"
+    listed = baton("wake", "list")["endpoints"]
+    assert [(e["name"], e["director"], e["host"], e["state"]) for e in listed] == [("grok-bot", "grok-bot", "127.0.0.1", "verified")]
+    text = CliRunner(env=env).invoke(app, ["wake", "list"]).stdout
+    assert URL_SECRET not in text and "/hook" not in text and "grok-bot: grok-bot at 127.0.0.1 (bearer); verified" in text
+    assert baton("wake", "remove", "grok-bot") == {"removed": "grok-bot", "key_removed_from": ["file"]}
+    assert baton("wake", "list")["endpoints"] == [] and not wake.has_key(tmp_path / "home", "grok-bot")
+    assert baton("wake", "remove", "grok-bot", expect=1)["error"] == "wake.unknown"
+    receiver.statuses = [500] * 4
+    baton("wake", "register", "--url", receiver.url, expect=4)
+    baton("wake", "key", "grok-bot", input=KEY + "\n")
+    import os
+
+    os.environ["BATON_WAKE_BACKOFF_S"] = "0"
+    try:
+        out = baton("wake", "test", "grok-bot", expect=1)
+    finally:
+        del os.environ["BATON_WAKE_BACKOFF_S"]
+    assert out["sent"] is False and "HTTP 500" in out["message"]
+
+
+@pytest.mark.slow
+def test_eligible_reports_a_verified_webhook_and_doctor_its_trouble(tmp_path, receiver):
+    from test_async import Setup
+
+    s = Setup(tmp_path)
+    assert s.cli.run("eligible", s.run, "describe")["wake"]["configured"] is False
+    _proved(s.home, receiver, director=s.cli.director, name="mine")
+    assert s.cli.run("eligible", s.run, "describe")["wake"] == {"configured": True, "webhook": "mine"}
+    doc = s.cli("doctor", "--no-run", expect=None).payload
+    assert not any("wake" in w for w in doc["warnings"]) and doc["wake_endpoints"][0]["state"] == "verified"
+    data = yaml.safe_load(wake.path(s.home).read_text(encoding="utf-8"))
+    data["endpoints"]["mine"]["failed_outcomes"] = 3
+    wake.path(s.home).write_text(yaml.safe_dump(data), encoding="utf-8")
+    assert "notice" in s.cli.run("eligible", s.run, "describe")["wake"]
+    doc = s.cli("doctor", "--no-run", expect=None).payload
+    assert any("wake endpoint mine (127.0.0.1) is failing" in w for w in doc["warnings"])

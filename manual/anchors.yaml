@@ -25,6 +25,7 @@ published:
 - admin.directors#here-now
 - admin.directors#reach
 - admin.directors#wake
+- admin.directors#wake-failing
 - admin.directors#wake-webhook
 - admin.files-and-paths
 - admin.files-and-paths#here-now
@@ -354,8 +355,12 @@ published:
 - reference.commands#baton-waits-schedule
 - reference.commands#baton-waive
 - reference.commands#baton-wake
+- reference.commands#baton-wake-confirm
 - reference.commands#baton-wake-key
+- reference.commands#baton-wake-list
 - reference.commands#baton-wake-register
+- reference.commands#baton-wake-remove
+- reference.commands#baton-wake-test
 - reference.commands#baton-workers
 - reference.commands#baton-workers-assess
 - reference.commands#baton-workers-assessment

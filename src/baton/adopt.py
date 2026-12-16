@@ -172,7 +172,7 @@ def detect(root: str | Path | None, *, home: str | Path | None = None, director:
         if machine:
             from .doctor import doctor
 
-            mach = doctor(project, run_noop=False)
+            mach = doctor(project, run_noop=False, director=getattr(director, "id", None))
             if mach.get("blocking"):
                 return {**blocked_report(mach["blocking"], "baton"), "project": {"situation": "unknown", "root": str(project.root), "git": is_repo(project.root)},
                         "runs": [], "machine": None, "incidents": []}

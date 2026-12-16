@@ -5,7 +5,7 @@ status: in-progress
 level: standard
 decisions: ["0225", "0058", "0059", "0060", "0061"]
 touches: [principles.md, design/runtime.md, design/director-interface.md, design/platform-and-security.md]
-manual: [admin/directors.md, context.yaml]
+manual: [admin/directors.md, admin/troubleshooting.md, context.yaml]
 ---
 
 # A Director can register its own webhook, and Baton calls it to wake the Director when a step finishes
@@ -120,4 +120,12 @@ What's missing is on Baton's side. A Director has no way to register such an end
 - **Checked:** the Standard Webhooks specification 1.0.0 (headers, `id.timestamp.body`, `v1,` base64 HMAC-SHA256, the key decoded from after `whsec_`, the id unchanged on retries), against its text.
 - **Tests:** `tests/test_wake.py`: registering (needs the owner, no key in the file, plain words), https or loopback only, the same URL again asks nothing and a new URL needs a new key, one endpoint per Director, the key only in the secret store, the CLI's hidden key prompt; a local receiver gets the body with Bearer auth and with a Standard Webhooks signature checked independently; three retries with growing pauses and the same message id; a network error recorded without the URL; only the holding Director's endpoint fires; and, end to end, a dispatched step wakes the registered Director and the run's events hold no URL or key.
 - **Docs:** `runtime.md` §8.7, `platform-and-security.md` §15.2, `director-interface.md` §13.2, `principles.md` §2. **Manual:** `admin/directors.md` (*Let your assistant be woken when work finishes*), `context.yaml` (`wake`).
+
+### Slice 2: Proved, counted and falling back
+
+- **Commit:** `2026-12-webhook-wake: Slice 2, proved, counted and falling back`
+- **Summary:** `baton wake test` sends a test event with a one-time code (only its hash is kept) and `wake confirm` with that code verifies the endpoint; a wrong, older or used code is refused. A verified, healthy endpoint of the calling Director is its wake path: `eligible` and `sme_eligible` give `wake {configured: true, webhook}` and no notice; one waiting for its key, not proved or failing gives the notice again. Three outcomes in a row whose deliveries all failed make it `failing`; it is still called, and one success, or a new test and confirm, heals it. `doctor` (and `detect`, which passes its Director on) lists `wake_endpoints` and warns for each failing, unproved or keyless one; the no-wake-path fix now names registering an endpoint first. `wake list` shows the host only; `wake remove` deletes the entry and its key.
+- **Found on the way:** `wake key --json` printed its hidden prompt on stdout, before the JSON. The prompt now goes to stderr.
+- **Tests:** `tests/test_wake.py`: test and confirm (right, wrong, older and reused codes; no key); the wake path and `wake_info` for each state, for another Director, and beside a shell hook; failing after three outcomes, the doctor warning naming the last error, healing by one success and by test and confirm, a failed test counting nothing; doctor's warnings for keyless and unproved endpoints and an unreadable `wake.yaml`; the CLI's test, confirm, list (host only) and remove; and, through the CLI on a real project, `eligible` and `doctor` for a verified and then a failing endpoint.
+- **Docs:** `runtime.md` §8.7, `director-interface.md` §13.4. **Manual:** `admin/directors.md` (proving it, `wake list` and `remove`, *Your assistant stopped being woken*), `admin/troubleshooting.md` (the two doctor findings).
 

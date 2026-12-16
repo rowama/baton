@@ -74,7 +74,15 @@ baton wake key <name>
 
 and paste the key when asked. Nothing is shown as you paste. Baton keeps the key on this computer (in the system keyring, or an owner-only file under `~/.baton/secrets/`) and never shows it to anyone again. Giving the key is your approval of that wake address: the assistant registering it again later asks nothing more.
 
+Then your assistant proves it works: `baton wake test <name>` sends a test message with a one-time code, and only when that message wakes the assistant and it hands the code back (`baton wake confirm <name> <code>`) does Baton count on it. Until then, the assistant still tells you when to check back.
+
+To see the wake addresses on this computer, run `baton wake list`: each one's name, assistant, the site it points to (never the full address) and whether it works. `baton wake remove <name>` deletes one and its key, for example after the assistant deleted the routine on its side.
+
 Baton keeps the addresses in `~/.baton/wake.yaml`, which belongs to this computer and is never committed. Each assistant has one. Baton calls only the one of the assistant that holds the work, and the message carries only which run and step finished and how, never the work itself.
+
+### Your assistant stopped being woken {#wake-failing}
+
+If a wake address stops answering (the routine was deleted, its key was changed, or the platform is down), Baton tries each call four times over about 15 seconds. After three finished pieces of work in a row whose calls all failed, it stops counting on that address: your assistant goes back to telling you when to check back, and `baton doctor` warns, naming the address and the last error. Nothing about the work itself changes. One call that gets through puts it right again; so does your assistant testing it again. If the key changed, give the new one with `baton wake key <name>`.
 
 ## Exit codes {#exit-codes}
 

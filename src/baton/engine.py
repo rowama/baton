@@ -5977,7 +5977,7 @@ class Api:
     def doctor(self, profile: str | None = None, *, run_noop: bool = True) -> dict[str, Any]:
         from .doctor import doctor
 
-        out = doctor(self.project, profile, run_noop=run_noop)
+        out = doctor(self.project, profile, run_noop=run_noop, director=self.director.id)
         if profile is None and "blocked" not in out:
             waiting = self._waiting_steps()
             if waiting:

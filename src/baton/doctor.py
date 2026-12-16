@@ -489,7 +489,34 @@ DIAG_WARNING = "diagnostics:"  # `detect` leaves this warning out, as it does th
 NO_WAKE = "no completion hook would wake a Director when work needs the owner"
 
 
-def _wake_check(project: Any) -> tuple[list[str], list[str]]:
+def _endpoint_check(project: Any) -> tuple[list[str], list[str], list[dict[str, Any]]]:
+    """(problems, warnings, endpoints) for the wake endpoints on this machine (§13.4; Decision 0225).
+
+    A healthy, verified endpoint adds nothing but its listing; one that is
+    failing, not yet proved, or waiting for its key is a warning naming it.
+    """
+    from . import wake
+
+    try:
+        listed = wake.list_endpoints(project.home)["endpoints"]
+    except wake.WakeError as e:
+        return [str(e)], [], []
+    warnings = []
+    for ep in listed:
+        n = ep["name"]
+        if ep["state"] == "failing":
+            last = (ep.get("last_delivery") or {}).get("error") or "no answer"
+            warnings.append(f"wake endpoint {n} ({ep['host']}) is failing: the last {ep['failed_outcomes']} wake calls all failed "
+                            f"(last error: {last}); its Director is not woken until it works again (`baton wake test {n}`)")
+        elif ep["state"] == "unverified":
+            warnings.append(f"wake endpoint {n} ({ep['host']}) is not proved yet, so it wakes nobody: its Director runs "
+                            f"`baton wake test {n}`, then confirms the code it is woken with")
+        elif ep["state"] == "needs_key":
+            warnings.append(f"wake endpoint {n} ({ep['host']}) is waiting for its key: the owner runs `baton wake key {n}`")
+    return [], warnings, listed
+
+
+def _wake_check(project: Any, director: str | None = None) -> tuple[list[str], list[str]]:
     """(problems, warnings) for the wake path (§13.4, decision 0058).
 
     No hook would fire for a step waiting on the owner: a warning, or a
@@ -500,9 +527,10 @@ def _wake_check(project: Any) -> tuple[list[str], list[str]]:
     from .store import StoreError
     from .supervisor import wake_path
 
-    if wake_path(project) is not None:
+    if wake_path(project, director) is not None:
         return [], []
-    fix = "set on_needs_human (or on_complete) in .baton/project.yaml or ~/.baton/hooks.yaml (see `baton help admin.directors#wake`)"
+    fix = ("register a wake endpoint (see `baton help admin.directors#wake-webhook`), or set on_needs_human (or on_complete) "
+           "in .baton/project.yaml or ~/.baton/hooks.yaml (see `baton help admin.directors#wake`)")
     detached = []
     for rid in project.store.run_ids():
         try:
@@ -519,27 +547,31 @@ def _wake_check(project: Any) -> tuple[list[str], list[str]]:
     return [], [f"{NO_WAKE}; {fix}"]
 
 
-def doctor(project: Any, only: str | None = None, *, run_noop: bool = True) -> dict[str, Any]:
+def doctor(project: Any, only: str | None = None, *, run_noop: bool = True, director: str | None = None) -> dict[str, Any]:
     blocking, problems, warnings = sandbox_probe(project.home)
     if blocking is not None:
         return {**blocked_report(blocking, "doctor"), "profiles": {}, "uncovered_steps": []}
     try:
-        return _doctor(project, only, run_noop, problems, warnings)
+        return _doctor(project, only, run_noop, problems, warnings, director)
     except HomeWriteError as e:
         if e.error.errno in SANDBOX_ERRNOS:
             return {**blocked_report(sandboxed(e.error, network_state()), "doctor"), "profiles": {}, "uncovered_steps": []}
         return {"ok": False, "line": "doctor: 1 problem(s)", "problems": [str(e)], "warnings": warnings, "profiles": {}, "uncovered_steps": []}
 
 
-def _doctor(project: Any, only: str | None, run_noop: bool, problems: list[str], warnings: list[str]) -> dict[str, Any]:
+def _doctor(project: Any, only: str | None, run_noop: bool, problems: list[str], warnings: list[str], director: str | None = None) -> dict[str, Any]:
     from .routing import PreferencesError, load_preferences
 
     problems = problems + _lock_problems(project)
+    endpoints: list[dict[str, Any]] = []
     if only is None:
         problems += _supervisor_problems(project) + _hook_problems(project)
-        wake_problems, wake_warnings = _wake_check(project)
+        wake_problems, wake_warnings = _wake_check(project, director)
         problems += wake_problems
         warnings = warnings + wake_warnings
+        ep_problems, ep_warnings, endpoints = _endpoint_check(project)
+        problems += ep_problems
+        warnings = warnings + ep_warnings
         notice = project.policy_state().notice()
         if notice is not None:  # the project policy waits on the owner (§13.7; 0151, 0153)
             warnings = warnings + [f"{notice['message']} ({notice['next']})"]
@@ -609,6 +641,8 @@ def _doctor(project: Any, only: str | None, run_noop: bool, problems: list[str],
         out["api_web_access"] = api_web
     if programs:
         out["programs"] = programs
+    if endpoints:
+        out["wake_endpoints"] = endpoints
     return out
 
 
