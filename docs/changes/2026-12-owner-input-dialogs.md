@@ -1,7 +1,7 @@
 ---
 id: 2026-12-owner-input-dialogs
 title: "When Baton needs something only the owner can type, such as a key, the Director can open a system dialog box for it instead of asking the owner to run a command"
-status: proposed
+status: accepted
 level: standard
 decisions: ["0226", "0121", "0225"]
 touches: [principles.md, design/director-interface.md, design/platform-and-security.md]

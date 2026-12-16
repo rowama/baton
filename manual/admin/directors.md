@@ -62,6 +62,20 @@ hooks:
   on_complete: "printf '%s %s %s\\n' \"$BATON_RUN_ID\" \"$BATON_STEP_PATH\" \"$BATON_OUTCOME\" >> .baton/cache/inbox.log"
 ```
 
+## Let your assistant be woken when work finishes {#wake-webhook}
+
+Some assistants can make their own wake address: a web address that, when called, brings the assistant back into its chat (for example a routine with a webhook trigger). Such an assistant registers it with Baton itself, and Baton calls it whenever work finishes, so nobody has to write a hook or remember to check back.
+
+What you do is give its **key**, once. The assistant cannot read the key itself, and it must never pass through your conversation. It tells you where to copy the key from (usually its platform's settings, where the routine is), then you run, on the computer that runs Baton:
+
+```sh
+baton wake key <name>
+```
+
+and paste the key when asked. Nothing is shown as you paste. Baton keeps the key on this computer (in the system keyring, or an owner-only file under `~/.baton/secrets/`) and never shows it to anyone again. Giving the key is your approval of that wake address: the assistant registering it again later asks nothing more.
+
+Baton keeps the addresses in `~/.baton/wake.yaml`, which belongs to this computer and is never committed. Each assistant has one. Baton calls only the one of the assistant that holds the work, and the message carries only which run and step finished and how, never the work itself.
+
 ## Exit codes {#exit-codes}
 
 | Exit | Meaning |

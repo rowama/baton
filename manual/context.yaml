@@ -74,6 +74,7 @@ commands:
   trace: admin.director-commands
   wait: admin.director-commands
   waits: admin.scheduling-checks
+  wake: admin.directors
   waive: admin.director-commands
   ui: user.connect-an-account
   workers: user.connect-an-account

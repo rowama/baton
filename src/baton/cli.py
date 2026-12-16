@@ -2052,6 +2052,62 @@ def waits_schedule(
     raise typer.Exit(EXIT_PROBLEM if install and not out["installed"] else EXIT_OK)
 
 
+wake_app = typer.Typer(no_args_is_help=True, help="Webhooks that wake a Director when work finishes (§8.7).")
+app.add_typer(wake_app, name="wake")
+
+
+def _wake_home() -> Path:
+    from .project import machine_home
+
+    return machine_home()
+
+
+def _wake_director() -> Any:
+    from .locks import Director
+
+    return Director.current(_opts.director)
+
+
+@wake_app.command("register")
+def wake_register(
+    url: Annotated[str, typer.Option("--url", help="The endpoint Baton POSTs to: https, or http to this computer's loopback address.")],
+    auth: Annotated[str, typer.Option("--auth", help="bearer, or standard-webhooks (signed).")] = "bearer",
+    name: Annotated[Optional[str], typer.Option("--name", help="The endpoint's name (default: from your Director identity).")] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Register the calling Director's wake endpoint (one per Director). Until the owner gives its key, the answer is needs_owner."""
+    from . import wake
+
+    d = _wake_director()
+    out = _call(as_json, lambda: wake.register(_wake_home(), d.id, url, auth=auth, name=name, harness=os.environ.get("BATON_HARNESS")))
+    lines = [f"Registered wake endpoint {out['registered']} for {out['director']} ({out['host']}); state: {out['state']}."]
+    if out.get("replaced"):
+        lines.append(f"It replaces {', '.join(out['replaced'])}: one endpoint per Director.")
+    if out["needs_owner"]:
+        lines.append(f"Tell the owner where to copy its key from, then: {out['message']}")
+        _emit(out, as_json, "\n".join(lines))
+        raise typer.Exit(_owner_exit())
+    _emit(out, as_json, "\n".join(lines))
+
+
+@wake_app.command("key")
+def wake_key(
+    name: Annotated[str, typer.Argument(help="The wake endpoint's name, as `baton wake list` shows it.")],
+    key_stdin: Annotated[bool, typer.Option("--key-stdin", help="Read the key from standard input (otherwise it is asked for, hidden).")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """The owner gives a wake endpoint's key: kept on this computer, never shown, never an argument. Giving it approves the endpoint."""
+    import sys
+
+    from . import wake
+
+    home = _wake_home()
+    _call(as_json, lambda: wake.require(home, name))  # an unknown name is refused before the owner types anything
+    key = sys.stdin.readline() if key_stdin else typer.prompt("Key for waking your assistant", hide_input=True, default="", show_default=False)
+    out = _call(as_json, lambda: wake.store_key(home, name, key))
+    _emit(out, as_json, f"Kept the key for {name} in the {out['stored_in']}; your assistant can now test it.")
+
+
 programs_app = typer.Typer(no_args_is_help=True, help="Programs the vendored recipes ship: scripts run with no model (§5.9).")
 app.add_typer(programs_app, name="programs")
 

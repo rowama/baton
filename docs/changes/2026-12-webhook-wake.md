@@ -1,11 +1,11 @@
 ---
 id: 2026-12-webhook-wake
 title: "A Director can register its own webhook, and Baton calls it to wake the Director when a step finishes"
-status: proposed
+status: in-progress
 level: standard
 decisions: ["0225", "0058", "0059", "0060", "0061"]
 touches: [principles.md, design/runtime.md, design/director-interface.md, design/platform-and-security.md]
-manual: []
+manual: [admin/directors.md, context.yaml]
 ---
 
 # A Director can register its own webhook, and Baton calls it to wake the Director when a step finishes
@@ -112,3 +112,12 @@ What's missing is on Baton's side. A Director has no way to register such an end
 - **Effort:** M
 
 ## Log
+
+### Slice 1: Endpoints and delivery
+
+- **Commit:** `2026-12-webhook-wake: Slice 1, endpoints and delivery`
+- **Summary:** new module `wake.py`. `baton wake register` records the calling Director's endpoint in `~/.baton/wake.yaml`, one per Director, `https` only (or `http` to loopback), and answers `needs_owner` with the words to relay until `baton wake key <name>` (CLI only, hidden prompt or `--key-stdin`) has put the key in the secret store as `wake-<name>`. `supervisor.fire_hooks` then POSTs the `baton-wake/1` body to the verified endpoint of the Director holding the run (the lease's last holder, else the Director recording the outcome; the engine passes it in the hook info), with Bearer or Standard Webhooks auth, tried again three times after 2, 4 and 8 s, recorded as `completion_hook_fired`/`_failed` with `source: webhook:<name>`, never the URL or key. `supervisor.wake_path` and `wake_info` already take the calling Director, so a verified endpoint counts as a wake path; Slice 2 makes it reachable (`test`, `confirm`) and adds the `failing` state's effects.
+- **Checked:** the Standard Webhooks specification 1.0.0 (headers, `id.timestamp.body`, `v1,` base64 HMAC-SHA256, the key decoded from after `whsec_`, the id unchanged on retries), against its text.
+- **Tests:** `tests/test_wake.py`: registering (needs the owner, no key in the file, plain words), https or loopback only, the same URL again asks nothing and a new URL needs a new key, one endpoint per Director, the key only in the secret store, the CLI's hidden key prompt; a local receiver gets the body with Bearer auth and with a Standard Webhooks signature checked independently; three retries with growing pauses and the same message id; a network error recorded without the URL; only the holding Director's endpoint fires; and, end to end, a dispatched step wakes the registered Director and the run's events hold no URL or key.
+- **Docs:** `runtime.md` §8.7, `platform-and-security.md` §15.2, `director-interface.md` §13.2, `principles.md` §2. **Manual:** `admin/directors.md` (*Let your assistant be woken when work finishes*), `context.yaml` (`wake`).
+

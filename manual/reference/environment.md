@@ -24,6 +24,7 @@ Variables **you** may set, then the ones **Baton** sets for the programs it star
 | `BATON_SUPERVISOR_HEARTBEAT_S` | How often, in seconds, a running piece of work's supervisor writes its heartbeat. Default 30; for tests and unusual hosts. |
 | `BATON_UV` | The `uv` executable the launcher uses to install a runtime version, when it is not on the path. |
 | `BATON_VERSION` | Run this runtime version for one invocation, instead of the one `baton.lock` pins. |
+| `BATON_WAKE_BACKOFF_S` | The first pause, in seconds, before a failed wake call is tried again; each later pause doubles. Default 2; for tests. |
 
 ## Variables Baton sets {#baton-sets}
 

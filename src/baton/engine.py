@@ -4757,7 +4757,7 @@ class Api:
         if not eligible or any(e.get("adapter") != "manual" for e in eligible):
             effort, _src = resolve_effort(ctx, node_for(ctx.recipe, step_path), cfg, step_path)
             seconds = cfg.seconds(effort)
-        return supervisor.wake_info(self.project, seconds, cfg.extend_once)
+        return supervisor.wake_info(self.project, seconds, cfg.extend_once, director=self.director.id)
 
     def dispatch(self, run_id: str, step_path: str, worker: str, *, guidance: str | None = None, wait: bool = False) -> dict[str, Any]:
         """Build the packet and hand it to the worker's adapter (§8.7).
@@ -4986,7 +4986,7 @@ class Api:
             out["supervisor_pid"] = marker.get("supervisor_pid")
             out["worker_pid"] = marker.get("worker_pid")
             out["log"] = str(log_path)
-            if supervisor.wake_path(self.project) is None:
+            if supervisor.wake_path(self.project, self.director.id) is None:
                 out["warnings"].append(
                     f"{supervisor.NO_WAKE_WARNING}; check with `baton status {ctx.run_id}` or `baton wait {ctx.run_id}`"
                 )
@@ -4995,7 +4995,7 @@ class Api:
 
         out = self._mutate(run_id, body)
         if out.get("queued"):
-            if adapter.name != "manual" and supervisor.wake_path(self.project) is None:
+            if adapter.name != "manual" and supervisor.wake_path(self.project, self.director.id) is None:
                 out.setdefault("warnings", []).append(f"{supervisor.NO_WAKE_WARNING}; check with `baton status {run_id}`")
             return out
         if wait and "outcome" not in out and out.get("supervisor_pid"):
@@ -5860,7 +5860,15 @@ class Api:
             "step_state": state,
             "needs_owner": (state in ("awaiting_human", "escalated") or judged == "iteration_limit" or self._review_needs_owner(ctx, step_path)) and outcome != "overdue",
             "record": str(record),
+            "director": self._holder(ctx),
         }
+
+    def _holder(self, ctx: RunContext) -> str:
+        """The Director holding the run (its lease's last holder), else the caller: whose wake endpoint fires (§8.7)."""
+        from .locks import current
+
+        lease = current(ctx.log.events())
+        return lease.director_id if lease is not None else self.director.id
 
     @staticmethod
     def _review_needs_owner(ctx: RunContext, step_path: str) -> bool:
@@ -7559,6 +7567,7 @@ class Api:
                 st = ctx.log.state().step(step_path or "")
                 fired = supervisor.fire_hooks(self.project, {
                     "run_id": run_id, "step_path": step_path, "outcome": "needs_human", "needs_owner": True, "classification": None,
+                    "director": self._holder(ctx),
                     "dispatch_id": None, "step_state": st.state, "record": str(ctx.run_dir / "docs" / f"{step_path}.md"),
                 })
                 with self._run_lock(ctx.run_id):
@@ -7608,7 +7617,7 @@ class Api:
         req, _v, el, ex = self._sme_routing(subject, self._ctx(run_id) if run_id else None)
         cfg = self.project.config.effort
         # A turn gets the default band and is never extended; an expert is never a person (decision 0045).
-        wake = supervisor.wake_info(self.project, cfg.seconds(cfg.default), False, what="the expert's answer comes back")
+        wake = supervisor.wake_info(self.project, cfg.seconds(cfg.default), False, what="the expert's answer comes back", director=self.director.id)
         return {"subject": subject, "requires": req.model_dump(exclude_none=True), "eligible": el, "excluded": ex, "wake": wake}
 
     def _sme_locked(self, run_id: str | None, body: Callable[[], dict[str, Any]]) -> dict[str, Any]:
@@ -7755,7 +7764,7 @@ class Api:
                 w.log.append("sme_answered", data={"consultation": c_id, "turn": turn, "status": "failed", "classification": "platform",
                                                    "code": "supervisor_failed", "reasons": ["the supervisor did not start"]})
                 out["state"] = "failed"
-            elif supervisor.wake_path(self.project) is None:
+            elif supervisor.wake_path(self.project, self.director.id) is None:
                 out["warnings"].append(f"{supervisor.NO_WAKE_WARNING}; check with `baton sme {c_id}` or `baton sme {c_id} --wait`")
             return out
 
@@ -7785,6 +7794,7 @@ class Api:
         fired = supervisor.fire_hooks(self.project, {
             "run_id": run_id or "", "step_path": f"sme/{c_id}", "outcome": outcome, "classification": data.get("classification"),
             "dispatch_id": spec["dispatch_id"], "needs_owner": False, "step_state": data["status"], "record": str(sme.turn_dir(w, turn)),
+            "director": spec.get("director") or self.director.id,
         })
         lock = self._run_lock(run_id) if run_id else project_lock(self.project.baton)
         with lock:

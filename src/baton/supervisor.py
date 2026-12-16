@@ -437,14 +437,25 @@ class HookConfigError(ValueError):
     pass
 
 
-def wake_path(project: Any) -> str | None:
+def wake_path(project: Any, director: str | None = None) -> str | None:
     """The hook that would wake a Director when a step ends waiting on the owner (§8.7), or None.
 
     That is the outcome a Director must not miss, so it is the test: a project
     whose only hook is ``on_platform_failure`` has no wake path. A machine
     ``hooks.yaml`` that does not load fires nothing (``fire_hooks``), so it is
-    none either; ``doctor`` reports why.
+    none either; ``doctor`` reports why. A verified, healthy wake endpoint
+    registered for ``director`` is one too: ``webhook:<name>`` (Decision 0225).
     """
+    from . import wake
+
+    hook = _shell_wake_path(project)
+    if hook is not None:
+        return hook
+    name = wake.wake_path(project.home, director) if director else None
+    return f"webhook:{name}" if name else None
+
+
+def _shell_wake_path(project: Any) -> str | None:
     try:
         configured = load_hooks(project)
     except HookConfigError as e:
@@ -484,13 +495,16 @@ def wake_notice(seconds: float, extend_once: bool, what: str = "this part finish
             "If you haven't heard from me by then, ask me to check on it.")
 
 
-def wake_info(project: Any, seconds: float | None, extend_once: bool, *, what: str = "this part finishes") -> dict[str, Any]:
-    """``wake`` for ``eligible`` / ``sme_eligible``: ``{configured, hook}``, or ``{configured: false, expected, notice}``.
+def wake_info(project: Any, seconds: float | None, extend_once: bool, *, what: str = "this part finishes",
+              director: str | None = None) -> dict[str, Any]:
+    """``wake`` for ``eligible`` / ``sme_eligible``: ``{configured, hook}`` or ``{configured, webhook}``, else ``{configured: false, expected, notice}``.
 
     ``seconds`` is the work's effort band; None (every eligible worker is a
     person, decision 0060) gives no notice.
     """
-    hook = wake_path(project)
+    hook = wake_path(project, director)
+    if hook is not None and hook.startswith("webhook:"):
+        return {"configured": True, "webhook": hook[len("webhook:"):]}
     if hook is not None:
         return {"configured": True, "hook": hook}
     out: dict[str, Any] = {"configured": False}
@@ -579,7 +593,16 @@ def fire_hooks(project: Any, info: dict[str, Any]) -> list[dict[str, Any]]:
             last = [ln for ln in child.tail.decode("utf-8", "replace").splitlines() if ln.strip()][-1:] or [""]
             data["message"] = redact_text(last[0])[:300]
         results.append(data)
+    from . import wake
+
+    results += wake.deliver(project.home, info, info.get("director"), project_name(project))
     return results
+
+
+def project_name(project: Any) -> str:
+    """The project's name for a wake body: ``project.name`` in ``project.yaml``, else its folder's."""
+    name = (getattr(project.config, "project", None) or {}).get("name")
+    return str(name) if name else project.root.name
 
 
 # ---------------------------------------------------------------------------

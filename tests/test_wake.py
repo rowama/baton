@@ -1,0 +1,269 @@
+"""Wake endpoints (§8.7; Decision 0225; change 2026-12-webhook-wake).
+
+A Director registers its endpoint; the owner gives its key once; Baton POSTs
+a ``baton-wake/1`` body, with Bearer or Standard Webhooks auth, to the
+verified endpoint of the Director holding the run, retrying a failed
+delivery, and records it without the URL or key.
+"""
+
+from __future__ import annotations
+
+import base64
+import hashlib
+import hmac
+import json
+import threading
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+
+import pytest
+import yaml
+
+from baton import wake
+from baton.redact import SENTINEL_PREFIX
+
+KEY = SENTINEL_PREFIX + "wakekey0123456789"
+URL_SECRET = SENTINEL_PREFIX + "routine0123456"
+
+
+class Receiver:
+    """A local endpoint: records each POST, answers from ``statuses`` (then 200)."""
+
+    def __init__(self, statuses: list[int] | None = None):
+        self.got: list[dict] = []
+        self.statuses = list(statuses or [])
+        outer = self
+
+        class H(BaseHTTPRequestHandler):
+            def do_POST(self) -> None:  # noqa: N802 - http.server's name
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                outer.got.append({"path": self.path, "headers": {k.lower(): v for k, v in self.headers.items()}, "body": body})
+                code = outer.statuses.pop(0) if outer.statuses else 200
+                self.send_response(code)
+                self.end_headers()
+                self.wfile.write(b"{}")
+
+            def log_message(self, *a: object) -> None:
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+
+    @property
+    def url(self) -> str:
+        return f"http://127.0.0.1:{self.server.server_address[1]}/hook/{URL_SECRET}"
+
+    def close(self) -> None:
+        self.server.shutdown()
+        self.server.server_close()
+
+
+@pytest.fixture
+def receiver():
+    r = Receiver()
+    yield r
+    r.close()
+
+
+def _verified(home: Path, name: str) -> None:
+    """What `wake test` and `wake confirm` leave (Slice 2 proves them), written directly."""
+    data = yaml.safe_load(wake.path(home).read_text(encoding="utf-8"))
+    data["endpoints"][name]["verified"] = "2026-12-15T00:00:00Z"
+    wake.path(home).write_text(yaml.safe_dump(data), encoding="utf-8")
+
+
+INFO = {"run_id": "r1", "step_path": "describe", "outcome": "needs_human", "classification": None, "step_state": "awaiting_human",
+        "dispatch_id": "d_1", "needs_owner": True, "record": "/somewhere/describe.md"}
+
+
+# ---------------------------------------------------------------------------
+# Registering and the key
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.not_slow("in-process, no network")
+def test_register_records_the_endpoint_without_a_key_and_needs_the_owner(tmp_path):
+    out = wake.register(tmp_path, "grok-bot", "https://api.example.com/hook/abc", harness="cursor")
+    assert out["registered"] == "grok-bot" and out["state"] == "needs_key" and out["needs_owner"] is True
+    assert out["owner_command"] == "baton wake key grok-bot" and "baton wake key grok-bot" in out["message"]
+    assert out["host"] == "api.example.com" and "abc" not in json.dumps(out)
+    for word in ("webhook", "endpoint", "Director", "hook"):
+        assert word not in out["message"]
+    entry = yaml.safe_load(wake.path(tmp_path).read_text(encoding="utf-8"))["endpoints"]["grok-bot"]
+    assert entry["url"] == "https://api.example.com/hook/abc" and entry["director"] == "grok-bot" and entry["harness"] == "cursor"
+    assert "key" not in entry and not (tmp_path / "secrets").exists()
+
+
+@pytest.mark.parametrize("url", ["http://example.com/x", "ftp://example.com/x", "not a url", "https:///nohost", "http://10.0.0.1/x"])
+@pytest.mark.not_slow("in-process, no network")
+def test_only_https_or_loopback_http_is_accepted(tmp_path, url):
+    with pytest.raises(wake.WakeError) as e:
+        wake.register(tmp_path, "d", url)
+    assert e.value.code == "wake.bad_url"
+    assert not wake.path(tmp_path).exists()
+
+
+@pytest.mark.not_slow("in-process, no network")
+def test_loopback_http_is_accepted(tmp_path):
+    for url in ("http://127.0.0.1:8080/x", "http://localhost/x", "http://[::1]/x"):
+        assert wake.register(tmp_path, "d", url)["registered"] == "d"
+
+
+@pytest.mark.not_slow("in-process, no network")
+def test_the_same_url_again_updates_and_asks_nothing_more(tmp_path):
+    wake.register(tmp_path, "d", "https://a.example/1")
+    wake.store_key(tmp_path, "d", KEY)
+    _verified(tmp_path, "d")
+    again = wake.register(tmp_path, "d", "https://a.example/1", auth="standard-webhooks")
+    assert again["updated"] is True and again["needs_owner"] is False and again["state"] == "verified" and again["auth"] == "standard-webhooks"
+    moved = wake.register(tmp_path, "d", "https://a.example/2")  # a new endpoint: a new key, proved again
+    assert moved["updated"] is False and moved["state"] == "needs_key" and moved["needs_owner"] is True
+    assert not wake.has_key(tmp_path, "d")
+
+
+@pytest.mark.not_slow("in-process, no network")
+def test_one_endpoint_per_director(tmp_path):
+    wake.register(tmp_path, "d", "https://a.example/1", name="first")
+    wake.store_key(tmp_path, "first", KEY)
+    out = wake.register(tmp_path, "d", "https://b.example/2", name="second")
+    assert out["replaced"] == ["first"] and not wake.has_key(tmp_path, "first")
+    assert list(wake.load(tmp_path)) == ["second"]
+    with pytest.raises(wake.WakeError) as e:
+        wake.register(tmp_path, "someone-else", "https://c.example/3", name="second")
+    assert e.value.code == "wake.name_taken"
+
+
+@pytest.mark.not_slow("in-process, no network")
+def test_the_key_goes_to_the_secret_store_and_nowhere_else(tmp_path):
+    wake.register(tmp_path, "d", "https://a.example/1")
+    with pytest.raises(wake.WakeError) as e:
+        wake.store_key(tmp_path, "nope", KEY)
+    assert e.value.code == "wake.unknown"
+    out = wake.store_key(tmp_path, "d", KEY + "\n")
+    assert out == {"stored": "d", "stored_in": "file", "state": "unverified"}
+    assert (tmp_path / "secrets" / "wake-d").read_text(encoding="utf-8").strip() == KEY
+    assert KEY not in wake.path(tmp_path).read_text(encoding="utf-8")
+
+
+@pytest.mark.not_slow("CliRunner, no network")
+def test_the_cli_registers_and_reads_the_key_hidden(tmp_path):
+    from typer.testing import CliRunner
+
+    from baton.cli import app
+
+    env = {"BATON_HOME": str(tmp_path), "BATON_DIRECTOR": "grok-bot", "BATON_HARNESS": "cursor"}
+    r = CliRunner(env=env).invoke(app, ["wake", "register", "--url", "https://api.example.com/hook/abc", "--json"])
+    assert r.exit_code == 4, r.stdout  # the owner is needed
+    out = json.loads(r.stdout)
+    assert out["needs_owner"] is True and out["harness"] == "cursor"
+    r = CliRunner(env=env).invoke(app, ["wake", "key", "grok-bot"], input=KEY + "\n")
+    assert r.exit_code == 0, r.stdout
+    assert KEY not in r.stdout and "Kept the key for grok-bot" in r.stdout
+    assert wake.has_key(tmp_path, "grok-bot")
+    r = CliRunner(env=env).invoke(app, ["wake", "key", "nope", "--json"], input=KEY + "\n")
+    assert r.exit_code == 1 and json.loads(r.stdout)["error"] == "wake.unknown"
+    r = CliRunner(env=env).invoke(app, ["wake", "register", "--url", "http://example.com/x", "--json"])
+    assert r.exit_code == 1 and json.loads(r.stdout)["error"] == "wake.bad_url"
+
+
+# ---------------------------------------------------------------------------
+# Delivery
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.not_slow("a loopback receiver, under 1 s")
+def test_bearer_delivery_carries_the_wake_body_and_nothing_else(tmp_path, receiver):
+    wake.register(tmp_path, "d", receiver.url)
+    wake.store_key(tmp_path, "d", KEY)
+    assert wake.deliver(tmp_path, INFO, "d", "proj") == []  # not verified yet: not a wake path, never called
+    _verified(tmp_path, "d")
+    fired = wake.deliver(tmp_path, INFO, "d", "proj")
+    assert len(receiver.got) == 1
+    got = receiver.got[0]
+    assert got["headers"]["authorization"] == f"Bearer {KEY}" and got["headers"]["content-type"] == "application/json"
+    body = json.loads(got["body"])
+    assert set(body) == {"format", "run", "step", "outcome", "classification", "step_state", "dispatch_id", "director", "project", "sent"}
+    assert body["format"] == "baton-wake/1" and body["run"] == "r1" and body["step"] == "describe" and body["outcome"] == "needs_human"
+    assert body["director"] == "d" and body["project"] == "proj" and body["dispatch_id"] == "d_1"
+    assert "/somewhere" not in got["body"].decode()  # never a path
+    assert fired == [{"hook": "webhook", "source": "webhook:d", "outcome": "needs_human", "dispatch_id": "d_1", "ok": True, "tries": 1,
+                      "duration_s": fired[0]["duration_s"], "status": 200}]
+    assert URL_SECRET not in json.dumps(fired) and KEY not in json.dumps(fired)
+
+
+@pytest.mark.not_slow("a loopback receiver, under 1 s")
+def test_standard_webhooks_signature_verifies(tmp_path, receiver):
+    raw = b"0123456789abcdef0123456789abcdef"
+    secret = "whsec_" + base64.b64encode(raw).decode()
+    wake.register(tmp_path, "d", receiver.url, auth="standard-webhooks")
+    wake.store_key(tmp_path, "d", secret)
+    _verified(tmp_path, "d")
+    assert wake.deliver(tmp_path, INFO, "d", "proj")[0]["ok"] is True
+    h, body = receiver.got[0]["headers"], receiver.got[0]["body"]
+    assert "authorization" not in h
+    msg_id, ts = h["webhook-id"], h["webhook-timestamp"]
+    assert msg_id.startswith("msg_") and "." not in msg_id and ts.isdigit()
+    want = base64.b64encode(hmac.new(raw, f"{msg_id}.{ts}.".encode() + body, hashlib.sha256).digest()).decode()
+    assert h["webhook-signature"] == f"v1,{want}"
+
+
+@pytest.mark.not_slow("a loopback receiver with no pauses, under 1 s")
+def test_failed_deliveries_are_retried_three_times_with_backoff(tmp_path):
+    r = Receiver([500, 502, 503])
+    pauses: list[float] = []
+    try:
+        wake.register(tmp_path, "d", r.url, auth="standard-webhooks")
+        wake.store_key(tmp_path, "d", KEY)
+        _verified(tmp_path, "d")
+        ok = wake.deliver(tmp_path, INFO, "d", "proj", sleep=pauses.append)[0]
+        assert ok["ok"] is True and ok["tries"] == 4 and len(r.got) == 4
+        assert len({g["headers"]["webhook-id"] for g in r.got}) == 1  # one message, retried
+        assert pauses == [2.0, 4.0, 8.0]
+        r.statuses = [500] * 4
+        bad = wake.deliver(tmp_path, INFO, "d", "proj", sleep=pauses.append)[0]
+        assert bad["ok"] is False and bad["tries"] == 4 and bad["status"] == 500 and bad["message"] == "HTTP 500"
+        assert wake.load(tmp_path)["d"]["failed_outcomes"] == 1
+    finally:
+        r.close()
+
+
+@pytest.mark.not_slow("no network: the connection is refused at once")
+def test_a_network_error_is_a_failed_delivery_without_the_url(tmp_path):
+    wake.register(tmp_path, "d", f"http://127.0.0.1:9/{URL_SECRET}")
+    wake.store_key(tmp_path, "d", KEY)
+    _verified(tmp_path, "d")
+    data = wake.deliver(tmp_path, INFO, "d", "proj", sleep=lambda s: None)[0]
+    assert data["ok"] is False and data["tries"] == 4 and data["message"]
+    assert URL_SECRET not in json.dumps(data)
+
+
+@pytest.mark.not_slow("a loopback receiver, under 1 s")
+def test_only_the_endpoint_of_the_director_holding_the_run_fires(tmp_path, receiver):
+    wake.register(tmp_path, "alice", receiver.url, name="a")
+    wake.store_key(tmp_path, "a", KEY)
+    _verified(tmp_path, "a")
+    assert wake.deliver(tmp_path, INFO, "bob", "proj") == []
+    assert wake.deliver(tmp_path, INFO, None, "proj") == []
+    assert receiver.got == []
+    assert wake.deliver(tmp_path, INFO, "alice", "proj")[0]["source"] == "webhook:a"
+
+
+@pytest.mark.slow
+def test_the_supervisor_wakes_the_director_holding_the_run(tmp_path, receiver):
+    from test_async import Setup
+
+    s = Setup(tmp_path)
+    wake.register(s.home, s.cli.director, receiver.url, name="mine")
+    wake.store_key(s.home, "mine", KEY)
+    _verified(s.home, "mine")
+    wake.register(s.home, "someone-else", "https://other.example/x", name="theirs")
+    s.cli.run("dispatch", s.run, "describe", "--worker", "bot", "--wait")
+    assert len(receiver.got) == 1
+    body = json.loads(receiver.got[0]["body"])
+    assert body["run"] == s.run and body["step"] == "describe" and body["outcome"] == "passed" and body["director"] == s.cli.director
+    assert body["project"] == s.project.name and body["dispatch_id"].startswith("d_")
+    fired = [e for e in s.events() if e["type"] == "completion_hook_fired"]
+    assert [e["data"]["source"] for e in fired] == ["webhook:mine"]
+    log = json.dumps(s.events())
+    assert URL_SECRET not in log and KEY not in log and "127.0.0.1" not in log

@@ -1053,6 +1053,37 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 | `--reason <str>` | The owner's decision, recorded verbatim. |
 | `--json` | Machine-readable output. |
 
+## baton wake {#baton-wake}
+
+Webhooks that wake a Director when work finishes.
+
+Explained in the manual: [Setting up an AI assistant (the Director)](admin.directors#here-now).
+
+### baton wake key {#baton-wake-key}
+
+The owner gives a wake endpoint's key: kept on this computer, never shown, never an argument. Giving it approves the endpoint.
+
+Explained in the manual: [Setting up an AI assistant (the Director)](admin.directors#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `name <str>` | The wake endpoint's name, as `baton wake list` shows it. |
+| `--key-stdin` | Read the key from standard input (otherwise it is asked for, hidden). |
+| `--json` | Machine-readable output. |
+
+### baton wake register {#baton-wake-register}
+
+Register the calling Director's wake endpoint (one per Director). Until the owner gives its key, the answer is needs_owner.
+
+Explained in the manual: [Setting up an AI assistant (the Director)](admin.directors#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `--url <str>` | The endpoint Baton POSTs to: https, or http to this computer's loopback address. |
+| `--auth <str>` | bearer, or standard-webhooks (signed). |
+| `--name <str>` | The endpoint's name (default: from your Director identity). |
+| `--json` | Machine-readable output. |
+
 ## baton workers {#baton-workers}
 
 This machine's workers: what is found, declared and generated.
