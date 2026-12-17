@@ -881,10 +881,11 @@ def waive(
     step: Annotated[str, typer.Argument(help="Step path.")],
     gate: Annotated[str, typer.Argument(help="Gate index, gate type (when the step has one), independence or protected.")],
     reason: Annotated[str, typer.Option("--reason", help="The owner's decision, recorded verbatim.")],
+    occurrence: Annotated[Optional[int], typer.Option("--occurrence", help="A program verdict: the sequence of the held verdict the owner is making an exception to.")] = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Waive one gate occurrence (owner decision): the failed one the step holds, else the next."""
-    out = _call(as_json, lambda: _api().waive(run, step, gate, reason))
+    out = _call(as_json, lambda: _api().waive(run, step, gate, reason, occurrence))
     _done(out, as_json, _outcome_text({**out, "run_id": run}))
 
 

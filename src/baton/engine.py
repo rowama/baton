@@ -1529,12 +1529,13 @@ def _verdict_gate(ctx: RunContext, step: Step, step_path: str, n: int, i: int, b
     return Outcome(step_path, n, "escalated", reasons)
 
 
-def _open_resolution(ctx: RunContext, step: Step, step_path: str, n: int, i: int, rec: Any) -> Outcome:
+def _open_resolution(ctx: RunContext, step: Step, step_path: str, n: int, i: int, rec: Any,
+                     items: list[dict[str, Any]] | None = None) -> Outcome:
     """Hold the inspector in verification while its open items are settled (§9.1): the owner answers each in one
     structured decision, or a reviewer does in the gate's ``~settle`` step. The request names the held verdict."""
     gate = step.gates[i]
     assert isinstance(gate, ProgramVerdictGate)
-    items = rec.data.get("unresolved") or []
+    items = rec.data.get("unresolved") or [] if items is None else items
     if gate.resolve_with == "owner":
         n_items = len(items)
         prompt = (f"The check found no problem, but {n_items} item{'s' if n_items != 1 else ''} need{'s' if n_items == 1 else ''} your "
@@ -1548,7 +1549,7 @@ def _open_resolution(ctx: RunContext, step: Step, step_path: str, n: int, i: int
         ctx.log.append("step_stale", step_path=spath, data={"cause": "new_attempt", "review_of": step_path})
     elif st not in ("blocked_on_deps", "stale", "escalated"):
         raise EngineError("engine.review_busy", f"{spath} is {st}; it cannot settle the open items of {step_path} attempt {n}")
-    ctx.log.append("step_ready", step_path=spath, data={"review_of": step_path, "attempt": n, "gate": i, "verdict_seq": rec.seq})
+    ctx.log.append("step_ready", step_path=spath, data={"review_of": step_path, "attempt": n, "gate": i, "verdict_seq": rec.seq, "items": items})
     return Outcome(step_path, n, "needs_review", [f"{spath} is ready: dispatch a reviewer to settle the open items "
                                                   f"(see `baton eligible {ctx.run_id} {spath}`)"], [spath])
 
@@ -1565,7 +1566,12 @@ def _apply_resolutions(
                     data={"gate": i, "verdict_seq": verdict_seq, "by": by, "resolutions": resolutions, **source})
     base = {"gate": i, "type": "program_verdict", "advisory": False, "verdict_seq": verdict_seq, "resolution_seq": ev.seq}
     if not defects:
-        log.append("gate_passed", step_path=step_path, attempt=n, data={**base, "verdict": "passed", "clearance": "complete"})
+        # The rest of a verdict the owner made an exception to: the gate passes under that exception.
+        waived = next((e for e in reversed(log.events()) if e.type == "gate_waived" and e.step_path == step_path
+                       and e.data.get("verdict_seq") == verdict_seq), None)
+        extra = ({"verdict": "failed", "waived": True, "decision_id": waived.data["decision_id"], "covers": waived.data.get("covers") or []}
+                 if waived is not None else {"verdict": "passed", "clearance": "complete"})
+        log.append("gate_passed", step_path=step_path, attempt=n, data={**base, **extra})
         return _run_gates(ctx, step, step_path, n, i + 1)
     who = "the owner" if by == "owner" else "the reviewer"
     reasons = [f"The check found no problem, but {who} found {len(defects)} that the work must fix.",
@@ -1595,10 +1601,20 @@ def _settle_problems(ctx: RunContext, spath: str, output: Any) -> list[str]:
     req = _settle_request(ctx, spath)
     if req is None:
         return [f"{spath} was not readied to settle a verdict"]
-    rec = next((e for e in ctx.log.events() if e.seq == req[3]), None)
     if not isinstance(output, dict) or output.get("verdict") != req[3]:
         return [f"verdict must be {req[3]}, the held verdict this review settles"]
-    return verdicts.check_resolutions((rec.data.get("unresolved") if rec else []) or [], output.get("resolutions"))[1]
+    return verdicts.check_resolutions(_settle_items(ctx, spath), output.get("resolutions"))[1]
+
+
+def _settle_items(ctx: RunContext, spath: str) -> list[dict[str, Any]]:
+    """The items a ``~settle`` step was readied to settle."""
+    ev = next((e for e in reversed(ctx.log.events()) if e.type == "step_ready" and e.step_path == spath and "verdict_seq" in e.data), None)
+    if ev is None:
+        return []
+    if "items" in ev.data:
+        return ev.data["items"] or []
+    rec = next((e for e in ctx.log.events() if e.seq == ev.data["verdict_seq"]), None)
+    return (rec.data.get("unresolved") if rec else []) or []
 
 
 def _open_review(ctx: RunContext, step: Step, step_path: str, n: int, i: int) -> Outcome:
@@ -2725,7 +2741,8 @@ def disposition(
     return Outcome(step_path, ev.attempt or 0, "recorded", [f"{f['id']} {value}"])
 
 
-def waive(ctx: RunContext, step_path: str, gate: str, reason: str, *, actor: str = "human", recorded_by: str | None = None) -> Outcome:
+def waive(ctx: RunContext, step_path: str, gate: str, reason: str, *, actor: str = "human", recorded_by: str | None = None,
+          occurrence: int | None = None) -> Outcome:
     """Waive one occurrence of a gate on one step (§9.3); the reason is the owner's decision, verbatim.
 
     Covers the failed occurrence the step still holds (an escalated step whose
@@ -2741,6 +2758,10 @@ def waive(ctx: RunContext, step_path: str, gate: str, reason: str, *, actor: str
         raise EngineError("engine.unknown_step", f"{step_path} is not a step of {ctx.recipe.recipe.ref}")
     step = loc.node
     g = reviews.resolve_gate(step, gate)
+    if isinstance(g, int) and isinstance(step.gates[g], ProgramVerdictGate):
+        return _waive_verdict(ctx, step, step_path, g, reason, occurrence, actor=actor, recorded_by=recorded_by)
+    if occurrence is not None:
+        raise EngineError("waive.bad_occurrence", "--occurrence names a held check's verdict; this gate has none")
     log = ctx.log
     rs = log.state()
     st = rs.step(step_path)
@@ -2792,6 +2813,47 @@ def waive(ctx: RunContext, step_path: str, gate: str, reason: str, *, actor: str
         return Outcome(step_path, st.attempt, "waived", [reason], ready, _completed(ctx))
     log.append("gate_waived", actor=actor, step_path=step_path, data={**base, "scope": "next"})
     return Outcome(step_path, st.attempt, "waiver_pending", [f"the next {g if isinstance(g, str) else f'evaluation of gate {g}'} of {step_path} is waived"])
+
+
+def _waive_verdict(ctx: RunContext, step: Step, step_path: str, g: int, reason: str, occurrence: int | None, *, actor: str,
+                   recorded_by: str | None) -> Outcome:
+    """An owner's exception to one held program verdict (§9.3; Decisions 0036, 0232 Q6).
+
+    Only the failed verdict the step holds, named by its sequence so a late answer cannot cover a newer failure; never
+    in advance, never a missing report. It covers the defects known on that result (the program's and any a resolver
+    confirmed) and nothing found later. Items still open get their own conclusions before the step goes on.
+    """
+    if occurrence is None:
+        raise EngineError("waive.occurrence_required", f"name the held check: --occurrence <the verdict's seq> (see `baton status {ctx.run_id}`)")
+    log = ctx.log
+    st = log.state().step(step_path)
+    esc = ctx.record().last("step_escalated", step_path, st.attempt) if st.state == "escalated" else None
+    held = esc.data if esc is not None else {}
+    if held.get("reason") != "verdict_failed" or held.get("gate") != g:
+        why = "has no usable verdict to make an exception to" if held.get("reason") == "verdict_missing" else "holds no failed verdict at this gate"
+        raise EngineError("waive.not_held", f"{step_path} {why}; an exception covers one held result, never one in advance")
+    if held.get("verdict_seq") != occurrence:
+        raise EngineError("waive.stale", f"{step_path} now holds verdict {held.get('verdict_seq')}, not {occurrence}: show the owner the current result")
+    rec = next(e for e in log.events() if e.seq == occurrence)
+    settled = {r["id"] for e in log.events() if e.type == "verdict_resolved" and e.data.get("verdict_seq") == occurrence
+               for r in e.data.get("resolutions") or []}
+    remaining = [u for u in rec.data.get("unresolved") or [] if u["id"] not in settled]
+    n = st.attempt
+    decision_id = f"d{log.state().last_seq + 1}"
+    log.append("human_decision", actor=actor, step_path=step_path,
+               data={"ref": step_path, "kind": "waiver", "gate": g, "decision": "waive", "note": reason, "decision_id": decision_id,
+                     "verdict_seq": occurrence, **({"recorded_by": recorded_by} if recorded_by else {})})
+    covers = list(held.get("defects") or [])
+    evidence = {"verdict_seq": occurrence, **({"resolution_seq": held["resolution_seq"]} if held.get("resolution_seq") else {})}
+    log.append("gate_waived", actor=actor, step_path=step_path,
+               data={"gate": g, "reason": reason, "decision_id": decision_id, "scope": "held", "attempt": n, "covers": covers, **evidence})
+    log.append("verification_started", step_path=step_path, attempt=n, data={"after_waiver": decision_id})
+    if remaining:
+        return _open_resolution(ctx, step, step_path, n, g, rec, items=remaining)
+    log.append("gate_passed", step_path=step_path, attempt=n,
+               data={"gate": g, "type": "program_verdict", "advisory": False, "verdict": "failed", "waived": True, "decision_id": decision_id,
+                     "covers": covers, **evidence})
+    return _run_gates(ctx, step, step_path, n, g + 1)
 
 
 def _decide_iteration_limit(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any]) -> Outcome:
@@ -6579,11 +6641,12 @@ class Api:
                 out = self.decide(rid, ref, choice, words, path=values.get("path"))
         return {**out, "request_id": request_id, "via": via}
 
-    def waive(self, run_id: str, step_path: str, gate: str, reason: str) -> dict[str, Any]:
-        """Waive one gate occurrence (§9.3). The reason is the owner's decision; the director skill requires it."""
+    def waive(self, run_id: str, step_path: str, gate: str, reason: str, occurrence: int | None = None) -> dict[str, Any]:
+        """Waive one gate occurrence (§9.3). The reason is the owner's decision; the director skill requires it.
+        ``occurrence``: for a program verdict, the held verdict's sequence."""
 
         def body(ctx: RunContext) -> dict[str, Any]:
-            outcome = waive(ctx, step_path, gate, reason, actor="human", recorded_by=self.director.actor)
+            outcome = waive(ctx, step_path, gate, reason, actor="human", recorded_by=self.director.actor, occurrence=occurrence)
             return {"run_id": ctx.run_id, **_outcome_dict(outcome)}
 
         return self._mutate(run_id, body)

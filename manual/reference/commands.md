@@ -1051,6 +1051,7 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 | `step <str>` | Step path. |
 | `gate <str>` | Gate index, gate type (when the step has one), independence or protected. |
 | `--reason <str>` | The owner's decision, recorded verbatim. |
+| `--occurrence <int>` | A program verdict: the sequence of the held verdict the owner is making an exception to. |
 | `--json` | Machine-readable output. |
 
 ## baton wake {#baton-wake}

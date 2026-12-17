@@ -71,7 +71,7 @@ Some processes come with a program that checks work against what you approved, s
 - **The check ran but its report is unusable.** It's missing, or it contradicts itself, for example passing the work while listing a problem. That still says nothing about the work. Baton holds the work until a check gives a usable report.
 - **The check found a problem in the work.** For example: "The check ran and found six rounds where the approved design allows three. The package needs correction." The work stays held, and nothing that depends on it runs. Work that doesn't depend on the check carries on. To fix it, you send the work back to whoever wrote it. Your assistant asks you why, and the writer gets the check's full report with every problem it found. When the corrected work comes back, ask for the check to run again. Baton never treats an earlier pass as covering the new version.
 
-A check that found a problem can't be waved through unless the process allows it. See [Answer questions and decide](user.answer-questions-and-decide#here-now).
+A check that found a problem can't be waved through unless the process allows it. Where it does, you can make an exception: tell your assistant to let the work go ahead as it is, and why. Your reason is recorded word for word. The exception covers only that one result and the problems it lists. If the work changes and the check finds a problem again, you're asked again. You can't make an exception before the check has run, or when its report is missing or unusable, because then nothing is known about the work. Items the check left for a decision still need your answer (see [items a check couldn't decide](user.answer-questions-and-decide#check-items)).
 
 ## Still stuck {#still-stuck}
 

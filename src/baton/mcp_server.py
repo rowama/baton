@@ -326,9 +326,10 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         return t.call(lambda api: api.answer(request, ans, note, via=via))
 
     @tool
-    def waive(run: str, step: str, gate: str, reason: str) -> dict[str, Any]:
-        """Waive one gate occurrence; reason is the owner's decision, verbatim (only with the owner's approval)."""
-        return t.call(lambda api: api.waive(run, step, gate, reason))
+    def waive(run: str, step: str, gate: str, reason: str, occurrence: int | None = None) -> dict[str, Any]:
+        """Waive one gate occurrence; reason is the owner's decision, verbatim (only with the owner's approval).
+        For a program verdict, occurrence is the held verdict's sequence (verdict_seq)."""
+        return t.call(lambda api: api.waive(run, step, gate, reason, occurrence))
 
     @tool
     def disposition(run: str, step: str, finding: str, value: str, evidence: str | None = None) -> dict[str, Any]:

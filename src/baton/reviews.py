@@ -426,6 +426,11 @@ def resolve_gate(step: Step, spec: str) -> int | str:
             why = "declares no" if not hits else "declares several"
             raise EngineError("waive.unknown_gate", f"{step.id} {why} {s} gate; name it by index (0-{len(step.gates) - 1})")
         i = hits[0]
+    g = step.gates[i]
+    if isinstance(g, ProgramVerdictGate):
+        if not g.waivable:  # an exception is the recipe's to allow (Decision 0232, Q6)
+            raise EngineError("waive.not_waivable", f"gate {i} of {step.id} is a program verdict the recipe allows no exception to: the work must be corrected")
+        return i
     if step.gates[i].type not in WAIVABLE_TYPES:
         raise EngineError("waive.not_waivable", f"gate {i} of {step.id} is a {step.gates[i].type} gate; waivers cover {', '.join(WAIVABLE_TYPES)}, independence and protected gates")
     return i

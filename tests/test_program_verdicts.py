@@ -425,3 +425,21 @@ def test_a_reviewer_resolver_gets_a_settle_step(make_recipe):
     assert groups.locate(loaded, "inspect~review") is None  # no review gate
     schema = runtime_schema("baton:resolutions")
     assert schema["required"] == ["verdict", "resolutions"] and schema["properties"]["resolutions"]["minItems"] == 1
+
+
+# -- slice 6: exceptions ------------------------------------------------------------
+
+
+@pytest.mark.parametrize("waivable", [False, True])
+def test_only_a_waivable_verdict_gate_admits_an_exception(make_recipe, waivable):
+    from baton import groups, reviews
+    from baton.packet import EngineError
+
+    loaded = load_recipe(make_recipe(_gate(waivable=waivable), source=VERDICT_DEMO))
+    step = groups.locate(loaded, "inspect").node
+    if waivable:
+        assert reviews.resolve_gate(step, "program_verdict") == 0
+    else:
+        with pytest.raises(EngineError) as e:
+            reviews.resolve_gate(step, "0")
+        assert e.value.code == "waive.not_waivable"

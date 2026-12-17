@@ -30,17 +30,20 @@ report = {"passed": True, "mismatches": [{"id": "round-limit", "description": "E
 
 
 class Run:
-    def __init__(self, tmp_path: Path, *, script: str | None = None, reviewer: bool = False):
+    def __init__(self, tmp_path: Path, *, script: str | None = None, reviewer: bool = False, waivable: bool = False):
         src = tmp_path / "src" / "verdict-demo"
         shutil.copytree(VERDICT_DEMO, src)
-        if reviewer:  # a reviewer settles open items instead of the owner
+        if reviewer or waivable:
             import yaml
 
-            (src / "prompts" / "settle.md").write_text("Settle each open item.", encoding="utf-8")
             data = yaml.safe_load((src / "recipe.yaml").read_text(encoding="utf-8"))
             gate = next(s for s in data["steps"] if s["id"] == "inspect")["gates"][0]
-            gate.update(resolve_with="reviewer", reviewer_requires={"capabilities": ["structured_output"], "tier": "standard"},
-                        rubric="prompts/settle.md")
+            if reviewer:  # a reviewer settles open items instead of the owner
+                (src / "prompts" / "settle.md").write_text("Settle each open item.", encoding="utf-8")
+                gate.update(resolve_with="reviewer", reviewer_requires={"capabilities": ["structured_output"], "tier": "standard"},
+                            rubric="prompts/settle.md")
+            if waivable:  # the recipe allows the owner an exception
+                gate["waivable"] = True
             (src / "recipe.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
         if script is not None:
             (src / "programs" / "inspect_package" / "inspect.py").write_text(script, encoding="utf-8")
@@ -319,3 +322,57 @@ def test_the_owner_can_settle_open_items_through_the_request(tmp_path):
     f.write_text(json.dumps({"choice": "resolve", "values": {"wording": {"outcome": "satisfied", "evidence": "As approved"}}}), encoding="utf-8")
     out = r.cli("answer", req["id"], "--file", str(f), "--note", "The wording is fine, yes.", expect=None).payload
     assert out["outcome"] == "passed" and r.last("verdict_resolved")["data"]["by"] == "owner"
+
+
+# -- slice 6: exceptions -----------------------------------------------------------
+
+
+@pytest.mark.slow
+def test_an_exception_covers_only_the_held_result_it_names(tmp_path):
+    r = Run(tmp_path, waivable=True)
+    r.up_to_inspect({"rounds": 6})
+    # Never in advance: nothing is held before the inspector runs.
+    early = r.cli("waive", r.run, "inspect", "0", "--reason", "ship it", "--occurrence", "1", expect=None).payload
+    assert early["error"] == "waive.not_held"
+    assert r.inspect().payload["outcome"] == "escalated"
+    seq = r.last("verdict_recorded")["seq"]
+    for extra, code in [([], "waive.occurrence_required"), (["--occurrence", str(seq - 1)], "waive.stale")]:
+        out = r.cli("waive", r.run, "inspect", "0", "--reason", "ship it", *extra, expect=None).payload
+        assert out["error"] == code
+    assert not r.has("gate_waived", "inspect")
+
+    out = r.cli("waive", r.run, "inspect", "0", "--reason", "Six rounds is fine for this one.", "--occurrence", str(seq), expect=None).payload
+    assert out["outcome"] == "passed"
+    w = r.last("gate_waived")["data"]
+    assert w["verdict_seq"] == seq and w["covers"] == ["round-limit"] and w["reason"] == "Six rounds is fine for this one."
+    passed = [e for e in r.events() if e["type"] == "gate_passed" and e["step_path"] == "inspect" and e["data"].get("gate") == 0][-1]["data"]
+    assert passed["waived"] and passed["verdict"] == "failed"  # the verdict stays failed; the exception is beside it
+    assert r.last("verdict_recorded")["data"]["verdict"] == "failed"
+    assert _fold(r)["release"] == "ready"
+
+
+@pytest.mark.slow
+def test_a_missing_report_admits_no_exception(tmp_path):
+    r = Run(tmp_path, script=SILENT, waivable=True)
+    r.up_to_inspect({"rounds": 3})
+    r.inspect()
+    out = r.cli("waive", r.run, "inspect", "0", "--reason", "ship it", "--occurrence", str(r.last("verdict_recorded")["seq"]), expect=None).payload
+    assert out["error"] == "waive.not_held"
+
+
+@pytest.mark.slow
+def test_an_exception_leaves_open_items_to_be_settled(tmp_path):
+    r = Run(tmp_path, waivable=True)
+    r.up_to_inspect({"rounds": 6, "open": ["wording"]})
+    r.inspect()
+    seq = r.last("verdict_recorded")["seq"]
+    out = r.cli("waive", r.run, "inspect", "0", "--reason", "Rounds are fine.", "--occurrence", str(seq), expect=None).payload
+    assert out["outcome"] == "needs_human"
+    (pending,) = [p for p in r.cli("status", r.run, expect=None).payload["pending_decisions"] if p["ref"] == "inspect"]
+    assert pending["kind"] == "verdict_items" and [x["id"] for x in pending["items"]] == ["wording"]
+    body = {"verdict": seq, "items": [{"id": "wording", "outcome": "satisfied", "evidence": "As approved"}]}
+    out = r.cli("decide", r.run, "inspect", "resolve", "--answers", _answers_file(tmp_path, body), "--note", "Fine.", expect=None).payload
+    assert out["outcome"] == "passed"
+    passed = [e for e in r.events() if e["type"] == "gate_passed" and e["step_path"] == "inspect" and e["data"].get("gate") == 0][-1]["data"]
+    assert passed["waived"] and passed["covers"] == ["round-limit"]
+    assert _fold(r)["release"] == "ready"

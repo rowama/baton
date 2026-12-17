@@ -1062,6 +1062,8 @@ def held_inspections(ctx: RunContext, record: RunRecord, step_path: str, since: 
         d = ev.data
         if d.get("report") != "valid" or d.get("clearance") == "complete":
             continue
+        if any(e.type == "gate_waived" and e.data.get("verdict_seq") == ev.seq for e in record.events):
+            continue  # the owner made an exception to this result (§9.3): nothing in it is for the writer to fix
         defects, unresolved = list(d.get("defects") or []), list(d.get("unresolved") or [])
         settled = [r for e in record.events if e.type == "verdict_resolved" and e.data.get("verdict_seq") == ev.seq
                    for r in [{**x, "by": e.data.get("by")} for x in e.data.get("resolutions") or []]]
@@ -1119,7 +1121,8 @@ def _open_items(record: RunRecord, settle_path: str) -> _Resolved:
         raise EngineError("packet.no_review_request", f"{settle_path} was not readied to settle a verdict's open items")
     seq = int(ready.data["verdict_seq"])
     rec = next((ev for ev in record.events if ev.seq == seq), None)
-    value = {"verdict": seq, "subject": (rec.data.get("subject") if rec else None), "open_items": (rec.data.get("unresolved") if rec else []) or []}
+    items = ready.data["items"] if "items" in ready.data else (rec.data.get("unresolved") if rec else [])
+    value = {"verdict": seq, "subject": (rec.data.get("subject") if rec else None), "open_items": items or []}
     return _Resolved("open_items", f"verdict.{ready.data['review_of']}.open_items", "json", "open_items.json", _json_bytes(value), "application/json", value)
 
 
