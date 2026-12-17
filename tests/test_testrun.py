@@ -204,3 +204,97 @@ def test_the_run_venv_reads_the_pth_files_of_the_environment_it_borrows(tmp_path
 
     done = subprocess.run([str(python), "-c", "import nested_mod"], capture_output=True, text=True)
     assert done.returncode == 0, done.stderr
+
+
+# --- at most one full run at a time (Decision 0237) ---------------------------------------------------------------
+
+
+def _going(root, sha):
+    """A record of a run that is still going: its pid is this test's own process."""
+    rec = {"sha": sha, "tree": "t", "state": "running", "started": "2026-12-17T00:00:00+00:00", "pid": os.getpid(),
+           "failed": [], "passed": None}
+    testrun.write_record(root, rec)
+    return rec
+
+
+@pytest.fixture
+def launches(monkeypatch):
+    """Record the processes ``start`` would launch, and launch none."""
+    import baton.supervisor
+
+    calls = []
+
+    class Proc:
+        pid = os.getpid()
+
+    def fake(argv, **kw):
+        calls.append(argv)
+        return Proc()
+
+    monkeypatch.setattr(baton.supervisor, "_detached", fake)
+    return calls
+
+
+def _second_commit(root):
+    (root / "tests" / "test_fx.py").write_text("def test_ok():\n    assert 1\n", encoding="utf-8")
+    git(root, "commit", "-qam", "next")
+    return git(root, "rev-parse", "HEAD").strip()
+
+
+@pytest.mark.not_slow("measured under 1 s")
+def test_start_refuses_while_another_commits_run_is_going(tmp_path, launches):
+    root, first = fixture_repo(tmp_path)
+    second = _second_commit(root)
+    _going(root, first)
+    with pytest.raises(testrun.RunGoing) as e:
+        testrun.start(root, second, workers=1, use_venv=False)
+    assert first[:12] in str(e.value) and e.value.rec["sha"] == first
+    assert launches == [] and testrun.read_record(root, second) is None
+    assert [r["sha"] for r in testrun.running(root)] == [first]
+
+
+@pytest.mark.not_slow("measured under 1 s")
+def test_a_commits_own_run_is_returned_not_doubled_even_when_forced(tmp_path, launches):
+    root, sha = fixture_repo(tmp_path)
+    rec = _going(root, sha)
+    assert testrun.start(root, sha, workers=1, use_venv=False) == rec
+    with pytest.raises(testrun.RunGoing):
+        testrun.start(root, sha, workers=1, use_venv=False, force=True)
+    assert launches == []
+
+
+@pytest.mark.not_slow("measured under 1 s")
+def test_a_lost_or_finished_run_does_not_block_a_new_one(tmp_path, launches):
+    root, first = fixture_repo(tmp_path)
+    second = _second_commit(root)
+    testrun.write_record(root, {**_going(root, first), "pid": 2**22 + 12345})  # lost: no such process
+    rec = testrun.start(root, second, workers=1, use_venv=False)
+    assert rec["state"] == "running" and len(launches) == 1
+    assert testrun.read_record(root, second)["pid"] == rec["pid"]
+    assert not (testrun.ledger_dir(root) / testrun.START_LOCK).exists()  # the lock is released
+
+
+@pytest.mark.not_slow("measured under 1 s")
+def test_a_start_in_progress_holds_others_off_until_its_lock_is_stale(tmp_path, launches):
+    root, sha = fixture_repo(tmp_path)
+    lock = testrun.ledger_dir(root) / testrun.START_LOCK
+    lock.write_text("1", encoding="utf-8")
+    with pytest.raises(testrun.RunGoing, match="being started"):
+        testrun.start(root, sha, workers=1, use_venv=False)
+    assert launches == []
+    old = lock.stat().st_mtime - testrun.STALE_LOCK_S - 10
+    os.utime(lock, (old, old))
+    assert testrun.start(root, sha, workers=1, use_venv=False)["state"] == "running"
+    assert len(launches) == 1 and not lock.exists()
+
+
+@pytest.mark.not_slow("measured under 1 s")
+def test_the_start_command_says_why_it_did_not_start_and_exits_3(tmp_path, launches, monkeypatch, capsys):
+    root, first = fixture_repo(tmp_path)
+    second = _second_commit(root)
+    _going(root, first)
+    monkeypatch.setattr(testrun, "repo_root", lambda: root)
+    assert testrun.main(["start", second]) == testrun.RUN_GOING == 3
+    out = capsys.readouterr().out
+    assert out.startswith("not started:") and first[:12] in out and "one full run at a time" in out
+    assert launches == []

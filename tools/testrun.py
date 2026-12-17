@@ -9,7 +9,8 @@
 ``start`` runs the full suite for one commit in a separate git worktree, detached, and records the result per SHA in
 a ledger under the git directory (never committed; shared by every worktree of the repository). ``status`` lists the
 ledger. ``require-green`` exits 0 only for a finished, green record of that exact commit; for ``HEAD`` the worktree
-must also be clean. It is the finish gate (AGENTS.md).
+must also be clean. It is the finish gate (AGENTS.md). At most one full run goes at a time: ``start`` refuses, and
+exits 3, while any run in the ledger is still going (Decision 0237).
 
 ``quick`` runs the tests a slice's changes can affect, minus the ``slow`` ones, in parallel. It never runs less
 than is safe:
@@ -26,6 +27,7 @@ only the full suite (background run, CI, finish gate) runs. Plain Python, no dep
 from __future__ import annotations
 
 import argparse
+import contextlib
 import datetime as dt
 import json
 import os
@@ -42,6 +44,7 @@ from pathlib import Path, PurePosixPath
 PYTEST = [sys.executable, "-m", "pytest", "-n", "auto", "--dist", "worksteal", "-q"]
 QUICK_MARK = ["-m", "not slow"]
 NOTHING_COLLECTED = 5  # pytest's exit code when testmon selects nothing
+RUN_GOING = 3  # `start` refused: a full run is already going
 
 
 @dataclass(frozen=True)
@@ -182,11 +185,68 @@ def default_workers() -> int:
     return max(1, (os.cpu_count() or 2) - 1)
 
 
+class RunGoing(Exception):
+    """A full run is already going (or another ``start`` holds the lock): at most one at a time (Decision 0237)."""
+
+    def __init__(self, rec: dict | None, why: str):
+        super().__init__(why)
+        self.rec = rec
+
+
+START_LOCK = "start.lock"
+STALE_LOCK_S = 120.0  # a lock older than this was left by a ``start`` that died between its check and its record
+
+
+def running(root: Path) -> list[dict]:
+    """The ledger's runs that are still going (their process is alive)."""
+    return [r for r in records(root) if state_of(r) == "running"]
+
+
+@contextlib.contextmanager
+def _start_lock(root: Path):
+    """Held from the check that no run is going until the new run's record is written, so two starts cannot race."""
+    f = ledger_dir(root) / START_LOCK
+    try:
+        fd = os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    except FileExistsError:
+        try:
+            age = time.time() - f.stat().st_mtime
+        except OSError:
+            age = 0.0
+        if age < STALE_LOCK_S:
+            raise RunGoing(None, "another full run is being started right now") from None
+        f.unlink(missing_ok=True)
+        fd = os.open(f, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+    try:
+        os.write(fd, str(os.getpid()).encode())
+        os.close(fd)
+        yield
+    finally:
+        f.unlink(missing_ok=True)
+
+
 def start(root: Path, sha: str, *, workers: int | None = None, use_venv: bool = True, force: bool = False) -> dict:
-    """Launch the full suite for ``sha`` in the background; returns its (running) record."""
-    existing = read_record(root, sha)
-    if existing and not force and state_of(existing) in ("running", "green"):
-        return existing
+    """Launch the full suite for ``sha`` in the background; returns its (running) record.
+
+    A green record, or this SHA's own run still going, is returned as it is (``force`` starts a green SHA again).
+    Raises ``RunGoing`` while any other run is going, or when ``force`` asks for a second run of a SHA that is going:
+    never more than one full run at a time (Decision 0237).
+    """
+    with _start_lock(root):
+        existing = read_record(root, sha)
+        going = running(root)
+        if existing and state_of(existing) == "running" and not force:
+            return existing
+        if going:
+            other = going[0]
+            raise RunGoing(other, f"a full run is already going for {other['sha'][:12]} (pid {other.get('pid')}, "
+                                  f"started {other.get('started')})")
+        if existing and not force and state_of(existing) == "green":
+            return existing
+        return _launch(root, sha, workers=workers, use_venv=use_venv)
+
+
+def _launch(root: Path, sha: str, *, workers: int | None, use_venv: bool) -> dict:
     from baton.supervisor import _detached
 
     n = workers or default_workers()
@@ -331,7 +391,7 @@ def main(argv: list[str] | None = None) -> int:
     st = sub.add_parser("start", help="run the full suite for a commit in the background")
     st.add_argument("sha", nargs="?", default="HEAD")
     st.add_argument("--workers", type=int)
-    st.add_argument("--force", action="store_true", help="start again even if a run is going or green")
+    st.add_argument("--force", action="store_true", help="start again even if this commit is green (never beside a run that is going)")
     sts = sub.add_parser("status", help="list recent full runs")
     sts.add_argument("--red", action="store_true", help="print only the SHAs of red runs (for git bisect skip)")
     rg = sub.add_parser("require-green", help="exit 0 only if the full suite is green on this exact commit")
@@ -350,7 +410,12 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd == "quick":
         return quick(root, dry_run=args.dry_run)
     if args.cmd == "start":
-        rec = start(root, resolve(root, args.sha), workers=args.workers, force=args.force)
+        try:
+            rec = start(root, resolve(root, args.sha), workers=args.workers, force=args.force)
+        except RunGoing as e:
+            print(f"not started: {e}. At most one full run at a time (design §17.1, Decision 0237). For a slice "
+                  "that is not the last, skip it; otherwise wait for it to end (tools/testrun.py status), then start.")
+            return RUN_GOING
         print(f"{rec['sha'][:12]}: full suite {state_of(rec)} (pid {rec.get('pid')}); results: python tools/testrun.py status")
         return 0
     if args.cmd == "status":

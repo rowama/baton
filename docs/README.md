@@ -376,3 +376,4 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0234 How a program verdict identifies its subject and resolves adverse evidence](decisions/0234-program-verdict-resolution.md) | accepted |
 | [0235 When a correction limit holds work, and how a fresh allowance or restart is scoped](decisions/0235-correction-limit-boundaries.md) | accepted |
 | [0236 How a recipe allows one safe restart, and which interruptions qualify](decisions/0236-safe-restart-declaration.md) | accepted |
+| [0237 At most one full-suite run at a time; only the last slice of a change must have one](decisions/0237-one-full-run-at-a-time.md) | accepted |
