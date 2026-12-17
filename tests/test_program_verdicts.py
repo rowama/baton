@@ -6,6 +6,8 @@ report schema; the plan, the published recipe schema and the explorer show what 
 Slice 2: the rules that keep execution, report validity and verdict apart. The same cases through real dispatch and
 intake are in ``test_program_verdict_runs.py``.
 
+Slice 5: a resolver's conclusions are checked as a whole, and a reviewer resolver gets a runtime-made ``~settle`` step.
+
 Slice 3: what depends on an inspector needs its clearance. The loader refuses a consumer that could run when the
 verdict does not apply, and a skipped inspector clears nothing. The hold itself is exercised end to end.
 """
@@ -376,3 +378,50 @@ def test_a_skipped_inspector_clears_nothing():
     assert gives_clearance(nodes["inspect"]) and not gives_clearance(nodes["design"])
     assert not view.deps_met(nodes["release"], None)  # depends on the skipped inspector
     assert view.deps_met(nodes["notes"], None)  # a skipped ordinary step still satisfies what depends on it
+
+
+# -- slice 5: settling open items ------------------------------------------------
+
+OPEN = [{"id": "wording", "description": "Wording?"}, {"id": "tone", "description": "Tone?"}]
+
+
+def _r(ident, outcome="satisfied", evidence="Matches the approved text"):
+    return {"id": ident, "outcome": outcome, "evidence": evidence}
+
+
+@pytest.mark.parametrize("given, says", [
+    ([], "give a conclusion for each open item"),
+    (None, "give a conclusion for each open item"),
+    ([_r("wording")], "no conclusion for tone"),
+    ([_r("wording"), _r("wording"), _r("tone")], "'wording' is answered more than once"),
+    ([_r("wording"), _r("tone"), _r("colour")], "'colour' is not one of the open items"),
+    ([_r("wording", "maybe"), _r("tone")], "wording: outcome must be satisfied or defect"),
+    ([_r("wording", evidence=" "), _r("tone")], "wording: give the evidence"),
+], ids=["empty", "none", "missing", "duplicate", "unrequested", "bad-outcome", "no-evidence"])
+def test_an_incomplete_or_mismatched_set_settles_nothing(given, says):
+    out, problems = verdicts.check_resolutions(OPEN, given)
+    assert out == [] and any(says in p for p in problems)
+
+
+def test_a_complete_set_keeps_every_conclusion():
+    out, problems = verdicts.check_resolutions(OPEN, [_r("tone", "defect", "Too casual"), _r("wording")])
+    assert problems == [] and [(r["id"], r["outcome"]) for r in out] == [("tone", "defect"), ("wording", "satisfied")]
+
+
+def test_a_reviewer_resolver_gets_a_settle_step(make_recipe):
+    from baton import groups, reviews
+    from baton.versions import runtime_schema
+
+    def edits(data: dict, d: Path) -> None:
+        (d / "prompts" / "settle.md").write_text("Settle each open item.", encoding="utf-8")
+        _gate(resolve_with="reviewer", reviewer_requires={"capabilities": ["structured_output"], "tier": "standard"},
+              rubric="prompts/settle.md")(data, d)
+
+    loaded = load_recipe(make_recipe(edits, source=VERDICT_DEMO))
+    loc = groups.locate(loaded, "inspect~settle")
+    assert loc is not None and reviews.is_settle(loc.node) and loc.node.output_schema == "baton:resolutions"
+    assert loc.node.prompt == "prompts/settle.md" and loc.node.requires.capabilities == ["structured_output"]
+    assert reviews.review_target(loc.node)[1] == 0
+    assert groups.locate(loaded, "inspect~review") is None  # no review gate
+    schema = runtime_schema("baton:resolutions")
+    assert schema["required"] == ["verdict", "resolutions"] and schema["properties"]["resolutions"]["minItems"] == 1

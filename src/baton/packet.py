@@ -1062,8 +1062,17 @@ def held_inspections(ctx: RunContext, record: RunRecord, step_path: str, since: 
         d = ev.data
         if d.get("report") != "valid" or d.get("clearance") == "complete":
             continue
-        entry: dict[str, Any] = {"step": path, "attempt": ev.attempt, "gate": gate, "verdict": d.get("verdict"), "clearance": d.get("clearance"),
-                                 "defects": d.get("defects") or [], "unresolved": d.get("unresolved") or [], "verdict_seq": ev.seq}
+        defects, unresolved = list(d.get("defects") or []), list(d.get("unresolved") or [])
+        settled = [r for e in record.events if e.type == "verdict_resolved" and e.data.get("verdict_seq") == ev.seq
+                   for r in [{**x, "by": e.data.get("by")} for x in e.data.get("resolutions") or []]]
+        if settled and not any(r["outcome"] == "defect" for r in settled) and not defects:
+            continue  # every open item settled as satisfied: this check cleared it
+        done = {r["id"] for r in settled}
+        defects += [{"id": r["id"], "description": r["evidence"], "confirmed_by": r["by"]} for r in settled if r["outcome"] == "defect"]
+        unresolved = [u for u in unresolved if u["id"] not in done]
+        entry: dict[str, Any] = {"step": path, "attempt": ev.attempt, "gate": gate, "verdict": "failed" if defects else d.get("verdict"),
+                                 "clearance": "blocked" if defects else d.get("clearance"), "defects": defects, "unresolved": unresolved,
+                                 "verdict_seq": ev.seq}
         if d.get("output_sha256"):
             rel = f"previous/checks/{path.replace('/', '-')}-gate{gate}-attempt{ev.attempt}.json"
             files[rel] = ctx.log.cas.read(d["output_sha256"])
@@ -1101,6 +1110,17 @@ def _reviewed_result(ctx: RunContext, record: RunRecord, review_path: str) -> li
         suffix = PurePosixPath(a.get("filename", "")).suffix
         out.append(_Resolved(f"reviewed_{aname}", f"review.{ppath}.attempt-{pn}.artifacts.{aname}", "file", f"reviewed_{aname}{suffix}", ctx.log.cas.read(a["sha256"]), a.get("media_type")))
     return out
+
+
+def _open_items(record: RunRecord, settle_path: str) -> _Resolved:
+    """What a reviewer settles (§9.1): the held verdict's sequence, which the answer echoes, and each open item."""
+    ready = next((ev for ev in reversed(record.events) if ev.type == "step_ready" and ev.step_path == settle_path and "verdict_seq" in ev.data), None)
+    if ready is None:
+        raise EngineError("packet.no_review_request", f"{settle_path} was not readied to settle a verdict's open items")
+    seq = int(ready.data["verdict_seq"])
+    rec = next((ev for ev in record.events if ev.seq == seq), None)
+    value = {"verdict": seq, "subject": (rec.data.get("subject") if rec else None), "open_items": (rec.data.get("unresolved") if rec else []) or []}
+    return _Resolved("open_items", f"verdict.{ready.data['review_of']}.open_items", "json", "open_items.json", _json_bytes(value), "application/json", value)
 
 
 def _prior_findings(ctx: RunContext, record: RunRecord, node: Step, loc: groups.Located) -> dict[str, Any] | None:
@@ -1271,6 +1291,8 @@ def build_packet(
     target = reviews.review_target(node)
     if target is not None:
         inputs += _reviewed_result(ctx, record, step_path)
+    if reviews.is_settle(node):
+        inputs.append(_open_items(record, step_path))
     reconcile = []
     if loaded.recipe.project_outputs:  # a standing record that moved on since this run bound it: merge into it (§7.1, §8.9)
         from .handoff import latest_inputs

@@ -168,7 +168,7 @@ RUN_TRANSITIONS: Mapping[str, Mapping[str | None, str]] = {
     "run_abandoned": {"active": "abandoned"},
 }
 
-_STEP_PATH = re.compile(r"^[a-z][a-z0-9_]*(?:/[A-Za-z0-9_-]+)*(?:~review(?:\.[0-9]+)?)?$")
+_STEP_PATH = re.compile(r"^[a-z][a-z0-9_]*(?:/[A-Za-z0-9_-]+)*(?:~(?:review|settle)(?:\.[0-9]+)?)?$")
 
 
 class IllegalTransition(ValueError):

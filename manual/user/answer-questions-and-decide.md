@@ -52,6 +52,18 @@ The wording changes with the situation. These are the choices, and what each doe
 | **Keep the change** | Files you approved earlier were changed outside the work (by hand, say): the change stays and becomes what you approved. Otherwise, put the files back as they were, and the work carries on. See [files you approved](#approved-files). |
 | **Replace the existing file** / **Keep the existing file** / **Save the new one alongside** | What to do when the work wants to write a file that already exists. |
 | **Leave it as it is** / **Use my edited version** | After you edited a file Baton delivered: keep your edit as it is, or let later work build on it. |
+| **Settle each item** | A check found no problem but left items it couldn't decide. For each one, you say whether it's fine or a problem the work must fix, and why. See [items a check couldn't decide](#check-items). |
+
+## Items a check couldn't decide {#check-items}
+
+A program that checks work can leave named items it can't settle by itself, such as "Does the explanation match the approved wording?" Nothing that depends on the check runs until every item has an answer. Depending on the process, either you settle them or a separate reviewer does.
+
+When it's you, your assistant shows each item and asks two things: is it fine, or a problem the work must fix, and why. Baton records your answers only when every item has one. A missing, repeated or unknown item is refused and nothing changes. An answer is for one check of one version of the work. If the work has changed since you were asked, your assistant asks again about the new version.
+
+- **Every item is fine.** The check counts as passed and the work carries on.
+- **You call an item a problem.** It's treated like a problem the check found itself. The work stays held, and the writer gets your reason when you send it back (see [a check stopped the work](user.when-something-is-wrong#check-stopped-work)).
+
+If the check also found a problem, that's fixed first. The open items are then asked again about the corrected version.
 
 ## Files you approved stay as you approved them {#approved-files}
 

@@ -60,6 +60,7 @@ TITLES: dict[str, str] = {
     "drift": "A delivered file was changed afterwards",
     "person_step": "Your part of the work",
     "open_questions": "Choices to confirm",
+    "verdict_items": "A check left items for you to decide",
 }
 
 #: The message of an ``open_questions`` request (Decision 0184).
@@ -89,7 +90,7 @@ def kind_of(ctx: Any, p: dict[str, Any]) -> str:
 def _opened_seq(ctx: Any, p: dict[str, Any]) -> int | None:
     """The sequence number of the event that opened or last changed the act, where one event does."""
     k, ref = p.get("kind"), p.get("ref")
-    if k == "gate":
+    if k in ("gate", "verdict_items"):
         ev = ctx.record().last("human_gate_opened", ref, p.get("attempt"))
     elif k == "escalation":
         ev = ctx.record().last("step_escalated", ref)
@@ -300,6 +301,16 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
                       "items": {"type": "string", "oneOf": [{"const": q.get("id"), "title": q.get("label") or q.get("id")} for q in parts]
                                 if ids else {"enum": []}}}}},
                 "prefill": {"items": []}, "renderable": True}
+    if kind == "verdict_items" and decision == "resolve":
+        # One conclusion per open item (§9.1): satisfied, or a problem the work must fix, each with its evidence.
+        props = {x["id"]: {"type": "object", "title": x["id"], "description": x.get("description", ""), "required": ["outcome", "evidence"],
+                           "additionalProperties": False,
+                           "properties": {"outcome": {"title": "Is it satisfied?", "oneOf": [
+                               {"const": "satisfied", "title": "Yes, it's fine"}, {"const": "defect", "title": "No, the work must fix it"}]},
+                               "evidence": {"type": "string", "minLength": 1, "title": "Why"}}}
+                 for x in p.get("items") or []}
+        return {"schema": {"type": "object", "required": sorted(props), "additionalProperties": False, "properties": props},
+                "prefill": {}, "renderable": True}
     if kind == "publish_conflict" and decision == "alternate":
         return {"schema": {"type": "object", "additionalProperties": False, "properties": {
             "path": {"type": "string", "minLength": 1, "title": "Where to save the new one",

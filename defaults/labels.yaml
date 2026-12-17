@@ -43,6 +43,8 @@ iteration_limit:           # a repeated piece of work that hasn't converged
   abandon: { label: "Stop working on this piece", effect: "This piece stops here; the work as a whole can't finish until the plan changes." }
 baseline:                  # bringing an existing project under the process
   establish: { label: "That's an accurate picture", effect: "The summary of your existing work is accepted as the starting point." }
+verdict_items:             # a check left items it could not decide
+  resolve: { label: "Settle each item", effect: "Each item you call satisfied stops holding the work; any you call a problem sends the work back for correction." }
 skip_notice:               # something was skipped outside the process
   acknowledge: { label: "Noted", effect: "Records that you know about it; nothing else changes." }
 publish_conflict:          # a file the work wants to write already exists

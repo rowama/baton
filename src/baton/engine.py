@@ -948,6 +948,8 @@ def submit(
             why = "there is no runtime record that the program ran for this attempt, so its report is not trusted"
             if why not in sub.problems:
                 sub.problems.append(why)
+    if sub.status == "completed" and not sub.problems and reviews.is_settle(step):
+        sub.problems += _settle_problems(ctx, step_path, sub.output)  # the whole set, or the hold stays (§9.1)
     if sub.status == "completed" and not sub.problems:
         loc = groups.locate(ctx.recipe, step_path)
         assert loc is not None
@@ -1424,7 +1426,7 @@ def _run_gates(ctx: RunContext, step: Step, step_path: str, n: int, start: int) 
         elif isinstance(gate, ReviewGate):
             return _open_review(ctx, step, step_path, n, i)
         elif isinstance(gate, ProgramVerdictGate):
-            out = _verdict_gate(ctx, step_path, n, i, base)
+            out = _verdict_gate(ctx, step, step_path, n, i, base)
             if out is None:
                 continue
             return out
@@ -1492,7 +1494,7 @@ def verdict_reasons(rec: dict[str, Any]) -> list[str]:
             *(f"open item {u['id']}: {u['description']}" for u in rec.get("unresolved") or [])]
 
 
-def _verdict_gate(ctx: RunContext, step_path: str, n: int, i: int, base: dict[str, Any]) -> Outcome | None:
+def _verdict_gate(ctx: RunContext, step: Step, step_path: str, n: int, i: int, base: dict[str, Any]) -> Outcome | None:
     """A ``program_verdict`` gate (§9.1; Decisions 0229, 0232, 0234); ``None`` to go on with later gates.
 
     It reads this attempt's own ``verdict_recorded`` for the gate, never an earlier attempt's: a replacement version
@@ -1514,6 +1516,8 @@ def _verdict_gate(ctx: RunContext, step_path: str, n: int, i: int, base: dict[st
     if d["clearance"] == "complete":
         log.append("gate_passed", step_path=step_path, attempt=n, data=data)
         return None
+    if d["verdict"] == "passed":  # the examined items passed; the open ones go to the designated resolver (Decision 0232, Q5)
+        return _open_resolution(ctx, step, step_path, n, i, rec)
     reasons = verdict_reasons(d)
     log.append("gate_failed", step_path=step_path, attempt=n, data={**data, "reasons": reasons})
     loc = groups.locate(ctx.recipe, step_path)
@@ -1523,6 +1527,78 @@ def _verdict_gate(ctx: RunContext, step_path: str, n: int, i: int, base: dict[st
             "verdict_seq": rec.seq, "defects": [x["id"] for x in d.get("defects") or []], "unresolved": [x["id"] for x in d.get("unresolved") or []]}
     log.append("step_escalated", step_path=step_path, attempt=n, data=held)
     return Outcome(step_path, n, "escalated", reasons)
+
+
+def _open_resolution(ctx: RunContext, step: Step, step_path: str, n: int, i: int, rec: Any) -> Outcome:
+    """Hold the inspector in verification while its open items are settled (§9.1): the owner answers each in one
+    structured decision, or a reviewer does in the gate's ``~settle`` step. The request names the held verdict."""
+    gate = step.gates[i]
+    assert isinstance(gate, ProgramVerdictGate)
+    items = rec.data.get("unresolved") or []
+    if gate.resolve_with == "owner":
+        n_items = len(items)
+        prompt = (f"The check found no problem, but {n_items} item{'s' if n_items != 1 else ''} need{'s' if n_items == 1 else ''} your "
+                  "decision: for each, is it satisfied, or is it a problem the work must fix?")
+        ctx.log.append("human_gate_opened", step_path=step_path, attempt=n,
+                       data={"gate": i, "type": "program_verdict", "prompt": prompt, "verdict_seq": rec.seq, "items": items, "ref": step_path})
+        return Outcome(step_path, n, "needs_human", [prompt, *(f"open item {x['id']}: {x['description']}" for x in items)])
+    spath = reviews.settle_path(step_path, step, i)
+    st = ctx.log.state().step(spath).state
+    if st in ("passed", "imported"):
+        ctx.log.append("step_stale", step_path=spath, data={"cause": "new_attempt", "review_of": step_path})
+    elif st not in ("blocked_on_deps", "stale", "escalated"):
+        raise EngineError("engine.review_busy", f"{spath} is {st}; it cannot settle the open items of {step_path} attempt {n}")
+    ctx.log.append("step_ready", step_path=spath, data={"review_of": step_path, "attempt": n, "gate": i, "verdict_seq": rec.seq})
+    return Outcome(step_path, n, "needs_review", [f"{spath} is ready: dispatch a reviewer to settle the open items "
+                                                  f"(see `baton eligible {ctx.run_id} {spath}`)"], [spath])
+
+
+def _apply_resolutions(
+    ctx: RunContext, step: Step, step_path: str, n: int, i: int, verdict_seq: int, resolutions: list[dict[str, Any]], *, by: str,
+    actor: str = "runtime", source: dict[str, Any],
+) -> Outcome:
+    """Record each conclusion on the held verdict (``verdict_resolved``), then decide the gate: every item satisfied
+    clears it; a confirmed defect blocks it as a defect the program found would (Decision 0234, item 2)."""
+    log = ctx.log
+    defects = [r for r in resolutions if r["outcome"] == "defect"]
+    ev = log.append("verdict_resolved", actor=actor, step_path=step_path, attempt=n,
+                    data={"gate": i, "verdict_seq": verdict_seq, "by": by, "resolutions": resolutions, **source})
+    base = {"gate": i, "type": "program_verdict", "advisory": False, "verdict_seq": verdict_seq, "resolution_seq": ev.seq}
+    if not defects:
+        log.append("gate_passed", step_path=step_path, attempt=n, data={**base, "verdict": "passed", "clearance": "complete"})
+        return _run_gates(ctx, step, step_path, n, i + 1)
+    who = "the owner" if by == "owner" else "the reviewer"
+    reasons = [f"The check found no problem, but {who} found {len(defects)} that the work must fix.",
+               *(f"defect {r['id']} ({who}): {r['evidence']}" for r in defects)]
+    log.append("gate_failed", step_path=step_path, attempt=n, data={**base, "verdict": "failed", "clearance": "blocked", "reasons": reasons})
+    loc = groups.locate(ctx.recipe, step_path)
+    if loc is not None and groups.is_judge(loc):
+        return _gate_failed(ctx, step_path, n, i, reasons)
+    log.append("step_escalated", step_path=step_path, attempt=n,
+               data={"reason": "verdict_failed", "reasons": reasons, "gate": i, "verdict_seq": verdict_seq, "resolution_seq": ev.seq,
+                     "defects": [r["id"] for r in defects], "unresolved": [], "confirmed_by": by})
+    return Outcome(step_path, n, "escalated", reasons)
+
+
+def _settle_request(ctx: RunContext, spath: str) -> tuple[str, int, int, int] | None:
+    """``(inspector path, attempt, gate, verdict seq)`` a ``~settle`` step was readied for."""
+    ev = next((e for e in reversed(ctx.log.events()) if e.type == "step_ready" and e.step_path == spath and "verdict_seq" in e.data), None)
+    if ev is None:
+        return None
+    return ev.data["review_of"], int(ev.data["attempt"]), int(ev.data["gate"]), int(ev.data["verdict_seq"])
+
+
+def _settle_problems(ctx: RunContext, spath: str, output: Any) -> list[str]:
+    """Why a reviewer's conclusions cannot settle the held verdict: another verdict, or not one conclusion per item."""
+    from . import verdicts
+
+    req = _settle_request(ctx, spath)
+    if req is None:
+        return [f"{spath} was not readied to settle a verdict"]
+    rec = next((e for e in ctx.log.events() if e.seq == req[3]), None)
+    if not isinstance(output, dict) or output.get("verdict") != req[3]:
+        return [f"verdict must be {req[3]}, the held verdict this review settles"]
+    return verdicts.check_resolutions((rec.data.get("unresolved") if rec else []) or [], output.get("resolutions"))[1]
 
 
 def _open_review(ctx: RunContext, step: Step, step_path: str, n: int, i: int) -> Outcome:
@@ -1568,6 +1644,12 @@ def _review_finished(ctx: RunContext, review: Step, rpath: str, rn: int) -> Outc
         return Outcome(rpath, rn, "passed", [f"{ppath} attempt {pn} is no longer waiting for this review"])
     passed = ctx.record().last("step_passed", rpath, rn)
     output = json.loads(ctx.log.cas.read(passed.data["output_sha256"])) if passed and passed.data.get("output_sha256") else {}
+    if isinstance(parent.gates[gi], ProgramVerdictGate):  # a reviewer settled a verdict's open items (§9.1)
+        sreq = _settle_request(ctx, rpath)
+        assert sreq is not None and isinstance(output, dict)  # intake checked the conclusions against the request
+        events = ctx.log.events()
+        return _apply_resolutions(ctx, parent, ppath, pn, gi, sreq[3], output["resolutions"], by="reviewer",
+                                  source={"review": rpath, "review_attempt": rn, "reviewer": _last_data(events, "dispatched", rpath, rn).get("profile")})
     loc = groups.locate(ctx.recipe, ppath)
     assert loc is not None
     gate = parent.gates[gi]
@@ -2203,7 +2285,13 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
             req = _review_request(ctx, path)
             if req is None or ctx.log.state().step(req[0]).state != "verifying" or ctx.log.state().step(req[0]).attempt != req[1]:
                 continue  # its step has moved on; the next attempt readies the review again
-        if st.state == "awaiting_human":
+        if st.state == "awaiting_human" and (opened := record.last("human_gate_opened", path, st.attempt)) is not None \
+                and opened.data.get("type") == "program_verdict":
+            out.append({"ref": path, "step_path": path, "attempt": st.attempt, "kind": "verdict_items", "prompt": opened.data["prompt"],
+                        "verdict_seq": opened.data["verdict_seq"], "items": opened.data.get("items") or [],
+                        "options": [labels.option("verdict_items", "resolve",
+                                                  command=f"baton decide {ctx.run_id} {path} resolve --answers '<json>' --note \"<your words>\"")]})
+        elif st.state == "awaiting_human":
             opened = record.last("human_gate_opened", path, st.attempt)
             out.append(
                 {
@@ -2293,6 +2381,11 @@ def decide(
         return _decide_bundle_edited(ctx, ref, decision, note, actor, extra)
     if path is not None:
         raise EngineError("decide.bad_decision", "--path is only for a publish conflict (alternate)")
+    held = log.state().step(ref)
+    if held.state == "awaiting_human":
+        opened_v = ctx.record().last("human_gate_opened", ref, held.attempt)
+        if opened_v is not None and opened_v.data.get("type") == "program_verdict":
+            return _decide_verdict_items(ctx, ref, decision, note, actor, extra, answers, opened_v)
     if decision == "answer":
         return _decide_open_answers(ctx, ref, note, actor, extra, answers, partial)
     if answers is not None or partial:
@@ -2364,6 +2457,33 @@ def decide(
     if step.gates[gate_index].advisory:
         return _run_gates(ctx, step, ref, n, gate_index + 1)
     return _gate_failed(ctx, ref, n, gate_index, reasons)
+
+
+def _decide_verdict_items(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any], answers: Any,
+                          opened: Any) -> Outcome:
+    """The owner's conclusion on each item a program verdict left open (§9.1; Decision 0232, Q5).
+
+    ``answers`` is ``{verdict, items: [{id, outcome, evidence}]}``: ``verdict`` the sequence of the held verdict the
+    request named, so an answer to an earlier request cannot settle a newer one; one conclusion per open item, the
+    whole set checked before anything is recorded.
+    """
+    from . import verdicts
+
+    if decision != "resolve":
+        raise EngineError("decide.bad_decision", f"{ref} waits on the owner's conclusion on each open item: decide resolve --answers "
+                                                 "'{\"verdict\": <seq>, \"items\": [{\"id\", \"outcome\": \"satisfied\"|\"defect\", \"evidence\"}]}'")
+    seq = opened.data["verdict_seq"]
+    if not isinstance(answers, dict) or answers.get("verdict") != seq:
+        raise EngineError("decide.stale", f"this answer is not for the held verdict: give \"verdict\": {seq} with the answers")
+    resolutions, problems = verdicts.check_resolutions(opened.data.get("items") or [], answers.get("items"))
+    if problems:
+        raise EngineError("decide.bad_resolution", "; ".join(problems))
+    n = ctx.log.state().step(ref).attempt
+    dec = ctx.log.append("human_decision", actor=actor, step_path=ref, attempt=n,
+                         data={"ref": ref, "kind": "verdict_items", "gate": opened.data["gate"], "decision": decision, "verdict_seq": seq,
+                               "items": resolutions, "note": note, **extra})
+    return _apply_resolutions(ctx, _step(ctx, ref), ref, n, int(opened.data["gate"]), seq, resolutions, by="owner", actor=actor,
+                              source={"decision_seq": dec.seq})
 
 
 def _decide_deliverable(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any], path: str | None) -> Outcome:
@@ -6448,6 +6568,9 @@ class Api:
                 out = self.decide(rid, ref, "retry", words, answers=answers, partial=partial)
             elif kind == "frame" and choice == "select":
                 out = self.decide(rid, ref, "select", words, items=list(values.get("items") or []))
+            elif kind == "verdict_items" and choice == "resolve":
+                items = [{"id": k, **v} for k, v in values.items() if isinstance(v, dict)]
+                out = self.decide(rid, ref, "resolve", words, answers={"verdict": p.get("verdict_seq"), "items": items})
             elif spec is not None and values and (kind, choice) in ia._WITH_OPEN_ANSWERS:  # with answers to open questions
                 per = ans.get("words") or {}
                 answers = [{"id": q, "answer": v, "owner_words": per.get(q) or words} for q, v in values.items()]

@@ -32,6 +32,7 @@ from . import data
 
 FINDINGS_FORMAT = "baton-findings/1"
 PROPOSALS_FORMAT = "baton-proposals/1"
+RESOLUTIONS_FORMAT = "baton-resolutions/1"
 DRAFT_2020_12 = "https://json-schema.org/draft/2020-12/schema"
 
 # ---------------------------------------------------------------------------
@@ -261,8 +262,21 @@ def proposals_json_schema() -> dict[str, Any]:
     return _with_header(copy.deepcopy(_PROPOSALS), PROPOSALS_FORMAT)
 
 
+@cache
+def resolutions_json_schema() -> dict[str, Any]:
+    """The runtime-owned ``baton:resolutions`` schema (``baton-resolutions/1``): a reviewer's conclusion on each item a
+    program verdict left open (§9.1). ``verdict`` echoes the held verdict the packet names, binding the answer to it."""
+    item = {"type": "object", "required": ["id", "outcome", "evidence"], "additionalProperties": False,
+            "properties": {"id": {"type": "string", "minLength": 1}, "outcome": {"enum": ["satisfied", "defect"]},
+                           "evidence": {"type": "string", "minLength": 1}}}
+    body = {"type": "object", "required": ["verdict", "resolutions"], "additionalProperties": False,
+            "properties": {"verdict": {"type": "integer", "minimum": 1}, "resolutions": {"type": "array", "minItems": 1, "items": item}}}
+    return _with_header(body, RESOLUTIONS_FORMAT)
+
+
 #: Output schemas the runtime owns, by the ``output_schema`` value that names them.
-RUNTIME_SCHEMAS: dict[str, Callable[[], dict[str, Any]]] = {"baton:findings": findings_json_schema, "baton:proposals": proposals_json_schema}
+RUNTIME_SCHEMAS: dict[str, Callable[[], dict[str, Any]]] = {"baton:findings": findings_json_schema, "baton:proposals": proposals_json_schema,
+                                                            "baton:resolutions": resolutions_json_schema}
 
 
 def runtime_schema(ref: str | None) -> dict[str, Any] | None:
@@ -286,6 +300,7 @@ def published_schemas() -> dict[str, dict[str, Any]]:
         "baton-findings-1.schema.json": findings_json_schema(),
         "baton-crosswalk-1.schema.json": crosswalk_json_schema(),
         "baton-proposals-1.schema.json": proposals_json_schema(),
+        "baton-resolutions-1.schema.json": resolutions_json_schema(),
         "baton-interaction-1.schema.json": _interaction_schema(),
     }
 

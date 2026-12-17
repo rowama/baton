@@ -39,10 +39,13 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .models import ReviewGate, SchemaGate, Step
+from .models import ProgramVerdictGate, ReviewGate, SchemaGate, Step
 
 REVIEW_MARK = "~review"
+#: The runtime-made step where a reviewer settles the items a program verdict left open (§9.1).
+SETTLE_MARK = "~settle"
 FINDINGS_REF = "baton:findings"
+RESOLUTIONS_REF = "baton:resolutions"
 #: Gate names that are not declared gates (§9.3).
 IMPLICIT_WAIVABLE = ("independence", "protected", "record_format")
 WORKER_DISPOSITIONS = ("fixed", "rejected")
@@ -81,8 +84,49 @@ _NODES: dict[tuple[int, str], Step] = {}
 _TARGETS: dict[int, tuple[Step, int]] = {}
 
 
+def settle_gate_indices(step: Step) -> list[int]:
+    return [i for i, g in enumerate(step.gates) if isinstance(g, ProgramVerdictGate) and g.resolve_with == "reviewer"]
+
+
+def settle_path(parent_path: str, step: Step, gate_index: int) -> str:
+    return parent_path + (SETTLE_MARK if len(settle_gate_indices(step)) == 1 else f"{SETTLE_MARK}.{gate_index}")
+
+
+def _settle_node(parent: Step, suffix: str) -> Step | None:
+    """The runtime-made step where a reviewer settles a verdict's open items: the gate's ``reviewer_requires``,
+    ``rubric`` and ``independence``, the inspector's inputs, ``baton:resolutions`` out."""
+    idxs = settle_gate_indices(parent)
+    if suffix == SETTLE_MARK and len(idxs) == 1:
+        gi = idxs[0]
+    else:
+        m = re.fullmatch(re.escape(SETTLE_MARK) + r"\.([0-9]+)", suffix)
+        if m is None or len(idxs) < 2 or int(m.group(1)) not in idxs:
+            return None
+        gi = int(m.group(1))
+    key = (id(parent), suffix)
+    if key not in _NODES:
+        gate = parent.gates[gi]
+        assert isinstance(gate, ProgramVerdictGate) and gate.reviewer_requires is not None
+        node = Step.model_construct(
+            id=parent.id + suffix, title=f"Settle open items: {parent.title or parent.id}", depends_on=[], applies_to=None,
+            requires=gate.reviewer_requires, prompt=gate.rubric, inputs=list(parent.inputs), output_schema=RESOLUTIONS_REF,
+            artifacts=[], gates=[SchemaGate(type="schema")], workspace="none", protect=None, effort=None, effort_from=None,
+            independence=gate.independence, doc_template=None,
+        )
+        _NODES[key] = node
+        _TARGETS[id(node)] = (parent, gi)
+    return _NODES[key]
+
+
+def is_settle(node: Any) -> bool:
+    """A runtime-made step that settles a program verdict's open items."""
+    return isinstance(node, Step) and node.output_schema == RESOLUTIONS_REF
+
+
 def review_node(parent: Step, suffix: str) -> Step | None:
-    """The runtime-made step that does ``parent``'s review gate named by ``suffix``."""
+    """The runtime-made step that does ``parent``'s review gate named by ``suffix``, or settles a verdict's open items."""
+    if suffix.startswith(SETTLE_MARK):
+        return _settle_node(parent, suffix)
     idxs = review_gate_indices(parent)
     if suffix == REVIEW_MARK and len(idxs) == 1:
         gi = idxs[0]

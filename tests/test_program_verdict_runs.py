@@ -30,9 +30,18 @@ report = {"passed": True, "mismatches": [{"id": "round-limit", "description": "E
 
 
 class Run:
-    def __init__(self, tmp_path: Path, *, script: str | None = None):
+    def __init__(self, tmp_path: Path, *, script: str | None = None, reviewer: bool = False):
         src = tmp_path / "src" / "verdict-demo"
         shutil.copytree(VERDICT_DEMO, src)
+        if reviewer:  # a reviewer settles open items instead of the owner
+            import yaml
+
+            (src / "prompts" / "settle.md").write_text("Settle each open item.", encoding="utf-8")
+            data = yaml.safe_load((src / "recipe.yaml").read_text(encoding="utf-8"))
+            gate = next(s for s in data["steps"] if s["id"] == "inspect")["gates"][0]
+            gate.update(resolve_with="reviewer", reviewer_requires={"capabilities": ["structured_output"], "tier": "standard"},
+                        rubric="prompts/settle.md")
+            (src / "recipe.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
         if script is not None:
             (src / "programs" / "inspect_package" / "inspect.py").write_text(script, encoding="utf-8")
         self.project = make_git_project(tmp_path / "proj")
@@ -207,3 +216,106 @@ def test_a_mixed_report_sends_the_writer_both_lists(tmp_path):
     (chk,) = json.loads((wdir / "manifest.json").read_text(encoding="utf-8"))["prior_feedback"]["revision"]["inspections"]
     assert [x["id"] for x in chk["defects"]] == ["round-limit"] and [x["id"] for x in chk["unresolved"]] == ["wording"]
     assert "- **wording**: Is 'wording' acceptable?" in (wdir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+
+
+def _answers_file(tmp_path: Path, body) -> str:
+    p = tmp_path / f"answers-{abs(hash(json.dumps(body, sort_keys=True)))}.json"
+    p.write_text(json.dumps(body), encoding="utf-8")
+    return str(p)
+
+
+@pytest.mark.slow
+def test_the_owner_settles_open_items_one_by_one(tmp_path):
+    r = Run(tmp_path)
+    r.up_to_inspect({"rounds": 3, "open": ["wording", "tone"]})
+    assert r.inspect().payload["outcome"] == "needs_human"
+    rec = r.last("verdict_recorded")
+    (pending,) = [p for p in r.cli("status", r.run, expect=None).payload["pending_decisions"] if p["ref"] == "inspect"]
+    assert pending["kind"] == "verdict_items" and pending["verdict_seq"] == rec["seq"] and [x["id"] for x in pending["items"]] == ["wording", "tone"]
+    assert _fold(r).get("release", "blocked_on_deps") == "blocked_on_deps"
+
+    ok = {"id": "wording", "outcome": "satisfied", "evidence": "Same as approved"}
+    for body, code in [
+        ({"verdict": rec["seq"] - 1, "items": [ok, {**ok, "id": "tone"}]}, "decide.stale"),  # another verdict's request
+        ({"verdict": rec["seq"], "items": [ok]}, "decide.bad_resolution"),  # one left out
+        ({"verdict": rec["seq"], "items": []}, "decide.bad_resolution"),  # nothing examined
+        ({"verdict": rec["seq"], "items": [ok, ok, {**ok, "id": "tone"}]}, "decide.bad_resolution"),
+    ]:
+        out = r.cli("decide", r.run, "inspect", "resolve", "--answers", _answers_file(tmp_path, body), "--note", "x", expect=None).payload
+        assert out["error"] == code
+    assert not r.has("verdict_resolved", "inspect") and _fold(r)["inspect"] == "awaiting_human"
+
+    body = {"verdict": rec["seq"], "items": [ok, {"id": "tone", "outcome": "satisfied", "evidence": "Friendly, as asked"}]}
+    out = r.cli("decide", r.run, "inspect", "resolve", "--answers", _answers_file(tmp_path, body), "--note", "Both are fine.", expect=None).payload
+    assert out["outcome"] == "passed"
+    res = r.last("verdict_resolved")["data"]
+    assert res["by"] == "owner" and res["verdict_seq"] == rec["seq"] and [x["id"] for x in res["resolutions"]] == ["wording", "tone"]
+    assert r.last("verdict_recorded")["data"]["clearance"] == "pending"  # the machine verdict is kept beside the resolution
+    assert _fold(r)["release"] == "ready"
+
+
+@pytest.mark.slow
+def test_a_defect_the_owner_confirms_blocks_a_passing_report(tmp_path):
+    r = Run(tmp_path)
+    r.up_to_inspect({"rounds": 3, "open": ["wording"]})
+    r.inspect()
+    seq = r.last("verdict_recorded")["seq"]
+    body = {"verdict": seq, "items": [{"id": "wording", "outcome": "defect", "evidence": "The second paragraph is not the approved text"}]}
+    out = r.cli("decide", r.run, "inspect", "resolve", "--answers", _answers_file(tmp_path, body), "--note", "No.", expect=None).payload
+    assert out["outcome"] == "escalated"
+    held = r.last("step_escalated")["data"]
+    assert held["reason"] == "verdict_failed" and held["defects"] == ["wording"] and held["confirmed_by"] == "owner"
+    r.cli("revise", r.run, "write", "--reason", "Fix the wording.", expect=None)
+    r.cli("dispatch", r.run, "write", "--worker", "owner", expect=None)
+    (chk,) = json.loads((packet_dir(r.project, r.run, "write", 2) / "manifest.json").read_text(encoding="utf-8"))["prior_feedback"]["revision"]["inspections"]
+    assert chk["defects"] == [{"id": "wording", "description": "The second paragraph is not the approved text", "confirmed_by": "owner"}]
+    assert chk["unresolved"] == [] and chk["verdict"] == "failed"
+
+
+@pytest.mark.slow
+def test_a_reviewer_settles_open_items_and_its_defect_blocks(tmp_path):
+    r = Run(tmp_path, reviewer=True)
+    r.up_to_inspect({"rounds": 3, "open": ["wording"]})
+    out = r.inspect().payload
+    assert out["outcome"] == "needs_review" and "inspect~settle" in out["ready"]
+    seq = r.last("verdict_recorded")["seq"]
+
+    # The reviewer's packet names the held verdict and its open items, with the report under review.
+    r.cli("dispatch", r.run, "inspect~settle", "--worker", "owner", expect=None)
+    pdir = packet_dir(r.project, r.run, "inspect~settle", 1)
+    manifest = json.loads((pdir / "manifest.json").read_text(encoding="utf-8"))
+    assert {"open_items", "reviewed_output", "candidate", "specification"} <= {i["name"] for i in manifest["inputs"]}
+    items = json.loads((pdir / "inputs" / "open_items.json").read_text(encoding="utf-8"))
+    assert items["verdict"] == seq and [x["id"] for x in items["open_items"]] == ["wording"]
+
+    # A conclusion for another verdict settles nothing: the result is rejected and the hold stays.
+    write_result(pdir, {"verdict": seq + 1, "resolutions": [{"id": "wording", "outcome": "satisfied", "evidence": "fine"}]})
+    r.cli("submit", r.run, "inspect~settle", expect=None)
+    assert any("the held verdict this review settles" in x for x in r.last("result_rejected", "inspect~settle")["data"]["reasons"])
+    assert _fold(r)["inspect"] == "verifying" and not r.has("verdict_resolved", "inspect")
+
+    r.cli("dispatch", r.run, "inspect~settle", "--worker", "owner", expect=None)
+    write_result(packet_dir(r.project, r.run, "inspect~settle", 2),
+                 {"verdict": seq, "resolutions": [{"id": "wording", "outcome": "defect", "evidence": "Paragraph two differs"}]})
+    assert r.cli("submit", r.run, "inspect~settle", expect=None).payload["outcome"] in ("passed", "escalated")
+    res = r.last("verdict_resolved")["data"]
+    assert res["by"] == "reviewer" and res["review"] == "inspect~settle" and res["reviewer"] == "owner"
+    held = r.last("step_escalated")["data"]
+    assert held["reason"] == "verdict_failed" and held["confirmed_by"] == "reviewer" and held["defects"] == ["wording"]
+    assert _fold(r).get("release", "blocked_on_deps") == "blocked_on_deps"
+
+
+@pytest.mark.slow
+def test_the_owner_can_settle_open_items_through_the_request(tmp_path):
+    r = Run(tmp_path)
+    r.up_to_inspect({"rounds": 3, "open": ["wording"]})
+    r.inspect()
+    (req,) = [q for q in r.cli("interactions", "--run", r.run, expect=4).payload["requests"] if q["kind"] == "verdict_items"]
+    assert req["title"] == "A check left items for you to decide"
+    full = r.cli("interaction", req["id"], expect=None).payload
+    (choice,) = full["choices"]
+    assert choice["decision"] == "resolve" and choice["answer"]["schema"]["required"] == ["wording"]
+    f = tmp_path / "answer.json"
+    f.write_text(json.dumps({"choice": "resolve", "values": {"wording": {"outcome": "satisfied", "evidence": "As approved"}}}), encoding="utf-8")
+    out = r.cli("answer", req["id"], "--file", str(f), "--note", "The wording is fine, yes.", expect=None).payload
+    assert out["outcome"] == "passed" and r.last("verdict_resolved")["data"]["by"] == "owner"

@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "resolutions": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "evidence": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "outcome": {
+            "enum": [
+              "satisfied",
+              "defect"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "outcome",
+          "evidence"
+        ],
+        "type": "object"
+      },
+      "minItems": 1,
+      "type": "array"
+    },
+    "verdict": {
+      "minimum": 1,
+      "type": "integer"
+    }
+  },
+  "required": [
+    "verdict",
+    "resolutions"
+  ],
+  "title": "baton-resolutions/1",
+  "type": "object"
+}

@@ -168,3 +168,40 @@ def describe(rec: dict[str, Any]) -> str:
         n = len(rec.get("unresolved") or [])
         return f"The check ran and found no problem, but {n} item{'s' if n != 1 else ''} still need{'s' if n == 1 else ''} a decision."
     return "The check ran and the work passed."
+
+
+#: A resolver's conclusion on an open item (§9.1; Decision 0232, Q5; Decision 0234, item 2).
+OUTCOMES = ("satisfied", "defect")
+
+
+def check_resolutions(requested: list[dict[str, Any]], given: Any) -> tuple[list[dict[str, Any]], list[str]]:
+    """The resolver's conclusions, checked as a whole: one per requested item, each with an outcome and its evidence.
+
+    Returns ``(resolutions, problems)``; any problem leaves every item open. An empty answer, an item answered twice,
+    one left out, or one that was not asked about is a problem: a resolver cannot clear what it did not examine.
+    """
+    want = [r["id"] for r in requested]
+    if not isinstance(given, list) or not given:
+        return [], [f"give a conclusion for each open item: {', '.join(want)}"]
+    out, seen, problems = [], set(), []
+    for k, r in enumerate(given):
+        if not isinstance(r, dict):
+            problems.append(f"item {k} must be an object with id, outcome and evidence")
+            continue
+        ident, outcome, evidence = r.get("id"), r.get("outcome"), r.get("evidence")
+        if ident not in want:
+            problems.append(f"{ident!r} is not one of the open items ({', '.join(want)})")
+            continue
+        if ident in seen:
+            problems.append(f"{ident!r} is answered more than once")
+            continue
+        seen.add(ident)
+        if outcome not in OUTCOMES:
+            problems.append(f"{ident}: outcome must be satisfied or defect")
+        if not isinstance(evidence, str) or not evidence.strip():
+            problems.append(f"{ident}: give the evidence for the conclusion")
+        out.append({"id": ident, "outcome": outcome, "evidence": evidence})
+    missing = [i for i in want if i not in seen]
+    if missing:
+        problems.append(f"no conclusion for {', '.join(missing)}")
+    return (out if not problems else []), problems
