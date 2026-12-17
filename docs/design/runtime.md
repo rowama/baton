@@ -118,6 +118,8 @@ Implemented in `groups.py` (derived view) and `engine.refresh` (events). Paths: 
 - **Current work:** a step inside a group is dispatchable only when every enclosing instance is live and started, the path belongs to the instance's current iteration, each enclosing group's dependencies are met and its expansion is up to date, and the iteration has not been ended by a judge.
 - **Aggregate state:** an instance is `not_started`, `active`, `escalated` (iteration limit), `passed` (every step of its current iteration satisfied, no failed judge), `abandoned` or `superseded`. The group is `blocked_on_deps` until expanded, `skipped` (source skipped with `skip`), `passed` when every live instance is `passed` (an empty `foreach` passes at once), else `active`. Status and the run summary describe it plainly ("3 instances: 1 passed, 1 active, 1 not started; Logout: iteration 2 of 3").
 
+The proposed correction change replaces the fresh group budget described above for new decisions. Derive an instance's lifetime use from its iteration starts. After three rounds, a grant of one permits round four, and a blocking fourth round holds round five. A declared cross-step return that also ends a judge iteration needs permission under both limits and releases the work once. Historical decisions retain their recorded effect (§14.2). Decisions [0227](../decisions/0227-bounded-corrections.md) and [0228](../decisions/0228-exact-extensions.md).
+
 ### 8.6 Packet builder (the critical module)
 
 `build_packet(run, step_path, profile)`:

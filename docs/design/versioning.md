@@ -23,6 +23,8 @@ Decision: [0051](../decisions/0051-launcher-mechanics.md) (with §18 #15).
 
 ### 14.2 Compatibility and migration
 
+For the proposed exact extensions, replay a recorded group retry made under the original rule with the pinned group's full allowance. A recorded base of three with a pinned limit of three authorized rounds four through six. New grants carry their exact quantity. Replace an unanswered offer when its effect changes and reject the superseded request ID. Decision: [0231](../decisions/0231-correction-choices.md).
+
 - A runtime reads all older format versions it declares as supported, and continues runs started under them.
 - A run keeps its recipe version and hash for its whole life. Upgrading a recipe mid-run requires an owner decision and is recorded.
 - Vendoring or upgrading a recipe compares its step-id signatures with every version recorded in the lockfile; changed or reused ids need an owner decision (§5.8).

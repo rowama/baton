@@ -395,6 +395,8 @@ Decision: [0050](../decisions/0050-action-permissions.md).
 
 ### 13.8 The conversation layer
 
+For the proposed correction-limit interaction, show which work stopped, what counted, how much was used and what each choice permits. For example, “The third package review still found a mismatch. One more round lets the writer submit draft 4. If that review also finds a mismatch, we’ll ask again.” Bind the displayed quantity and subject to the confirmed answer. A larger grant has its own stated quantity. A permitted waiver identifies the failed occurrence and asks for the owner's reason. Decisions [0228](../decisions/0228-exact-extensions.md) and [0231](../decisions/0231-correction-choices.md).
+
 Principle 5 (§1.1) in practice. The Director stands between the runtime's structured world and the owner's conversational one, like a project manager between engineers and a stakeholder: it understands the machinery, speaks the stakeholder's language, and translates in both directions. It is impartial (it helps the owner decide and never steers), and it does not answer subject questions (§13.3, *Questions*).
 
 **Deterministic on the runtime side.** Everything the Director needs to hold the conversation comes from the runtime as data, so it never has to read subject matter or invent options:

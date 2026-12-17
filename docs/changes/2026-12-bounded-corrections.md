@@ -3,7 +3,7 @@ id: 2026-12-bounded-corrections
 title: "Baton enforces shared correction limits and grants exactly the extra rounds the owner approves"
 status: proposed
 level: major
-decisions: ["0025", "0026", "0034", "0036", "0169", "0180", "0188", "0192", "0227", "0228", "0231"]
+decisions: ["0025", "0026", "0034", "0036", "0169", "0180", "0188", "0192", "0227", "0228", "0231", "0235"]
 touches: [principles.md, design/recipes.md, design/runtime.md, design/packets.md, design/gates-and-reviews.md, design/director-interface.md, design/versioning.md]
 manual: [user/answer-questions-and-decide.md, user/when-something-is-wrong.md, user/check-on-your-work.md, user/explore-a-recipe.md]
 ---
@@ -39,6 +39,10 @@ Corrections stay in one run. No project triggers, new scheduler, general express
 
 The owner accepted the recommendations for Q1–Q4 in [0231](../decisions/0231-correction-choices.md).
 
+### Open questions
+
+Four recommendations await the owner. They cover the last permitted send-back, a batch that crosses one subject's limit, the allowance after fresh guidance and the scope of one safe restart. Each choice has a worked example or rationale in [0235](../decisions/0235-correction-limit-boundaries.md).
+
 ## Design
 
 ### A package reviewed after construction
@@ -67,6 +71,8 @@ corrections:
 
 The rule ID is unique in the recipe. Each source names a step and a gate by index or unique type, using the gate references from §9.3. Its outcome must match the gate type. A destination names an earlier top-level step or a group entry. For example, a rejection at design approval can declare `to: [{group_entry: design_loop}]`. When several destinations are offered, show the owner what each would repeat. Match the chosen group instance by subject or by the group's single-instance identity. A reference that leaves several instances indistinguishable is invalid.
 
+Require positive integer limits and extension quantities. A rule can offer a held waiver only for a gate that permits one. For per-case rejection, the declaration binds the program and case selectors to required fields of the rows in a named input of the approval. For example, `subject: {group: programs}` and `rows: {input: examples, subject_id: program_id, case_id: id}` identify which of the approval's examples belongs to each live program. Reject missing or ambiguous selectors at load and verify actual IDs against the issued rows at answer time.
+
 Validate the declaration with the recipe, then resolve it against the run's ratings, active records, bindings and conditional steps. For every configuration in which a source can block, require a reachable destination that can produce replacement work for that source. Diagnose the rule, source and incompatible condition at inspection time. A skipped review contributes no evidence. The forward dependencies still form a DAG. To check boundedness, include group repeats and declared returns in the graph and remove edges proved to consume a finite allowance on a subject preserved around the cycle. The remaining automatic edges must be acyclic. Reject a route that can skip its charging point, mint a fresh subject on every pass, or renew its own allowance. Only an explicit owner decision can add permission.
 
 ### What counts
@@ -84,6 +90,8 @@ A batch approval uses the existing interaction with a structured response, for e
 
 Record a submission's producer path, result event sequence and hashes. Identical bytes submitted after an authorized correction start a new round. A repeated completion for the original attempt keeps its original identity. If all late reviews are skipped, no round starts. A new review or Director picking up an existing submission finds its recorded round. Preserve lifetime use across revisions, alternate sources and re-triage.
 
+Decision 0235 proposes recording every observed rejection even when the requested work is held. Under that proposal, three permitted send-backs authorize three returns. A fourth objection remains visible with its return pending. A third failed check or third rejected case reaches an evidence threshold and holds immediately. If one batch takes the rejected-case count from two to four, display four observed, threshold three. Apply any later grant to the recorded scope and amount and check the resulting threshold before releasing work. Siblings that can be corrected independently stay eligible.
+
 ### Reopening work and carrying evidence
 
 1. Verify the source result and record the blocking finding, verdict or rejection against the current submission. Keep a judge's valid result and failed condition under Decision 0026. When the same occurrence qualifies for a group repeat and a correction, resolve the destination once and check both limits. Conflicting destinations require an explicit choice among permitted routes.
@@ -93,6 +101,8 @@ Record a submission's producer path, result event sequence and hashes. Identical
 5. A changed submission reopens each applicable check and approval that certified its predecessor. The generic stale-step confirmation cannot certify a replacement that needs a fresh check. A recipe using deferred record acceptance must provide clearance for that same submission at handoff. The companion changes define verdict production and deferred publication. A findings gate and a human gate can exercise the correction path on their own.
 
 ### Durable authorization
+
+Use the existing program-verdict integration for both machine and resolver findings. Match the current `verdict_recorded` sequence and, for a resolver-confirmed defect, its `verdict_resolved` sequence. Reuse the packet builder's inspection evidence for the exact held version, including when the destination is a design group instead of the inspected writer. A valid positive verdict with unanswered items goes to its resolver. Once an authorized correction replaces the candidate, close the old inspector hold and ready a fresh inspection when the replacement arrives. Otherwise the inspector would still be waiting for a separate retry decision about the superseded result.
 
 Use one event-derived view in the engine for refresh, intake, group iteration, revision, retry, resume and dispatch. Before a mutating call advances work, take the run lock, finish any interrupted transition and resolve the current subject, submission, blocking evidence, available returns and all applicable limits. A queued dispatch must pass this check again when it starts. An ad hoc revision still needs the owner's reason and approval. If it would start another limited round, enforce the same ceiling.
 
@@ -112,6 +122,8 @@ For owner actions, bind the request ID to the held occurrence, subjects, counted
 
 Only the last row can trigger a substantive correction. Recovery and attempt limits apply independently of the review allowance. Establish repeat safety from the operation's declared effects and runtime evidence. A read-only project checkout by itself says nothing about an external submission. When the engine cannot establish safety, retain the evidence for the owner. A safe restart makes work eligible for normal dispatch.
 
+The proposed scope in Decision 0235 follows the original work occurrence and pinned input versions across recovery attempts. Store its origin and the consumed restart in the log. A change of worker, attempt number, packet deadline or Director cannot create a second restart.
+
 ### Exact extensions and old runs
 
 For an ordinary group, derive lifetime rounds from its iteration starts. The initial ceiling is `max_iterations`. Today a historical `iteration_started` after a retry records `budget_base`. Its ceiling was that base plus the pinned group's `max_iterations`. In the @22 example, event 171 approved a retry after three rounds and event 172 recorded base three. Replay therefore permits rounds four through six. If an old log ends between that decision and its iteration start, complete the recorded old decision under the same historical rule.
@@ -119,6 +131,8 @@ For an ordinary group, derive lifetime rounds from its iteration starts. The ini
 New group-limit decisions record an exact grant. With three rounds used, display “One more round allows round 4. If it still needs changes, we’ll ask again before round 5.” An explicit three-round extension sets the ceiling to six. Show lifetime use, current ceiling, outstanding reservations and remaining allowance in the same units. An owner who stops leaves the affected work unresolved under the existing abandonment rules. Simplifying the work uses a declared return and any required permission. A permitted waiver names the held gate occurrence, adverse evidence and owner reason under §9.3. Human approval still needs the owner's decision. A waiver adds zero rounds and an extension clears zero checks.
 
 An existing loop gets the new one-round offer at its next undecided hold. Include the explicit effect in the request identity. Reject an answer to the earlier offer and show the replacement, even if its button has the same label. Preserve old decisions and in-flight packets. Older recipe loaders reject the unknown declaration. Prevent older engines from writing a log with exact grants they would misinterpret as a full renewal, including a run of a recipe with no new fields. Use the event format's readable-version check (§14.2) for the first new grant or correction fact, with an upcast that preserves legacy grant semantics. No historical event needs rewriting.
+
+Fresh guidance may grant a review allowance only where the recipe declares a quantity and the owner confirms the effect. Decision 0235 proposes showing “You have used 2 rounds and have 1 left. Giving new instructions starts an allowance of 3, for up to 5 rounds in total.” Record the confirmed guidance once. Preserve the separate send-back count and all earlier decisions.
 
 ### Inspection and acceptance evidence
 
@@ -134,7 +148,10 @@ Use a fixture with one package writer, intervening program construction, a later
 
 ### Manual edits
 
-Explain how many rounds remain, what failed, what will be repeated and exactly what each choice authorizes in the decision, troubleshooting, status and recipe explorer topics.
+- `user/answer-questions-and-decide.md` shows the effect of one extra round, a larger grant, fresh guidance, a scoped waiver and stopping.
+- `user/when-something-is-wrong.md` distinguishes a worker needing recovery from a valid review that sends work back, with the evidence each recipient sees.
+- `user/check-on-your-work.md` shows lifetime use, remaining allowance and the subjects or checks holding the next action.
+- `user/explore-a-recipe.md` shows how to find what a rule counts, where a correction goes and which choices the owner will have.
 
 ### Decisions
 
@@ -147,3 +164,5 @@ Define implementation slices after the owner approves the Request and Design.
 ## Log
 
 2026-12-16. Proposed after reviewing the recipe-builder@23 draft and Baton at `08c4640`. The owner accepted Q1–Q4. Request and Design remain proposed. No implementation or change to the active run.
+
+2026-12-16. Expanded the proposed design with recipe syntax, counting evidence, return destinations, packet contents, interruption and replay rules, historical group extensions, and acceptance cases. Decision 0235 records four recommendations for owner review.

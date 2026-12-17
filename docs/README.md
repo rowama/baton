@@ -374,3 +374,4 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0232 How to handle incomplete inspection and exceptions to a program verdict](decisions/0232-verdict-choices.md) | accepted |
 | [0233 Which records can wait for acceptance and what happens to related or rejected work](decisions/0233-acceptance-choices.md) | accepted |
 | [0234 How a program verdict identifies its subject and resolves adverse evidence](decisions/0234-program-verdict-resolution.md) | accepted |
+| [0235 When a correction limit holds work, and how a fresh allowance or restart is scoped](decisions/0235-correction-limit-boundaries.md) | proposed |
