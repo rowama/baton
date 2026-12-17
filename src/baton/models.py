@@ -228,6 +228,9 @@ class Step(_Strict):
     program: str | None = Field(default=None, pattern=STEP_ID)  # programs/<id>/ in the package (§5.9)
     max_attempts: int | None = Field(default=None, ge=1)  # a program step only: its attempts (default 1; Decision 0156, item 4)
     wait: Wait | None = None  # a program step only: wait for a condition its program checks (§5.9; Decision 0165)
+    #: The author's word that the step can run again from the same packet: one automatic restart after its worker
+    #: stopped with no result or ran out of time, on a clean working tree (§8.8; Decisions 0231 Q4, 0236).
+    restart: Literal["once"] | None = None
     inputs: list[Input] = Field(default_factory=list)
     output_schema: str | None = None  # recipe-relative path, "baton:findings" or "baton:proposals"
     artifacts: list[Artifact] = Field(default_factory=list)

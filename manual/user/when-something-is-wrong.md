@@ -63,6 +63,10 @@ The write-up stays on your computer, in `.baton/reports/`, with the evidence and
 
 When a step fails the same way on two tries in a row, Baton stops trying: a third try would fail the same way and only cost more. Your assistant tells you what went wrong and what it has cost so far, and offers a choice: hold it, try again with a note about what to do differently, give it to a different helper, or, if the check itself is wrong, let it through.
 
+## A step was interrupted {#interrupted}
+
+Sometimes a helper stops partway: it crashes, runs out of memory or runs out of time, and leaves no result. Where the process says the step is safe to repeat, Baton starts it again once on its own, from the same starting point, and that doesn't count as one of its tries. If the same work is interrupted a second time, Baton stops and your assistant asks you what to do. Baton never restarts on its own when the helper changed files before it stopped, when it can't tell whether the helper stopped, or when the problem needs fixing first (a missing program, a login or a sandbox): those come to you or to the platform fix as before. An interruption is never counted as a round of corrections.
+
 ## A check stopped the work {#check-stopped-work}
 
 Some processes come with a program that checks work against what you approved, such as a package against its design. When the check stops the work, your assistant tells you which of three things happened, because each has a different fix:

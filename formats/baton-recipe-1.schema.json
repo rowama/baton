@@ -2227,6 +2227,19 @@
           ],
           "default": null
         },
+        "restart": {
+          "anyOf": [
+            {
+              "const": "once",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Restart"
+        },
         "title": {
           "anyOf": [
             {

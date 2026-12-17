@@ -2307,6 +2307,57 @@ def classify_exit(child: ChildResult, signals: list[dict[str, Any]] | None = Non
     return classify.classify_exit(child.exit_code, child.tail, signals)
 
 
+#: Interruptions a step with ``restart: once`` is restarted after (§8.8; Decision 0236): a worker that stopped with no
+#: result for no reason Baton can name, was killed (often for memory), or ran out of time. A platform failure that needs
+#: a fix, a configuration problem, a dead supervisor, a changed working tree and every delivered result keep their path.
+RESTARTABLE = {("unknown", None), ("platform", "killed"), ("platform", "out_of_memory"), ("subject", "timeout")}
+
+
+def _occurrence_key(ctx: RunContext, step_path: str, n: int) -> str | None:
+    """The interrupted work's identity: its step path and the hashes of its pinned packet inputs (Decision 0235, item 4).
+    A retry, another worker or another Director runs the same occurrence; new inputs are new work."""
+    try:
+        manifest = json.loads((ctx.attempt_dir(step_path, n) / "packet" / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # expected: no packet to compare, so the restart cannot be shown safe
+        return None
+    pinned = [[i.get("name"), i.get("sha256")] for i in manifest.get("inputs") or []]
+    # a revision (a declared correction's included) asks for a new submission: new work, even from identical inputs
+    revisions = [e.seq for e in ctx.log.events() if e.type == "step_revised" and e.step_path == step_path]
+    return hashlib.sha256(json.dumps([step_path, pinned, revisions]).encode("utf-8")).hexdigest()
+
+
+def _restart(ctx: RunContext, step_path: str, n: int, cls: dict[str, Any]) -> Outcome | None:
+    """One automatic restart of an interrupted attempt, where the step allows it (§8.8; Decisions 0231 Q4, 0235, 0236).
+
+    The worker has stopped (the supervisor saw it exit, or stopped it at its time limit) and left no result; the
+    caller has checked the working tree is unchanged. The step is readied without spending an attempt, recording the
+    occurrence it restarts. A second interruption of the same occurrence escalates to the owner (``interrupted_again``),
+    timeouts included. ``None`` when no restart applies and the ordinary path goes on.
+    """
+    node = groups.locate(ctx.recipe, step_path)
+    if node is None or not isinstance(node.node, Step) or node.node.restart != "once":
+        return None
+    if (cls.get("class"), cls.get("code")) not in RESTARTABLE and (cls.get("class"), None) not in RESTARTABLE:
+        return None
+    key = _occurrence_key(ctx, step_path, n)
+    if key is None:
+        return None
+    log = ctx.log
+    earlier = next((e for e in log.events() if e.type == "step_ready" and e.step_path == step_path
+                    and (e.data.get("restart") or {}).get("occurrence") == key), None)
+    message = f"{cls.get('class')} failure ({cls.get('code')}): {cls.get('message')}"
+    if earlier is not None:
+        origin = earlier.data["restart"]["origin"]
+        reasons = [f"{step_path} was interrupted again (attempt {n}) after its one automatic restart (attempt {origin} was the first): "
+                   f"{message}"]
+        log.append("step_escalated", step_path=step_path, attempt=n, data={
+            "reason": "interrupted_again", "code": cls.get("code"), "restart": {"origin": origin, "occurrence": key}, "reasons": reasons})
+        return Outcome(step_path, n, "escalated", reasons)
+    log.append("step_ready", step_path=step_path, data={"retry_of": n, "not_counted": True, "after": "interrupted",
+                                                        "restart": {"origin": n, "occurrence": key, "code": cls.get("code")}})
+    return Outcome(step_path, n, "retry", [f"{message}; restarted once, without spending an attempt"])
+
+
 def finish_child(
     ctx: RunContext,
     step_path: str,
@@ -2338,6 +2389,9 @@ def finish_child(
             return Outcome(step_path, n, "escalated", reasons)
         cls = classify.timed_out(child.duration_s)
         log.append("failure_classified", step_path=step_path, attempt=n, data=cls)
+        restarted = _restart(ctx, step_path, n, cls)
+        if restarted is not None:
+            return restarted
         return _failed(ctx, step_path, n, [cls["message"]])
     if (ctx.attempt_dir(step_path, n) / "result" / "result.json").is_file():
         return submit(ctx, step_path, actor=actor, workspace_changes=workspace_changes, worker_exit=child.as_dict())
@@ -2348,6 +2402,10 @@ def finish_child(
     trial = _trial(ctx, step_path, n)
     if trial is not None and not workspace_changes:
         return _trial_failed(ctx, step_path, n, trial, reasons, counts=False)  # not evidence about the model (0179)
+    if not workspace_changes:
+        restarted = _restart(ctx, step_path, n, cls)
+        if restarted is not None:
+            return restarted
     esc: dict[str, Any] = {"reason": cls["class"], "code": cls["code"], "reasons": reasons}
     if workspace_changes:
         reasons += _workspace_reasons(step_path, workspace_changes)

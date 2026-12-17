@@ -512,6 +512,7 @@ published:
 - user.when-something-is-wrong#baton-problem
 - user.when-something-is-wrong#check-stopped-work
 - user.when-something-is-wrong#here-now
+- user.when-something-is-wrong#interrupted
 - user.when-something-is-wrong#key-refused
 - user.when-something-is-wrong#no-helper-ready
 - user.when-something-is-wrong#no-wake

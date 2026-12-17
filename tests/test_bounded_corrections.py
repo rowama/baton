@@ -1160,3 +1160,88 @@ def test_rejected_cases_send_each_program_back_within_its_own_limit(store, tmp_p
     out = engine.decide(ctx, "approve_examples", "retry", "One more go at a.")
     assert out.outcome == "correction" and ctx.log.state().step(f"programs/{a}/i3/build").state == "ready"
     assert ctx.log.state().step("approve_examples").state == "stale"
+
+
+# =====================================================================================================
+# Slice 6: recover an interrupted attempt (§8.8; Decisions 0231 Q4, 0235 item 4, 0236)
+# =====================================================================================================
+
+
+def restart_run(store, tmp_path, *, restart: bool = True, rules=None):
+    steps = writer_steps()
+    if restart:
+        steps[1]["restart"] = "once"
+    root = write_package_recipe(tmp_path / "r", writer_rule() if rules is None else rules, steps=steps)
+    ctx = engine.start(store, load_recipe(root), {"title": "Package"}, run_id="r_20261217_bc08")
+    run_step(ctx, "triage", {"level": "major"})
+    engine.decide(ctx, "triage", "approve", "Yes, major.")
+    return ctx
+
+
+def interrupt(ctx, tmp_path, *, timed_out: bool = False, code: int | None = 3, tail: bytes = b"Segmentation fault\n", changes=None):
+    from baton.supervisor import ChildResult
+
+    p = begin(ctx, "write_package")
+    child = ChildResult(None if timed_out else code, 9.0, timed_out, tmp_path / "x.log", tail)
+    return p, engine.finish_child(ctx, "write_package", p.attempt, child, workspace_changes=changes)
+
+
+def test_an_interrupted_attempt_restarts_once_without_spending_an_attempt(store, tmp_path):
+    ctx = restart_run(store, tmp_path)
+    p, out = interrupt(ctx, tmp_path)
+    assert out.outcome == "retry" and ctx.log.state().step("write_package").state == "ready"
+    ready = [e for e in ctx.log.events() if e.type == "step_ready" and e.step_path == "write_package"][-1].data
+    assert ready["not_counted"] is True and ready["restart"]["origin"] == p.attempt and ready["after"] == "interrupted"
+    # A second interruption of the same work goes to the owner, whichever worker or attempt it is.
+    p2, out = interrupt(ctx, tmp_path, timed_out=True)
+    assert out.outcome == "escalated"
+    esc = ctx.record().last("step_escalated", "write_package").data
+    assert esc["reason"] == "interrupted_again" and esc["restart"]["origin"] == p.attempt
+    assert "after its one automatic restart" in esc["reasons"][0]
+
+
+def test_a_timeout_restarts_once_then_holds(store, tmp_path):
+    ctx = restart_run(store, tmp_path)
+    assert interrupt(ctx, tmp_path, timed_out=True)[1].outcome == "retry"
+    assert interrupt(ctx, tmp_path, timed_out=True)[1].outcome == "escalated"  # not an ordinary counted retry
+
+
+@pytest.mark.parametrize("kw, reason", [
+    ({"code": 127, "tail": b""}, "platform"),  # the command is missing: a restart cannot fix it
+    ({"changes": ["notes.txt"]}, "unknown"),  # the tree changed: repeating is not known to be safe
+])
+def test_an_interruption_a_restart_cannot_fix_keeps_its_path(store, tmp_path, kw, reason):
+    ctx = restart_run(store, tmp_path)
+    _, out = interrupt(ctx, tmp_path, **kw)
+    assert out.outcome == "escalated" and ctx.record().last("step_escalated", "write_package").data["reason"] == reason
+    assert not any((e.data or {}).get("restart") for e in ctx.log.events())
+
+
+def test_a_step_that_does_not_allow_a_restart_escalates_as_before(store, tmp_path):
+    ctx = restart_run(store, tmp_path, restart=False)
+    _, out = interrupt(ctx, tmp_path)
+    assert out.outcome == "escalated" and ctx.record().last("step_escalated", "write_package").data["reason"] == "unknown"
+
+
+def test_delivered_results_keep_their_own_paths(store, tmp_path):
+    from runkit import write_result
+
+    ctx = restart_run(store, tmp_path)
+    p = begin(ctx, "write_package")
+    write_result(p, {"draft": 1}, status="failed")  # an explicit failure escalates with the worker's explanation
+    assert engine.submit(ctx, "write_package").outcome == "escalated"
+    assert ctx.record().last("step_escalated", "write_package").data["reason"] == "worker_failed"
+    assert not any((e.data or {}).get("restart") for e in ctx.log.events())
+
+
+def test_restart_and_correction_budgets_are_independent(store, tmp_path):
+    ctx = restart_run(store, tmp_path)
+    assert interrupt(ctx, tmp_path)[1].outcome == "retry"  # the first draft's one restart
+    draft(ctx, 1)
+    run_step(ctx, "check_rules", CLEAN)
+    assert run_step(ctx, "review_package", BLOCKING)[1].outcome == "correction"
+    # The returned writer's new submission is new work: it may be restarted once on its own.
+    assert interrupt(ctx, tmp_path)[1].outcome == "retry"
+    assert interrupt(ctx, tmp_path)[1].outcome == "escalated"
+    auth = corrections_of(ctx, "correction_authorized")[0]
+    assert auth.data["counts"]["package_review"]["used"] == 1  # interruptions spend no review round
