@@ -1,7 +1,7 @@
 ---
 id: 2026-12-program-verdicts
 title: "A program can give a binding verdict on work it checks"
-status: proposed
+status: in-progress
 level: major
 decisions: ["0025", "0026", "0036", "0156", "0180", "0229", "0232", "0234"]
 touches: [principles.md, design/recipes.md, design/packets.md, design/runtime.md, design/gates-and-reviews.md, design/director-interface.md, design/versioning.md]
@@ -147,7 +147,15 @@ Keep existing recipe and packet readers on their current format where the change
 
 ## Plan
 
-Define implementation slices after the owner approves the Request and Design.
+The owner approved the Request and Design on 2026-12-16. This change is built before [bounded corrections](2026-12-bounded-corrections.md) and [record acceptance](2026-12-record-acceptance.md). Until a recipe can declare a correction route, a valid negative verdict is held and escalated for resolution. The owner's existing `revise` reopens the producer with the evidence. The companion changes later add declared routes and the clearance check at handoff.
+
+1. **Declare the gate.** `program_verdict` gate type in the models and loader: program steps only; subject a required pinned input; selectors required top-level report properties with a determinable type; no advisory; unresolved requires a resolver; resolver settings only with an unresolved selector. The plan, explorer, CLI and MCP show the subject and blocking effect. §2, §5.3, §5.9, §14.2; manual `user/explore-a-recipe.md`.
+2. **Three answers at intake.** The runner and supervisor carry the child outcome and report-read error separately. Intake records execution, report validity and verdict, and enforces the cross-field checks. Test the five intake cases. §7.2, §8.8.
+3. **Hold and evidence.** A valid negative bypasses the inspector retry, keeps the report bound to the inspected version, holds dependents and escalates when no route exists. A judge follows Decision 0026. A replacement version has no clearance. Replay is exactly-once. §8.2, §8.5, §8.10, §9.1.
+4. **Evidence to the correction target.** A reopened producer's `prior_feedback` carries the report, mismatches and open items. §7.1; manual `user/when-something-is-wrong.md`.
+5. **Resolve open items.** Itemized owner interaction or reviewer dispatch. Whole-set validation of dispositions. A reviewer-confirmed defect blocks. A mixed report starts correction first (Decision 0234). §9.1; manual `user/answer-questions-and-decide.md`.
+6. **Exceptions.** Waiver only with `waivable: true`, bound to the held occurrence, covering named IDs. Stale answers are refused. §9.3.
+7. **Status, explain and acceptance.** Status, explain and owner interactions show the three answers. End-to-end fixture with the round-limit and unchanged-files inspectors. Compatibility with script, findings and waiting-check gates. §13.1, §13.8, §13.9; manual `user/check-on-your-work.md`.
 
 ## Log
 
@@ -156,3 +164,5 @@ Define implementation slices after the owner approves the Request and Design.
 2026-12-16. Expanded the proposed design with a recipe declaration, runner and intake outcomes, version-bound evidence, resolution and replay rules, and acceptance cases. Three choices were submitted for owner review.
 
 2026-12-16. The owner concurred with all three recommendations in Decision 0234. Incorporated the rules for mixed reports, reviewer-confirmed defects and pinned inputs. Request and Design await approval.
+
+2026-12-16. The owner approved the Request and Design and the seven-slice plan. Status in-progress.
