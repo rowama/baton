@@ -42,6 +42,10 @@ iteration_limit:           # a repeated piece of work that hasn't converged; {ne
   retry:   { label: "Give it one more round", effect: "One more round allows round {next}, with what you said as guidance. If it still needs changes, we'll ask again before round {after}." }
   extend:  { label: "Give it more rounds", effect: "Allows the number of extra rounds you choose, from 2 to {max}, starting with round {next}, with what you said as guidance. If it still needs changes after the last of them, we'll ask again." }
   abandon: { label: "Stop working on this piece", effect: "This piece stops here; the work as a whole can't finish until the plan changes." }
+correction_limit:          # work sent back for correction as often as its rule allows; {next} {after} {subject} {to} {max} are filled in (Decision 0228)
+  retry:   { label: "Allow one more", effect: "{subject} gets one more correction, number {next}, starting again at {to} with what was found and what you said. If it still doesn't pass, we'll ask again before number {after}." }
+  extend:  { label: "Allow more", effect: "{subject} gets the number of extra corrections you choose (the process allows up to {max} at once), starting again at {to}. If it still doesn't pass after the last of them, we'll ask again." }
+  stop:    { label: "Stop here", effect: "The work stops at this check; the work as a whole can't finish until the plan changes." }
 baseline:                  # bringing an existing project under the process
   establish: { label: "That's an accurate picture", effect: "The summary of your existing work is accepted as the starting point." }
 verdict_items:             # a check left items it could not decide

@@ -280,13 +280,14 @@ def refresh(ctx: RunContext, importer: Importer | None = None) -> list[str]:
     log = ctx.log
     if log.state().state != "active":
         return []
+    reopened = _finish_corrections(ctx)  # authorized returns whose affected work has settled (§8.5)
     from . import publish
 
     publish.publish_due(ctx)  # step_passed → publish, before dependents move on (§8.10)
     from . import handoff
 
     handoff.record_due(ctx)  # what accepted or skipped producing steps hand on (§8.7)
-    readied: list[str] = []
+    readied: list[str] = list(reopened)
     events = log.events()
     if importer is None:
         importer = _baseline_importer(ctx, events)
@@ -815,6 +816,9 @@ def begin_attempt(
     if locked_why:  # a change to approved files made outside any step: the owner decides before work goes on (§9.4)
         raise EngineError("dispatch.locked_files_changed", f"{step_path} cannot start: {locked_why}")
     _bundle_dispatch_problem(ctx, step_path)
+    waits = correction_hold(ctx, step_path)
+    if waits:  # an authorized return is not applied yet: the work would use what is about to be replaced (§8.5)
+        raise EngineError("dispatch.correction_pending", waits)
     built = build_packet(ctx, step_path, profile_name, profile, deadline=deadline, guidance=guidance, effort=effort)
     if preflight is not None:
         problems = preflight(built)
@@ -1553,6 +1557,10 @@ def _verdict_gate(ctx: RunContext, step: Step, step_path: str, n: int, i: int, b
     loc = groups.locate(ctx.recipe, step_path)
     if d["verdict"] == "failed" and loc is not None and groups.is_judge(loc):
         return _gate_failed(ctx, step_path, n, i, reasons)  # the iteration's work is not done; its result is kept (0026)
+    if d["verdict"] == "failed":
+        sent = _correct(ctx, step_path, n, i, reasons)  # a declared correction takes the defects back to the work (§9.1)
+        if sent is not None:
+            return sent
     held = {"reason": "verdict_failed" if d["verdict"] == "failed" else "verdict_open_items", "reasons": reasons, "gate": i,
             "verdict_seq": rec.seq, "defects": [x["id"] for x in d.get("defects") or []], "unresolved": [x["id"] for x in d.get("unresolved") or []]}
     log.append("step_escalated", step_path=step_path, attempt=n, data=held)
@@ -1610,6 +1618,9 @@ def _apply_resolutions(
     loc = groups.locate(ctx.recipe, step_path)
     if loc is not None and groups.is_judge(loc):
         return _gate_failed(ctx, step_path, n, i, reasons)
+    sent = _correct(ctx, step_path, n, i, reasons)
+    if sent is not None:
+        return sent
     log.append("step_escalated", step_path=step_path, attempt=n,
                data={"reason": "verdict_failed", "reasons": reasons, "gate": i, "verdict_seq": verdict_seq, "resolution_seq": ev.seq,
                      "defects": [r["id"] for r in defects], "unresolved": [], "confirmed_by": by})
@@ -1747,7 +1758,8 @@ def _gate_failed(ctx: RunContext, step_path: str, n: int, gate: int | str, reaso
     """
     loc = groups.locate(ctx.recipe, step_path)
     if loc is None or not groups.is_judge(loc):
-        return _failed(ctx, step_path, n, reasons)
+        sent = _correct(ctx, step_path, n, gate, reasons)
+        return sent if sent is not None else _failed(ctx, step_path, n, reasons)
     assert loc.frame is not None
     data = {**_registered(ctx, step_path, n), "condition": {"gates_passed": False, "gate": gate, "reasons": reasons}}
     ctx.log.append("step_passed", step_path=step_path, attempt=n, data=data)
@@ -1758,6 +1770,153 @@ def _gate_failed(ctx: RunContext, step_path: str, n: int, gate: int | str, reaso
         used = limit.data.get("ceiling") or limit.data["max_iterations"]
         return Outcome(step_path, n, "iteration_limit", [f"{ipath} used {_all_rounds(used)} allowed", *reasons], ready, _completed(ctx))
     return Outcome(step_path, n, "next_iteration", reasons, ready, _completed(ctx))
+
+
+# ---------------------------------------------------------------------------
+# Bounded corrections (§8.5; Decisions 0227, 0228, 0231, 0235)
+# ---------------------------------------------------------------------------
+
+
+def _correct(ctx: RunContext, step_path: str, n: int, gate: int | str, reasons: list[str]) -> Outcome | None:
+    """A declared correction for this blocking outcome, or ``None`` when no rule sends it back.
+
+    The outcome is substantive evidence about the subject's current submission: it is recorded against that
+    submission, and either the return is authorized (``correction_authorized``: one per subject and submission, so a
+    second check reporting on the same draft adds its evidence and no round) or a limit holds it
+    (``correction_held``). Either way the source escalates (``correction_pending`` or ``correction_limit``) with its
+    result kept; ``_finish_corrections`` keeps that result and reopens the destination once no affected work is in
+    flight. A source with no rule keeps its existing behavior.
+    """
+    from . import corrections as cr
+    from .models import CORRECTION_OUTCOMES
+
+    recipe = ctx.recipe.recipe
+    if not recipe.corrections or not isinstance(gate, int) or "/" in step_path:
+        return None
+    step = next((s for s in recipe.steps if s.id == step_path), None)
+    if not isinstance(step, Step) or gate >= len(step.gates):
+        return None
+    outcome = CORRECTION_OUTCOMES.get(step.gates[gate].type)
+    matched = [(r, rt) for r, rt in cr.rules_for(recipe, step_path, gate, outcome or "")
+               if r.subject.step and len(rt.to) == 1 and rt.to[0].step]
+    if not matched:
+        return None
+    subject, dest = matched[0][0].subject.step, matched[0][1].to[0].step
+    matched = [(r, rt) for r, rt in matched if r.subject.step == subject and rt.to[0].step == dest]
+    log = ctx.log
+    events = log.events()
+    cause = next(e.seq for e in reversed(events) if e.type == "gate_failed" and e.step_path == step_path and e.attempt == n)
+    found = next((e for e in reversed(events) if e.type == "findings_recorded" and e.step_path == step_path and e.attempt == n
+                  and e.data.get("gate") == gate), None)
+    findings = [f for f in (found.data.get("findings") or []) if f.get("status") == "open" and f.get("id") in (found.data.get("blocking") or [])] \
+        if found is not None else []
+    submission = cr.accepted_seq(events, subject)
+    base = {"cause": cause, "source": step_path, "attempt": n, "gate": gate, "outcome": outcome, "reasons": reasons}
+    if findings:
+        base["findings"] = findings
+    prior = cr.open_authorization(events, subject, submission)
+    if prior is not None and prior.seq in {e.seq for e in cr.unapplied(events)}:
+        log.append("correction_evidence", step_path=step_path, data={"correction": prior.seq, **base})
+        log.append("step_escalated", step_path=step_path, attempt=n, data={"reason": "correction_pending", "correction": prior.seq, "reasons": reasons})
+        ready = refresh(ctx)
+        return Outcome(step_path, n, "correction", reasons, ready, _completed(ctx))
+    counts: dict[str, Any] = {}
+    exhausted = []
+    for rule, _route in matched:
+        cap = cr.ceiling(events, rule, subject)
+        u = cr.used(events, rule, subject, submission, cause)
+        counts[rule.id] = {"used": u, "ceiling": cap, "unit": rule.count}
+        if not cr.permits(rule, u, cap):
+            exhausted.append({"rule": rule.id, **counts[rule.id]})
+    common = {**base, "subject": subject, "submission": submission, "to": dest}
+    if exhausted:
+        held = log.append("correction_held", step_path=step_path,
+                          data={**common, "rules": exhausted, "permitted": [{"rule": k, **v} for k, v in counts.items() if k not in {x["rule"] for x in exhausted}]})
+        why = [f"{subject}: {_limit_phrase(x)}" for x in exhausted]
+        log.append("step_escalated", step_path=step_path, attempt=n,
+                   data={"reason": "correction_limit", "correction_held": held.seq, "reasons": [*why, *reasons]})
+        return Outcome(step_path, n, "correction_limit", [*why, *reasons], [], _completed(ctx))
+    auth = log.append("correction_authorized", step_path=step_path, data={**common, "rules": list(counts), "counts": counts})
+    log.append("step_escalated", step_path=step_path, attempt=n, data={"reason": "correction_pending", "correction": auth.seq, "reasons": reasons})
+    ready = refresh(ctx)
+    return Outcome(step_path, n, "correction", reasons, ready, _completed(ctx))
+
+
+def _is_correction_source(ctx: RunContext, step_path: str) -> bool:
+    return any(rt.when.step == step_path for r in ctx.recipe.recipe.corrections for rt in r.routes)
+
+
+def _limit_phrase(x: dict[str, Any]) -> str:
+    unit = {"review_round": "review round", "gate_failure": "failed check", "owner_send_back": "send-back", "rejected_case": "rejected case"}[x["unit"]]
+    return f"{x['used']} {unit}{'s' if x['used'] != 1 else ''} used of {x['ceiling']} allowed ({x['rule']})"
+
+
+def _affected(ctx: RunContext, dest: str) -> set[str]:
+    return {dest} | {n.id for n in _top_dependents(ctx, dest)}
+
+
+def _finish_corrections(ctx: RunContext) -> list[str]:
+    """Apply each authorized return whose affected work has settled (§8.5): keep every held source's result as a
+    failed check, reopen the destination with the evidence, and stale what depended on the replaced work. Resumable:
+    each effect is checked before it is written, and ``correction_applied`` closes the authorization."""
+    from . import corrections as cr
+
+    log = ctx.log
+    reopened: list[str] = []
+    for auth in cr.unapplied(log.events()):
+        dest = auth.data["to"]
+        affected = _affected(ctx, dest)
+        rs = log.state()
+        if any(s.state in groups.IN_FLIGHT and p.split("/", 1)[0] in affected for p, s in rs.steps.items()):
+            continue  # in-flight work settles first; its late evidence attaches to this authorization
+        linked = [auth] + [e for e in log.events() if e.type == "correction_evidence" and e.data.get("correction") == auth.seq]
+        sources = []
+        for ev in linked:
+            path, n = ev.data["source"], int(ev.data["attempt"])
+            sources.append(path)
+            st = log.state().step(path)
+            if st.state == "escalated" and st.attempt == n:
+                log.append("verification_started", step_path=path, attempt=n, data={"after_correction": auth.seq})
+                log.append("step_passed", step_path=path, attempt=n,
+                           data={**_registered(ctx, path, n), "condition": {"gates_passed": False, "gate": ev.data["gate"],
+                                                                           "reasons": ev.data.get("reasons") or [], "correction": auth.seq}})
+        if log.state().step(dest).state in ("passed", "imported") and cr.accepted_seq(log.events(), dest) == auth.data.get("submission"):
+            first = (auth.data.get("reasons") or [""])[0]
+            reason = f"sent back by {auth.data['source']} ({auth.data['outcome']})" + (f": {first}" if first else "")
+            _reopen(ctx, dest, reason, "runtime", _top_dependents(ctx, dest), {"correction": auth.seq})
+            reopened.append(dest)
+        for path in sources:
+            if log.state().step(path).state in ("passed", "imported"):
+                log.append("step_stale", step_path=path, data={"cause": "correction", "revised": dest, "correction": auth.seq})
+        log.append("correction_applied", step_path=auth.step_path, data={"correction": auth.seq})
+    return reopened
+
+
+def correction_hold(ctx: RunContext, path: str) -> str | None:
+    """Why dispatch of ``path`` waits on an authorized return whose effects are not done, else ``None``."""
+    from . import corrections as cr
+
+    top = path.split("/", 1)[0].split("~", 1)[0]
+    for auth in cr.unapplied(ctx.log.events()):
+        if top in _affected(ctx, auth.data["to"]):
+            return (f"{path} waits: {auth.data['source']} sent {auth.data['to']} back for correction, which starts once the work "
+                    "still in progress on it ends")
+    return None
+
+
+def _exhausted_correction(ctx: RunContext, step_path: str) -> str | None:
+    """A revision of ``step_path`` the owner has not authorized at a held correction limit (Decision 0231, Q2)."""
+    for path, st in ctx.log.state().steps.items():
+        if st.state != "escalated":
+            continue
+        esc = ctx.record().last("step_escalated", path)
+        if esc is None or esc.data.get("reason") != "correction_limit":
+            continue
+        held = next((e for e in reversed(ctx.log.events()) if e.type == "correction_held" and e.seq == esc.data.get("correction_held")), None)
+        if held is not None and held.data.get("subject") == step_path:
+            return (f"{step_path} has used its corrections ({'; '.join(_limit_phrase(x) for x in held.data.get('rules') or [])}): "
+                    f"the owner decides at {path} whether to allow more")
+    return None
 
 
 def _workspace_reasons(step_path: str, changes: list[str]) -> list[str]:
@@ -2375,6 +2534,12 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
         elif st.state == "escalated":
             esc = record.last("step_escalated", path)
             d = esc.data if esc else {}
+            if d.get("reason") == "correction_pending":
+                continue  # an authorized return waits for work in progress, not for the owner (§8.5)
+            if d.get("reason") == "correction_limit":
+                if _held_correction(ctx, path) is not None:
+                    out.append(_correction_limit_entry(ctx, path, st.attempt, d))
+                continue
             entry = {
                 "ref": path, "step_path": path, "attempt": st.attempt, "kind": "escalation",
                 "reason": d.get("reason"), "reasons": d.get("reasons") or [],
@@ -2461,7 +2626,7 @@ def decide(
         return _decide_bundle_edited(ctx, ref, decision, note, actor, extra)
     if path is not None:
         raise EngineError("decide.bad_decision", "--path is only for a publish conflict (alternate)")
-    if rounds is not None and groups.locate_instance(ctx.recipe, ref) is None:
+    if rounds is not None and groups.locate_instance(ctx.recipe, ref) is None and _held_correction(ctx, ref) is None:
         raise EngineError("decide.bad_rounds", "--rounds is only for a repeated piece of work at its round limit (retry or extend)")
     held = log.state().step(ref)
     if held.state == "awaiting_human":
@@ -2476,6 +2641,8 @@ def decide(
         return _decide_with_open_answers(ctx, ref, decision, note, actor, recorded_by, path, answers, partial)
     if "#" in ref:
         return _decide_finding(ctx, ref, decision, note, actor, extra)
+    if log.state().step(ref).state == "escalated" and _held_correction(ctx, ref) is not None:
+        return _decide_correction_limit(ctx, ref, decision, note, actor, extra, rounds)
     if groups.locate_instance(ctx.recipe, ref) is not None:
         return _decide_iteration_limit(ctx, ref, decision, note, actor, extra, rounds)
     current = log.state().step(ref)
@@ -2718,6 +2885,10 @@ def _decide_stale(ctx: RunContext, ref: str, decision: str, note: str, actor: st
     log = ctx.log
     n = log.state().step(ref).attempt
     prev = next(e for e in reversed(log.events()) if e.step_path == ref and e.type in ("step_passed", "step_imported"))
+    stale_ev = next(e for e in reversed(log.events()) if e.step_path == ref and e.type == "step_stale")
+    if (prev.data.get("condition") or {}).get("correction") or (stale_ev.data.get("cause") == "correction" and _is_correction_source(ctx, ref)):
+        # A check or approval that held or certified the replaced work must look at the replacement (§8.5).
+        raise EngineError("decide.needs_fresh_check", f"{ref} checked the work that was sent back for correction; it must check the replacement: dispatch it")
     hd = log.append(
         "human_decision", actor=actor, step_path=ref, attempt=None,
         data={"ref": ref, "kind": "stale", "decision": decision, "note": note, **extra},
@@ -2921,6 +3092,133 @@ def _waive_verdict(ctx: RunContext, step: Step, step_path: str, g: int, reason: 
     return _run_gates(ctx, step, step_path, n, g + 1)
 
 
+def _held_correction(ctx: RunContext, path: str) -> Any:
+    esc = ctx.record().last("step_escalated", path)
+    seq = esc.data.get("correction_held") if esc is not None else None
+    events = ctx.log.events()
+    held = next((e for e in reversed(events) if e.type == "correction_held" and e.step_path == path), None)
+    if held is None or seq is None or held.seq < seq:
+        return None
+    if any(e.type == "correction_authorized" and e.step_path == path and e.seq > held.seq for e in events):
+        return None  # the owner's grant authorized the return; it waits for work in progress, not for the owner
+    return held
+
+
+def _correction_rule(ctx: RunContext, rule_id: str) -> Any:
+    return next(r for r in ctx.recipe.recipe.corrections if r.id == rule_id)
+
+
+def _correction_offer(ctx: RunContext, held: Any) -> tuple[Any, list[int], bool]:
+    """``(rule, extension quantities, stop allowed)`` for the first exhausted rule of a hold: one limit at a time."""
+    rule = _correction_rule(ctx, held.data["rules"][0]["rule"])
+    quantities: list[int] = []
+    stop = False
+    for c in rule.at_limit:
+        if c == "stop":
+            stop = True
+        elif c.extend is not None:
+            quantities += [q for q in c.extend if q not in quantities]
+    return rule, sorted(quantities), stop
+
+
+def _correction_limit_entry(ctx: RunContext, path: str, attempt: int, d: dict[str, Any]) -> dict[str, Any]:
+    """The owner's decision at a held correction (§13.8): what stopped, the subject, what was counted against which
+    limit, and each permitted choice with its exact effect (Decision 0228)."""
+    held = _held_correction(ctx, path)
+    assert held is not None
+    hd = held.data
+    rule, quantities, stop = _correction_offer(ctx, held)
+    first = hd["rules"][0]
+    decisions = []
+    if 1 in quantities:
+        decisions.append("retry")
+    if any(q > 1 for q in quantities):
+        decisions.append("extend")
+    if stop:
+        decisions.append("stop")
+    values = {"next": first["used"] + 1, "after": first["used"] + 2, "subject": hd["subject"], "to": hd["to"],
+              "max": max(quantities) if quantities else 0}
+    reasons = [f"{hd['subject']}: {_limit_phrase(x)}" for x in hd["rules"]] + list(hd.get("reasons") or [])
+    entry = {
+        "ref": path, "step_path": path, "attempt": attempt, "kind": "correction_limit", "reason": "correction_limit",
+        "held_seq": held.seq, "subject": hd["subject"], "to": hd["to"], "check": {"step": hd["source"], "gate": hd["gate"], "outcome": hd["outcome"]},
+        "limits": [{**x, "remaining": max(x["ceiling"] - x["used"], 0)} for x in hd["rules"]] + [
+            {**x, "remaining": max(x["ceiling"] - x["used"], 0)} for x in hd.get("permitted") or []],
+        "rule": rule.id, "quantities": quantities, "reasons": reasons,
+        "options": labels.options("correction_limit", decisions, values=values),
+    }
+    if hd.get("findings"):
+        entry["findings"] = hd["findings"]
+    return entry
+
+
+def _decide_correction_limit(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any],
+                             rounds: int | None) -> Outcome:
+    """The owner's answer at a held correction (§8.5; Decisions 0228, 0235).
+
+    ``retry`` grants exactly one more on the held rule, ``extend --rounds n`` one of the rule's declared quantities,
+    ``stop`` abandons the held check. A grant raises that rule's ceiling for that subject by its quantity alone and is
+    recorded with the counts before and after; the return then proceeds only if every rule that applies permits it,
+    else the next exhausted rule holds it.
+    """
+    from . import corrections as cr
+
+    held = _held_correction(ctx, ref)
+    if held is None:
+        raise EngineError("decide.nothing_pending", f"{ref} has no open owner decision")
+    rule, quantities, stop = _correction_offer(ctx, held)
+    hd = held.data
+    n = ctx.log.state().step(ref).attempt
+    if decision == "stop":
+        if not stop:
+            raise EngineError("decide.bad_decision", f"{rule.id} does not offer stopping")
+        if rounds is not None:
+            raise EngineError("decide.bad_rounds", "--rounds is only for retry or extend")
+        ctx.log.append("human_decision", actor=actor, step_path=ref,
+                       data={"ref": ref, "kind": "correction_limit", "decision": "stop", "held": held.seq, "note": note, **extra})
+        ctx.log.append("step_abandoned", step_path=ref, data={"reason": "correction_limit", "held": held.seq})
+        return Outcome(ref, n, "abandoned", [note] if note else [], [], _completed(ctx))
+    if decision == "retry":
+        if rounds not in (None, 1):
+            raise EngineError("decide.bad_rounds", f"retry gives exactly one more; for {rounds}, decide extend --rounds {rounds}")
+        grant = 1
+    elif decision == "extend":
+        grant = rounds if isinstance(rounds, int) and not isinstance(rounds, bool) else 0
+    else:
+        raise EngineError("decide.bad_decision", f"{ref} is held at a correction limit; decision must be retry, extend or stop, got {decision!r}")
+    if grant not in quantities or (decision == "extend" and grant == 1):
+        allowed = [q for q in quantities if q > 1] if decision == "extend" else quantities
+        raise EngineError("decide.bad_rounds", f"{rule.id} allows {', '.join(map(str, allowed)) or 'no'} more here, got {rounds!r}")
+    first = hd["rules"][0]
+    events = ctx.log.events()
+    before = cr.ceiling(events, rule, hd["subject"])
+    dec = ctx.log.append("human_decision", actor=actor, step_path=ref, data={
+        "ref": ref, "kind": "correction_limit", "decision": decision, "held": held.seq, "note": note, **extra,
+        "grants": [{"rule": rule.id, "subject": hd["subject"], "grant": grant, "used": first["used"], "unit": first["unit"],
+                    "ceiling_before": before, "ceiling_after": before + grant}]})
+    events = ctx.log.events()
+    counts: dict[str, Any] = {}
+    exhausted = []
+    for rid in [x["rule"] for x in hd["rules"]] + [x["rule"] for x in hd.get("permitted") or []]:
+        r = _correction_rule(ctx, rid)
+        cap = cr.ceiling(events, r, hd["subject"])
+        u = cr.used(events, r, hd["subject"], hd.get("submission"), hd["cause"])
+        counts[rid] = {"used": u, "ceiling": cap, "unit": r.count}
+        if not cr.permits(r, u, cap):
+            exhausted.append({"rule": rid, **counts[rid]})
+    common = {k: hd[k] for k in ("cause", "source", "attempt", "gate", "outcome", "reasons", "subject", "submission", "to") if k in hd}
+    if hd.get("findings"):
+        common["findings"] = hd["findings"]
+    if exhausted:  # another limit still holds the return: it is asked separately (Decision 0228)
+        ctx.log.append("correction_held", step_path=ref, data={**common, "rules": exhausted, "decision": dec.seq,
+                                                              "permitted": [{"rule": k, **v} for k, v in counts.items() if k not in {x["rule"] for x in exhausted}]})
+        return Outcome(ref, n, "correction_limit", [f"{hd['subject']}: {_limit_phrase(x)}" for x in exhausted], [], _completed(ctx))
+    ctx.log.append("correction_authorized", step_path=ref, data={**common, "rules": list(counts), "counts": counts, "decision": dec.seq,
+                                                                "note": note})
+    ready = refresh(ctx)
+    return Outcome(ref, n, "correction", [note] if note else [], ready, _completed(ctx))
+
+
 def _decide_iteration_limit(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any],
                             rounds: int | None = None) -> Outcome:
     """The owner's answer to an instance at its round limit (§8.5; Decision 0228).
@@ -3116,19 +3414,35 @@ def revise(ctx: RunContext, step_path: str, reason: str, *, actor: str = "direct
     st = rs.step(step_path)
     if st.state not in ("passed", "imported"):
         raise EngineError("revise.not_accepted", f"{step_path} is {st.state}; only an accepted (passed or imported) step can be revised")
-    top = ctx.recipe.recipe.steps
-    dependents: list[Any] = []
-    frontier = {step_path}
-    while frontier:
-        nxt = {n.id for n in top if n not in dependents and frontier & set(n.depends_on)}
-        dependents += [n for n in top if n.id in nxt]
-        frontier = nxt
+    dependents = _top_dependents(ctx, step_path)
     dep_ids = {n.id for n in dependents}
     busy = sorted(p for p, s in rs.steps.items() if s.state in groups.IN_FLIGHT and p.split("/", 1)[0] in dep_ids)
     if busy:
         raise EngineError("revise.in_flight", f"cannot revise {step_path} while dependent work is in flight: {', '.join(busy)}")
-    log.append("step_revised", actor=actor, step_path=step_path, attempt=None, data={"reason": reason})
-    log.append("step_ready", step_path=step_path, data={"revision": True})
+    held = _exhausted_correction(ctx, step_path)
+    if held is not None:
+        raise EngineError("revise.correction_limit", held)
+    _reopen(ctx, step_path, reason, actor, dependents, {})
+    return Outcome(step_path, st.attempt, "revised", [reason], [step_path], False)
+
+
+def _top_dependents(ctx: RunContext, step_id: str) -> list[Any]:
+    top = ctx.recipe.recipe.steps
+    dependents: list[Any] = []
+    frontier = {step_id}
+    while frontier:
+        nxt = {n.id for n in top if n not in dependents and frontier & set(n.depends_on)}
+        dependents += [n for n in top if n.id in nxt]
+        frontier = nxt
+    return dependents
+
+
+def _reopen(ctx: RunContext, step_path: str, reason: str, actor: str, dependents: list[Any], extra: dict[str, Any]) -> None:
+    """A revision's effects (§8.9): the step's accepted result superseded, the step ready for a new attempt, and every
+    accepted dependent stale. ``extra`` links them to what caused them (a correction's ``correction`` seq)."""
+    log = ctx.log
+    log.append("step_revised", actor=actor, step_path=step_path, attempt=None, data={"reason": reason, **extra})
+    log.append("step_ready", step_path=step_path, data={"revision": True, **extra})
     view = view_of(ctx)
     stale: list[str] = []
     for node in dependents:
@@ -3142,10 +3456,9 @@ def revise(ctx: RunContext, step_path: str, reason: str, *, actor: str = "direct
             stale += view.effective_paths(f) if f else []
     for p in stale:
         if view.rs.step(p).state in ("passed", "imported"):
-            log.append("step_stale", step_path=p, data={"cause": "revised", "revised": step_path})
+            log.append("step_stale", step_path=p, data={"cause": "correction" if extra.get("correction") else "revised", "revised": step_path, **extra})
     for p in _skipped_by_only_if(ctx, step_path):  # decided again once the source passes (Decision 0201, item 4)
         log.append("step_unskipped", step_path=p, data={"cause": "only_if_source_revised", "revised": step_path})
-    return Outcome(step_path, st.attempt, "revised", [reason], [step_path], False)
 
 
 def _skipped_by_only_if(ctx: RunContext, source: str) -> list[str]:
@@ -6208,7 +6521,7 @@ class Api:
                 outcome = "failed"
             elif judged == "iteration_limit":
                 outcome = "needs_human"
-            elif judged == "next_iteration":
+            elif judged in ("next_iteration", "correction"):
                 outcome = "gate_failed"
             elif "step_passed" in types:
                 outcome = "passed"
@@ -6715,7 +7028,7 @@ class Api:
                 out = self.decide(rid, ref, "retry", words, answers=answers, partial=partial)
             elif kind == "frame" and choice == "select":
                 out = self.decide(rid, ref, "select", words, items=list(values.get("items") or []))
-            elif kind == "iteration_limit" and choice == "extend":
+            elif kind in ("iteration_limit", "correction_limit") and choice == "extend":
                 out = self.decide(rid, ref, "extend", words, rounds=values.get("rounds"))
             elif kind == "verdict_items" and choice == "resolve":
                 items = [{"id": k, **v} for k, v in values.items() if isinstance(v, dict)]
@@ -8816,10 +9129,13 @@ def _holder_text(h: dict[str, Any]) -> str:
 
 
 def _passed_outcome(ctx: RunContext, ev: Any) -> str:
-    """``passed``, or for a judge whose gate failed: ``next_iteration`` | ``iteration_limit``."""
+    """``passed``; for a judge whose gate failed: ``next_iteration`` | ``iteration_limit``; for a check whose result
+    was kept when a declared correction sent the work back: ``correction`` (§8.5)."""
     cond = ev.data.get("condition") or {}
     if cond.get("gates_passed") is not False:
         return "passed"
+    if cond.get("correction"):
+        return "correction"
     loc = groups.locate(ctx.recipe, ev.step_path)
     if loc is not None and loc.frame is not None:
         for e in ctx.log.events():
@@ -8847,12 +9163,15 @@ def _checkpoint_message(ctx: RunContext, triggers: list[Any], new: list[Any]) ->
     for e in triggers:
         if e.type == "step_passed" and e.data.get("confirmed"):
             phrases.append(f"{e.step_path} confirmed unchanged by the owner")
+        elif e.type == "step_passed" and (e.data.get("condition") or {}).get("correction"):
+            phrases.append(f"{e.step_path} sent the work back for correction [attempt {e.attempt}, {profile(e)}]")
         elif e.type == "step_passed" and (e.data.get("condition") or {}).get("gates_passed") is False:
             phrases.append(f"{e.step_path} judged not done [attempt {e.attempt}, {profile(e)}]")
         elif e.type == "step_passed":
             phrases.append(f"{e.step_path} passed [attempt {e.attempt}, {profile(e)}]")
         elif e.type == "step_escalated":
-            phrases.append(f"{e.step_path} escalated ({e.data.get('reason')}) [attempt {e.attempt}, {profile(e)}]")
+            if e.data.get("reason") != "correction_pending":  # a correction's own bookkeeping, phrased by its step_passed
+                phrases.append(f"{e.step_path} escalated ({e.data.get('reason')}) [attempt {e.attempt}, {profile(e)}]")
         elif e.type == "wait_started":
             phrases.append(f"{e.step_path} waiting until {e.data.get('deadline')} [attempt {e.attempt}, {profile(e)}]")
         elif e.type == "human_decision" and e.data.get("kind") == "sme":

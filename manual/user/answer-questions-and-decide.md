@@ -47,6 +47,7 @@ The wording changes with the situation. These are the choices, and what each doe
 | **Try again** / **Try again with your answers** | A part that stopped is tried again, with what you said. |
 | **Set this aside for now** | That part stops. The rest of the work may not be able to finish without it. |
 | **Give it one more round** / **Give it more rounds** / **Stop working on this piece** | For a repeated piece of work that has not settled: allow exactly one more round, allow the number of rounds you say, or stop it. See [another round](#another-round). You can answer any [choices made on a best guess](#best-guesses) at the same time. |
+| **Allow one more** / **Allow more** / **Stop here** | For work a check sent back as often as the process allows: allow exactly one more correction, allow the number the process offers, or stop at that check. See [another round](#another-round). |
 | **Confirm or correct these** | For [choices a part made on a best guess](#best-guesses): your answers are kept for every later try at that part. Nothing waits for them. |
 | **Keep that change** / **Undo that change** | A change to files the process protects stays, or is undone and redone. |
 | **Keep the change** | Files you approved earlier were changed outside the work (by hand, say): the change stays and becomes what you approved. Otherwise, put the files back as they were, and the work carries on. See [files you approved](#approved-files). |
@@ -61,6 +62,8 @@ Some work goes round in a loop: it is done, checked, and done again with what th
 - **Give it one more round** allows exactly one. After three rounds, it allows round 4: "One more round allows round 4. If it still needs changes, we'll ask again before round 5."
 - **Give it more rounds** allows the number you say, up to the number of rounds the process set to begin with. Three more after three rounds allows rounds 4 to 6, and you are asked again only if round 6 still needs changes.
 - **Stop working on this piece** stops it. The work as a whole can't finish until the plan changes.
+
+The same choices come up when a process sends work back for correction across several parts, for example a package that goes back to its writer after a later review: **Allow one more** or **Allow more** (with the numbers the process allows), or **Stop here**. Your assistant shows what stopped, what was counted ("All 3 package reviews have been used. The rule check still found a mismatch."), and where the work would go back.
 
 What you say goes to the next round as guidance. More rounds don't excuse a check: the work still has to pass it. A grant is kept in the record with your words, how many rounds it allowed and how many had been used. If the question changes while you are deciding (another round ended, say), an answer to the old question is refused and your assistant shows you the new one.
 

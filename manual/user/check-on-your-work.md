@@ -30,7 +30,7 @@ baton status <run>
 baton summary <run>
 ```
 
-`status` shows where one piece of work is, what is ready, what is running and what is waiting for you. `summary` shows the finished work in order, and how the work was sized: its size, or each of its ratings with the reason for it. For work that goes round in a loop, both show the rounds used against the rounds allowed, counting every round since the work began, and how many more you allowed: "round 4 of 4 (3 allowed, 1 more granted)". The summary also keeps each time you [allowed more rounds](user.answer-questions-and-decide#another-round), with your words. Both need the piece of work named (your assistant knows it; `baton board` lists them).
+`status` shows where one piece of work is, what is ready, what is running and what is waiting for you. `summary` shows the finished work in order, and how the work was sized: its size, or each of its ratings with the reason for it. For work that goes round in a loop, both show the rounds used against the rounds allowed, counting every round since the work began, and how many more you allowed: "round 4 of 4 (3 allowed, 1 more granted)". The summary also keeps each time you [allowed more rounds](user.answer-questions-and-decide#another-round), with your words, and each time a check sent work back for correction, with its count ("sent `write_package` back for correction (blocking; package_review: 2 of 3)"). When a check is holding the work at its limit, `status` lists it as waiting for you, with each limit's use and what is left. Both need the piece of work named (your assistant knows it; `baton board` lists them).
 
 ## What a check found {#check-results}
 

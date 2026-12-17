@@ -453,3 +453,285 @@ def test_the_explorer_shows_a_damaged_rule_with_its_problem(tmp_path):
     assert not d["runs"] and any(p["code"] == "corrections.unknown_step" for p in d["problems"])
     (pr,) = [c for c in d["corrections"] if c["id"] == "package_review"]
     assert len(pr["sends"]) == 1  # the readable route is still shown
+
+
+# =====================================================================================================
+# Slice 3: return a reviewed draft to its writer (§8.5, §7.1; Decisions 0227, 0235)
+# =====================================================================================================
+
+BLOCKING = {"findings": [{"id": "F1", "severity": "high", "title": "the rule table is wrong"},
+                         {"id": "F2", "severity": "high", "title": "an example is missing"},
+                         {"id": "F3", "severity": "critical", "title": "a program reads the wrong field"}],
+            "coverage": {"complete": True}}
+NOTE = {"findings": [{"id": "N1", "severity": "low", "title": "wording"}], "coverage": {"complete": True}}
+
+
+def writer_steps() -> list[dict]:
+    """triage -> write_package -> build (program construction) -> check_rules -> review_package [major]; notes apart."""
+    return [
+        {"id": "triage", "output_schema": "schemas/triage.json", "gates": [{"type": "schema"}]},
+        {"id": "write_package", "depends_on": ["triage"]},
+        {"id": "build", "depends_on": ["write_package"], "inputs": [{"name": "package", "from": "steps.write_package.output", "required": True}]},
+        {"id": "check_rules", "depends_on": ["build"], "output_schema": "baton:findings", "gates": [FINDINGS],
+         "inputs": [{"name": "package", "from": "steps.write_package.output", "required": True}]},
+        {"id": "review_package", "depends_on": ["check_rules"], "applies_to": ["major"], "output_schema": "baton:findings", "gates": [FINDINGS],
+         "inputs": [{"name": "package", "from": "steps.write_package.output", "required": True}]},
+        {"id": "notes", "depends_on": ["triage"]},
+    ]
+
+
+def writer_rule(limit: int = 3) -> list[dict]:
+    return [{"id": "package_review", "subject": {"step": "write_package"}, "count": "review_round", "limit": limit,
+             "routes": [{"when": {"step": "check_rules", "gate": 0, "outcome": "blocking"}, "to": [{"step": "write_package"}]},
+                        {"when": {"step": "review_package", "gate": 0, "outcome": "blocking"}, "to": [{"step": "write_package"}]}],
+             "at_limit": ["stop", {"extend": [1, 3]}]}]
+
+
+def writer_run(store, tmp_path, level: str = "major", rules=None):
+    root = write_package_recipe(tmp_path / "w", writer_rule() if rules is None else rules, steps=writer_steps())
+    ctx = engine.start(store, load_recipe(root), {"title": "Package"}, run_id="r_20261216_bc03")
+    run_step(ctx, "triage", {"level": level})
+    if level == "major":
+        engine.decide(ctx, "triage", "approve", "Yes, major.")
+    run_step(ctx, "notes", {})
+    return ctx
+
+
+def draft(ctx, n: int, output: dict | None = None):
+    """The writer's draft n, then program construction."""
+    p, _ = run_step(ctx, "write_package", output if output is not None else {"draft": n})
+    run_step(ctx, "build", {"built": n})
+    return p
+
+
+def corrections_of(ctx, etype: str) -> list[Any]:
+    return [e for e in ctx.log.events() if e.type == etype]
+
+
+def test_a_blocking_late_review_sends_the_draft_back_to_its_writer_with_the_evidence(store, tmp_path):
+    ctx = writer_run(store, tmp_path)
+    draft(ctx, 1)
+    run_step(ctx, "check_rules", CLEAN)
+    _, out = run_step(ctx, "review_package", BLOCKING)
+    assert out.outcome == "correction" and out.ready == ["write_package"]
+    (auth,) = corrections_of(ctx, "correction_authorized")
+    assert (auth.data["subject"], auth.data["source"], auth.data["to"], auth.data["outcome"]) == ("write_package", "review_package", "write_package", "blocking")
+    assert auth.data["counts"] == {"package_review": {"used": 1, "ceiling": 3, "unit": "review_round"}}
+    assert [f["id"] for f in auth.data["findings"]] == ["F1", "F2", "F3"]
+    st = ctx.log.state()
+    assert st.step("write_package").state == "ready"
+    assert {p: st.step(p).state for p in ("build", "check_rules", "review_package", "notes")} == {
+        "build": "stale", "check_rules": "stale", "review_package": "stale", "notes": "passed"}  # unrelated work is kept
+    review_kept = [e for e in ctx.log.events() if e.type == "step_passed" and e.step_path == "review_package"][-1]
+    assert review_kept.data["condition"] == {"gates_passed": False, "gate": 0, "reasons": auth.data["reasons"], "correction": auth.seq}
+    p = begin(ctx, "write_package")
+    rev = p.manifest["prior_feedback"]["revision"]
+    assert rev["reason"].startswith("sent back by review_package (blocking)")
+    assert json.loads((p.dir / rev["output"]).read_text()) == {"draft": 1}  # the previous draft to amend
+    (ev,) = rev["corrections"]
+    assert ev["source"] == "review_package" and [f["id"] for f in ev["findings"]] == ["F1", "F2", "F3"]
+    assert ev["counts"]["package_review"]["used"] == 1
+    # A check of the replaced draft cannot be confirmed unchanged.
+    with pytest.raises(EngineError) as e:
+        engine.decide(ctx, "check_rules", "confirm", "it was fine")
+    assert e.value.code in ("decide.needs_fresh_check", "decide.stale_not_runnable")
+
+
+def begin(ctx, path):
+    from test_groups import begin as b
+
+    return b(ctx, path)
+
+
+def blocked_round(ctx, n: int, *, by: str = "review_package") -> engine.Outcome:
+    draft(ctx, n)
+    if by == "check_rules":
+        return run_step(ctx, "check_rules", BLOCKING)[1]
+    run_step(ctx, "check_rules", CLEAN)
+    return run_step(ctx, "review_package", BLOCKING)[1]
+
+
+def test_two_checks_of_one_draft_share_its_round(store, tmp_path):
+    ctx = writer_run(store, tmp_path)
+    draft(ctx, 1)
+    out = run_step(ctx, "check_rules", BLOCKING)[1]  # three findings in the first check
+    assert out.outcome == "correction"
+    assert len(corrections_of(ctx, "correction_authorized")) == 1
+    assert blocked_round(ctx, 2).outcome == "correction"  # round 2 found by the later check
+    assert [e.data["counts"]["package_review"]["used"] for e in corrections_of(ctx, "correction_authorized")] == [1, 2]
+
+
+def test_a_clean_third_round_passes_and_a_blocking_third_holds_before_round_four(store, tmp_path):
+    ctx = writer_run(store, tmp_path)
+    assert blocked_round(ctx, 1).outcome == "correction"
+    assert blocked_round(ctx, 2, by="check_rules").outcome == "correction"
+    draft(ctx, 3)
+    run_step(ctx, "check_rules", CLEAN)
+    _, out = run_step(ctx, "review_package", NOTE)
+    assert out.outcome == "passed" and out.run_completed  # a clean third draft
+
+    from runkit import Clock
+    from baton.store import Store
+
+    ctx2 = writer_run(Store(tmp_path / "p2", clock=Clock()).__enter__(), tmp_path / "second")
+    for n in (1, 2):
+        assert blocked_round(ctx2, n).outcome == "correction"
+    out = blocked_round(ctx2, 3)
+    assert out.outcome == "correction_limit" and "3 review rounds used of 3 allowed (package_review)" in out.reasons[0]
+    assert ctx2.log.state().step("write_package").state == "passed"  # the writer does not start draft 4
+    (held,) = corrections_of(ctx2, "correction_held")
+    assert held.data["rules"] == [{"rule": "package_review", "used": 3, "ceiling": 3, "unit": "review_round"}]
+    (pd,) = engine.pending_decisions(ctx2)
+    assert (pd["kind"], pd["ref"], pd["subject"], pd["to"], pd["rule"]) == ("correction_limit", "review_package", "write_package", "write_package", "package_review")
+    assert [o["decision"] for o in pd["options"]] == ["retry", "extend", "stop"] and pd["quantities"] == [1, 3]
+    assert "number 4" in pd["options"][0]["effect"] and "before number 5" in pd["options"][0]["effect"]
+    assert pd["limits"] == [{"rule": "package_review", "used": 3, "ceiling": 3, "unit": "review_round", "remaining": 0}]
+    with pytest.raises(EngineError) as e:  # an ad hoc revision cannot quietly start round 4
+        engine.revise(ctx2, "write_package", "just one more")
+    assert e.value.code == "revise.correction_limit"
+    with pytest.raises(EngineError) as e:
+        engine.decide(ctx2, "review_package", "extend", "two", rounds=2)
+    assert e.value.code == "decide.bad_rounds"
+
+    # One more: round 4 alone; if it is still blocked, round 5 waits for a new decision.
+    out = engine.decide(ctx2, "review_package", "retry", "Fix the rule table, nothing else.")
+    assert out.outcome == "correction" and out.ready == ["write_package"]
+    grant = [e for e in ctx2.log.events() if e.type == "human_decision"][-1].data["grants"]
+    assert grant == [{"rule": "package_review", "subject": "write_package", "grant": 1, "used": 3, "unit": "review_round",
+                      "ceiling_before": 3, "ceiling_after": 4}]
+    p = begin(ctx2, "write_package")
+    assert p.manifest["prior_feedback"]["revision"]["corrections"][0]["owner_note"] == "Fix the rule table, nothing else."
+    from runkit import write_result
+
+    write_result(p, {"draft": 4})
+    engine.submit(ctx2, "write_package")
+    run_step(ctx2, "build", {"built": 4})
+    run_step(ctx2, "check_rules", CLEAN)
+    _, out = run_step(ctx2, "review_package", BLOCKING)
+    assert out.outcome == "correction_limit" and ctx2.log.state().step("write_package").state == "passed"
+    assert engine.pending_decisions(ctx2)[0]["limits"][0]["ceiling"] == 4
+    out = engine.decide(ctx2, "review_package", "stop", "Stop; I will rethink it.")
+    assert out.outcome == "abandoned" and ctx2.log.state().step("review_package").state == "abandoned"
+
+
+def test_identical_bytes_after_a_return_are_a_new_round(store, tmp_path):
+    ctx = writer_run(store, tmp_path, rules=writer_rule(limit=2))
+    draft(ctx, 1, {"same": True})
+    run_step(ctx, "check_rules", BLOCKING)
+    draft(ctx, 2, {"same": True})  # the same bytes, submitted after an authorized correction
+    out = run_step(ctx, "check_rules", BLOCKING)[1]
+    assert out.outcome == "correction_limit"  # round 2 of 2
+
+
+def test_a_skipped_review_starts_no_round(store, tmp_path):
+    ctx = writer_run(store, tmp_path, level="minor", rules=writer_rule(limit=2))
+    assert ctx.log.state().step("review_package").state == "skipped"
+    assert blocked_round(ctx, 1, by="check_rules").outcome == "correction"
+    draft(ctx, 2)
+    _, out = run_step(ctx, "check_rules", CLEAN)
+    assert out.outcome == "passed" and out.run_completed
+    from baton import corrections as cr
+
+    rule = ctx.recipe.recipe.corrections[0]
+    assert len(cr.inspected(ctx.log.events(), rule, "write_package")) == 2
+
+
+def test_a_retried_review_attempt_on_the_same_draft_spends_no_round(store, tmp_path):
+    ctx = writer_run(store, tmp_path, rules=writer_rule(limit=2))
+    draft(ctx, 1)
+    p = begin(ctx, "check_rules")
+    from runkit import write_result
+
+    write_result(p, {"not": "findings"})  # a malformed result: rejected at intake, retried
+    out = engine.submit(ctx, "check_rules")
+    assert out.outcome in ("retry", "rejected")
+    run_step(ctx, "check_rules", BLOCKING)
+    assert corrections_of(ctx, "correction_authorized")[0].data["counts"]["package_review"]["used"] == 1
+
+
+def test_late_evidence_from_work_in_flight_attaches_to_the_open_return(store, tmp_path):
+    steps = writer_steps()
+    steps[4]["depends_on"] = ["build"]  # review_package beside check_rules: both can be in flight at once
+    root = write_package_recipe(tmp_path / "w", writer_rule(), steps=steps)
+    ctx = engine.start(store, load_recipe(root), {"title": "Package"}, run_id="r_20261216_bc04")
+    run_step(ctx, "triage", {"level": "major"})
+    engine.decide(ctx, "triage", "approve", "Yes.")
+    draft(ctx, 1)
+    from runkit import write_result
+
+    late = begin(ctx, "review_package")  # in flight while the other check blocks
+    _, out = run_step(ctx, "check_rules", BLOCKING)
+    assert out.outcome == "correction" and out.ready == []
+    with pytest.raises(EngineError) as e:
+        begin(ctx, "write_package")
+    assert e.value.code in ("dispatch.correction_pending", "dispatch.not_ready", "engine.not_ready")
+    assert ctx.log.state().step("write_package").state == "passed" and corrections_of(ctx, "correction_applied") == []
+    write_result(late, BLOCKING)
+    out = engine.submit(ctx, "review_package")
+    assert out.outcome == "correction" and out.ready == ["write_package"]
+    (auth,) = corrections_of(ctx, "correction_authorized")
+    (evid,) = corrections_of(ctx, "correction_evidence")
+    assert evid.data["correction"] == auth.seq and evid.data["source"] == "review_package"
+    assert corrections_of(ctx, "correction_applied")[0].data["correction"] == auth.seq
+    p = begin(ctx, "write_package")
+    assert [c["source"] for c in p.manifest["prior_feedback"]["revision"]["corrections"]] == ["check_rules", "review_package"]
+    assert auth.data["counts"]["package_review"]["used"] == 1  # one draft, one round
+
+
+def test_a_recipe_without_rules_keeps_retrying_its_check(store, tmp_path):
+    ctx = writer_run(store, tmp_path, rules=[])
+    draft(ctx, 1)
+    _, out = run_step(ctx, "check_rules", BLOCKING)
+    assert out.outcome == "retry" and corrections_of(ctx, "correction_authorized") == []
+
+
+def test_replay_and_a_rebuilt_cache_agree_with_the_live_view(tmp_path):
+    from runkit import Clock
+    from baton.store import Store
+
+    with Store(tmp_path / "project", clock=Clock()) as store:
+        ctx = writer_run(store, tmp_path)
+        for n in (1, 2, 3):
+            blocked_round(ctx, n)
+        live = engine.pending_decisions(ctx)
+        recipe = ctx.recipe
+        cache = store.cache_path
+    cache.unlink(missing_ok=True)
+    with Store(tmp_path / "project", clock=Clock()) as again:  # another Director, a rebuilt cache
+        ctx2 = engine.open_run(again, ctx.run_id, recipe)
+        assert engine.pending_decisions(ctx2) == live
+        out = engine.decide(ctx2, "review_package", "retry", "One more.")
+        assert out.outcome == "correction"
+
+
+@pytest.mark.slow
+def test_a_failed_program_verdict_returns_the_package_to_its_writer(tmp_path):
+    import shutil
+
+    from projectkit import packet_dir
+    from test_program_verdict_runs import VERDICT_DEMO, Run, _fold
+
+    src = tmp_path / "fixture" / "verdict-demo"
+    shutil.copytree(VERDICT_DEMO, src)
+    data = yaml.safe_load((src / "recipe.yaml").read_text(encoding="utf-8"))
+    data["corrections"] = [{"id": "inspection", "subject": {"step": "write"}, "count": "review_round", "limit": 2,
+                            "routes": [{"when": {"step": "inspect", "gate": "program_verdict", "outcome": "defect"}, "to": [{"step": "write"}]}],
+                            "at_limit": ["stop", {"extend": [1]}]}]
+    (src / "recipe.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    r = Run(tmp_path / "run", fixture=src)
+    r.up_to_inspect({"rounds": 6})
+    out = r.inspect().payload
+    assert out["outcome"] == "correction", out
+    auth = r.last("correction_authorized")["data"]
+    assert (auth["source"], auth["outcome"], auth["to"]) == ("inspect", "defect", "write")
+    states = _fold(r)
+    assert states["write"] == "ready" and states["inspect"] == "stale" and states.get("release", "blocked_on_deps") == "blocked_on_deps"
+    assert states["notes"] == "ready"  # unrelated work goes on
+    text = json.dumps({"rounds": 3})
+    r.owner("write", None, attempt=2, package=text)
+    manifest = json.loads((packet_dir(r.project, r.run, "write", 2) / "manifest.json").read_text(encoding="utf-8"))
+    rev = manifest["prior_feedback"]["revision"]
+    assert rev["inspections"][0]["defects"][0]["id"] == "round-limit"  # the report and each defect
+    assert rev["corrections"][0]["source"] == "inspect" and rev["corrections"][0]["outcome"] == "defect"
+    assert r.inspect().payload["outcome"] == "passed"  # a fresh inspection of the replacement
+    assert _fold(r)["release"] == "ready"

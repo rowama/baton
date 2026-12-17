@@ -695,6 +695,8 @@ def _outcome_text(out: dict) -> str:
         "escalated": f"{out['step_path']} escalated",
         "next_iteration": f"{out['step_path']}: the iteration's work is not done; the next iteration starts",
         "iteration_limit": f"{out['step_path']}: the work is not done at the iteration limit; the owner decides",
+        "correction": f"{out['step_path']}: the work it checked goes back for correction; its result is kept as the evidence",
+        "correction_limit": f"{out['step_path']}: the work it checked has used its corrections; the owner decides",
         "revised": f"{out['step_path']} is ready for a revised attempt",
         "needs_review": f"{out['step_path']} is waiting for its review",
         "recorded": f"{out['step_path']}: recorded",

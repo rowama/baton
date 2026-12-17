@@ -1356,6 +1356,10 @@ def build_packet(
         fed = view.fed_groups(loc)
         if len(fed) == 1 and fed[0][2]:
             revision["items"] = "output." + ".".join(fed[0][2])
+        if revised.data.get("correction"):  # what sent the work back, from the rule that authorized it (§7.1, §8.5)
+            from . import corrections as cr
+
+            revision["corrections"] = cr.evidence(record.events, int(revised.data["correction"]))
         checks, check_files = held_inspections(ctx, record, step_path, previous.seq)
         if checks:
             revision["inspections"] = checks  # what the checks found in the version being corrected (§7.1, §9.1)

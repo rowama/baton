@@ -5,7 +5,7 @@ One row per change doc in this folder: the place to see every change's status wi
 | Change | Title | Status | Level | Note |
 |---|---|---|---|---|
 | [2026-11-software-recipe](2026-11-software-recipe.md) | Baton's one software recipe, software, is designed fresh by recipe-builder, with the owner's eng-process as evidence | in-progress | major | Owner working on it externally: the recipe-builder run in the run project |
-| [2026-12-bounded-corrections](2026-12-bounded-corrections.md) | Baton enforces shared correction limits and grants exactly the extra rounds the owner approves | in-progress | major | Slices 1 and 2 of 7 built |
+| [2026-12-bounded-corrections](2026-12-bounded-corrections.md) | Baton enforces shared correction limits and grants exactly the extra rounds the owner approves | in-progress | major | Slices 1 to 3 of 7 built |
 | [2026-12-owner-input-dialogs](2026-12-owner-input-dialogs.md) | When Baton needs something only the owner can type, such as a key, the Director can open a system dialog box for it instead of asking the owner to run a command | in-progress | standard | Built; full suite pending |
 | [2026-12-webhook-wake](2026-12-webhook-wake.md) | A Director can register its own webhook, and Baton calls it to wake the Director when a step finishes | in-progress | standard | All three slices built; full suite pending |
 | [2026-11-layered-questions](2026-11-layered-questions.md) | Every question the owner is asked has a short form and a full brief, and is held one at a time in the most interactive way the client allows | user-testing | standard | All four slices built and green; waiting for the owner to try it (the page's question view has not been seen in a browser) |

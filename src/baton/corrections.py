@@ -374,3 +374,169 @@ def sentence(d: dict[str, Any]) -> str:
         f"waive {c['step']} gate {c['gate']}" if c["choice"] == "waive" else f"fresh guidance ({c['rounds']} rounds)"
         for c in d["choices"])
     return f"{d['id']}: at most {d['limit']} {d['unit']} {who}; {checks}; at the limit: {choices}"
+
+
+# ---------------------------------------------------------------------------------------------------
+# At run time: counts and permissions, derived from the run's events (§8.5; Decisions 0227, 0235)
+# ---------------------------------------------------------------------------------------------------
+#
+# Events (§8.2), each on the source step's path:
+#
+# * ``correction_authorized``: one durable authorization of a return. ``rules`` (ids), ``subject`` (the subject's
+#   key: a step id, or ``<group>/<item>``), ``submission`` (the writer's ``step_passed`` seq the return replaces),
+#   ``cause`` (the ``gate_failed`` seq), ``source``, ``attempt``, ``gate``, ``outcome``, ``to`` (the destination's id),
+#   ``counts`` ``{rule: {used, ceiling, unit}}``, ``reasons``, ``findings`` and, after the owner's grant, ``decision``.
+# * ``correction_evidence``: a later blocking outcome on a submission whose return is already authorized:
+#   ``correction`` (the authorization's seq), ``cause``, ``source``, ``attempt``, ``gate``, ``outcome``, ``reasons``,
+#   ``findings``. It adds no unit to a review round.
+# * ``correction_held``: a limit holds the return. ``rules`` ``[{rule, used, ceiling, unit}]`` (the exhausted ones),
+#   and the rest as for an authorization. The source escalates (``reason: correction_limit``).
+# * ``correction_applied``: the authorization's effects are done (``correction``): the sources' results kept, the
+#   destination reopened, its dependents stale. Until then dispatch of the affected work is held.
+
+
+def rules_for(recipe: Recipe, step_id: str, gate: int, outcome: str) -> list[tuple[Correction, Any]]:
+    """``(rule, route)`` for each rule a step's gate outcome sends back."""
+    out = []
+    for rule in recipe.corrections:
+        for route in rule.routes:
+            node = None
+            if route.when.step == step_id and route.when.outcome == outcome:
+                for n in _walk(recipe.steps):
+                    if n.id == step_id:
+                        node = n
+                        break
+            if isinstance(node, Step) and resolve_gate(node, route.when.gate)[0] == gate:
+                out.append((rule, route))
+                break
+    return out
+
+
+def _walk(nodes: list[Any]) -> Iterator[Any]:
+    for n in nodes:
+        yield n
+        if isinstance(n, Group):
+            yield from _walk(n.steps)
+
+
+def accepted_seq(events: list[Any], step_path: str, before: int | None = None) -> int | None:
+    """The seq of the step's accepted result current at ``before`` (or now): its last ``step_passed`` or
+    ``step_imported`` not since revised."""
+    cur = None
+    for ev in events:
+        if before is not None and ev.seq >= before:
+            break
+        if ev.step_path != step_path:
+            continue
+        if ev.type in ("step_passed", "step_imported"):
+            cur = ev.seq
+        elif ev.type == "step_revised":
+            cur = None
+    return cur
+
+
+def inspected(events: list[Any], rule: Correction, writer: str) -> list[int]:
+    """The writer's submissions (result seqs) that reached one of the rule's checks, in order: one round each.
+
+    A check's attempt inspected the submission current when it was dispatched, once it handed in a result. A
+    retried or recovered attempt on the same submission adds nothing; a skipped check inspects nothing."""
+    sources = {r.when.step for r in rule.routes}
+    seen: list[int] = []
+    dispatched: dict[tuple[str, int], int | None] = {}
+    current: int | None = None  # the writer's accepted result as the log goes
+    for ev in events:
+        if ev.step_path == writer:
+            if ev.type in ("step_passed", "step_imported"):
+                current = ev.seq
+            elif ev.type == "step_revised":
+                current = None
+        if ev.step_path not in sources or ev.attempt is None:
+            continue
+        if ev.type == "dispatched":
+            dispatched[(ev.step_path, ev.attempt)] = current
+        elif ev.type == "result_submitted":
+            sub = dispatched.get((ev.step_path, ev.attempt))
+            if sub is not None and sub not in seen:
+                seen.append(sub)
+    return sorted(seen)
+
+
+def grants(events: list[Any], rule_id: str, subject: str) -> list[Any]:
+    return [e for e in events if e.type == "human_decision" and e.data.get("kind") == "correction_limit"
+            and any(g.get("rule") == rule_id and g.get("subject") == subject for g in e.data.get("grants") or [])]
+
+
+def ceiling(events: list[Any], rule: Correction, subject: str) -> int:
+    """The rule's limit plus every grant the owner made for this subject (Decision 0228)."""
+    total = rule.limit
+    for e in grants(events, rule.id, subject):
+        total += sum(int(g["grant"]) for g in e.data["grants"] if g.get("rule") == rule.id and g.get("subject") == subject)
+    return total
+
+
+def causes(events: list[Any], rule_id: str, subject: str) -> list[int]:
+    """The distinct adverse outcomes recorded against a rule and subject (authorized, evidence or held), by cause seq."""
+    out: list[int] = []
+    auth_rules = {e.seq: e.data.get("rules") or [] for e in events if e.type == "correction_authorized"}
+    for e in events:
+        if e.type in ("correction_authorized", "correction_held") and e.data.get("subject") == subject:
+            ids = e.data.get("rules") or []
+            ids = [r if isinstance(r, str) else r.get("rule") for r in ids] + [r.get("rule") for r in e.data.get("permitted") or []]
+            if rule_id in ids and e.data.get("cause") not in out:
+                out.append(e.data["cause"])
+        elif e.type == "correction_evidence" and rule_id in auth_rules.get(e.data.get("correction"), []):
+            if e.data.get("cause") not in out:
+                out.append(e.data["cause"])
+    return out
+
+
+def used(events: list[Any], rule: Correction, subject: str, submission: int | None, cause: int | None = None) -> int:
+    """Lifetime use against the rule, in its unit, counting the outcome ``cause`` if it is not recorded yet."""
+    if rule.count == "review_round":
+        subs = inspected(events, rule, subject)
+        if submission is not None and submission not in subs:
+            subs = sorted([*subs, submission])
+        return subs.index(submission) + 1 if submission is not None else len(subs)
+    seen = causes(events, rule.id, subject)
+    return len(seen) + (1 if cause is not None and cause not in seen else 0)
+
+
+def permits(rule: Correction, n_used: int, cap: int) -> bool:
+    """Whether the rule lets this outcome go back for correction (Decision 0235, item 1). A review round limit
+    admits a clean last round and holds a blocking one before the writer starts again; a send-back limit allows
+    that many returns; a bound on failed checks or rejected cases holds when the outcome reaches it."""
+    if rule.count == "owner_send_back":
+        return n_used <= cap
+    return n_used < cap
+
+
+def open_authorization(events: list[Any], subject: str, submission: int | None) -> Any | None:
+    """The authorization already reserved for this subject's submission, if any (one per subject and submission)."""
+    for e in reversed(events):
+        if e.type == "correction_authorized" and e.data.get("subject") == subject and e.data.get("submission") == submission:
+            return e
+    return None
+
+
+def unapplied(events: list[Any]) -> list[Any]:
+    done = {e.data.get("correction") for e in events if e.type == "correction_applied"}
+    return [e for e in events if e.type == "correction_authorized" and e.seq not in done]
+
+
+def evidence(events: list[Any], correction_seq: int) -> list[dict[str, Any]]:
+    """What sent the work back under one authorization: its cause and every later outcome attached to it."""
+    out = []
+    for e in events:
+        if (e.type == "correction_authorized" and e.seq == correction_seq) or (e.type == "correction_evidence" and e.data.get("correction") == correction_seq):
+            d = e.data
+            entry = {"source": d.get("source"), "attempt": d.get("attempt"), "gate": d.get("gate"), "outcome": d.get("outcome"),
+                     "reasons": list(d.get("reasons") or []), "cause": d.get("cause")}
+            if d.get("findings"):
+                entry["findings"] = list(d["findings"])
+            if e.type == "correction_authorized":
+                entry["rules"] = list(d.get("rules") or [])
+                entry["counts"] = d.get("counts") or {}
+                if d.get("note"):
+                    entry["owner_note"] = d["note"]
+            out.append(entry)
+    return out

@@ -53,6 +53,7 @@ TITLES: dict[str, str] = {
     "blocked": "Questions for you",
     "wait_expired": "Something being waited for did not happen in time",
     "iteration_limit": "A repeated piece of work has not settled",
+    "correction_limit": "Work sent back for correction has used its allowance",
     "baseline": "The starting picture of your project",
     "skip_notice": "Something was skipped outside the process",
     "rating_signal": "The work may need re-sizing",
@@ -96,6 +97,8 @@ def _opened_seq(ctx: Any, p: dict[str, Any]) -> int | None:
         ev = ctx.record().last("step_escalated", ref)
     elif k == "iteration_limit":
         ev = next((e for e in reversed(ctx.log.events()) if e.type == "iteration_limit_reached" and e.step_path == ref), None)
+    elif k == "correction_limit":
+        return p.get("held_seq")
     elif k == "rating_signal":
         seqs = [s.get("seq") for s in p.get("signals") or [] if isinstance(s.get("seq"), int)]
         return max(seqs) if seqs else None
@@ -298,6 +301,12 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
         built = open_questions_schema(entries)
         if built is not None:
             return {"schema": built[0], "prefill": built[1], "renderable": True, "hints": question_hints(_single_questions(entries))}
+    if kind == "correction_limit" and decision == "extend":
+        qs = [q for q in p.get("quantities") or [] if q > 1]
+        return {"schema": {"type": "object", "required": ["rounds"], "additionalProperties": False, "properties": {
+            "rounds": {"type": "integer", "enum": qs, "title": "How many more",
+                       "description": "The numbers this process allows at once; we ask again if the work still doesn't pass after the last"}}},
+                "prefill": {}, "renderable": True}
     if kind == "iteration_limit" and decision == "extend":
         top = int((p.get("rounds") or {}).get("extend_max") or 2)
         return {"schema": {"type": "object", "required": ["rounds"], "additionalProperties": False, "properties": {

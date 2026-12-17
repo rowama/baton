@@ -443,6 +443,7 @@ _TIMELINE = {
     "run_started", "result_rejected", "gate_failed", "human_decision", "step_passed", "step_escalated",
     "step_abandoned", "run_completed", "run_abandoned", "lease_taken_over",
     "group_expanded", "iteration_started", "iteration_limit_reached", "step_revised", "step_stale",
+    "correction_authorized", "correction_held",
     "complexity_set", "retriage_requested", "retriage_applied", "step_imported", "research_recorded", "baseline_established",
     "sme_requested", "sme_answered", "sme_promoted",
 }
@@ -552,6 +553,15 @@ def _timeline_text(ev: Event, order: list[str] | None = None) -> str:
         return f"owner bound `{d.get('role')}` to {', '.join(f'`{p}`' for p in d.get('paths') or [])}{note}"
     if t == "step_stale" and d.get("cause") == "rebound":
         return f"stale (`{d.get('role')}` was rebound)"
+    if t == "correction_authorized":
+        counts = "; ".join(f"{k}: {v['used']} of {v['ceiling']}" for k, v in (d.get("counts") or {}).items())
+        return f"sent `{d.get('to')}` back for correction ({d.get('outcome')}; {counts})" + (" after the owner's grant" if d.get("decision") else "")
+    if t == "correction_held":
+        return "correction held at its limit: " + "; ".join(f"{x['rule']}: {x['used']} of {x['ceiling']} used" for x in d.get("rules") or [])
+    if t == "human_decision" and d.get("kind") == "correction_limit":
+        note = f' — "{d.get("note")}"' if d.get("note") else ""
+        gs = "; ".join(f"{g['grant']} more for {g['rule']} (limit {g['ceiling_before']} → {g['ceiling_after']})" for g in d.get("grants") or [])
+        return f"owner decided **{d.get('decision')}**" + (f": {gs}" if gs else "") + note
     if t == "human_decision" and d.get("kind") == "iteration_limit" and d.get("decision") in ("retry", "extend"):
         note = f' — "{d.get("note")}"' if d.get("note") else ""
         if isinstance(d.get("grant"), int):  # an exact grant (Decision 0228)
@@ -584,6 +594,8 @@ def _timeline_text(ev: Event, order: list[str] | None = None) -> str:
         return "adoption baseline established"
     if t == "step_passed" and d.get("confirmed"):
         return "confirmed unchanged (earlier result kept)"
+    if t == "step_passed" and (d.get("condition") or {}).get("correction"):
+        return "found problems; the work it checked went back for correction (its result kept as evidence)"
     if t == "step_passed" and (d.get("condition") or {}).get("gates_passed") is False:
         return "judged not done; iteration ends"
     if t == "step_passed":

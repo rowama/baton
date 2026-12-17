@@ -19,6 +19,8 @@
 
 Common options: `advisory: true` (records, never blocks); `applies_to: [levels]`, or in a recipe with axes `applies_to: {axis: [values]}` (it applies when any listed axis's rating matches; gates that differ by axis are separate entries, §5.5; Decision: [0144](../decisions/0144-tailoring-axes.md)); any blocking `script`, `review`, `findings`, `independence` or `protected` occurrence can be waived (§9.3), never `locked`. Gate reasons and open findings become `prior_feedback` on retry or `group.previous_iteration.findings` in a loop.
 
+**A failed check is not a grant to continue** (§8.5; Decisions: [0227](../decisions/0227-bounded-corrections.md), [0228](../decisions/0228-exact-extensions.md)). Where a recipe's correction rule names a gate's blocking outcome, the failed check is kept as evidence and the work it checked goes back to the declared destination, instead of the check being retried; a valid finding, a failed program verdict (or a defect a resolver confirmed) and a rejected approval all lead there. An inspector that could not run, a missing report and an unanswered question supply no verdict and charge nothing. Allowing more corrections at a limit and waiving a check are separate decisions: a grant adds rounds and clears no check, and a waiver clears one held occurrence and adds no rounds.
+
 For a program verdict gate, a defect confirmed by the designated reviewer or the owner blocks clearance on the same terms as a defect found by the program. Record its source and require correction or a permitted owner waiver that covers that defect on the held result. Decision: [0234](../decisions/0234-program-verdict-resolution.md).
 
 ### 9.2 Findings and dispositions
