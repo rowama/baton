@@ -1,7 +1,7 @@
 ---
 id: 2026-12-one-full-run
 title: "Never more than one full test-suite run at a time, and only a change's last slice must have one"
-status: in-progress
+status: user-testing
 level: minor
 decisions: ["0092", "0237"]
 touches: [design/testing.md]
@@ -56,4 +56,4 @@ Agents started a background full-suite run (`tools/testrun.py start`) after ever
 - **Commit:** 2026-12-one-full-run: refuse a second full run, and relax the per-slice run
 - **Summary:** `tools/testrun.py`: `running()` lists the ledger's runs still going; `start` takes a lock file (`start.lock` in the ledger, stale after 120 s) around its check and the new run's record, raises `RunGoing` while any run is going (or on `--force` beside this commit's own run), and returns this commit's own run that is going, or its green record, as before. The `start` command prints why it did not start and exits 3. Tests (`tests/test_testrun.py`, quick, with the launch faked): refused beside another commit's run with nothing launched; this commit's own run returned, and refused when forced; a lost run does not block and the lock is released; a held lock refuses until it is stale; the command's message and exit code. The runner's existing slow tests still pass.
 - **Review:** clean
-- **Accepted:**
+- **Accepted:** not yet; full suite green on 4f3fc70 (3189 passed, 10 skipped); status user-testing
