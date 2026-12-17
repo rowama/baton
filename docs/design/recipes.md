@@ -367,7 +367,9 @@ Groups nest at most one level (supported with the same rules). `foreach` and `re
 
 **Attempts versus iterations.** An *attempt* retries one step after its own gate fails (tests failed). An *iteration* reruns part of a group because the group's exit condition isn't met (the independent review still has open high findings). Each is bounded separately.
 
-The proposed correction rule extends a bound across steps. The recipe names a counted outcome, the subject sharing the limit, its positive bound, the checks and permitted returns, and the choices at exhaustion. A declared return may re-enter an earlier group through its entry. Keep each subject's count across revisions. One routine destination can proceed once authorized by the rule. A choice of destinations or a return needing further permission goes to the owner. Decisions [0227](../decisions/0227-bounded-corrections.md) and [0231](../decisions/0231-correction-choices.md).
+The approved correction rule extends a bound across steps. The recipe names a counted outcome, the subject sharing the limit, its positive bound, the checks and permitted returns, and the choices at exhaustion. A declared return may re-enter an earlier group through its entry. Keep each subject's count across revisions. One routine destination can proceed once authorized by the rule. A choice of destinations or a return needing further permission goes to the owner. Decisions [0227](../decisions/0227-bounded-corrections.md) and [0231](../decisions/0231-correction-choices.md).
+
+A send-back limit of three allows the owner three returns. Record a fourth objection and hold its return. A limit of three failed checks or rejected cases holds work on the third occurrence. Record every row of a batch and release each independent program within its allowance. A shared writer waits for every subject it would repeat. Decision: [0235](../decisions/0235-correction-limit-boundaries.md).
 
 ### 5.5 Complexity levels and triage
 

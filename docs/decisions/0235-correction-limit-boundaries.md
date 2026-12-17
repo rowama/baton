@@ -1,9 +1,9 @@
 ---
 id: "0235"
 title: "When a correction limit holds work, and how a fresh allowance or restart is scoped"
-status: proposed
-date: null
-source: "Design review of 2026-12-bounded-corrections, 2026-12-16"
+status: accepted
+date: 2026-12-16
+source: 'Owner, 2026-12-16: “Concur with the recommendations.  Designe approved.  Commit.”'
 sections: ["§5.4", "§8.5", "§8.8", "§13.8"]
 ---
 
@@ -14,8 +14,6 @@ sections: ["§5.4", "§8.5", "§8.8", "§13.8"]
 The owner settled which returns may proceed, preservation of counts, exact extensions and the conditions for safe recovery in [0231](0231-correction-choices.md). Four details affect what Baton may release next. See the [change proposal](../changes/2026-12-bounded-corrections.md).
 
 ## Decision
-
-Proposed for owner review.
 
 1. **Which occurrence stops the work?** Allow all three returns when the recipe promises three owner send-backs. Record a fourth objection and hold its requested return until authorized. For a bound on three failed checks or three rejected cases, record the adverse evidence and hold when the third occurs. This gives the owner all the promised actions and stops automatic correction at the stated failure threshold. A review-round limit of three already admits a clean third draft and holds a blocking third draft before the writer starts again.
 2. **What if a batch crosses one program's limit?** Record the entire validated answer once. Allow independently correctable programs to proceed within their limits. Hold any shared writer or approval whose work would repeat a held program. This keeps a single owner answer intact and avoids delaying unrelated work. Keep every rejected row even when the answer takes the observed count past the threshold.
