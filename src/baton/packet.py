@@ -774,6 +774,17 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
             lines += [f"Your previous accepted result is in `{rev['output']}`" + (
                 " (artifacts: " + ", ".join(f"`{a['path']}`" for a in rev["artifacts"]) + ")" if rev["artifacts"] else ""
             ) + ". Start from it and change only what the reason calls for.", ""]
+            for chk in rev.get("inspections") or []:
+                lines += [f"The check `{chk['step']}` (attempt {chk['attempt']}) examined your previous version" + (
+                    f"; its full report is in `{chk['report']}`" if chk.get("report") else "") + ".", ""]
+                if chk["defects"]:
+                    lines += ["It found these problems. Correct each one:", ""]
+                    lines += [f"- **{x['id']}**: {x['description']}" for x in chk["defects"]]
+                    lines.append("")
+                if chk["unresolved"]:
+                    lines += ["It could not decide these; they will be settled for your new version:", ""]
+                    lines += [f"- **{x['id']}**: {x['description']}" for x in chk["unresolved"]]
+                    lines.append("")
             if rev.get("items"):
                 lines += [
                     f"Items under `{rev['items']}` carry their current `id`. Echo the `id` of every item you keep "
@@ -1035,6 +1046,40 @@ def prior_feedback(
     return out if reasons else None
 
 
+def held_inspections(ctx: RunContext, record: RunRecord, step_path: str, since: int) -> tuple[list[dict[str, Any]], dict[str, bytes]]:
+    """The checks holding the version of ``step_path`` accepted at ``since``: for each inspector and verdict gate whose
+    subject came from that step, its latest verdict when the report was valid but did not clear (§9.1). With the report,
+    materialized under ``previous/checks/`` so a writer can open it."""
+    latest: dict[tuple[str, int], Any] = {}
+    for ev in record.events:
+        if ev.type != "verdict_recorded" or ev.seq < since:
+            continue
+        froms = [v.get("from") or "" for v in ((ev.data.get("subject") or {}).get("version") or [])]
+        if any(_ref_step(f) == step_path for f in froms):
+            latest[(ev.step_path or "", int(ev.data.get("gate", 0)))] = ev
+    out, files = [], {}
+    for (path, gate), ev in sorted(latest.items()):
+        d = ev.data
+        if d.get("report") != "valid" or d.get("clearance") == "complete":
+            continue
+        entry: dict[str, Any] = {"step": path, "attempt": ev.attempt, "gate": gate, "verdict": d.get("verdict"), "clearance": d.get("clearance"),
+                                 "defects": d.get("defects") or [], "unresolved": d.get("unresolved") or [], "verdict_seq": ev.seq}
+        if d.get("output_sha256"):
+            rel = f"previous/checks/{path.replace('/', '-')}-gate{gate}-attempt{ev.attempt}.json"
+            files[rel] = ctx.log.cas.read(d["output_sha256"])
+            entry["report"] = rel
+        out.append(entry)
+    return out, files
+
+
+def _ref_step(raw: str) -> str | None:
+    try:
+        ref = refs.parse(raw)
+    except refs.RefSyntaxError:  # expected: never for a recorded packet entry; such an entry names no step
+        return None
+    return ref.step if ref.kind in ("step_output", "step_artifact") else None
+
+
 def _reviewed_result(ctx: RunContext, record: RunRecord, review_path: str) -> list[_Resolved]:
     """The result under review (§9.1): the reviewed step's current attempt, as intake registered it."""
     ready = None
@@ -1286,6 +1331,10 @@ def build_packet(
         fed = view.fed_groups(loc)
         if len(fed) == 1 and fed[0][2]:
             revision["items"] = "output." + ".".join(fed[0][2])
+        checks, check_files = held_inspections(ctx, record, step_path, previous.seq)
+        if checks:
+            revision["inspections"] = checks  # what the checks found in the version being corrected (§7.1, §9.1)
+            files.update(check_files)
 
     previous_round = None
     prev = _previous_round_result(view, loc, step_path) if revision is None and loc is not None else None

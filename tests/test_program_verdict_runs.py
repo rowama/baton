@@ -165,6 +165,17 @@ def test_a_failed_verdict_holds_dependents_and_a_replacement_needs_fresh_evidenc
     assert r.cli("revise", r.run, "write", "--reason", "The package must have three rounds, as designed.", expect=None).payload["outcome"] == "revised"
     text = json.dumps({"rounds": 3})
     r.owner("write", None, attempt=2, package=text)
+
+    # The writer got the evidence: the report, each defect, in its packet (slice 4).
+    wdir = packet_dir(r.project, r.run, "write", 2)
+    (chk,) = json.loads((wdir / "manifest.json").read_text(encoding="utf-8"))["prior_feedback"]["revision"]["inspections"]
+    assert chk["step"] == "inspect" and chk["verdict"] == "failed" and chk["verdict_seq"] == rec["seq"]
+    assert chk["defects"][0]["id"] == "round-limit" and chk["unresolved"] == []
+    assert json.loads((wdir / chk["report"]).read_text(encoding="utf-8"))["mismatches"][0]["actual"] == 6
+    instructions = (wdir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+    assert "The check `inspect` (attempt 1) examined your previous version" in instructions
+    assert "- **round-limit**: Expected 3 rounds, found 6" in instructions
+    assert _fold(r).get("release", "blocked_on_deps") == "blocked_on_deps"  # still held until the replacement is inspected
     r.cli("decide", r.run, "inspect", "retry", "--note", "Check the corrected package.", expect=None)
     assert r.inspect().payload["outcome"] == "passed"
     recs = [e["data"] for e in r.events() if e["type"] == "verdict_recorded"]
@@ -182,3 +193,17 @@ def test_a_clean_verdict_clears_and_open_items_hold(tmp_path):
     held = r.last("step_escalated")["data"]
     assert held["reason"] == "verdict_open_items" and held["unresolved"] == ["wording"] and held["defects"] == []
     assert _fold(r).get("release", "blocked_on_deps") == "blocked_on_deps"
+
+
+@pytest.mark.slow
+def test_a_mixed_report_sends_the_writer_both_lists(tmp_path):
+    r = Run(tmp_path)
+    r.up_to_inspect({"rounds": 6, "open": ["wording"]})
+    r.inspect()
+    assert r.last("step_escalated")["data"]["reason"] == "verdict_failed"  # the confirmed defect comes first (Decision 0234)
+    r.cli("revise", r.run, "write", "--reason", "Fix the rounds.", expect=None)
+    r.cli("dispatch", r.run, "write", "--worker", "owner", expect=None)
+    wdir = packet_dir(r.project, r.run, "write", 2)
+    (chk,) = json.loads((wdir / "manifest.json").read_text(encoding="utf-8"))["prior_feedback"]["revision"]["inspections"]
+    assert [x["id"] for x in chk["defects"]] == ["round-limit"] and [x["id"] for x in chk["unresolved"]] == ["wording"]
+    assert "- **wording**: Is 'wording' acceptable?" in (wdir / "INSTRUCTIONS.md").read_text(encoding="utf-8")

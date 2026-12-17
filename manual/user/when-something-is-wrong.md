@@ -63,6 +63,16 @@ The write-up stays on your computer, in `.baton/reports/`, with the evidence and
 
 When a step fails the same way on two tries in a row, Baton stops trying: a third try would fail the same way and only cost more. Your assistant tells you what went wrong and what it has cost so far, and offers a choice: hold it, try again with a note about what to do differently, give it to a different helper, or, if the check itself is wrong, let it through.
 
+## A check stopped the work {#check-stopped-work}
+
+Some processes come with a program that checks work against what you approved, such as a package against its design. When the check stops the work, your assistant tells you which of three things happened, because each has a different fix:
+
+- **The check itself broke.** It crashed, ran out of time, or there's no record that it ran. That says nothing about the work. The program is the problem: try the check again, or hold the work until the check is fixed. Nobody is asked to redo the work.
+- **The check ran but its report is unusable.** It's missing, or it contradicts itself, for example passing the work while listing a problem. That still says nothing about the work. Baton holds the work until a check gives a usable report.
+- **The check found a problem in the work.** For example: "The check ran and found six rounds where the approved design allows three. The package needs correction." The work stays held, and nothing that depends on it runs. Work that doesn't depend on the check carries on. To fix it, you send the work back to whoever wrote it. Your assistant asks you why, and the writer gets the check's full report with every problem it found. When the corrected work comes back, ask for the check to run again. Baton never treats an earlier pass as covering the new version.
+
+A check that found a problem can't be waved through unless the process allows it. See [Answer questions and decide](user.answer-questions-and-decide#here-now).
+
 ## Still stuck {#still-stuck}
 
 Ask your assistant: it can read Baton's record of what happened. Or search the manual: [using the manual](user.using-the-manual#here-now).
