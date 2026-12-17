@@ -46,6 +46,10 @@ correction_limit:          # work sent back for correction as often as its rule 
   retry:   { label: "Allow one more", effect: "{subject} gets one more correction, number {next}, starting again at {to} with what was found and what you said. If it still doesn't pass, we'll ask again before number {after}." }
   extend:  { label: "Allow more", effect: "{subject} gets the number of extra corrections you choose (the process allows up to {max} at once), starting again at {to}. If it still doesn't pass after the last of them, we'll ask again." }
   stop:    { label: "Stop here", effect: "The work stops at this check; the work as a whole can't finish until the plan changes." }
+correction_rounds:         # a correction would reopen a group that has used its rounds; {next} {after} {to} {max} are filled in (Decision 0228)
+  retry:   { label: "Give it one more round", effect: "{to} gets one more round, round {next}, starting again from its beginning with what was found and what you said. If it needs more after that, we'll ask again before round {after}." }
+  extend:  { label: "Give it more rounds", effect: "{to} gets the number of extra rounds you choose (up to {max} at once), starting again from its beginning. If it needs more after the last of them, we'll ask again." }
+  stop:    { label: "Stop here", effect: "The work stops at this check; the work as a whole can't finish until the plan changes." }
 baseline:                  # bringing an existing project under the process
   establish: { label: "That's an accurate picture", effect: "The summary of your existing work is accepted as the starting point." }
 verdict_items:             # a check left items it could not decide

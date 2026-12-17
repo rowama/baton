@@ -768,12 +768,14 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
                       "Start from it and amend it: change what the open findings, the gate reasons and the owner's answers call for, "
                       "and keep everything else as it is, with the names, ids and section numbers the findings refer to. "
                       "Do not rebuild it from your inputs.", ""]
+            lines += _correction_lines(pr)
         rev = pf.get("revision")
         if rev:
             lines += ["## Revision", "", f"This step is being revised. The reason: {rev['reason']}", ""]
             lines += [f"Your previous accepted result is in `{rev['output']}`" + (
                 " (artifacts: " + ", ".join(f"`{a['path']}`" for a in rev["artifacts"]) + ")" if rev["artifacts"] else ""
             ) + ". Start from it and change only what the reason calls for.", ""]
+            lines += _correction_lines({"corrections": rev.get("corrections")})
             for chk in rev.get("inspections") or []:
                 lines += [f"The check `{chk['step']}` (attempt {chk['attempt']}) examined your previous version" + (
                     f"; its full report is in `{chk['report']}`" if chk.get("report") else "") + ".", ""]
@@ -1196,6 +1198,25 @@ def answers_earlier(record: RunRecord, loc: groups.Located, step_path: str, atte
     return out
 
 
+def _correction_lines(feedback: dict[str, Any]) -> list[str]:
+    """What sent the work back under a declared correction (§7.1, §8.5): each check's outcome and its findings, and the
+    owner's words with a grant. A program verdict's defects are listed with its inspection; this adds the rest."""
+    out: list[str] = []
+    for c in feedback.get("corrections") or []:
+        out += [f"The check `{c['source']}` (attempt {c['attempt']}) sent this work back ({c['outcome']})" + (
+            ": " + "; ".join(c["reasons"]) if c.get("reasons") else "") + "."]
+        out += [f"- `{f['id']}` ({f.get('severity')}): {f.get('title')}" for f in c.get("findings") or []]
+        if c.get("owner_note"):
+            out += [f"The owner allowed this correction and said: \"{c['owner_note']}\""]
+        out.append("")
+    for chk in feedback.get("inspections") or []:
+        out += [f"The check `{chk['step']}` (attempt {chk['attempt']}) found these problems in the work built on your previous version" + (
+            f"; its full report is in `{chk['report']}`" if chk.get("report") else "") + ":", ""]
+        out += [f"- **{x['id']}**: {x['description']}" for x in chk.get("defects") or []]
+        out.append("")
+    return out
+
+
 def _previous_round_result(view: groups.View, loc: groups.Located, step_path: str) -> Event | None:
     """This step's accepted result in the previous round of its loop, when it runs again there (Decisions 0192, 0193).
 
@@ -1377,6 +1398,19 @@ def build_packet(
         frame = loc.frame
         assert frame is not None
         previous_round = {"iteration": frame.iteration - 1, "attempt": prev.attempt, "output": "previous_round/output.json", "artifacts": arts}
+        started = next((e for e in reversed(record.events) if e.type == "iteration_started" and e.step_path == frame.instance_path
+                        and e.data.get("iteration") == frame.iteration), None)
+        if started is not None and started.data.get("correction"):  # a later check sent the work back here (§7.1, §8.5)
+            from . import corrections as cr
+
+            seq = int(started.data["correction"])
+            previous_round["corrections"] = cr.evidence(record.events, seq)
+            auth = next((e for e in record.events if e.seq == seq), None)
+            if auth is not None and auth.data.get("submission"):
+                checks, check_files = held_inspections(ctx, record, auth.data["subject"], int(auth.data["submission"]))
+                if checks:
+                    previous_round["inspections"] = checks
+                    files.update(check_files)
 
     feedback = prior_feedback(record, step_path, attempt - 1, guidance, revision)
     if previous_round is not None:

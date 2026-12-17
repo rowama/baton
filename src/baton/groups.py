@@ -43,7 +43,14 @@ step transition):
 * ``iteration_started`` on the instance path: ``iteration``, ``from``,
   ``ceiling`` (older events: ``budget_base``, the iteration count when the
   current budget started) and, after the owner's grant, ``after_decision`` and
-  ``decision_seq``.
+  ``decision_seq``; a round a declared correction started (§8.5) has
+  ``correction`` (the ``correction_authorized`` seq) and ``entry: true``.
+
+**Returns to a group's entry.** A declared correction can reopen a passed
+single-instance group in a new round (``iteration_started`` with
+``correction``). It counts as one of the instance's rounds. Steps listed before
+``repeat_from`` keep their ``i1`` paths: the correction revises them in place,
+so later rounds still use those paths.
 * ``iteration_limit_reached`` on the instance path: ``iteration``,
   ``max_iterations``, ``judged`` (the judge's step path), ``judged_seq`` (its
   ``step_passed``), ``reasons``.
@@ -245,6 +252,7 @@ class View:
         self.iterations: dict[str, list[Event]] = {}
         self.limits: dict[str, list[Event]] = {}
         self.decisions: dict[str, list[Event]] = {}
+        self.correction_grants: dict[str, list[tuple[int, int]]] = {}  # instance path -> (seq, rounds) granted at a held correction
         self.accepted: dict[str, Event] = {}  # step path -> last step_passed / step_imported
         self.waived: set[int] = set()  # seqs of judges' failed step_passed covered by a held waiver (§9.3)
         self.started = events[0].data if events and events[0].type == "run_started" else {}
@@ -259,6 +267,10 @@ class View:
                 self.limits.setdefault(ev.step_path, []).append(ev)
             elif t == "human_decision" and ev.data.get("kind") == "iteration_limit":
                 self.decisions.setdefault(ev.step_path, []).append(ev)
+            elif t == "human_decision" and ev.data.get("kind") == "correction_limit":
+                for g in ev.data.get("grants") or []:
+                    if g.get("group"):
+                        self.correction_grants.setdefault(g["group"], []).append((ev.seq, int(g["grant"])))
             elif t in ("step_passed", "step_imported"):
                 self.accepted[ev.step_path] = ev
             elif t == "gate_waived" and isinstance(ev.data.get("judged_seq"), int):
@@ -329,12 +341,15 @@ class View:
         if group.max_iterations is None:
             return None
         its = self.iterations.get(instance_path)
+        # rounds the owner granted at a held correction since the newest iteration started (§8.5)
+        since = its[-1].seq if its else 0
+        granted = sum(n for seq, n in self.correction_grants.get(instance_path, []) if seq > since)
         if not its:
-            return group.max_iterations
+            return group.max_iterations + granted
         last = its[-1].data
         if isinstance(last.get("ceiling"), int):
-            return int(last["ceiling"])
-        return int(last.get("budget_base") or 0) + group.max_iterations
+            return int(last["ceiling"]) + granted
+        return int(last.get("budget_base") or 0) + group.max_iterations + granted
 
     def unfinished_grant(self, instance_path: str, limit: Event) -> Event | None:
         """The owner's grant at ``limit`` whose next iteration has not started yet (a call interrupted between the two)."""

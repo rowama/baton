@@ -735,3 +735,213 @@ def test_a_failed_program_verdict_returns_the_package_to_its_writer(tmp_path):
     assert rev["corrections"][0]["source"] == "inspect" and rev["corrections"][0]["outcome"] == "defect"
     assert r.inspect().payload["outcome"] == "passed"  # a fresh inspection of the replacement
     assert _fold(r)["release"] == "ready"
+
+
+# =====================================================================================================
+# Slice 4: reopen a design group (§8.5, §7.1; Decisions 0227, 0235)
+# =====================================================================================================
+
+
+def design_steps(max_iterations: int = 3, repeat_from: str | None = None) -> list[dict]:
+    """triage -> design loop (brief, draft, audit) -> approve_design -> write_package -> programs (foreach) ->
+    check_rules -> review_package; summary reads the package beside the checks; notes apart."""
+    design: dict[str, Any] = {"id": "design", "depends_on": ["triage"], "repeat_until": "group.steps.audit.gates.passed",
+                              "max_iterations": max_iterations, "steps": [
+                                  {"id": "brief"},
+                                  {"id": "draft", "depends_on": ["brief"]},
+                                  {"id": "audit", "depends_on": ["draft"], "output_schema": "baton:findings", "gates": [FINDINGS]}]}
+    if repeat_from:
+        design["repeat_from"] = repeat_from
+    return [
+        {"id": "triage", "output_schema": "schemas/triage.json", "gates": [{"type": "schema"}]},
+        design,
+        {"id": "approve_design", "depends_on": ["design"], "gates": [{"type": "human", "prompt": "Is the design right?"}]},
+        {"id": "write_package", "depends_on": ["approve_design"], "output_schema": "schemas/package.json"},
+        {"id": "programs", "depends_on": ["write_package"], "foreach": "steps.write_package.output.programs", "steps": [
+            {"id": "build", "inputs": [{"name": "program", "from": "item", "required": True}]}]},
+        {"id": "check_rules", "depends_on": ["programs"], "output_schema": "baton:findings", "gates": [FINDINGS]},
+        {"id": "review_package", "depends_on": ["check_rules"], "output_schema": "baton:findings", "gates": [FINDINGS]},
+        {"id": "summary", "depends_on": ["write_package"]},
+        {"id": "notes", "depends_on": ["triage"]},
+    ]
+
+
+def design_rule(limit: int = 3) -> list[dict]:
+    return [{"id": "package_review", "subject": {"step": "write_package"}, "count": "review_round", "limit": limit,
+             "routes": [{"when": {"step": "check_rules", "gate": 0, "outcome": "blocking"}, "to": [{"step": "write_package"}]},
+                        {"when": {"step": "review_package", "gate": 0, "outcome": "blocking"}, "to": [{"group_entry": "design"}]}],
+             "at_limit": ["stop", {"extend": [1, 2]}]}]
+
+
+PROGRAMS = {"programs": [{"title": "A"}, {"title": "B"}]}
+
+
+class DesignRun:
+    def __init__(self, store, tmp_path, *, max_iterations: int = 3, repeat_from: str | None = None, rules=None, run_id="r_20261217_bc05"):
+        root = write_package_recipe(tmp_path / "d", design_rule() if rules is None else rules,
+                                    steps=design_steps(max_iterations, repeat_from))
+        self.ctx = engine.start(store, load_recipe(root), {"title": "Package"}, run_id=run_id)
+        run_step(self.ctx, "triage", {"level": "minor"})
+        run_step(self.ctx, "notes", {})
+
+    @property
+    def inst(self) -> str:
+        from test_groups import ids
+
+        return f"design/{ids(self.ctx, 'design')[0]}"
+
+    def design_round(self, n: int, audit=None, *, first: bool = False) -> engine.Outcome:
+        if first or n == 1:
+            run_step(self.ctx, f"{self.inst}/i1/brief", {"brief": n})
+        p = f"{self.inst}/i{n}"
+        if self.ctx.log.state().step(f"{p}/draft").state != "ready" and n > 1:
+            p_draft = f"{self.inst}/i1/draft"
+        else:
+            p_draft = f"{p}/draft"
+        run_step(self.ctx, p_draft, {"design": n})
+        return run_step(self.ctx, f"{p}/audit", CLEAN if audit is None else audit)[1]
+
+    def approve(self) -> None:
+        p = begin(self.ctx, "approve_design")
+        from runkit import write_result
+
+        write_result(p, {"ok": True})
+        engine.submit(self.ctx, "approve_design")
+        engine.decide(self.ctx, "approve_design", "approve", "Yes, that design.")
+
+    def package(self, output=None) -> None:
+        from test_groups import ids
+
+        run_step(self.ctx, "write_package", PROGRAMS if output is None else output)
+        for i in ids(self.ctx, "programs"):
+            path = f"programs/{i}/i1/build"
+            if self.ctx.log.state().step(path).state == "ready":
+                run_step(self.ctx, path, {"built": i})
+
+    def states(self, *paths: str) -> dict[str, str]:
+        return {p: self.ctx.log.state().step(p).state for p in paths}
+
+
+def test_a_late_review_reopens_the_design_round_and_keeps_unchanged_programs(store, tmp_path):
+    d = DesignRun(store, tmp_path)
+    ctx = d.ctx
+    assert d.design_round(1).outcome == "passed"
+    d.approve()
+    d.package()
+    run_step(ctx, "summary", {})
+    run_step(ctx, "check_rules", CLEAN)
+    _, out = run_step(ctx, "review_package", BLOCKING)
+    assert out.outcome == "correction"
+    (auth,) = corrections_of(ctx, "correction_authorized")
+    assert (auth.data["to"], auth.data["entry"], auth.data["subject"]) == ("design", True, "write_package")
+    assert auth.data["counts"]["group:design"] == {"group": d.inst, "used": 1, "ceiling": 3, "unit": "round"}
+    started = [e for e in ctx.log.events() if e.type == "iteration_started" and e.step_path == d.inst][-1]
+    assert started.data == {"iteration": 2, "from": "brief", "entry": True, "after": "review_package", "correction": auth.seq, "ceiling": 3}
+    from test_groups import ids
+
+    builds = [f"programs/{i}/i1/build" for i in ids(ctx, "programs")]
+    assert d.states("approve_design", "write_package", "check_rules", "review_package", "summary", "notes", *builds) == {
+        "approve_design": "stale", "write_package": "stale", "check_rules": "stale", "review_package": "stale", "summary": "stale",
+        "notes": "passed", **{b: "passed" for b in builds}}  # a program built from an unchanged item is not rebuilt yet
+    assert ctx.log.state().step(f"{d.inst}/i2/brief").state == "ready"
+
+    # The returning designer gets the previous design and the late evidence.
+    p = begin(ctx, f"{d.inst}/i2/brief")
+    pr = p.manifest["prior_feedback"]["previous_round"]
+    assert pr["iteration"] == 1 and pr["corrections"][0]["source"] == "review_package"
+    assert [f["id"] for f in pr["corrections"][0]["findings"]] == ["F1", "F2", "F3"]
+    assert "The check `review_package` (attempt 1) sent this work back (blocking)" in (p.dir / "INSTRUCTIONS.md").read_text()
+    from runkit import write_result
+
+    write_result(p, {"brief": 2})
+    engine.submit(ctx, f"{d.inst}/i2/brief")
+    run_step(ctx, f"{d.inst}/i2/draft", {"design": 2})
+    # An ordinary repeat inside the reopened group is the group's own round, not another return.
+    assert run_step(ctx, f"{d.inst}/i2/audit", BLOCKING)[1].outcome == "next_iteration"
+    for s, out in (("brief", {"brief": 3}), ("draft", {"design": 3})):
+        run_step(ctx, f"{d.inst}/i3/{s}", out)
+    assert run_step(ctx, f"{d.inst}/i3/audit", CLEAN)[1].outcome == "passed"
+    assert len(corrections_of(ctx, "correction_authorized")) == 1 and len(corrections_of(ctx, "correction_applied")) == 1
+    stale_writes = [e for e in ctx.log.events() if e.type == "step_stale" and e.step_path == "write_package"]
+    assert [e.data["correction"] for e in stale_writes] == [auth.seq]  # the dependents were released once
+
+    # An approval of the superseded design cannot be confirmed: the owner approves the new one.
+    with pytest.raises(EngineError) as e:
+        engine.decide(ctx, "approve_design", "confirm", "still fine")
+    assert e.value.code == "decide.needs_fresh_check"
+    d.approve()
+    d.package()  # the same programs: kept, not rebuilt
+    assert len([e for e in ctx.log.events() if e.type == "group_expanded" and e.step_path == "programs"]) == 1
+    assert sum(1 for e in ctx.log.events() if e.type == "step_passed" and e.step_path in builds) == 2  # one build each, ever
+    run_step(ctx, "summary", {})
+    run_step(ctx, "check_rules", CLEAN)
+    _, out = run_step(ctx, "review_package", CLEAN)
+    assert out.outcome == "passed" and out.run_completed
+
+
+def test_steps_before_repeat_from_are_revised_in_place(store, tmp_path):
+    d = DesignRun(store, tmp_path, repeat_from="audit")
+    ctx = d.ctx
+    d.design_round(1)
+    d.approve()
+    d.package()
+    run_step(ctx, "summary", {})
+    run_step(ctx, "check_rules", CLEAN)
+    run_step(ctx, "review_package", BLOCKING)
+    assert d.states(f"{d.inst}/i1/brief", f"{d.inst}/i1/draft") == {f"{d.inst}/i1/brief": "ready", f"{d.inst}/i1/draft": "stale"}
+    p = begin(ctx, f"{d.inst}/i1/brief")
+    rev = p.manifest["prior_feedback"]["revision"]
+    assert rev["corrections"][0]["source"] == "review_package" and json.loads((p.dir / rev["output"]).read_text()) == {"brief": 1}
+    from runkit import write_result
+
+    write_result(p, {"brief": 2})
+    engine.submit(ctx, f"{d.inst}/i1/brief")
+    run_step(ctx, f"{d.inst}/i1/draft", {"design": 2})  # the stale draft runs again once the brief passes
+    assert run_step(ctx, f"{d.inst}/i2/audit", CLEAN)[1].outcome == "passed"
+    assert view_of(ctx).state("design") == "passed"
+
+
+def test_reopening_a_group_needs_one_of_its_rounds(store, tmp_path):
+    d = DesignRun(store, tmp_path, max_iterations=1)
+    ctx = d.ctx
+    d.design_round(1)
+    d.approve()
+    d.package()
+    run_step(ctx, "summary", {})
+    run_step(ctx, "check_rules", CLEAN)
+    _, out = run_step(ctx, "review_package", BLOCKING)
+    assert out.outcome == "correction_limit" and "1 round of design used of 1 allowed" in out.reasons[0]
+    (held,) = corrections_of(ctx, "correction_held")
+    assert held.data["rules"] == [{"rule": "group:design", "group": d.inst, "used": 1, "ceiling": 1, "unit": "round"}]
+    (pd,) = engine.pending_decisions(ctx)
+    assert pd["kind"] == "correction_limit" and pd["rule"] == "group:design" and pd["quantities"] == [1]
+    assert [o["decision"] for o in pd["options"]] == ["retry", "stop"]
+    assert pd["options"][0]["label"] == "Give it one more round" and "round 2" in pd["options"][0]["effect"]
+    out = engine.decide(ctx, "review_package", "retry", "Rethink the rule table.")
+    assert out.outcome == "correction"
+    started = [e for e in ctx.log.events() if e.type == "iteration_started" and e.step_path == d.inst][-1]
+    assert started.data["iteration"] == 2 and started.data["ceiling"] == 2
+    grant = [e for e in ctx.log.events() if e.type == "human_decision"][-1].data["grants"]
+    assert grant == [{"rule": "group:design", "group": d.inst, "grant": 1, "used": 1, "unit": "round", "ceiling_before": 1, "ceiling_after": 2}]
+    p = begin(ctx, f"{d.inst}/i2/brief")
+    assert p.manifest["prior_feedback"]["previous_round"]["corrections"][0]["owner_note"] == "Rethink the rule table."
+
+
+def test_work_in_flight_settles_before_the_design_is_reopened(store, tmp_path):
+    d = DesignRun(store, tmp_path)
+    ctx = d.ctx
+    d.design_round(1)
+    d.approve()
+    d.package()
+    late = begin(ctx, "summary")  # reads the package being replaced
+    run_step(ctx, "check_rules", CLEAN)
+    _, out = run_step(ctx, "review_package", BLOCKING)
+    assert out.outcome == "correction" and out.ready == []
+    assert not any(e.type == "iteration_started" and e.data.get("correction") for e in ctx.log.events())
+    assert "waits" in (engine.correction_hold(ctx, f"{d.inst}/i2/brief") or engine.correction_hold(ctx, "approve_design") or "")
+    from runkit import write_result
+
+    write_result(late, {})
+    engine.submit(ctx, "summary")
+    assert any(e.type == "iteration_started" and e.data.get("correction") for e in ctx.log.events())
+    assert ctx.log.state().step("summary").state == "stale"
