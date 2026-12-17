@@ -23,7 +23,7 @@ import yaml
 
 from . import data, refs, tailoring, versions
 from .intake import DEFAULT_SCRIPT_TIMEOUT_S
-from .models import Artifact, FindingsGate, Group, HumanGate, ReviewGate, ScriptGate, Step
+from .models import Artifact, FindingsGate, Group, HumanGate, ProgramVerdictGate, ReviewGate, ScriptGate, Step
 from .packet import EngineError
 from .recipe import RECIPE_FILE, LoadedRecipe, build_plan, inspect_recipe, package_sha256
 from .vocab import Vocabulary
@@ -371,6 +371,8 @@ class _Describer:
                 out.append(self.file(g.rubric, "What the reviewer checks"))
             if isinstance(g, HumanGate) and g.interaction:
                 out.append(self.file(g.interaction.hints, "How its question is shown"))
+            if isinstance(g, ProgramVerdictGate) and g.rubric:
+                out.append(self.file(g.rubric, "What the reviewer checks"))
         seen: set[str] = set()
         return [f for f in out if not (f["path"] in seen or seen.add(f["path"]))]  # type: ignore[func-returns-value]
 
@@ -414,6 +416,24 @@ class _Describer:
         what = {"different_profile": "a different worker", "different_model": "a different model", "different_vendor": "a different provider's model"}[ind.level]
         return f"Must be {what} from the one that did {_and(self.q(s) for s in ind.steps)}"
 
+    def verdict(self, n: Step, g: ProgramVerdictGate) -> dict[str, Any]:
+        """A program verdict that blocks: what it covers, what stops the work, who settles what it leaves open (§5.9)."""
+        inp = next((i for i in n.inputs if i.name == g.subject), None)
+        row: dict[str, Any] = {
+            "text": f"The program's verdict on {words(g.subject)} must pass",
+            "subject": {"input": g.subject, "from": inp.from_ if inp else None},
+            "blocks": "A failed verdict stops the work that depends on this step until the checked work is corrected.",
+            "fields": g.selectors(),
+            "exception": "You may make an exception for one checked version, with your reason." if g.waivable else "No exceptions: the work must pass.",
+        }
+        if g.unresolved:
+            who = "You settle" if g.resolve_with == "owner" else "A separate reviewer settles"
+            row["open_items"] = f"{who} each item the program could not decide before the work goes on."
+            if g.resolve_with == "reviewer" and g.reviewer_requires is not None:
+                row["reviewer"] = self.needs(g.reviewer_requires)
+                row["file"] = g.rubric
+        return row
+
     def checks(self, n: Step) -> list[dict[str, Any]]:
         out = []
         for g in n.gates:
@@ -428,6 +448,8 @@ class _Describer:
                     row["independence"] = self.independence(g.independence)
             elif isinstance(g, FindingsGate):
                 row |= {"text": f"This review {self._blocks(g.block_on)}", "severities": g.block_on or []}
+            elif isinstance(g, ProgramVerdictGate):
+                row |= self.verdict(n, g)
             elif isinstance(g, HumanGate):
                 row |= {"text": f"You decide: {g.prompt}", "asks": g.prompt, "labels": g.labels.model_dump(exclude_none=True) if g.labels else {}}
                 if g.locks is not None:
@@ -632,7 +654,7 @@ class _Describer:
         for n in self.nodes.values():
             if named(n.applies_to):
                 out.append(self.title(n.id))
-            kinds = {"human": "your decision", "review": "a review"}
+            kinds = {"human": "your decision", "review": "a review", "program_verdict": "a program's verdict"}
             out += [f"{kinds.get(g.type, 'a check')} in {self.q(n.id)}" for g in getattr(n, "gates", []) if named(g.applies_to)]
         return out
 

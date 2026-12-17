@@ -85,6 +85,8 @@ Choose a box to open its details beside the map. They say:
 - what it hands on, and who uses it;
 - its checks, and what you are asked to decide.
 
+A check marked *The program's verdict on …* is binding. It names the work the program checks. If the program reports a problem, the parts that depend on it don't run until the work is corrected. It also says whether you can make an exception, and who settles anything the program could not decide.
+
 While a part is chosen, dashed arrows show where output flows: into it from the parts it reads, and from it to the parts that use its own. Point at one to see what it carries. To hide these arrows, clear **output flows to** in the key above the map; Baton remembers your choice.
 
 Each part has its own names for the things it reads, such as *design* or *profile*. Point at a name to see what it stands for and what is in it. Choose an underlined link to go to the part it names.

@@ -313,7 +313,7 @@ An absent `parent` marks a recipe that predates the field; `null` and a named pa
 
 The loader (`recipe.py`) rejects a recipe unless:
 - Every `steps.<id>` reference names an ancestor via `depends_on` (transitively); there are no cycles; files exist; schemas are valid JSON Schema 2020-12.
-- Gate types are known; every capability used is in the declared vocabulary.
+- Gate types are known; every capability used is in the declared vocabulary. A `program_verdict` gate is checked against its step's inputs and output schema (§5.9).
 - `publish.to` uses only `paths.*`, `run.*` (`id`, `slug`, `title`, `kind`, `inputs`) and `project.*` variables, and only on top-level steps (`publish.in_group`, §10.4).
 - Complexity: `levels` or `axes`, never both (`complexity.levels_and_axes`) and not neither (`complexity.no_scale`). The triage step exists and has no `applies_to`. One scale: it outputs `level` constrained to the declared levels, and every `applies_to` is a list of declared levels (a map is `complexity.applies_to_by_axis`). Axes: names match `^[a-z][a-z0-9_]*$` and are not `level` (`complexity.reserved_axis`); every `applies_to` is a map (a list is `complexity.applies_to_list`) naming declared axes (`complexity.unknown_axis`) and values (`complexity.unknown_level`); the triage output schema requires `ratings`, an object with `additionalProperties: false` that requires every axis, each requiring `value` (enum exactly its scale) and `reason` (a string, `minLength` at least 1) (`complexity.ratings_schema_mismatch`); an axis nothing applies by is a warning (`complexity.axis_unused`). For each level, or each combination of ratings, every included step is reachable: a nested step never applies where an enclosing group does not (`complexity.unreachable`). `baton plan <recipe>` prints the per-level table; for a recipe with axes, what always runs and what each rating adds, or with `--rating axis=value` for every axis the table for that combination.
 - Ids: per §5.8 (unique, no positional ids; `foreach` items declare an optional `id`).
@@ -660,4 +660,27 @@ A check writes `output.json` with `met: true` or `met: false`. Met, the rest of 
 A program step has one attempt unless it raises it with `max_attempts: <n>` (allowed only on a program step: `step.max_attempts_needs_program`; Decision 0156, item 4), and its effort is `S` unless it declares one (§8.7). `baton plan` shows a program step as done `by program <id>`. A program step has no routing (§8.4): its program is its one executor, and the Director cannot substitute a worker. How a program runs (its environment, its inputs file, its output folder) is the `program` adapter (§6.3); what `dispatched` records is in §8.2.
 
 
-The proposed program verdict gate requires pinned packet inputs for the inspected work and its comparison data. A check over several files receives a captured version of the file set or package. Decision: [0234](../decisions/0234-program-verdict-resolution.md).
+**A program can give a binding verdict** on the work it checks (Decisions: [0229](../decisions/0229-program-verdicts.md), [0232](../decisions/0232-verdict-choices.md), [0234](../decisions/0234-program-verdict-resolution.md)). A report the program writes means nothing to Baton by itself, whatever its fields are called. A `program_verdict` gate on the program step says which fields carry the verdict and what they cover:
+
+```yaml
+- id: inspect
+  program: inspect-package
+  depends_on: [write, design]
+  workspace: none
+  inputs:
+    - { name: candidate, from: steps.write.artifacts.package, required: true }
+    - { name: specification, from: steps.design.output, required: true }
+  output_schema: schemas/inspection.json
+  gates:
+    - type: program_verdict
+      subject: candidate          # the input whose pinned version the verdict covers
+      passed: passed              # boolean: every examined item passed
+      defects: mismatches         # optional: the confirmed defects
+      unresolved: questions       # optional: items the program could not settle
+      resolve_with: owner         # owner | reviewer; needed with unresolved, and only then
+      waivable: false             # whether the owner may make a reasoned exception (default false)
+```
+
+`defects` and `unresolved` are arrays of objects, each with a nonempty `id` and a `description`, plus any evidence the recipe adds (a file, an expected and an actual value). `resolve_with: reviewer` takes `reviewer_requires`, `rubric` and optional `independence`, as a review gate does (§9.1). Work that depends on the inspector requires its clearance; a sibling that does not stays runnable. Intake, clearance and exceptions are in §8.10 and §9.1.
+
+The verdict covers pinned inputs only: the subject and the comparison data come from the packet, never from the live workspace, and a check over several files receives a captured version of the file set or package (Decision 0234, item 3). The loader refuses: the gate on a worker step (`gate.verdict_needs_program`); `advisory: true`, since a report that is only collected needs no gate (`gate.verdict_advisory`); a step with `workspace` other than `none` (`gate.verdict_reads_workspace`); a subject that is not an input of the step (`gate.verdict_unknown_subject`), is optional (`gate.verdict_optional_subject`), or is not work the run produced or was given: a step's output or artifact, a project document, an item, a run input or an owner's revision (`gate.verdict_subject_kind`); a selector that is not a top-level field name (`gate.verdict_bad_selector`) or names a field another selector names (`gate.verdict_repeated_selector`); `unresolved` without `resolve_with` (`gate.verdict_needs_resolver`) or the reverse (`gate.verdict_resolver_without_unresolved`); a reviewer resolver without `reviewer_requires` and `rubric` (`gate.verdict_reviewer_incomplete`), or reviewer settings with the owner as resolver (`gate.verdict_reviewer_settings`); a step without its own output schema (`gate.verdict_needs_schema`); and a selected field that the schema does not require at the top level, in every `oneOf` or `anyOf` alternative, with an established type: boolean for `passed`, and for the lists an array of objects requiring string `id` and `description` (`gate.verdict_schema`). `baton plan`, the CLI and MCP plan and the recipe explorer show the subject, the fields, who settles open items, whether an exception is allowed and that a failed verdict blocks dependents.

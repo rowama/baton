@@ -31,6 +31,7 @@ from .models import (
     Group,
     HumanGate,
     Issue,
+    ProgramVerdictGate,
     Plan,
     PlanAxis,
     PlanAxisValue,
@@ -1061,11 +1062,88 @@ class _Checker:
             if gate.independence is not None:
                 for from_step in gate.independence.steps:
                     self._check_independence(step, place, from_step, f"{where}.independence")
+        if isinstance(gate, ProgramVerdictGate):
+            self._check_verdict_gate(step, place, gate, where)
         if isinstance(gate, ScriptGate):
             try:
                 _jinja.parse(gate.run)
             except jinja2.TemplateSyntaxError as e:
                 self.error("gate.bad_template", f"{where}.run", f"template syntax error: {e.message}")
+
+    def _check_verdict_gate(self, step: Step, place: _Place, gate: ProgramVerdictGate, where: str) -> None:
+        """A ``program_verdict`` gate (§5.9; Decisions 0229, 0232, 0234): on a program step, about one of its pinned inputs,
+        reading required top-level fields of its report whose types the loader can establish."""
+        if step.program is None:
+            self.error("gate.verdict_needs_program", where, "a program_verdict gate reads a program's report: put it on a program step")
+        if gate.advisory:
+            self.error("gate.verdict_advisory", f"{where}.advisory",
+                       "a program_verdict gate is binding; a program whose report is only collected needs no gate (remove the gate or advisory)")
+        if step.workspace != "none":
+            self.error("gate.verdict_reads_workspace", f"{where}.subject",
+                       f"the step is workspace: {step.workspace}; a verdict covers only pinned inputs (Decision 0234, item 3): "
+                       "give the program what it compares as inputs, and use workspace: none")
+        self._check_verdict_subject(step, gate, where)
+        roles = gate.selectors()
+        for role, field in roles.items():
+            if not _TOP_LEVEL_NAME.match(field):
+                self.error("gate.verdict_bad_selector", f"{where}.{role}", f"{field!r} must name a top-level field of the report")
+        seen: dict[str, str] = {}
+        for role, field in roles.items():
+            if field in seen:
+                self.error("gate.verdict_repeated_selector", f"{where}.{role}", f"{field!r} is already the gate's {seen[field]}")
+            seen.setdefault(field, role)
+        if gate.unresolved is not None and gate.resolve_with is None:
+            self.error("gate.verdict_needs_resolver", f"{where}.unresolved",
+                       "unresolved items need someone to settle them: add resolve_with: owner or resolve_with: reviewer")
+        if gate.resolve_with is not None and gate.unresolved is None:
+            self.error("gate.verdict_resolver_without_unresolved", f"{where}.resolve_with", "resolve_with is meaningful only with an unresolved selector")
+        reviewer = [k for k in ("reviewer_requires", "rubric", "independence") if getattr(gate, k) is not None]
+        if gate.resolve_with == "reviewer":
+            for k in ("reviewer_requires", "rubric"):
+                if getattr(gate, k) is None:
+                    self.error("gate.verdict_reviewer_incomplete", where, f"resolve_with: reviewer needs {k}, as a review gate does")
+            if gate.rubric is not None:
+                self._file(gate.rubric, f"{where}.rubric", "rubric")
+            if gate.reviewer_requires is not None:
+                self._check_requires(gate.reviewer_requires, f"{where}.reviewer_requires")
+            if gate.independence is not None:
+                for from_step in gate.independence.steps:
+                    self._check_independence(step, place, from_step, f"{where}.independence")
+        elif reviewer:
+            self.error("gate.verdict_reviewer_settings", f"{where}.{reviewer[0]}", f"{', '.join(reviewer)} only apply with resolve_with: reviewer")
+        self._check_verdict_report(step, gate, where, roles)
+
+    def _check_verdict_subject(self, step: Step, gate: ProgramVerdictGate, where: str) -> None:
+        inp = next((i for i in step.inputs if i.name == gate.subject), None)
+        if inp is None:
+            names = ", ".join(repr(i.name) for i in step.inputs) or "none"
+            self.error("gate.verdict_unknown_subject", f"{where}.subject", f"{gate.subject!r} is not an input of this step (its inputs: {names})")
+            return
+        if not inp.required:
+            self.error("gate.verdict_optional_subject", f"{where}.subject",
+                       f"input {gate.subject!r} is optional; the work a verdict covers must be a required input")
+        try:
+            kind = refs.parse(inp.from_).kind
+        except refs.RefSyntaxError:  # expected: the bad reference is reported where the input is checked
+            return
+        if kind not in VERDICT_SUBJECT_KINDS:
+            self.error("gate.verdict_subject_kind", f"{where}.subject",
+                       f"input {gate.subject!r} comes from {inp.from_!r}, which is not work the run produced or was given; "
+                       "the subject is a step's output or artifact, a project document or a run input")
+
+    def _check_verdict_report(self, step: Step, gate: ProgramVerdictGate, where: str, roles: dict[str, str]) -> None:
+        if not step.output_schema or versions.runtime_schema(step.output_schema) is not None:
+            self.error("gate.verdict_needs_schema", where, "a program_verdict gate needs the step's own output_schema declaring the fields it reads")
+            return
+        schema = self._schema(step.output_schema, f"{self.where(step)}.output_schema")
+        if schema is None:
+            return
+        for role, field in roles.items():
+            if not _TOP_LEVEL_NAME.match(field):
+                continue
+            problem = _verdict_field_problem(schema, field, role)
+            if problem:
+                self.error("gate.verdict_schema", f"{where}.{role}", f"{step.output_schema}: {problem}")
 
     def _check_publish(self, template: str, where: str) -> None:
         try:
@@ -1794,7 +1872,77 @@ def _readable_loc(raw: Any, loc: tuple) -> str:
     return text
 
 
-_GATE_TAGS = frozenset({"schema", "script", "review", "findings", "human"})
+_GATE_TAGS = frozenset({"schema", "script", "review", "findings", "human", "program_verdict"})
+
+
+_TOP_LEVEL_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")
+#: Where a program verdict's subject may come from: work the run produced or was given (§5.9; Decision 0234, item 3).
+VERDICT_SUBJECT_KINDS = frozenset({"step_output", "step_artifact", "sibling_output", "sibling_artifact", "item", "project", "run_input",
+                                   "human_revision"})
+
+
+def _schema_alternatives(root: dict) -> list[dict]:
+    """Each top-level shape a report can take: the root, or each ``oneOf``/``anyOf`` branch with the root's own
+    ``properties`` and ``required`` (and every ``allOf`` part) merged in."""
+    def merge(parts: list[Any]) -> dict:
+        props: dict[str, Any] = {}
+        required: set[str] = set()
+        for part in parts:
+            part = _resolve_local_ref(root, part)
+            if not isinstance(part, dict):
+                continue
+            for sub in [part, *(part.get("allOf") or [])]:
+                sub = _resolve_local_ref(root, sub)
+                if isinstance(sub, dict):
+                    props.update(sub.get("properties") or {})
+                    required.update(sub.get("required") or [])
+        return {"properties": props, "required": sorted(required)}
+
+    base = _resolve_local_ref(root, root)
+    if not isinstance(base, dict):
+        return [{}]
+    branches = base.get("oneOf") or base.get("anyOf")
+    if not isinstance(branches, list) or not branches:
+        return [merge([base])]
+    own = {k: v for k, v in base.items() if k not in ("oneOf", "anyOf")}
+    return [merge([own, b]) for b in branches]
+
+
+def _schema_type(root: dict, sub: Any) -> str | None:
+    """The one JSON type ``sub`` allows, or ``None`` when the schema does not establish one."""
+    sub = _resolve_local_ref(root, sub)
+    if not isinstance(sub, dict):
+        return None
+    t = sub.get("type")
+    if isinstance(t, list):
+        t = t[0] if len(t) == 1 else None
+    if isinstance(t, str):
+        return t
+    if "const" in sub and isinstance(sub["const"], bool):
+        return "boolean"
+    return None
+
+
+def _verdict_field_problem(root: dict, field: str, role: str) -> str | None:
+    """Why ``field`` cannot be a verdict's ``role`` selector in this report schema, or ``None``."""
+    for alt in _schema_alternatives(root):
+        if field not in alt.get("required", []):
+            return f"{field!r} must be a required top-level property" + (" in every alternative" if len(_schema_alternatives(root)) > 1 else "")
+        prop = alt["properties"].get(field)
+        t = _schema_type(root, prop)
+        if role == "passed":
+            if t != "boolean":
+                return f"{field!r} must be declared type: boolean (the verdict)"
+            continue
+        if t != "array":
+            return f"{field!r} must be declared type: array of items with an id and a description"
+        items = _resolve_local_ref(root, prop.get("items"))
+        props = items.get("properties") if isinstance(items, dict) else None
+        need = set(items.get("required") or []) if isinstance(items, dict) else set()
+        if not (isinstance(props, dict) and _schema_type(root, items) == "object"
+                and all(_schema_type(root, props.get(k)) == "string" and k in need for k in ("id", "description"))):
+            return f"items of {field!r} must be objects requiring string 'id' and 'description' properties"
+    return None
 
 
 def _resolve_local_ref(root: dict, schema: Any) -> Any:
@@ -2066,6 +2214,17 @@ def _plan_axes(recipe: Recipe) -> list[PlanAxis]:
     return out
 
 
+def verdict_note(g: ProgramVerdictGate) -> str:
+    """One line on what a program verdict gate blocks (the plan, CLI and MCP; §5.9)."""
+    bits = [f"blocks dependents unless the report's {g.passed} is true for input {g.subject}"]
+    if g.defects:
+        bits.append(f"defects in {g.defects}")
+    if g.unresolved:
+        bits.append(f"open items in {g.unresolved} settled by the {g.resolve_with}")
+    bits.append("owner may make an exception" if g.waivable else "no exceptions")
+    return "; ".join(bits)
+
+
 def _plan_gates(step: Step, ratings: dict[str, str] | None, included: bool, recipe: Recipe, *, per_axis: bool = False) -> list[PlanGate]:
     out = []
     for g in step.gates:
@@ -2084,6 +2243,8 @@ def _plan_gates(step: Step, ratings: dict[str, str] | None, included: bool, reci
             note = ", ".join(bits)
         elif isinstance(g, FindingsGate) and g.block_on:
             note = "blocks on " + "/".join(g.block_on)
+        elif isinstance(g, ProgramVerdictGate):
+            note = verdict_note(g)
         if not inc and g.applies_to is not None and per_axis:
             note = (note + "; " if note else "") + f"applies to {tailoring.describe_conditions(g.applies_to)}"
         out.append(PlanGate(type=g.type, blocking=not g.advisory, included=inc, note=note))

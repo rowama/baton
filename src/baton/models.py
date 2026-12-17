@@ -132,6 +132,29 @@ class FindingsGate(_GateBase):
     block_on: list[Severity] | None = None
 
 
+class ProgramVerdictGate(_GateBase):
+    """A program's structured verdict on the work it checks, made binding (§5.9, §9.1; Decisions 0229, 0232, 0234).
+
+    The selectors name required top-level fields of the program step's report. ``subject`` names one of the
+    step's own inputs: the pinned work the verdict covers. The loader checks the rest.
+    """
+
+    type: Literal["program_verdict"]
+    subject: str = Field(min_length=1)
+    passed: str = Field(min_length=1)  # a boolean: every examined item passed
+    defects: str | None = None  # an array of {id, description, ...}: the confirmed defects
+    unresolved: str | None = None  # an array of {id, description, ...}: items the program could not settle
+    resolve_with: Literal["owner", "reviewer"] | None = None  # who settles unresolved items
+    reviewer_requires: Requires | None = None  # resolve_with: reviewer only, as for a review gate
+    rubric: str | None = None
+    independence: Independence | None = None
+    waivable: bool = False  # the owner may make a reasoned exception for one held result (Decision 0232, Q6)
+
+    def selectors(self) -> dict[str, str]:
+        """The report fields the gate reads, by role."""
+        return {k: v for k, v in (("passed", self.passed), ("defects", self.defects), ("unresolved", self.unresolved)) if v is not None}
+
+
 class Interaction(_Strict):
     """How a step's or human gate's interaction request may be shown: a hints file in the package (§5.3; Decision 0170, item 8)."""
 
@@ -162,10 +185,10 @@ class HumanGate(_GateBase):
 
 
 Gate = Annotated[
-    Union[SchemaGate, ScriptGate, ReviewGate, FindingsGate, HumanGate],
+    Union[SchemaGate, ScriptGate, ReviewGate, FindingsGate, HumanGate, ProgramVerdictGate],
     Field(discriminator="type"),
 ]
-GATE_TYPES: tuple[str, ...] = ("schema", "script", "review", "findings", "human")
+GATE_TYPES: tuple[str, ...] = ("schema", "script", "review", "findings", "human", "program_verdict")
 IMPLICIT_GATE_TYPES: tuple[str, ...] = ("provenance", "protected", "locked")
 
 

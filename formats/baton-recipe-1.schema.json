@@ -676,6 +676,174 @@
       "title": "Parent",
       "type": "object"
     },
+    "ProgramVerdictGate": {
+      "additionalProperties": false,
+      "description": "A program's structured verdict on the work it checks, made binding (\u00a75.9, \u00a79.1; Decisions 0229, 0232, 0234).\n\nThe selectors name required top-level fields of the program step's report. ``subject`` names one of the\nstep's own inputs: the pinned work the verdict covers. The loader checks the rest.",
+      "properties": {
+        "advisory": {
+          "default": false,
+          "title": "Advisory",
+          "type": "boolean"
+        },
+        "applies_to": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "type": "array"
+            },
+            {
+              "additionalProperties": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "type": "object"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Applies To"
+        },
+        "defects": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Defects"
+        },
+        "for": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "For"
+        },
+        "independence": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Independence"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "passed": {
+          "minLength": 1,
+          "title": "Passed",
+          "type": "string"
+        },
+        "resolve_with": {
+          "anyOf": [
+            {
+              "enum": [
+                "owner",
+                "reviewer"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Resolve With"
+        },
+        "reviewer_requires": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Requires"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "rubric": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Rubric"
+        },
+        "subject": {
+          "minLength": 1,
+          "title": "Subject",
+          "type": "string"
+        },
+        "type": {
+          "const": "program_verdict",
+          "title": "Type",
+          "type": "string"
+        },
+        "unresolved": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Unresolved"
+        },
+        "waivable": {
+          "default": false,
+          "title": "Waivable",
+          "type": "boolean"
+        },
+        "when_unbound": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "When Unbound"
+        }
+      },
+      "required": [
+        "type",
+        "subject",
+        "passed"
+      ],
+      "title": "ProgramVerdictGate",
+      "type": "object"
+    },
     "ProjectInput": {
       "additionalProperties": false,
       "description": "A project document the recipe would like, by role (\u00a75.1; Decisions 0142, 0146, 0148).\n\nSteps reference it as ``project.<role>``. A run binds the role to a project\ndocument with the owner's confirmation; ``many`` roles take one or more.",
@@ -1588,6 +1756,7 @@
               "mapping": {
                 "findings": "#/$defs/FindingsGate",
                 "human": "#/$defs/HumanGate",
+                "program_verdict": "#/$defs/ProgramVerdictGate",
                 "review": "#/$defs/ReviewGate",
                 "schema": "#/$defs/SchemaGate",
                 "script": "#/$defs/ScriptGate"
@@ -1609,6 +1778,9 @@
               },
               {
                 "$ref": "#/$defs/HumanGate"
+              },
+              {
+                "$ref": "#/$defs/ProgramVerdictGate"
               }
             ]
           },

@@ -1,0 +1,6 @@
+id: inspect_package
+description: Compares a package's rounds with the approved design and lists anything it cannot decide.
+runtime: { kind: python, version: ">=3.11" }
+entry: ["python", "{program}/inspect.py", "--input", "{input}", "--output", "{output}"]
+dependencies: { lock: requirements.lock }
+reach: { workspace: none, network: false, secrets: [] }

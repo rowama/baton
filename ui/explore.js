@@ -568,6 +568,7 @@
       c.labels && Object.keys(c.labels).length ? h("div", { class: "muted small" }, "Your choices: " + Object.values(c.labels).map((l) => "“" + l + "”").join(" or ") + ".") : "",
       c.independence ? h("div", { class: "muted small" }, c.independence + ".") : "", c.locks ? h("div", { class: "muted small" }, c.locks + ".") : "",
       c.type === "review" ? h("div", { class: "small" }, "It checks against ", fileLink(s.files.find((f) => f.path === c.file) || { path: c.file })) : "",
+      ...(c.type === "program_verdict" ? [c.blocks, c.open_items, c.exception].filter(Boolean).map((t) => h("div", { class: "muted small" }, t)) : []),
       c.when.length ? h("div", { class: "muted small" }, whenText(c.when) + ".") : "", c.advisory ? h("div", { class: "muted small" }, c.advisory) : "",
       state === "no" && runs(s.path) !== "no" ? h("div", { class: "small" }, h("strong", {}, "Not at the ratings you chose.")) : ""];
   }

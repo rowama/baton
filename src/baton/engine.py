@@ -33,7 +33,7 @@ from jsonschema import Draft202012Validator
 
 from . import __version__, classify, diag, groups, labels, refs, reviews, tailoring, versions
 from .intake import rating_signal_problems, read_result, run_script_gate
-from .models import FindingsGate, Group, HumanGate, Plan, Protect, ReviewGate, SchemaGate, ScriptGate, Step, WorkerProfile, recorded_questions
+from .models import FindingsGate, Group, HumanGate, Plan, ProgramVerdictGate, Protect, ReviewGate, SchemaGate, ScriptGate, Step, WorkerProfile, recorded_questions
 from .models import role_listing as _role_listing
 from .packet import (
     PROTOCOL,
@@ -1367,6 +1367,12 @@ def _run_gates(ctx: RunContext, step: Step, step_path: str, n: int, start: int) 
             return out
         elif isinstance(gate, ReviewGate):
             return _open_review(ctx, step, step_path, n, i)
+        elif isinstance(gate, ProgramVerdictGate):
+            # Enforcement arrives with 2026-12-program-verdicts slice 3; until then the gate never passes silently.
+            reasons = [f"gate {i} (program_verdict) is not enforced by this Baton yet: the work stays held"]
+            log.append("gate_failed", step_path=step_path, attempt=n, data={**base, "reasons": reasons})
+            log.append("step_escalated", step_path=step_path, attempt=n, data={"reason": "configuration", "reasons": reasons})
+            return Outcome(step_path, n, "escalated", reasons)
         elif isinstance(gate, HumanGate):
             log.append("human_gate_opened", step_path=step_path, attempt=n, data={**base, "prompt": gate.prompt, "ref": step_path})
             return Outcome(step_path, n, "needs_human", [gate.prompt])

@@ -1,0 +1,65 @@
+id: verdict-demo
+version: 1
+format: baton-recipe/1
+capabilities_vocab: baton-capabilities/1
+description: Design a package, write it, and have a program check it against the approved design before release.
+
+run_inputs:
+  schema: schemas/run_inputs.json
+
+steps:
+  - id: design
+    title: Design the package
+    requires: { capabilities: [structured_output], tier: standard }
+    prompt: prompts/design.md
+    inputs:
+      - { name: goal, from: run.inputs.goal, required: true }
+    output_schema: schemas/design.json
+    gates: [ { type: schema } ]
+
+  - id: write
+    title: Write the package
+    depends_on: [design]
+    requires: { capabilities: [structured_output], tier: standard }
+    prompt: prompts/write.md
+    inputs:
+      - { name: design, from: steps.design.output, required: true }
+    artifacts:
+      - { name: package, required: true, media_type: application/json }
+
+  - id: inspect
+    title: Check the package against the design
+    depends_on: [write, design]
+    program: inspect_package
+    workspace: none
+    inputs:
+      - { name: candidate, from: steps.write.artifacts.package, required: true }
+      - { name: specification, from: steps.design.output, required: true }
+    output_schema: schemas/inspection.json
+    gates:
+      - type: program_verdict
+        subject: candidate
+        passed: passed
+        defects: mismatches
+        unresolved: questions
+        resolve_with: owner
+        waivable: false
+
+  - id: notes
+    title: Note the design's choices
+    depends_on: [design]
+    requires: { capabilities: [structured_output], tier: standard }
+    prompt: prompts/notes.md
+    inputs:
+      - { name: design, from: steps.design.output, required: true }
+    output_schema: schemas/design.json
+
+  - id: release
+    title: Release the package
+    depends_on: [inspect]
+    requires: { capabilities: [structured_output], tier: standard }
+    prompt: prompts/release.md
+    inputs:
+      - { name: package, from: steps.write.artifacts.package, required: true }
+      - { name: inspection, from: steps.inspect.output, required: true }
+    output_schema: schemas/design.json
