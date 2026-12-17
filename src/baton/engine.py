@@ -31,7 +31,7 @@ from typing import Any, Callable
 
 from jsonschema import Draft202012Validator
 
-from . import __version__, classify, diag, groups, labels, refs, reviews, tailoring, versions
+from . import __version__, classify, diag, groups, labels, refs, reviews, tailoring, verdicts, versions
 from .intake import rating_signal_problems, read_result, run_script_gate
 from .models import FindingsGate, Group, HumanGate, Plan, ProgramVerdictGate, Protect, ReviewGate, SchemaGate, ScriptGate, Step, WorkerProfile, recorded_questions
 from .models import role_listing as _role_listing
@@ -1027,7 +1027,6 @@ def _assess_verdicts(
     Execution comes from the supervisor's record of the runner and the runner's ``execution.json``, checked against this
     attempt's packet; a result submitted any other way has no trusted execution.
     """
-    from . import verdicts
 
     record = ctx.record()
     level, unbound, active = record.ratings(), record.unbound_roles(), record.records_active()
@@ -1488,7 +1487,6 @@ def _evaluate(
 
 def verdict_reasons(rec: dict[str, Any]) -> list[str]:
     """What a held verdict says, for the owner and the next packet: the sentence, then each defect and open item."""
-    from . import verdicts
 
     return [verdicts.describe(rec), *(f"defect {d['id']}: {d['description']}" for d in rec.get("defects") or []),
             *(f"open item {u['id']}: {u['description']}" for u in rec.get("unresolved") or [])]
@@ -1596,7 +1594,6 @@ def _settle_request(ctx: RunContext, spath: str) -> tuple[str, int, int, int] | 
 
 def _settle_problems(ctx: RunContext, spath: str, output: Any) -> list[str]:
     """Why a reviewer's conclusions cannot settle the held verdict: another verdict, or not one conclusion per item."""
-    from . import verdicts
 
     req = _settle_request(ctx, spath)
     if req is None:
@@ -2305,6 +2302,7 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
                 and opened.data.get("type") == "program_verdict":
             out.append({"ref": path, "step_path": path, "attempt": st.attempt, "kind": "verdict_items", "prompt": opened.data["prompt"],
                         "verdict_seq": opened.data["verdict_seq"], "items": opened.data.get("items") or [],
+                        **{"check": c for c in verdicts.checks(record.events, path) if c["verdict_seq"] == opened.data["verdict_seq"]},
                         "options": [labels.option("verdict_items", "resolve",
                                                   command=f"baton decide {ctx.run_id} {path} resolve --answers '<json>' --note \"<your words>\"")]})
         elif st.state == "awaiting_human":
@@ -2326,6 +2324,10 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
                 "options": labels.options("blocked" if d.get("reason") == "blocked" else "wait_expired" if d.get("reason") == "wait_expired" else "escalation",
                                           _escalation_decisions(ctx, path)),
             }
+            if str(d.get("reason") or "").startswith("verdict_"):
+                found = [c for c in verdicts.checks(record.events, path) if c["gate"] == d.get("gate")]
+                if found:
+                    entry["check"] = found[0]  # what the check found, for the owner (§13.8)
             if d.get("reason") in ("platform", "unknown"):
                 from .sme import incident_for
 
@@ -2483,7 +2485,6 @@ def _decide_verdict_items(ctx: RunContext, ref: str, decision: str, note: str, a
     request named, so an answer to an earlier request cannot settle a newer one; one conclusion per open item, the
     whole set checked before anything is recorded.
     """
-    from . import verdicts
 
     if decision != "resolve":
         raise EngineError("decide.bad_decision", f"{ref} waits on the owner's conclusion on each open item: decide resolve --answers "
@@ -4448,6 +4449,14 @@ class Api:
             else:
                 st = rs.step(node.id)
                 steps[node.id] = {"state": st.state, "attempt": st.attempt}
+                if verdicts.verdict_gates(node):
+                    found = verdicts.checks(events, node.id)
+                    if found:
+                        steps[node.id]["checks"] = found  # the three answers, per verdict gate (§13.1)
+                    for gi in reviews.settle_gate_indices(node):
+                        spath = reviews.settle_path(node.id, node, gi)
+                        if spath in rs.steps:
+                            steps[spath] = {"state": rs.steps[spath].state, "attempt": rs.steps[spath].attempt, "review_of": node.id}
                 for gi in reviews.review_gate_indices(node):
                     rpath = reviews.review_path(node.id, node, gi)
                     if rpath in rs.steps:
@@ -7743,6 +7752,11 @@ class Api:
             lines.append(f"{g}: {summary}.")
         if position["owner_decisions"]:
             lines.append("Waiting on the owner: " + ", ".join(d["ref"] for d in position["owner_decisions"]) + ".")
+        checks = {path: info["checks"] for path, info in st["steps"].items() if info.get("checks")}
+        for path, rows in checks.items():
+            for c in rows:
+                lines.append(f"Check {path} (gate {c['gate']}): ran {c['execution']}, report {c['report']}, verdict {c['verdict']}, "
+                             f"clearance {c['clearance']}. {c['text']}")
         if st["state"] == "active":
             todo = [r["step"] for r in remaining if r["step"] not in position["ready"] and r["step"] not in position["running"]]
             if multi and not ratings:
@@ -7767,7 +7781,7 @@ class Api:
             extra_rt = {"level": level, "levels": levels}
         return {"run_id": run_id, "title": st["title"], "recipe": st["recipe"], "state": st["state"], **extra_rt,
                 "done": done, "position": position, "remaining": remaining, "other_levels": other_levels, "branches": branches,
-                **({"locks": st["locks"]} if st.get("locks") else {}),
+                **({"locks": st["locks"]} if st.get("locks") else {}), **({"checks": checks} if checks else {}),
                 "text": "\n".join(lines), "pending_decisions": st["pending_decisions"], "needs_owner": st["needs_owner"]}
 
     def _observed_fact(self, worker: str, resolved: Any) -> None:

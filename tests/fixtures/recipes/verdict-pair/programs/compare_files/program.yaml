@@ -1,0 +1,6 @@
+id: compare_files
+description: Compares the files a package must keep unchanged with the pinned originals, byte for byte.
+runtime: { kind: python, version: ">=3.11" }
+entry: ["python", "{program}/compare.py", "--input", "{input}", "--output", "{output}"]
+dependencies: { lock: requirements.lock }
+reach: { workspace: none, network: false, secrets: [] }

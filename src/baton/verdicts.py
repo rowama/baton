@@ -205,3 +205,47 @@ def check_resolutions(requested: list[dict[str, Any]], given: Any) -> tuple[list
     if missing:
         problems.append(f"no conclusion for {', '.join(missing)}")
     return (out if not problems else []), problems
+
+
+def checks(events: list[Any], step_path: str) -> list[dict[str, Any]]:
+    """Each verdict gate's latest recorded occurrence on a step, as the owner and the Director see it (§13.1, §13.8).
+
+    The three answers, the clearance as it now stands, the defects and the items still open, who settled which item,
+    and any exception, all derived from the same recorded occurrence: nothing here is re-read from the report.
+    """
+    latest: dict[int, Any] = {}
+    for e in events:
+        if e.type == "verdict_recorded" and e.step_path == step_path:
+            latest[e.data["gate"]] = e
+    out = []
+    for gate, ev in sorted(latest.items()):
+        d = ev.data
+        settled = [{**r, "by": e.data.get("by")} for e in events if e.type == "verdict_resolved" and e.data.get("verdict_seq") == ev.seq
+                   for r in e.data.get("resolutions") or []]
+        done = {r["id"] for r in settled}
+        defects = [x["id"] for x in d.get("defects") or []] + [r["id"] for r in settled if r["outcome"] == "defect"]
+        waiver = next((e for e in reversed(events) if e.type == "gate_waived" and e.data.get("verdict_seq") == ev.seq), None)
+        open_items = [u["id"] for u in d.get("unresolved") or [] if u["id"] not in done]
+        clearance = d.get("clearance")
+        if defects and clearance != "none":
+            clearance = "blocked"
+        elif clearance == "pending" and not open_items:
+            clearance = "complete"
+        row: dict[str, Any] = {"gate": gate, "verdict_seq": ev.seq, "attempt": ev.attempt, "execution": d.get("execution"),
+                               "report": d.get("report"), "verdict": d.get("verdict"), "clearance": clearance, "defects": defects,
+                               "open_items": open_items, "subject": d.get("subject"), "text": describe(d)}
+        if d.get("problems"):
+            row["problems"] = d["problems"]
+        if settled:
+            row["settled"] = [{"id": r["id"], "outcome": r["outcome"], "by": r["by"]} for r in settled]
+            if any(r["outcome"] == "defect" for r in settled):
+                row["text"] = f"{row['text']} A {settled[0]['by']} confirmed a problem in an item it left open: the work needs correction."
+            elif not open_items:
+                row["text"] = "The check ran and found no problem; every item it left open was settled as satisfied."
+        if waiver is not None:
+            w = waiver.data
+            row["exception"] = {"decision_id": w.get("decision_id"), "covers": w.get("covers") or [], "reason": w.get("reason")}
+            row["text"] = f"{row['text']} The owner made an exception for this result ({', '.join(row['exception']['covers']) or 'its problems'}); the verdict stays failed."
+        out.append(row)
+    return out
+

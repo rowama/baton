@@ -172,6 +172,13 @@ def _context(p: dict[str, Any]) -> list[dict[str, Any]]:
                     "rows": [[s.get("step_path"), s.get("suggested"), s.get("reason")] for s in p["signals"]]})
     if p.get("path"):
         out.append(_text("path", "File", str(p["path"])))
+    c = p.get("check")
+    if c:  # the check's three answers, from the recorded occurrence (§13.8)
+        rows = [["Ran", c["execution"]], ["Report", c["report"]], ["Verdict", c["verdict"]], ["Clearance", c["clearance"]]]
+        rows += [["Problem", d] for d in c.get("defects") or []] + [["Still open", i] for i in c.get("open_items") or []]
+        if c.get("exception"):
+            rows.append(["Exception", ", ".join(c["exception"]["covers"]) or "made"])
+        out.append({"id": "check", "kind": "table", "label": "What the check found", "columns": ["", ""], "rows": rows})
     return out
 
 

@@ -17,6 +17,7 @@ from conftest import ROOT
 from projectkit import Cli, git, make_git_project, make_home, packet_dir, write_result
 
 VERDICT_DEMO = ROOT / "tests" / "fixtures" / "recipes" / "verdict-demo"
+VERDICT_PAIR = ROOT / "tests" / "fixtures" / "recipes" / "verdict-pair"  # two independent checks on one package
 
 FAILS = "import sys\nprint('cannot read the package', file=sys.stderr)\nsys.exit(2)\n"
 SILENT = "pass\n"
@@ -30,9 +31,10 @@ report = {"passed": True, "mismatches": [{"id": "round-limit", "description": "E
 
 
 class Run:
-    def __init__(self, tmp_path: Path, *, script: str | None = None, reviewer: bool = False, waivable: bool = False):
-        src = tmp_path / "src" / "verdict-demo"
-        shutil.copytree(VERDICT_DEMO, src)
+    def __init__(self, tmp_path: Path, *, script: str | None = None, reviewer: bool = False, waivable: bool = False,
+                 fixture: Path = VERDICT_DEMO):
+        src = tmp_path / "src" / fixture.name
+        shutil.copytree(fixture, src)
         if reviewer or waivable:
             import yaml
 
@@ -54,7 +56,7 @@ class Run:
         self.cli.run("vendor", str(src), "--approved", "--note", "Yes, use the inspector.")
         git(self.project, "add", "-A")
         git(self.project, "commit", "-qm", "Adopt Baton")
-        self.run = self.cli.run("start", "verdict-demo", "--inputs", json.dumps({"title": "Pkg", "goal": "a three-round package"}))["run_id"]
+        self.run = self.cli.run("start", fixture.name, "--inputs", json.dumps({"title": "Pkg", "goal": "a three-round package"}))["run_id"]
 
     def owner(self, step: str, output, attempt: int = 1, **artifacts: str) -> None:
         self.cli("dispatch", self.run, step, "--worker", "owner", expect=None)  # 4 while something else awaits the owner
@@ -75,6 +77,9 @@ class Run:
 
     def inspect(self):
         return self.cli("dispatch", self.run, "inspect", "--worker", "program:inspect_package", "--wait", expect=None)
+
+    def compare(self):
+        return self.cli("dispatch", self.run, "compare", "--worker", "program:compare_files", "--wait", expect=None)
 
     def events(self) -> list[dict]:
         p = self.project / ".baton" / "runs" / self.run / "events.jsonl"
@@ -377,3 +382,132 @@ def test_an_exception_leaves_open_items_to_be_settled(tmp_path):
     passed = [e for e in r.events() if e["type"] == "gate_passed" and e["step_path"] == "inspect" and e["data"].get("gate") == 0][-1]["data"]
     assert passed["waived"] and passed["covers"] == ["round-limit"]
     assert _fold(r)["release"] == "ready"
+
+
+# -- slice 7: two checks, status and explain -------------------------------------------
+
+ORIGINALS = {name: (VERDICT_PAIR / "programs" / "compare_files" / "originals" / name).read_bytes() for name in ("LICENSE", "RULES.txt")}
+
+
+def _files(**changed: bytes | None) -> dict[str, str]:
+    """The package's files as base64: the originals, with ``changed`` replacing some (``None`` leaves one out)."""
+    import base64
+
+    out = {**ORIGINALS, **{k.replace("_", "."): v for k, v in changed.items()}}
+    return {k: base64.b64encode(v).decode("ascii") for k, v in out.items() if v is not None}
+
+
+@pytest.mark.slow
+def test_two_checks_each_hold_the_release_and_a_pass_from_one_never_clears_the_other(tmp_path):
+    r = Run(tmp_path, fixture=VERDICT_PAIR)
+    one_byte = bytearray(ORIGINALS["RULES.txt"])
+    one_byte[13] ^= 0x01  # 'three' -> a one-byte change
+    first = r.up_to_inspect({"rounds": 3, "files": _files(LICENSE=None, RULES_txt=bytes(one_byte))})
+
+    assert r.inspect().payload["outcome"] == "passed"  # the rounds match the design
+    assert r.compare().payload["outcome"] == "escalated"
+    rec = r.last("verdict_recorded", "compare")["data"]
+    assert [d["id"] for d in rec["defects"]] == ["missing:LICENSE", "changed:RULES.txt"]
+    assert "RULES.txt differs from the pinned original at byte 13" in rec["defects"][1]["description"]
+    assert rec["subject"]["version"][0]["sha256"] == first
+    states = _fold(r)
+    assert states["inspect"] == "passed" and states.get("release", "blocked_on_deps") == "blocked_on_deps"
+
+    # Status, explain and the escalation all show the three answers from the recorded occurrence.
+    st = r.cli("status", r.run, expect=None).payload
+    (cmp_check,) = st["steps"]["compare"]["checks"]
+    assert (cmp_check["execution"], cmp_check["report"], cmp_check["verdict"], cmp_check["clearance"]) == ("succeeded", "valid", "failed", "blocked")
+    assert cmp_check["defects"] == ["missing:LICENSE", "changed:RULES.txt"] and cmp_check["text"].startswith("The check ran and found:")
+    (ins_check,) = st["steps"]["inspect"]["checks"]
+    assert ins_check["clearance"] == "complete" and ins_check["text"] == "The check ran and the work passed."
+    (esc,) = [p for p in st["pending_decisions"] if p["ref"] == "compare"]
+    assert esc["check"]["verdict_seq"] == cmp_check["verdict_seq"]
+    text = r.cli("explain", r.run, expect=None).payload["text"]
+    assert "Check compare (gate 0): ran succeeded, report valid, verdict failed, clearance blocked." in text
+    assert "Check inspect (gate 0): ran succeeded, report valid, verdict passed, clearance complete." in text
+    (req,) = [q for q in r.cli("interactions", "--run", r.run, expect=4).payload["requests"] if q["ref"] == "compare"]
+    table = next(c for c in r.cli("interaction", req["id"], expect=None).payload["context"] if c["id"] == "check")
+    assert ["Problem", "missing:LICENSE"] in table["rows"] and ["Verdict", "failed"] in table["rows"]
+
+    # The writer gets the comparison's report, and only it: the round check passed.
+    r.cli("revise", r.run, "write", "--reason", "Restore the files that must not change.", expect=None)
+    fixed = json.dumps({"rounds": 3, "files": _files()})
+    r.owner("write", None, attempt=2, package=fixed)
+    (chk,) = json.loads((packet_dir(r.project, r.run, "write", 2) / "manifest.json").read_text(encoding="utf-8"))["prior_feedback"]["revision"]["inspections"]
+    assert chk["step"] == "compare" and [d["id"] for d in chk["defects"]] == ["missing:LICENSE", "changed:RULES.txt"]
+
+    # Both checks must run again on the replacement; one fresh pass does not stand in for the other.
+    st = r.cli("status", r.run, expect=None).payload
+    assert _fold(r)["inspect"] == "stale" and [x["step_path"] for x in st["stale"]] == ["inspect"]  # its pass was of the old version
+    r.cli("decide", r.run, "compare", "retry", "--note", "Check the restored files.", expect=None)
+    assert r.compare().payload["outcome"] == "passed"
+    assert _fold(r).get("release", "blocked_on_deps") != "ready"  # the round check has not seen the replacement
+    assert r.inspect().payload["outcome"] == "passed"
+    recs = {p: r.last("verdict_recorded", p)["data"] for p in ("inspect", "compare")}
+    want = hashlib.sha256(fixed.encode("utf-8")).hexdigest()
+    assert all(x["subject"]["version"][0]["sha256"] == want and x["clearance"] == "complete" for x in recs.values())
+    assert _fold(r)["release"] == "ready"
+
+
+# -- slice 7: compatibility with waiting checks ---------------------------------------
+
+PROGRAM_DEMO = ROOT / "tests" / "fixtures" / "recipes" / "program-demo"
+
+# A waiting check that is also an inspector: not met until the flag says so, then a verdict on the parameters.
+WAITING_CHECK = r'''
+import json, sys
+from pathlib import Path
+args = sys.argv[1:]
+out = Path(args[args.index("--output") + 1])
+flag = Path(FLAG)
+if not flag.exists():
+    (out / "output.json").write_text(json.dumps({"met": False}), encoding="utf-8")
+else:
+    (out / "trades.csv").write_text("day,side,price\n", encoding="utf-8")
+    report = {"met": True, "trades": 0, "return_pct": -4.0, "passed": False,
+              "mismatches": [{"id": "loss", "description": "Lost 4% where the parameters allow at most 2%"}]}
+    (out / "output.json").write_text(json.dumps(report), encoding="utf-8")
+'''
+
+
+@pytest.mark.slow
+def test_a_waiting_check_gives_a_verdict_only_when_its_condition_is_met(tmp_path):
+    import yaml
+
+    flag = tmp_path / "flag.txt"
+    src = tmp_path / "src" / "program-demo"
+    shutil.copytree(PROGRAM_DEMO, src)
+    (src / "programs" / "backtest" / "backtest.py").write_text(f"FLAG = {str(flag)!r}\n" + WAITING_CHECK, encoding="utf-8")
+    schema = json.loads((src / "schemas" / "backtest_out.json").read_text(encoding="utf-8"))
+    schema["required"] += ["passed", "mismatches"]
+    schema["properties"].update(passed={"type": "boolean"}, mismatches={"type": "array", "items": {
+        "type": "object", "required": ["id", "description"], "properties": {"id": {"type": "string"}, "description": {"type": "string"}}}})
+    (src / "schemas" / "backtest_out.json").write_text(json.dumps(schema), encoding="utf-8")
+    data = yaml.safe_load((src / "recipe.yaml").read_text(encoding="utf-8"))
+    step = next(s for s in data["steps"] if s["id"] == "backtest")
+    step["wait"] = {"until": "14d", "every": "30m"}
+    step["gates"] = [{"type": "schema"}, {"type": "program_verdict", "subject": "parameters", "passed": "passed", "defects": "mismatches"}]
+    (src / "recipe.yaml").write_text(yaml.safe_dump(data, sort_keys=False), encoding="utf-8")
+    project, home = make_git_project(tmp_path / "proj"), make_home(tmp_path / "home")
+    cli = Cli(project, home)
+    cli.run("init", str(project), "--bare")
+    cli.run("vendor", str(src), "--approved", "--note", "Yes, use the price check.")
+    git(project, "add", "-A")
+    git(project, "commit", "-qm", "Adopt Baton")
+    run = cli.run("start", "program-demo", "--inputs", json.dumps({"title": "MA test", "goal": "catch short swings"}))["run_id"]
+    cli.run("dispatch", run, "parameters", "--worker", "owner")
+    write_result(packet_dir(project, run, "parameters", 1), {"window": 3, "reason": "short swings"})
+    cli.run("submit", run, "parameters")
+
+    def events() -> list[dict]:
+        return [json.loads(x) for x in (project / ".baton" / "runs" / run / "events.jsonl").read_text(encoding="utf-8").splitlines()]
+
+    cli("dispatch", run, "backtest", "--worker", "program:backtest", "--wait", expect=None)
+    assert cli.run("waits", "check")["checked"][0]["result"] == "not_met"
+    assert not any(e["type"] == "verdict_recorded" for e in events())  # a wait observation supplies no report
+
+    flag.write_text("yes", encoding="utf-8")
+    assert cli.run("waits", "check")["checked"][0]["result"] == "met"
+    (rec,) = [e["data"] for e in events() if e["type"] == "verdict_recorded"]
+    assert (rec["execution"], rec["report"], rec["verdict"]) == ("succeeded", "valid", "failed")
+    assert [e for e in events() if e["type"] == "step_escalated"][-1]["data"]["reason"] == "verdict_failed"

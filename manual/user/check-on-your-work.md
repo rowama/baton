@@ -32,6 +32,18 @@ baton summary <run>
 
 `status` shows where one piece of work is, what is ready, what is running and what is waiting for you. `summary` shows the finished work in order, and how the work was sized: its size, or each of its ratings with the reason for it. Both need the piece of work named (your assistant knows it; `baton board` lists them).
 
+## What a check found {#check-results}
+
+Some processes include a program that checks work, for example a package against its approved design, or files that must stay exactly as they were. For each check, `status` and your assistant show three separate answers:
+
+- **Did it run?** If it crashed or ran out of time, nothing is known about the work yet.
+- **Is its report usable?** A missing or self-contradicting report says nothing about the work either.
+- **What did it find?** Passed, a problem in the work, or items it couldn't decide.
+
+Then whether the work is cleared to go on: completely, still waiting on items for someone to decide, or held. For example: "The check ran and found: Expected 3 rounds, found 6. The work needs correction." Each answer belongs to one version of the work. When the work changes, its checks run again, and a pass on the old version doesn't count. If two checks look at the same work, each must pass on its own.
+
+An exception you made shows beside the result. The result itself stays a failure, so it's always clear the work went ahead by your decision, not because the check passed. What to do when a check holds the work is in [a check stopped the work](user.when-something-is-wrong#check-stopped-work).
+
 ## What "waiting on you" means {#waiting-on-you}
 
 A piece of work waits on you when it reached a point that is yours to decide or answer. Nothing else moves it forward. See [answering questions and deciding](user.answer-questions-and-decide#here-now).
