@@ -198,6 +198,11 @@ class _Checker:
             else:
                 self._check_step(node, place)
         self._check_proposing()
+        if self.steps_readable:
+            from . import corrections
+
+            for code, where, message in corrections.problems(self.recipe):
+                self.error(code, where, message)
         self._check_program_dirs()
         self._check_sme()
         self._check_complexity()
@@ -2216,7 +2221,10 @@ def build_plan(loaded: LoadedRecipe, level: str | None = None, ratings: dict[str
         visit(recipe.steps, 0, "", True)
         plan_levels.append(PlanLevel(level=lv, steps=rows, ratings=rt if multi else None))
 
+    from . import corrections
+
     return Plan(
+        corrections=corrections.describe(recipe),
         recipe=recipe.ref,
         format=recipe.format,
         capabilities_vocab=recipe.capabilities_vocab,
@@ -2379,6 +2387,10 @@ def render_plan(plan: Plan) -> str:
         lines.append(f"Axis {ax.name} ({', '.join(ax.scale)}{guard}):")
         for v in ax.values:
             lines.append(f"  {v.value}: " + ("adds " + "; ".join(v.adds) if v.adds else "adds nothing"))
+    if plan.corrections:
+        lines.append("")
+        lines.append("Corrections:")
+        lines += [f"  {c['text']}" for c in plan.corrections]
     if any(g.implicit for lv in plan.levels for r in lv.steps for g in r.gates):
         lines.append("")
         lines.append("* implicit gate, enforced by the runtime")

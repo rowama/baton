@@ -99,7 +99,7 @@ These are all the concepts a recipe author, Director or owner may encounter. Add
 | **Interaction request** | Everything Baton asks the owner, as data in the format `baton-interaction/1`: what is asked, what to show, the choices and their effects, and the shape of any answer as a schema. It says nothing about how it is drawn and carries no script; any client renders it in its own way, the Director in conversation always can, and every answer comes back through one call, `answer`. It earns its place because, without it, each way of asking (questions, decisions, a person's step) was tied to one way of answering, and no other client could show what Baton asks (Decisions: [0169](decisions/0169-interaction-requests.md), [0170](decisions/0170-interaction-requests-details.md)). A renderer is a client and adds no concept (Decision: [0125](decisions/0125-ui-adds-no-concept.md)). |
 | **Owner** | The human who makes the decisions. |
 
-In the approved bounded-corrections design, recipes attach a limit to existing steps, groups and gates. The run's event log supplies the count, and the owner grants additional work through an interaction request. These are uses of existing concepts. Decision: [0227](decisions/0227-bounded-corrections.md).
+Correction rules (§5.4) add none: a recipe's `corrections:` attaches a limit to existing steps, groups and gates, the run's event log supplies the count, and the owner grants additional work through an interaction request. Decision: [0227](decisions/0227-bounded-corrections.md).
 
 Experts (§12) add none either: a *consultation* is a series of SME dispatches (turns); an *incident* is a platform record; a person is reached through a proxy SME, never directly.
 

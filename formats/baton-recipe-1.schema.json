@@ -124,6 +124,311 @@
       "title": "Complexity",
       "type": "object"
     },
+    "Correction": {
+      "additionalProperties": false,
+      "properties": {
+        "at_limit": {
+          "items": {
+            "anyOf": [
+              {
+                "const": "stop",
+                "type": "string"
+              },
+              {
+                "$ref": "#/$defs/CorrectionChoice"
+              }
+            ]
+          },
+          "minItems": 1,
+          "title": "At Limit",
+          "type": "array"
+        },
+        "count": {
+          "enum": [
+            "review_round",
+            "gate_failure",
+            "owner_send_back",
+            "rejected_case"
+          ],
+          "title": "Count",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Id",
+          "type": "string"
+        },
+        "limit": {
+          "minimum": 1,
+          "title": "Limit",
+          "type": "integer"
+        },
+        "routes": {
+          "items": {
+            "$ref": "#/$defs/CorrectionRoute"
+          },
+          "minItems": 1,
+          "title": "Routes",
+          "type": "array"
+        },
+        "rows": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CorrectionRows"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "subject": {
+          "$ref": "#/$defs/CorrectionSubject"
+        }
+      },
+      "required": [
+        "id",
+        "subject",
+        "count",
+        "limit",
+        "routes",
+        "at_limit"
+      ],
+      "title": "Correction",
+      "type": "object"
+    },
+    "CorrectionChoice": {
+      "additionalProperties": false,
+      "description": "One choice at the limit besides ``stop``: an extension by one of the listed quantities, a waiver of a named\ncheck, or a fresh allowance for the owner's new guidance (Decision 0235, item 3). Exactly one is given.",
+      "properties": {
+        "extend": {
+          "anyOf": [
+            {
+              "items": {
+                "type": "integer"
+              },
+              "minItems": 1,
+              "type": "array"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Extend"
+        },
+        "fresh_guidance": {
+          "anyOf": [
+            {
+              "minimum": 1,
+              "type": "integer"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Fresh Guidance"
+        },
+        "waive": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CorrectionWaive"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "title": "CorrectionChoice",
+      "type": "object"
+    },
+    "CorrectionRoute": {
+      "additionalProperties": false,
+      "properties": {
+        "to": {
+          "items": {
+            "$ref": "#/$defs/CorrectionTo"
+          },
+          "minItems": 1,
+          "title": "To",
+          "type": "array"
+        },
+        "when": {
+          "$ref": "#/$defs/CorrectionWhen"
+        }
+      },
+      "required": [
+        "when",
+        "to"
+      ],
+      "title": "CorrectionRoute",
+      "type": "object"
+    },
+    "CorrectionRows": {
+      "additionalProperties": false,
+      "description": "For ``rejected_case``: the input of the approval whose rows are the cases, and the row fields naming the subject\nitem and the case.",
+      "properties": {
+        "case_id": {
+          "minLength": 1,
+          "title": "Case Id",
+          "type": "string"
+        },
+        "input": {
+          "minLength": 1,
+          "title": "Input",
+          "type": "string"
+        },
+        "subject_id": {
+          "minLength": 1,
+          "title": "Subject Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "input",
+        "subject_id",
+        "case_id"
+      ],
+      "title": "CorrectionRows",
+      "type": "object"
+    },
+    "CorrectionSubject": {
+      "additionalProperties": false,
+      "description": "Whose work shares the limit: one step's body of work, or each item of a ``foreach`` group by its id.",
+      "properties": {
+        "group": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step"
+        }
+      },
+      "title": "CorrectionSubject",
+      "type": "object"
+    },
+    "CorrectionTo": {
+      "additionalProperties": false,
+      "description": "Where the correction goes: an earlier top-level step, or a group's entry.",
+      "properties": {
+        "group_entry": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Group Entry"
+        },
+        "step": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Step"
+        }
+      },
+      "title": "CorrectionTo",
+      "type": "object"
+    },
+    "CorrectionWaive": {
+      "additionalProperties": false,
+      "properties": {
+        "gate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Gate"
+        },
+        "step": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "gate"
+      ],
+      "title": "CorrectionWaive",
+      "type": "object"
+    },
+    "CorrectionWhen": {
+      "additionalProperties": false,
+      "description": "The outcome that calls for correction: a step's gate (by index, or by type when the step has one of it).",
+      "properties": {
+        "gate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Gate"
+        },
+        "outcome": {
+          "enum": [
+            "blocking",
+            "defect",
+            "rejected",
+            "failed"
+          ],
+          "title": "Outcome",
+          "type": "string"
+        },
+        "step": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "gate",
+        "outcome"
+      ],
+      "title": "CorrectionWhen",
+      "type": "object"
+    },
     "Defaults": {
       "additionalProperties": false,
       "properties": {
@@ -2062,6 +2367,13 @@
       ],
       "default": null,
       "title": "Continuity"
+    },
+    "corrections": {
+      "items": {
+        "$ref": "#/$defs/Correction"
+      },
+      "title": "Corrections",
+      "type": "array"
     },
     "defaults": {
       "$ref": "#/$defs/Defaults"

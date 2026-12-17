@@ -483,6 +483,78 @@ class ProjectOutput(_Strict):
         return self.format or 1
 
 
+# --------------------------------------------------------------------------
+# Bounded corrections (§5.4; Decisions 0227, 0228, 0231, 0235)
+# --------------------------------------------------------------------------
+
+#: What a correction rule counts: rounds of late review of one writer's submissions, completed failures of a named
+#: gate, the owner's rejections per subject, and rejected example rows per subject and case.
+CORRECTION_UNITS = ("review_round", "gate_failure", "owner_send_back", "rejected_case")
+#: The outcome a source gate reports when it calls for correction, by gate type.
+CORRECTION_OUTCOMES = {"findings": "blocking", "review": "blocking", "program_verdict": "defect", "human": "rejected",
+                       "script": "failed", "schema": "failed"}
+
+
+class CorrectionSubject(_Strict):
+    """Whose work shares the limit: one step's body of work, or each item of a ``foreach`` group by its id."""
+
+    step: str | None = Field(default=None, pattern=STEP_ID)
+    group: str | None = Field(default=None, pattern=STEP_ID)
+
+
+class CorrectionWhen(_Strict):
+    """The outcome that calls for correction: a step's gate (by index, or by type when the step has one of it)."""
+
+    step: str = Field(pattern=STEP_ID)
+    gate: int | str
+    outcome: Literal["blocking", "defect", "rejected", "failed"]
+
+
+class CorrectionTo(_Strict):
+    """Where the correction goes: an earlier top-level step, or a group's entry."""
+
+    step: str | None = Field(default=None, pattern=STEP_ID)
+    group_entry: str | None = Field(default=None, pattern=STEP_ID)
+
+
+class CorrectionRoute(_Strict):
+    when: CorrectionWhen
+    to: list[CorrectionTo] = Field(min_length=1)
+
+
+class CorrectionRows(_Strict):
+    """For ``rejected_case``: the input of the approval whose rows are the cases, and the row fields naming the subject
+    item and the case."""
+
+    input: str = Field(min_length=1)
+    subject_id: str = Field(min_length=1)
+    case_id: str = Field(min_length=1)
+
+
+class CorrectionWaive(_Strict):
+    step: str = Field(pattern=STEP_ID)
+    gate: int | str
+
+
+class CorrectionChoice(_Strict):
+    """One choice at the limit besides ``stop``: an extension by one of the listed quantities, a waiver of a named
+    check, or a fresh allowance for the owner's new guidance (Decision 0235, item 3). Exactly one is given."""
+
+    extend: list[int] | None = Field(default=None, min_length=1)
+    waive: CorrectionWaive | None = None
+    fresh_guidance: int | None = Field(default=None, ge=1)
+
+
+class Correction(_Strict):
+    id: str = Field(pattern=STEP_ID)
+    subject: CorrectionSubject
+    count: Literal["review_round", "gate_failure", "owner_send_back", "rejected_case"]
+    limit: int = Field(ge=1)
+    routes: list[CorrectionRoute] = Field(min_length=1)
+    rows: CorrectionRows | None = None
+    at_limit: list[Literal["stop"] | CorrectionChoice] = Field(min_length=1)
+
+
 class Recipe(_Strict):
     id: str = Field(pattern=RECIPE_ID)
     version: int = Field(ge=1)
@@ -500,6 +572,7 @@ class Recipe(_Strict):
     continuity: Continuity | None = None  # absent: terminal (§5.1; Decision 0195)
     project_outputs: list[ProjectOutput] = Field(default_factory=list)
     steps: list[AnyStep] = Field(min_length=1)
+    corrections: list[Correction] = Field(default_factory=list)  # bounded corrections (§5.4; Decision 0227)
 
     def role(self, name: str) -> ProjectInput | None:
         return next((r for r in self.project_inputs if r.role == name), None)
@@ -1037,6 +1110,7 @@ class Plan(BaseModel):
     levels: list[PlanLevel]
     axes: list[PlanAxis] | None = None  # a recipe with axes, shown per axis (no combination given)
     warnings: list[Issue] = Field(default_factory=list)
+    corrections: list[dict[str, Any]] = Field(default_factory=list)  # each rule as the loader resolved it (§5.4)
 
 
 # --------------------------------------------------------------------------

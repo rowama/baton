@@ -265,3 +265,191 @@ def test_the_owner_answers_an_extension_and_a_stale_offer_is_refused(tmp_path):
     summary = (project / ".baton" / "runs" / run / "docs" / "SUMMARY.md").read_text(encoding="utf-8")
     assert "owner decided **extend**: 2 more rounds after 3 (limit 3 → 5)" in summary
     assert "owner decided **retry**: 1 more round after 5 (limit 5 → 6)" in summary
+
+
+# =====================================================================================================
+# Slice 2: declare and inspect correction rules (§5.4; Decision 0227)
+# =====================================================================================================
+
+import copy  # noqa: E402
+from pathlib import Path  # noqa: E402
+
+import yaml  # noqa: E402
+
+from baton import corrections, explore  # noqa: E402
+from baton.recipe import RecipeError, build_plan, load_recipe, render_plan  # noqa: E402
+
+_SCHEMA = "https://json-schema.org/draft/2020-12/schema"
+_LEVELS = ["minor", "major"]
+_SCHEMAS = {
+    "obj.json": {"type": "object"},
+    "triage.json": {"type": "object", "required": ["level"], "properties": {"level": {"enum": _LEVELS}}},
+    "package.json": {"type": "object", "required": ["programs"], "properties": {"programs": {"type": "array", "items": {
+        "type": "object", "required": ["title"], "properties": {"id": {"type": "string"}, "title": {"type": "string"}}}}}},
+}
+FINDINGS = {"type": "findings", "block_on": ["critical", "high"]}
+
+
+def package_steps() -> list[dict]:
+    """triage -> design (loop) -> approve_design -> prepare [major] -> write_package -> programs (foreach) ->
+    check_rules -> review_package [major]; approve_examples after programs; notes beside it all."""
+    return [
+        {"id": "triage", "output_schema": "schemas/triage.json", "gates": [{"type": "schema"}]},
+        {"id": "design", "depends_on": ["triage"], "repeat_until": "group.steps.audit.gates.passed", "max_iterations": 3, "steps": [
+            {"id": "draft"},
+            {"id": "audit", "depends_on": ["draft"], "output_schema": "baton:findings", "gates": [FINDINGS]}]},
+        {"id": "approve_design", "depends_on": ["design"], "gates": [{"type": "human", "prompt": "Is the design right?"}]},
+        {"id": "prepare", "depends_on": ["approve_design"], "applies_to": ["major"]},
+        {"id": "write_package", "depends_on": ["prepare"], "output_schema": "schemas/package.json"},
+        {"id": "programs", "depends_on": ["write_package"], "foreach": "steps.write_package.output.programs", "steps": [
+            {"id": "build", "inputs": [{"name": "program", "from": "item", "required": True}]}]},
+        {"id": "check_rules", "depends_on": ["programs"], "output_schema": "baton:findings", "gates": [FINDINGS, {**FINDINGS, "advisory": True}]},
+        {"id": "review_package", "depends_on": ["check_rules"], "applies_to": ["major"], "output_schema": "baton:findings", "gates": [FINDINGS]},
+        {"id": "approve_examples", "depends_on": ["programs"],
+         "inputs": [{"name": "examples", "from": "steps.write_package.output", "required": True}],
+         "gates": [{"type": "human", "prompt": "Are these examples right?"}]},
+        {"id": "notes", "depends_on": ["triage"]},
+    ]
+
+
+def package_rules() -> list[dict]:
+    return [
+        {"id": "package_review", "subject": {"step": "write_package"}, "count": "review_round", "limit": 3,
+         "routes": [{"when": {"step": "check_rules", "gate": 0, "outcome": "blocking"}, "to": [{"step": "write_package"}]},
+                    {"when": {"step": "review_package", "gate": "findings", "outcome": "blocking"}, "to": [{"step": "write_package"}]}],
+         "at_limit": ["stop", {"extend": [1, 3]}, {"waive": {"step": "check_rules", "gate": 0}}, {"fresh_guidance": 3}]},
+        {"id": "design_send_back", "subject": {"step": "approve_design"}, "count": "owner_send_back", "limit": 3,
+         "routes": [{"when": {"step": "approve_design", "gate": "human", "outcome": "rejected"}, "to": [{"group_entry": "design"}]}],
+         "at_limit": ["stop", {"extend": [1]}]},
+        {"id": "example_cases", "subject": {"group": "programs"}, "count": "rejected_case", "limit": 3,
+         "rows": {"input": "examples", "subject_id": "program_id", "case_id": "id"},
+         "routes": [{"when": {"step": "approve_examples", "gate": "human", "outcome": "rejected"}, "to": [{"group_entry": "programs"}]}],
+         "at_limit": ["stop"]},
+    ]
+
+
+def write_package_recipe(root: Path, rules: list[dict] | None = None, steps: list[dict] | None = None) -> Path:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "prompts").mkdir(exist_ok=True)
+    (root / "schemas").mkdir(exist_ok=True)
+    for name, schema in _SCHEMAS.items():
+        (root / "schemas" / name).write_text(json.dumps({"$schema": _SCHEMA, **schema}), encoding="utf-8")
+    steps = steps if steps is not None else package_steps()
+
+    def fill(nodes: list[dict]) -> None:
+        for s in nodes:
+            if "steps" in s:
+                fill(s["steps"])
+                continue
+            s.setdefault("requires", {"capabilities": ["structured_output"]})
+            s.setdefault("prompt", f"prompts/{s['id']}.md")
+            s.setdefault("output_schema", "schemas/obj.json")
+            (root / s["prompt"]).write_text(f"Do the {s['id']} step.\n", encoding="utf-8")
+
+    fill(steps)
+    doc = {"id": "package", "version": 1, "format": "baton-recipe/1", "capabilities_vocab": "baton-capabilities/1",
+           "complexity": {"levels": _LEVELS, "triage_step": "triage"}, "steps": steps,
+           "corrections": package_rules() if rules is None else rules}
+    (root / "recipe.yaml").write_text(yaml.safe_dump(doc, sort_keys=False), encoding="utf-8")
+    return root
+
+
+def test_a_declared_rule_loads_and_shows_what_it_counts_and_where_work_goes(tmp_path):
+    loaded = load_recipe(write_package_recipe(tmp_path / "r"))
+    plan = build_plan(loaded)
+    rules = {c["id"]: c for c in plan.corrections}
+    pr = rules["package_review"]
+    assert (pr["count"], pr["subject"], pr["limit"]) == ("review_round", {"step": "write_package"}, 3)
+    assert [(c["step"], c["gate"], c["gate_type"], c["outcome"], c["conditional"]) for c in pr["checks"]] == [
+        ("check_rules", 0, "findings", "blocking", False), ("review_package", 0, "findings", "blocking", True)]
+    assert pr["destinations"] == [{"step": "write_package", "runs_again": ["check_rules", "programs", "write_package"]},
+                                  {"step": "write_package", "runs_again": ["check_rules", "programs", "review_package", "write_package"]}]
+    assert pr["choices"] == [{"choice": "stop"}, {"choice": "extend", "quantities": [1, 3]},
+                             {"choice": "waive", "step": "check_rules", "gate": 0}, {"choice": "fresh_guidance", "rounds": 3}]
+    assert rules["design_send_back"]["destinations"] == [{"group_entry": "design", "runs_again": ["approve_design", "design"]}]
+    assert rules["example_cases"]["rows"] == {"input": "examples", "subject_id": "program_id", "case_id": "id"}
+    text = render_plan(plan)
+    assert "Corrections:" in text
+    assert ("  package_review: at most 3 rounds of review of one submitted draft of write_package; "
+            "check_rules gate 0 (findings) blocking -> write_package; review_package gate 0 (findings) blocking [conditional] -> write_package; "
+            "at the limit: stop, extend by 1/3, waive check_rules gate 0, fresh guidance (3 rounds)") in text
+
+
+def test_the_explorer_shows_the_same_rule_in_plain_words(tmp_path):
+    root = write_package_recipe(tmp_path / "r")
+    d = explore.open_package(root)
+    (pr,) = [c for c in d["corrections"] if c["id"] == "package_review"]
+    assert pr["rule"] == corrections.describe(load_recipe(root).recipe)[0]
+    assert pr["text"].startswith("At most 3 rounds of review for each draft of")
+    assert len(pr["sends"]) == 2 and "goes back to" in pr["sends"][0]["text"] and "(only when that check runs)" in pr["sends"][1]["text"]
+    assert pr["at_limit"].startswith("When that is used up, you choose: ")
+    js = (Path(__file__).resolve().parents[1] / "ui" / "explore.js").read_text(encoding="utf-8")
+    assert "When work goes back" in js and "d.corrections" in js
+
+
+def _rules_with(change) -> list[dict]:
+    rules = copy.deepcopy(package_rules())
+    change(rules)
+    return rules
+
+
+def _set(path: list, value):
+    def change(rules):
+        cur = rules
+        for k in path[:-1]:
+            cur = cur[k]
+        cur[path[-1]] = value
+    return change
+
+
+@pytest.mark.parametrize("change, code", [
+    (lambda r: r.append(copy.deepcopy(r[0])), "corrections.duplicate_id"),
+    (_set([0, "routes", 0, "when", "step"], "nowhere"), "corrections.unknown_step"),
+    (_set([0, "routes", 0, "when", "gate"], "findings"), "corrections.ambiguous_gate"),  # check_rules has two findings gates
+    (_set([0, "routes", 0, "when", "gate"], 5), "corrections.unknown_gate"),
+    (_set([0, "routes", 0, "when", "outcome"], "defect"), "corrections.outcome_mismatch"),
+    (_set([0, "routes", 0, "when", "gate"], 1), "corrections.source_cannot_block"),  # the advisory gate
+    (_set([0, "routes", 0, "to"], [{"step": "notes"}]), "corrections.unreachable_destination"),
+    (_set([0, "routes", 0, "to"], [{"step": "review_package"}]), "corrections.unreachable_destination"),
+    (_set([0, "routes", 0, "to"], [{"step": "draft"}]), "corrections.bad_destination"),
+    (_set([0, "routes", 0, "to"], [{"step": "write_package", "group_entry": "design"}]), "corrections.bad_destination"),
+    (_set([0, "routes", 0, "to"], [{"group_entry": "programs"}]), "corrections.ambiguous_instance"),
+    (_set([1, "subject"], {"group": "design"}), "corrections.subject_unidentifiable"),
+    (_set([2, "rows"], None), "corrections.subject_unidentifiable"),
+    (_set([2, "rows", "input"], "nothing"), "corrections.rows_unknown_input"),
+    (_set([2, "routes", 0, "to"], [{"step": "write_package"}]), "corrections.unbounded"),  # rebuilds the programs
+    (_set([0, "subject"], {"step": "approve_design"}), "corrections.skips_charge"),  # writer never runs again
+    (_set([0, "subject"], {"step": "notes"}), "corrections.skips_charge"),  # not reviewed by the checks
+    (_set([0, "routes", 0, "to"], [{"step": "prepare"}]), "corrections.route_skipped"),  # skipped at minor
+    (_set([1, "at_limit"], ["stop", {"waive": {"step": "approve_design", "gate": 0}}]), "corrections.waiver_not_permitted"),
+    (_set([0, "at_limit"], [{"extend": [1], "fresh_guidance": 2}]), "corrections.bad_choice"),
+    (_set([1, "at_limit"], [{"fresh_guidance": 2}]), "corrections.bad_choice"),
+    (_set([0, "at_limit"], [{"waive": {"step": "audit", "gate": 0}}]), "corrections.bad_choice"),  # not one of its checks
+    (_set([1, "count"], "review_round"), "corrections.unit_mismatch"),
+    (_set([0, "rows"], {"input": "examples", "subject_id": "a", "case_id": "b"}), "corrections.rows_not_used"),
+])
+def test_a_rule_that_cannot_be_enforced_is_refused_at_load(tmp_path, change, code):
+    with pytest.raises(RecipeError) as e:
+        load_recipe(write_package_recipe(tmp_path / "r", _rules_with(change)))
+    assert code in e.value.codes(), [str(i) for i in e.value.issues]
+
+
+def test_bounds_and_unknown_fields_are_refused_by_the_format(tmp_path):
+    for change in (_set([0, "limit"], 0), _set([0, "at_limit"], []), _set([0, "routes"], []), _set([0, "counts"], "x"),
+                   _set([0, "count"], "dispatches")):
+        with pytest.raises(RecipeError):
+            load_recipe(write_package_recipe(tmp_path / "r", _rules_with(change)))
+
+
+def test_a_recipe_without_corrections_is_unchanged(tmp_path):
+    loaded = load_recipe(write_package_recipe(tmp_path / "r", rules=[]))
+    assert build_plan(loaded).corrections == [] and "Corrections:" not in render_plan(build_plan(loaded))
+    assert explore.open_package(tmp_path / "r")["corrections"] == []
+
+
+def test_the_explorer_shows_a_damaged_rule_with_its_problem(tmp_path):
+    rules = _rules_with(_set([0, "routes", 1, "when", "step"], "nowhere"))
+    d = explore.open_package(write_package_recipe(tmp_path / "r", rules))
+    assert not d["runs"] and any(p["code"] == "corrections.unknown_step" for p in d["problems"])
+    (pr,) = [c for c in d["corrections"] if c["id"] == "package_review"]
+    assert len(pr["sends"]) == 1  # the readable route is still shown

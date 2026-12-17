@@ -367,7 +367,25 @@ Groups nest at most one level (supported with the same rules). `foreach` and `re
 
 **Attempts versus iterations.** An *attempt* retries one step after its own gate fails (tests failed). An *iteration* reruns part of a group because the group's exit condition isn't met (the independent review still has open high findings). Each is bounded separately.
 
-The approved correction rule extends a bound across steps. The recipe names a counted outcome, the subject sharing the limit, its positive bound, the checks and permitted returns, and the choices at exhaustion. A declared return may re-enter an earlier group through its entry. Keep each subject's count across revisions. One routine destination can proceed once authorized by the rule. A choice of destinations or a return needing further permission goes to the owner. Decisions [0227](../decisions/0227-bounded-corrections.md) and [0231](../decisions/0231-correction-choices.md).
+**Correction rules** extend a bound across steps. A recipe's top-level `corrections:` lists rules, each `{id, subject, count, limit, routes, rows?, at_limit}`:
+
+```yaml
+corrections:
+  - id: package_review
+    subject: {step: write_package}       # or {group: programs}: each item of a foreach group, by its id
+    count: review_round                  # review_round | gate_failure | owner_send_back | rejected_case
+    limit: 3                             # a positive integer
+    routes:
+      - when: {step: check_rules, gate: 0, outcome: blocking}
+        to: [{step: write_package}]      # or {group_entry: design}
+    at_limit: [stop, {extend: [1, 3]}, {waive: {step: check_rules, gate: 0}}, {fresh_guidance: 3}]
+```
+
+`when` names a step and one of its gates, by index or by type when the step declares exactly one of that type (§9.3), and the outcome that gate reports: `blocking` (findings, review), `defect` (program verdict), `rejected` (human) or `failed` (script, schema). `to` names an earlier top-level step, or a group's entry (`group_entry`): a group the source waits for or sits in. A `foreach` group's entry is valid only from a rule whose subject is that group, so the instance is the subject's item. `rejected_case` needs `rows {input, subject_id, case_id}`: the approval's input whose rows are the cases and the fields naming each row's item and case. `at_limit` is `stop`, `{extend: [quantities]}`, `{waive: {step, gate}}` (one of the rule's own checks, a gate a waiver may cover) or `{fresh_guidance: n}` (`review_round` only). The rule id is unique in the recipe.
+
+The loader (`corrections.py`) refuses: an unknown step or gate (`corrections.unknown_step`, `corrections.unknown_gate`), a gate named by a type the step has more than one of (`corrections.ambiguous_gate`), an outcome the gate cannot report (`corrections.outcome_mismatch`), an advisory source (`corrections.source_cannot_block`), a unit the source cannot produce (`corrections.unit_mismatch`), a destination inside a group (`corrections.bad_destination`; Decision [0034](../decisions/0034-revise-in-groups-deferred.md) still holds), one not earlier than the source (`corrections.unreachable_destination`), a `foreach` group's entry that leaves its instances indistinguishable (`corrections.ambiguous_instance`), a subject whose items have no ids or a per-item rule whose source names no item (`corrections.subject_unidentifiable`), `rows` naming no input of the approval (`corrections.rows_unknown_input`) or given to another unit (`corrections.rows_not_used`), a rating or an owner's answer under which the source can hold the work while every destination (or, for `review_round`, the writer) is skipped (`corrections.route_skipped`), a review round the return can never charge because it never runs the writer again or the checks do not review it (`corrections.skips_charge`), a per-item rule whose return rebuilds the item list and so could count against a fresh item on every pass (`corrections.unbounded`), and a malformed or unpermitted choice (`corrections.bad_choice`, `corrections.waiver_not_permitted`). Group repeats stay bounded by `max_iterations` and declared returns by their rule, so the remaining automatic edges are the forward DAG; only an owner's decision adds permission. `plan` (CLI and MCP) and the recipe explorer show each rule as it resolves: the unit, the subject, each check with whether a rating or answer can skip it, each destination with what runs again, the limit and the choices (§13.1, §13.9). A runtime that predates the field refuses a recipe that declares it, since the recipe model is strict. Decision: [0227](../decisions/0227-bounded-corrections.md).
+
+Keep each subject's count across revisions. One routine destination can proceed once authorized by the rule. A choice of destinations or a return needing further permission goes to the owner. Decision: [0231](../decisions/0231-correction-choices.md).
 
 A send-back limit of three allows the owner three returns. Record a fourth objection and hold its return. A limit of three failed checks or rejected cases holds work on the third occurrence. Record every row of a batch and release each independent program within its allowance. A shared writer waits for every subject it would repeat. Decision: [0235](../decisions/0235-correction-limit-boundaries.md).
 

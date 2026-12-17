@@ -62,6 +62,8 @@ Above the map are the recipe's purpose and three short lists:
 - **Where you decide**: each question it will ask you, and when. Choose one to find it on the map.
 - **What you get**: the files it leaves in your project.
 
+A recipe that limits how often work is sent back for correction has a fourth list, **When work goes back**. Each entry says what is counted and how many are allowed ("At most 3 rounds of review for each draft of Write the package"), which check sends the work back and to which part, what runs again, and the choices you will have when the limit is reached: stop, allow more rounds, accept the work despite a check with your reason, or give new instructions. A check marked *only when that check runs* is skipped at some sizes or answers. Choose a check to find it on the map. `baton plan <recipe>` lists the same rules under **Corrections**.
+
 Each box on the map is a part of the process.
 
 - A solid arrow means *then*: the part it points to comes next. Parts side by side do not wait for each other.

@@ -658,6 +658,43 @@ class _Describer:
             out += [f"{kinds.get(g.type, 'a check')} in {self.q(n.id)}" for g in getattr(n, "gates", []) if named(g.applies_to)]
         return out
 
+    def corrections(self) -> list[dict[str, Any]]:
+        """Each correction rule in plain words: what it counts, the checks that send work back, where it goes and what
+        runs again, and your choices when the limit is reached (§5.4; Decision 0227)."""
+        from . import corrections
+
+        out = []
+        for c in corrections.describe(self.recipe):
+            who = (f"each draft of {self.q(c['subject']['step'])}" if "step" in c["subject"]
+                   else f"each item of {self.q(c['subject']['group'])}")
+            unit = {"review_round": f"At most {c['limit']} rounds of review for {who}",
+                    "gate_failure": f"At most {c['limit']} failed checks for {who}",
+                    "owner_send_back": f"You can send {who} back {c['limit']} times",
+                    "rejected_case": f"At most {c['limit']} rejected examples for {who}, counted per example"}[c["count"]]
+            sends = []
+            for k in c["checks"]:
+                where = _or(self.q(t["step"]) if "step" in t else f"the start of {self.q(t['group_entry'])}" for t in k["to"])
+                again = sorted({self.title(x) for t in k["to"] for x in t["runs_again"]})
+                what = {"blocking": "finds a blocking problem", "defect": "finds a defect", "rejected": "is not approved", "failed": "fails"}[k["outcome"]]
+                sends.append({"step": self.where.get(k["step"], k["step"]),
+                              "text": f"When {self.q(k['step'])} {what}, the work goes back to {where}"
+                                      + (f"; {_and(again)} run again" if again else "") + (" (only when that check runs)" if k["conditional"] else "")})
+            choice_text = {"stop": "stop"}
+            choices = []
+            for ch in c["choices"]:
+                if ch["choice"] == "extend":
+                    q = ch["quantities"]
+                    choices.append(("one more" if q == [1] else f"{_or(str(n) for n in q)} more") + (" round" if q == [1] else ""))
+                elif ch["choice"] == "waive":
+                    choices.append(f"accept the work despite {self.q(ch['step'])}'s check, with your reason")
+                elif ch["choice"] == "fresh_guidance":
+                    choices.append(f"give new instructions, which starts {ch['rounds']} fresh rounds")
+                else:
+                    choices.append(choice_text[ch["choice"]])
+            out.append({"id": c["id"], "count": c["count"], "limit": c["limit"], "rule": c, "text": unit, "sends": sends,
+                        "at_limit": f"When that is used up, you choose: {_or(choices)}"})
+        return out
+
     def describe(self) -> dict[str, Any]:
         r = self.recipe
         self.rows = [self.node(n) for n in r.steps]
@@ -668,6 +705,7 @@ class _Describer:
             "scope": r.scope.model_dump(exclude_none=True) if r.scope else None, "retired": r.retired.replaced_by if r.retired else None,
             "runs": not self.problems, "problems": self.problems,
             "starting": self.starting(), "ratings": self.ratings(), "decisions": self.decisions(), "outcomes": self.outcomes(),
+            "corrections": self.corrections(),
             "steps": self.rows, "layout": layout(r.steps, tailoring.scales(r.complexity) if r.complexity else None),
             "settings": self.source.settings(), "files": sorted([*self.files, *self.missing.values()], key=lambda f: f["path"]),
         }
