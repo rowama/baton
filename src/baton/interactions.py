@@ -301,6 +301,14 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
         built = open_questions_schema(entries)
         if built is not None:
             return {"schema": built[0], "prefill": built[1], "renderable": True, "hints": question_hints(_single_questions(entries))}
+    if kind == "gate" and p.get("cases") and decision in ("approve", "reject"):  # one answer per case shown (§8.5)
+        cases = p["cases"]
+        return {"schema": {"type": "object", "required": ["cases"], "additionalProperties": False, "properties": {
+            "cases": {"type": "array", "minItems": len(cases), "maxItems": len(cases), "title": "Each case", "items": {
+                "type": "object", "required": ["program", "case", "outcome"], "additionalProperties": False, "properties": {
+                    "program": {"type": "string", "enum": sorted({c["program"] for c in cases})}, "case": {"type": "string"},
+                    "outcome": {"type": "string", "enum": ["approve", "reject"]}}}}}},
+                "prefill": {"cases": [{**c, "outcome": "approve"} for c in cases]}, "renderable": True}
     if kind == "correction_limit" and decision == "extend":
         qs = [q for q in p.get("quantities") or [] if q > 1]
         return {"schema": {"type": "object", "required": ["rounds"], "additionalProperties": False, "properties": {

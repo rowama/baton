@@ -1923,6 +1923,8 @@ def _finish_corrections(ctx: RunContext) -> list[str]:
         sources = []
         for ev in linked:
             path, n = ev.data["source"], int(ev.data["attempt"])
+            if _open_holds(ctx, path):
+                continue  # another subject of the same answer is held: the approval waits with it (Decision 0235, item 2)
             sources.append(path)
             st = log.state().step(path)
             if st.state == "escalated" and st.attempt == n:
@@ -1931,10 +1933,16 @@ def _finish_corrections(ctx: RunContext) -> list[str]:
                            data={**_registered(ctx, path, n), "condition": {"gates_passed": False, "gate": ev.data["gate"],
                                                                            "reasons": ev.data.get("reasons") or [], "correction": auth.seq}})
         dest_node = next((n for n in ctx.recipe.recipe.steps if n.id == dest), None)
-        if isinstance(dest_node, Group):
-            if cr.accepted_seq(log.events(), auth.data["subject"]) == auth.data.get("submission"):
+        if isinstance(dest_node, Group) and dest_node.foreach:
+            ipath = auth.data.get("instance") or ""
+            cur = next((e.seq for e in reversed(log.events()) if e.type == "iteration_started" and e.step_path == ipath), None)
+            if cur is not None and cur == auth.data.get("submission"):
+                _reenter(ctx, dest_node, auth, ipath)
+        elif isinstance(dest_node, Group):
+            if _subject_unchanged(log.events(), auth):
                 _reenter(ctx, dest_node, auth)
-        elif log.state().step(dest).state in ("passed", "imported") and cr.accepted_seq(log.events(), dest) == auth.data.get("submission"):
+        elif log.state().step(dest).state in ("passed", "imported") and (
+                cr.accepted_seq(log.events(), dest) == auth.data.get("submission") if dest == auth.data["subject"] else _subject_unchanged(log.events(), auth)):
             first = (auth.data.get("reasons") or [""])[0]
             reason = f"sent back by {auth.data['source']} ({auth.data['outcome']})" + (f": {first}" if first else "")
             _reopen(ctx, dest, reason, "runtime", _top_dependents(ctx, dest), {"correction": auth.seq})
@@ -1946,18 +1954,31 @@ def _finish_corrections(ctx: RunContext) -> list[str]:
     return reopened
 
 
-def _reenter(ctx: RunContext, group: Group, auth: Any) -> None:
+def _subject_unchanged(events: list[Any], auth: Any) -> bool:
+    """Whether the subject is still on the submission the return replaces: nothing accepted or revised it since, apart
+    from the kept result of a source that is its own subject (an approval counted on itself)."""
+    subject = auth.data["subject"]
+    for e in events:
+        if e.seq <= auth.seq or e.step_path != subject:
+            continue
+        if e.type == "step_revised" or (e.type in ("step_passed", "step_imported") and (e.data.get("condition") or {}).get("correction") != auth.seq):
+            return False
+    return True
+
+
+def _reenter(ctx: RunContext, group: Group, auth: Any, ipath: str | None = None) -> None:
     """Reopen a passed single-instance group at its entry for a declared correction (§8.5): one more round of the
     instance, linked to the authorization, whose steps start from their previous round's result with the evidence.
     Steps before ``repeat_from`` keep their ``i1`` paths and are revised in place (the first of them readied, the rest
     stale until it passes), and the work that depended on the group is stale. Earlier rounds stay as evidence."""
     log = ctx.log
     view = view_of(ctx)
-    items = view.live_items(group.id)
-    if len(items) != 1:
-        return
-    ipath = f"{group.id}/{items[0]['id']}"
-    if view.instance_state(group, group.id, items[0]["id"]) != "passed":
+    if ipath is None:  # a group with one instance
+        items = view.live_items(group.id)
+        if len(items) != 1:
+            return
+        ipath = f"{group.id}/{items[0]['id']}"
+    if view.instance_state(group, group.id, ipath.rsplit("/", 1)[1]) != "passed":
         return
     cur = (view.current_iteration(ipath) or (1, 0))[0]
     data: dict[str, Any] = {"iteration": cur + 1, "from": group.steps[0].id, "entry": True, "after": auth.data["source"], "correction": auth.seq}
@@ -2618,6 +2639,7 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
                     "ref": path, "step_path": path, "attempt": st.attempt, "kind": "gate",
                     "prompt": opened.data["prompt"] if opened else "",
                     "options": _gate_options(ctx, path, opened.data.get("gate") if opened else None),
+                    **_cases_shown(ctx, path, st.attempt),
                 }
             )
         elif st.state == "escalated":
@@ -2722,6 +2744,10 @@ def decide(
         opened_v = ctx.record().last("human_gate_opened", ref, held.attempt)
         if opened_v is not None and opened_v.data.get("type") == "program_verdict":
             return _decide_verdict_items(ctx, ref, decision, note, actor, extra, answers, opened_v)
+    if held.state == "awaiting_human" and decision in GATE_DECISIONS and (answers is not None or decision == "reject"):
+        case_rule = _case_rule(ctx, ref)
+        if case_rule is not None:
+            return _decide_cases(ctx, ref, decision, note, actor, extra, answers, *case_rule)
     if decision == "answer":
         return _decide_open_answers(ctx, ref, note, actor, extra, answers, partial)
     if answers is not None or partial:
@@ -2795,6 +2821,122 @@ def decide(
     if step.gates[gate_index].advisory:
         return _run_gates(ctx, step, ref, n, gate_index + 1)
     return _gate_failed(ctx, ref, n, gate_index, reasons)
+
+
+def _case_rule(ctx: RunContext, ref: str) -> tuple[Any, Any] | None:
+    """``(rule, route)`` when the approval ``ref`` is waiting on is counted per rejected case (§8.5)."""
+    from . import corrections as cr
+
+    if "/" in ref:
+        return None
+    st = ctx.log.state().step(ref)
+    opened = ctx.record().last("human_gate_opened", ref, st.attempt)
+    if opened is None or not isinstance(opened.data.get("gate"), int):
+        return None
+    for rule, route in cr.rules_for(ctx.recipe.recipe, ref, int(opened.data["gate"]), "rejected"):
+        if rule.count == "rejected_case" and rule.rows is not None and rule.subject.group:
+            return rule, route
+    return None
+
+
+def _cases_shown(ctx: RunContext, path: str, attempt: int) -> dict[str, Any]:
+    """``{cases}`` for an approval counted per rejected case: what it was shown, to answer one by one (§13.8)."""
+    from . import corrections as cr
+
+    hit = _case_rule(ctx, path)
+    if hit is None:
+        return {}
+    try:
+        return {"cases": cr.expected_cases(ctx.attempt_dir(path, attempt) / "packet", hit[0])}
+    except (OSError, ValueError):  # expected: the packet was pruned or never written; decide names the problem when answered
+        return {}
+
+
+def _decide_cases(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any], answers: Any,
+                  rule: Any, route: Any) -> Outcome:
+    """The owner's answer on each case an approval showed (§8.5; Decision 0235, item 2).
+
+    ``answers`` is ``[{program, case, outcome: approve | reject}]``, one per case in the approval's pinned rows; the
+    whole answer is checked, then recorded as one decision. With no rejected case it approves; otherwise each program
+    with rejected cases goes back on its own, within its own limit.
+    """
+    from . import corrections as cr
+
+    n = ctx.log.state().step(ref).attempt
+    expected = cr.expected_cases(ctx.attempt_dir(ref, n) / "packet", rule)
+    if answers is None:
+        raise EngineError("decide.cases_required", f"{ref} is answered case by case: --answers '[{{\"program\", \"case\", \"outcome\": "
+                                                   f"\"approve\"|\"reject\"}}]' with one row for each of {len(expected)} cases")
+    live = {i["id"] for i in view_of(ctx).live_items(rule.subject.group)}
+    rows, problems = cr.check_cases(expected, answers, live)
+    if problems:
+        raise EngineError("decide.bad_cases", "; ".join(problems))
+    rejected = [r for r in rows if r["outcome"] == "reject"]
+    if decision == "approve" and rejected:
+        raise EngineError("decide.bad_cases", f"{len(rejected)} case(s) are rejected: decide reject with this answer")
+    if decision == "reject" and not rejected:
+        raise EngineError("decide.bad_cases", "no case is rejected: decide approve with this answer")
+    step = _step(ctx, ref)
+    g = int(ctx.record().last("human_gate_opened", ref, n).data["gate"])
+    log = ctx.log
+    log.append("human_decision", actor=actor, step_path=ref, attempt=n,
+               data={"ref": ref, "kind": "gate", "gate": g, "decision": decision, "note": note, "cases": rows, **extra})
+    base = {"gate": g, "type": "human", "advisory": step.gates[g].advisory}
+    if decision == "approve":
+        log.append("gate_passed", step_path=ref, attempt=n, data=base)
+        return _run_gates(ctx, step, ref, n, g + 1)
+    named = ", ".join(f"{r['program']}/{r['case']}" for r in rejected)
+    reasons = [f"the owner rejected {len(rejected)} case{'s' if len(rejected) != 1 else ''} ({named})" + (f": {note}" if note else "")]
+    failed = log.append("gate_failed", step_path=ref, attempt=n, data={**base, "reasons": reasons, "cases": rejected})
+    return _correct_cases(ctx, ref, n, g, reasons, rejected, rule, failed.seq)
+
+
+def _correct_cases(ctx: RunContext, ref: str, n: int, gate: int, reasons: list[str], rejected: list[dict[str, str]], rule: Any,
+                   cause: int) -> Outcome:
+    """Send each program with rejected cases back to its own instance, within its own limit (Decision 0235, item 2):
+    a program within its limit goes back now; one past it holds, with the approval, for the owner. Every rejected row
+    is recorded, even past the limit."""
+    from . import corrections as cr
+
+    group = rule.subject.group
+    rules = [r for r, _ in cr.rules_for(ctx.recipe.recipe, ref, gate, "rejected") if r.count == "rejected_case" and r.subject.group == group]
+    log = ctx.log
+    by_program: dict[str, list[dict[str, str]]] = {}
+    for r in rejected:
+        by_program.setdefault(r["program"], []).append({"program": r["program"], "case": r["case"]})
+    first_auth = first_held = None
+    for pid, rows in by_program.items():
+        subject = f"{group}/{pid}"
+        events = log.events()
+        submission = next((e.seq for e in reversed(events) if e.type == "iteration_started" and e.step_path == subject), None)
+        counts: dict[str, Any] = {}
+        exhausted = []
+        for r in rules:
+            cap = cr.ceiling(events, r, subject)
+            u = cr.used(events, r, subject, submission, cause, rows=len(rows))
+            counts[r.id] = {"used": u, "ceiling": cap, "unit": r.count}
+            if not cr.permits(r, u, cap):
+                exhausted.append({"rule": r.id, **counts[r.id]})
+        common = {"cause": cause, "source": ref, "attempt": n, "gate": gate, "outcome": "rejected", "reasons": reasons, "subject": subject,
+                  "submission": submission, "to": group, "entry": True, "instance": subject, "cases": rows}
+        if exhausted:
+            held = log.append("correction_held", step_path=ref, data={**common, "rules": exhausted, "permitted": [
+                {"rule": k, **v} for k, v in counts.items() if k not in {x["rule"] for x in exhausted}]})
+            first_held = first_held or held
+        else:
+            auth = log.append("correction_authorized", step_path=ref, data={**common, "rules": list(counts), "counts": counts})
+            first_auth = first_auth or auth
+    if first_held is not None:
+        why = [f"{e.data['subject']}: {_limit_phrase(x)}" for e in log.events() if e.type == "correction_held" and e.seq >= first_held.seq
+               and e.step_path == ref for x in e.data["rules"]]
+        log.append("step_escalated", step_path=ref, attempt=n, data={"reason": "correction_limit", "correction_held": first_held.seq,
+                                                                    "reasons": [*why, *reasons]})
+        ready = refresh(ctx)  # the programs within their limits go back now
+        return Outcome(ref, n, "correction_limit", [*why, *reasons], ready, _completed(ctx))
+    assert first_auth is not None
+    log.append("step_escalated", step_path=ref, attempt=n, data={"reason": "correction_pending", "correction": first_auth.seq, "reasons": reasons})
+    ready = refresh(ctx)
+    return Outcome(ref, n, "correction", reasons, ready, _completed(ctx))
 
 
 def _decide_verdict_items(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any], answers: Any,
@@ -3183,16 +3325,31 @@ def _waive_verdict(ctx: RunContext, step: Step, step_path: str, g: int, reason: 
     return _run_gates(ctx, step, step_path, n, g + 1)
 
 
-def _held_correction(ctx: RunContext, path: str) -> Any:
+def _open_holds(ctx: RunContext, path: str) -> list[Any]:
+    """The held corrections of ``path``'s current occurrence the owner has not decided, in order: one per subject (an
+    answer on several programs can hold several). A hold is decided by the owner's decision on it, or replaced when the
+    same subject and outcome is authorized or held again."""
+    st = ctx.log.state().step(path)
     esc = ctx.record().last("step_escalated", path)
-    seq = esc.data.get("correction_held") if esc is not None else None
+    if st.state != "escalated" or esc is None or esc.data.get("reason") != "correction_limit":
+        return []
+    start = esc.data.get("correction_held") or 0
     events = ctx.log.events()
-    held = next((e for e in reversed(events) if e.type == "correction_held" and e.step_path == path), None)
-    if held is None or seq is None or held.seq < seq:
-        return None
-    if any(e.type == "correction_authorized" and e.step_path == path and e.seq > held.seq for e in events):
-        return None  # the owner's grant authorized the return; it waits for work in progress, not for the owner
-    return held
+    decided = {e.data.get("held") for e in events if e.type == "human_decision" and e.data.get("kind") == "correction_limit"}
+    out = []
+    for h in (e for e in events if e.type == "correction_held" and e.step_path == path and e.seq >= start):
+        if h.seq in decided:
+            continue
+        if any(e.seq > h.seq and e.type in ("correction_held", "correction_authorized") and e.step_path == path
+               and e.data.get("subject") == h.data.get("subject") and e.data.get("cause") == h.data.get("cause") for e in events):
+            continue
+        out.append(h)
+    return out
+
+
+def _held_correction(ctx: RunContext, path: str) -> Any:
+    holds = _open_holds(ctx, path)
+    return holds[0] if holds else None
 
 
 def _correction_rule(ctx: RunContext, rule_id: str) -> Any:
@@ -3220,6 +3377,28 @@ def _correction_offer(ctx: RunContext, held: Any) -> tuple[Any, list[int], bool]
     return rule, sorted(quantities), stop
 
 
+def _correction_more(ctx: RunContext, held: Any) -> tuple[bool, int | None]:
+    """``(waiver offered, fresh-guidance allowance)`` of the hold's first exhausted rule: a waiver only of the held
+    check itself (§9.3), fresh guidance only for a review-round rule that declares it (Decision 0235, item 3)."""
+    from . import corrections as cr
+
+    first = held.data["rules"][0]
+    if first.get("group"):
+        return False, None
+    rule = _correction_rule(ctx, first["rule"])
+    src = groups.locate(ctx.recipe, held.data["source"])
+    waive = fresh = None
+    for c in rule.at_limit:
+        if c == "stop":
+            continue
+        if c.waive is not None and src is not None and isinstance(src.node, Step) and c.waive.step == held.data["source"] \
+                and cr.resolve_gate(src.node, c.waive.gate)[0] == held.data["gate"]:
+            waive = True
+        if c.fresh_guidance is not None and rule.count == "review_round":
+            fresh = c.fresh_guidance
+    return bool(waive), fresh
+
+
 def _correction_limit_entry(ctx: RunContext, path: str, attempt: int, d: dict[str, Any]) -> dict[str, Any]:
     """The owner's decision at a held correction (§13.8): what stopped, the subject, what was counted against which
     limit, and each permitted choice with its exact effect (Decision 0228)."""
@@ -3233,17 +3412,23 @@ def _correction_limit_entry(ctx: RunContext, path: str, attempt: int, d: dict[st
         decisions.append("retry")
     if any(q > 1 for q in quantities):
         decisions.append("extend")
+    waive, fresh = _correction_more(ctx, held)
+    if fresh:
+        decisions.append("fresh_guidance")
+    if waive:
+        decisions.append("waive")
     if stop:
         decisions.append("stop")
     values = {"next": first["used"] + 1, "after": first["used"] + 2, "subject": hd["subject"], "to": hd["to"],
-              "max": max(quantities) if quantities else 0}
+              "max": max(quantities) if quantities else 0, "used": first["used"], "left": max(first["ceiling"] - first["used"], 0),
+              "fresh": fresh or 0, "total": first["used"] + (fresh or 0), "check": hd["source"]}
     reasons = [f"{hd['subject']}: {_limit_phrase(x)}" for x in hd["rules"]] + list(hd.get("reasons") or [])
     entry = {
         "ref": path, "step_path": path, "attempt": attempt, "kind": "correction_limit", "reason": "correction_limit",
         "held_seq": held.seq, "subject": hd["subject"], "to": hd["to"], "check": {"step": hd["source"], "gate": hd["gate"], "outcome": hd["outcome"]},
         "limits": [{**x, "remaining": max(x["ceiling"] - x["used"], 0)} for x in hd["rules"]] + [
             {**x, "remaining": max(x["ceiling"] - x["used"], 0)} for x in hd.get("permitted") or []],
-        "rule": rule.id, "quantities": quantities, "reasons": reasons,
+        "rule": rule.id, "quantities": quantities, "reasons": reasons, **({"fresh_guidance": fresh} if fresh else {}),
         "options": labels.options("correction_rounds" if first.get("group") else "correction_limit", decisions, values=values),
     }
     if hd.get("findings"):
@@ -3268,6 +3453,18 @@ def _decide_correction_limit(ctx: RunContext, ref: str, decision: str, note: str
     rule, quantities, stop = _correction_offer(ctx, held)
     hd = held.data
     n = ctx.log.state().step(ref).attempt
+    waive_ok, fresh = _correction_more(ctx, held)
+    if decision == "waive":
+        if not waive_ok:
+            raise EngineError("decide.bad_decision", f"{rule.id} does not offer waiving {hd['source']} here")
+        return _waive_held_correction(ctx, ref, n, held, note, actor, extra)
+    if decision == "fresh_guidance":
+        if not fresh:
+            raise EngineError("decide.bad_decision", f"{rule.id} does not offer a fresh allowance for new guidance")
+        if rounds is not None:
+            raise EngineError("decide.bad_rounds", f"fresh guidance allows the {fresh} rounds the process declares; --rounds is for extend")
+        if not note.strip():
+            raise EngineError("decide.note_required", "fresh guidance needs the owner's new instructions in --note")
     if decision == "stop":
         if not stop:
             raise EngineError("decide.bad_decision", f"{rule.id} does not offer stopping")
@@ -3283,9 +3480,11 @@ def _decide_correction_limit(ctx: RunContext, ref: str, decision: str, note: str
         grant = 1
     elif decision == "extend":
         grant = rounds if isinstance(rounds, int) and not isinstance(rounds, bool) else 0
+    elif decision == "fresh_guidance":
+        grant = 0  # set below: the remaining allowance is replaced by the declared one
     else:
-        raise EngineError("decide.bad_decision", f"{ref} is held at a correction limit; decision must be retry, extend or stop, got {decision!r}")
-    if grant not in quantities or (decision == "extend" and grant == 1):
+        raise EngineError("decide.bad_decision", f"{ref} is held at a correction limit; decision must be one its pending decision offers (retry, extend, fresh_guidance, waive or stop), got {decision!r}")
+    if decision != "fresh_guidance" and (grant not in quantities or (decision == "extend" and grant == 1)):
         allowed = [q for q in quantities if q > 1] if decision == "extend" else quantities
         raise EngineError("decide.bad_rounds", f"{rule.id} allows {', '.join(map(str, allowed)) or 'no'} more here, got {rounds!r}")
     first = hd["rules"][0]
@@ -3296,6 +3495,9 @@ def _decide_correction_limit(ctx: RunContext, ref: str, decision: str, note: str
     else:
         before = cr.ceiling(events, rule, hd["subject"])
         scope = {"rule": rule.id, "subject": hd["subject"]}
+    if decision == "fresh_guidance":  # "three from here": the ceiling becomes the rounds used plus the declared allowance
+        grant = first["used"] + int(fresh or 0) - before
+        scope["fresh_guidance"] = fresh
     dec = ctx.log.append("human_decision", actor=actor, step_path=ref, data={
         "ref": ref, "kind": "correction_limit", "decision": decision, "held": held.seq, "note": note, **extra,
         "grants": [{**scope, "grant": grant, "used": first["used"], "unit": first["unit"],
@@ -3303,7 +3505,8 @@ def _decide_correction_limit(ctx: RunContext, ref: str, decision: str, note: str
     ids = [x["rule"] for x in hd["rules"]] + [x["rule"] for x in hd.get("permitted") or []]
     counts, exhausted = _correction_limits(ctx, [_correction_rule(ctx, rid) for rid in ids if not rid.startswith("group:")],
                                            hd["subject"], hd.get("submission"), hd["cause"], hd["to"])
-    common = {k: hd[k] for k in ("cause", "source", "attempt", "gate", "outcome", "reasons", "subject", "submission", "to", "entry") if k in hd}
+    common = {k: hd[k] for k in ("cause", "source", "attempt", "gate", "outcome", "reasons", "subject", "submission", "to", "entry", "instance", "cases")
+              if k in hd}
     if hd.get("findings"):
         common["findings"] = hd["findings"]
     if exhausted:  # another limit still holds the return: it is asked separately (Decision 0228)
@@ -3314,6 +3517,29 @@ def _decide_correction_limit(ctx: RunContext, ref: str, decision: str, note: str
                                                                 "note": note})
     ready = refresh(ctx)
     return Outcome(ref, n, "correction", [note] if note else [], ready, _completed(ctx))
+
+
+def _waive_held_correction(ctx: RunContext, ref: str, n: int, held: Any, note: str, actor: str, extra: dict[str, Any]) -> Outcome:
+    """The owner's waiver of the check a correction limit holds (§9.3; Decision 0228): it covers that one held outcome,
+    so the check goes on with its later gates and the work is not sent back. It adds no rounds and changes no limit."""
+    if not note.strip():
+        raise EngineError("waive.reason_required", "a waiver needs the owner's reason")
+    log = ctx.log
+    hd = held.data
+    g = int(hd["gate"])
+    step = _step(ctx, ref)
+    decision_id = f"d{log.state().last_seq + 1}"
+    log.append("human_decision", actor=actor, step_path=ref,
+               data={"ref": ref, "kind": "correction_limit", "decision": "waive", "held": held.seq, "note": note, **extra})
+    log.append("human_decision", actor=actor, step_path=ref,
+               data={"ref": ref, "kind": "waiver", "gate": g, "decision": "waive", "note": note, "decision_id": decision_id, **extra})
+    log.append("gate_waived", actor=actor, step_path=ref, data={"gate": g, "reason": note, "decision_id": decision_id, "scope": "held",
+                                                                "attempt": n, "correction_held": held.seq})
+    log.append("verification_started", step_path=ref, attempt=n, data={"after_waiver": decision_id})
+    if isinstance(step.gates[g], ProgramVerdictGate):
+        log.append("gate_passed", step_path=ref, attempt=n, data={"gate": g, "type": "program_verdict", "advisory": False, "verdict": "failed",
+                                                                  "waived": True, "decision_id": decision_id})
+    return _run_gates(ctx, step, ref, n, g + 1)
 
 
 def _decide_iteration_limit(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any],
@@ -7144,6 +7370,8 @@ class Api:
                 out = self.decide(rid, ref, "retry", words, answers=answers, partial=partial)
             elif kind == "frame" and choice == "select":
                 out = self.decide(rid, ref, "select", words, items=list(values.get("items") or []))
+            elif kind == "gate" and spec is not None and "cases" in values:
+                out = self.decide(rid, ref, choice, words, answers=values["cases"])
             elif kind in ("iteration_limit", "correction_limit") and choice == "extend":
                 out = self.decide(rid, ref, "extend", words, rounds=values.get("rounds"))
             elif kind == "verdict_items" and choice == "resolve":

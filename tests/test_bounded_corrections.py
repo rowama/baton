@@ -945,3 +945,218 @@ def test_work_in_flight_settles_before_the_design_is_reopened(store, tmp_path):
     engine.submit(ctx, "summary")
     assert any(e.type == "iteration_started" and e.data.get("correction") for e in ctx.log.events())
     assert ctx.log.state().step("summary").state == "stale"
+
+
+# =====================================================================================================
+# Slice 5: per-subject limits and decisions (§8.5, §9.3, §13.8; Decisions 0228, 0231, 0235)
+# =====================================================================================================
+
+
+def approval_steps() -> list[dict]:
+    return [
+        {"id": "triage", "output_schema": "schemas/triage.json", "gates": [{"type": "schema"}]},
+        {"id": "design", "depends_on": ["triage"], "repeat_until": "group.steps.audit.gates.passed", "max_iterations": 6, "steps": [
+            {"id": "brief"}, {"id": "draft", "depends_on": ["brief"]},
+            {"id": "audit", "depends_on": ["draft"], "output_schema": "baton:findings", "gates": [FINDINGS]}]},
+        {"id": "approve_design", "depends_on": ["design"], "gates": [{"type": "human", "prompt": "Is the design right?"}]},
+        {"id": "write_package", "depends_on": ["approve_design"]},
+    ]
+
+
+def send_back_rule(limit: int = 3) -> list[dict]:
+    return [{"id": "design_send_back", "subject": {"step": "approve_design"}, "count": "owner_send_back", "limit": limit,
+             "routes": [{"when": {"step": "approve_design", "gate": "human", "outcome": "rejected"}, "to": [{"group_entry": "design"}]}],
+             "at_limit": ["stop", {"extend": [1]}]}]
+
+
+def _design_pass(d: DesignRun, n: int) -> None:
+    for s, out in (("brief", {"brief": n}), ("draft", {"design": n})):
+        run_step(d.ctx, f"{d.inst}/i{n}/{s}", out)
+    assert run_step(d.ctx, f"{d.inst}/i{n}/audit", CLEAN)[1].outcome == "passed"
+
+
+def _ask_approval(ctx) -> None:
+    from runkit import write_result
+
+    p = begin(ctx, "approve_design")
+    write_result(p, {"ok": True})
+    assert engine.submit(ctx, "approve_design").outcome == "needs_human"
+
+
+def test_three_promised_send_backs_are_allowed_and_a_fourth_waits(store, tmp_path):
+    root = write_package_recipe(tmp_path / "a", send_back_rule(), steps=approval_steps())
+    d = DesignRun.__new__(DesignRun)
+    d.ctx = ctx = engine.start(store, load_recipe(root), {"title": "Package"}, run_id="r_20261217_bc06")
+    run_step(ctx, "triage", {"level": "minor"})
+    for n in (1, 2, 3, 4):
+        _design_pass(d, n)
+        _ask_approval(ctx)
+        out = engine.decide(ctx, "approve_design", "reject", f"Not yet ({n}).")
+        if n < 4:
+            assert out.outcome == "correction", n
+            assert ctx.log.state().step(f"{d.inst}/i{n + 1}/brief").state == "ready"
+            with pytest.raises(EngineError) as e:
+                engine.decide(ctx, "approve_design", "confirm", "fine")  # the rejected approval asks again
+            assert e.value.code in ("decide.needs_fresh_check", "decide.stale_not_runnable")
+    assert out.outcome == "correction_limit" and "4 send-backs used of 3 allowed" in out.reasons[0]
+    (held,) = corrections_of(ctx, "correction_held")
+    assert held.data["rules"] == [{"rule": "design_send_back", "used": 4, "ceiling": 3, "unit": "owner_send_back"}]
+    assert [a.data["counts"]["design_send_back"]["used"] for a in corrections_of(ctx, "correction_authorized")] == [1, 2, 3]
+    out = engine.decide(ctx, "approve_design", "retry", "One more try at the layout.")
+    assert out.outcome == "correction" and ctx.log.state().step(f"{d.inst}/i5/brief").state == "ready"
+
+
+def gate_failure_rule(limit: int = 2) -> list[dict]:
+    return [{"id": "rule_failures", "subject": {"step": "write_package"}, "count": "gate_failure", "limit": limit,
+             "routes": [{"when": {"step": "check_rules", "gate": 0, "outcome": "blocking"}, "to": [{"step": "write_package"}]}],
+             "at_limit": ["stop", {"extend": [1]}]}]
+
+
+def test_a_named_gate_failure_holds_when_the_count_reaches_its_bound(store, tmp_path):
+    ctx = writer_run(store, tmp_path, rules=gate_failure_rule())
+    assert blocked_round(ctx, 1, by="check_rules").outcome == "correction"
+    out = blocked_round(ctx, 2, by="check_rules")
+    assert out.outcome == "correction_limit" and "2 failed checks used of 2 allowed" in out.reasons[0]
+
+
+def _waive_rule() -> list[dict]:
+    rule = writer_rule(limit=1)
+    rule[0]["at_limit"] = ["stop", {"waive": {"step": "check_rules", "gate": 0}}, {"fresh_guidance": 3}]
+    rule.append(gate_failure_rule(limit=5)[0])
+    return rule
+
+
+def test_a_permitted_waiver_clears_the_held_check_and_grants_nothing(store, tmp_path):
+    ctx = writer_run(store, tmp_path, rules=_waive_rule())
+    out = blocked_round(ctx, 1, by="check_rules")
+    assert out.outcome == "correction_limit"
+    (pd,) = engine.pending_decisions(ctx)
+    assert [o["decision"] for o in pd["options"]] == ["fresh_guidance", "waive", "stop"]
+    assert {x["rule"]: x["remaining"] for x in pd["limits"]} == {"package_review": 0, "rule_failures": 4}  # the other limit stays visible
+    out = engine.decide(ctx, "check_rules", "waive", "The table matches the regulator's, ship it.")
+    assert out.outcome == "passed" and ctx.log.state().step("review_package").state == "ready"
+    assert corrections_of(ctx, "correction_authorized") == []
+    from baton import corrections as cr
+
+    rule = ctx.recipe.recipe.corrections[0]
+    assert cr.ceiling(ctx.log.events(), rule, "write_package") == 1  # a waiver adds no rounds
+    _, out = run_step(ctx, "review_package", BLOCKING)  # the same draft's next check: still no allowance
+    assert out.outcome == "correction_limit"
+
+
+def test_fresh_guidance_replaces_the_remaining_allowance(store, tmp_path):
+    rules = writer_rule(limit=3)
+    rules[0]["at_limit"] = ["stop", {"fresh_guidance": 3}]
+    ctx = writer_run(store, tmp_path, rules=rules)
+    for n in (1, 2, 3):
+        out = blocked_round(ctx, n)
+    assert out.outcome == "correction_limit"
+    (pd,) = engine.pending_decisions(ctx)
+    opt = next(o for o in pd["options"] if o["decision"] == "fresh_guidance")
+    assert "has used 3 and has 0 left" in opt["effect"] and "up to 6 in total" in opt["effect"]
+    with pytest.raises(EngineError) as e:
+        engine.decide(ctx, "review_package", "fresh_guidance", " ")
+    assert e.value.code == "decide.note_required"
+    out = engine.decide(ctx, "review_package", "fresh_guidance", "Use the regulator's table as the source.")
+    assert out.outcome == "correction"
+    (g,) = [e for e in ctx.log.events() if e.type == "human_decision"][-1].data["grants"]
+    assert (g["grant"], g["ceiling_before"], g["ceiling_after"], g["fresh_guidance"]) == (3, 3, 6, 3)
+
+
+def case_steps() -> list[dict]:
+    return [
+        {"id": "triage", "output_schema": "schemas/triage.json", "gates": [{"type": "schema"}]},
+        {"id": "write_package", "depends_on": ["triage"], "output_schema": "schemas/package.json"},
+        {"id": "programs", "depends_on": ["write_package"], "foreach": "steps.write_package.output.programs", "steps": [
+            {"id": "build", "inputs": [{"name": "program", "from": "item", "required": True}]}]},
+        {"id": "make_examples", "depends_on": ["programs"]},
+        {"id": "approve_examples", "depends_on": ["make_examples"],
+         "inputs": [{"name": "examples", "from": "steps.make_examples.output.cases", "required": True}],
+         "gates": [{"type": "human", "prompt": "Are these examples right?"}]},
+        {"id": "notes", "depends_on": ["triage"]},
+    ]
+
+
+def case_rule(limit: int = 2) -> list[dict]:
+    return [{"id": "example_cases", "subject": {"group": "programs"}, "count": "rejected_case", "limit": limit,
+             "rows": {"input": "examples", "subject_id": "program_id", "case_id": "id"},
+             "routes": [{"when": {"step": "approve_examples", "gate": "human", "outcome": "rejected"}, "to": [{"group_entry": "programs"}]}],
+             "at_limit": ["stop", {"extend": [1]}]}]
+
+
+class CaseRun:
+    def __init__(self, store, tmp_path):
+        root = write_package_recipe(tmp_path / "c", case_rule(), steps=case_steps())
+        self.ctx = engine.start(store, load_recipe(root), {"title": "Package"}, run_id="r_20261217_bc07")
+        run_step(self.ctx, "triage", {"level": "minor"})
+        run_step(self.ctx, "write_package", PROGRAMS)
+        from test_groups import ids
+
+        self.a, self.b = ids(self.ctx, "programs")
+
+    def build(self, *which: str, it: int = 1) -> None:
+        for pid in which:
+            run_step(self.ctx, f"programs/{pid}/i{it}/build", {"built": pid, "round": it})
+
+    def show(self, cases: list[tuple[str, str]]) -> None:
+        from runkit import write_result
+
+        run_step(self.ctx, "make_examples", {"cases": [{"program_id": p, "id": c} for p, c in cases]})
+        p = begin(self.ctx, "approve_examples")
+        write_result(p, {"ok": True})
+        assert engine.submit(self.ctx, "approve_examples").outcome == "needs_human"
+
+
+def test_rejected_cases_send_each_program_back_within_its_own_limit(store, tmp_path):
+    c = CaseRun(store, tmp_path)
+    ctx, a, b = c.ctx, c.a, c.b
+    c.build(a, b)
+    c.show([(a, "a1"), (a, "a2"), (b, "b1")])
+    (pd,) = [x for x in engine.pending_decisions(ctx) if x["ref"] == "approve_examples"]
+    assert pd["cases"] == [{"program": a, "case": "a1"}, {"program": a, "case": "a2"}, {"program": b, "case": "b1"}]
+    # The whole answer is checked before anything is recorded.
+    bad = [
+        ([{"program": a, "case": "a1", "outcome": "reject"}], "no answer for case"),
+        ([{"program": a, "case": "a1", "outcome": "reject"}] * 2 + [{"program": a, "case": "a2", "outcome": "approve"},
+                                                                      {"program": b, "case": "b1", "outcome": "approve"}], "answered twice"),
+        ([{"program": a, "case": "zz", "outcome": "reject"}, {"program": a, "case": "a1", "outcome": "approve"},
+          {"program": a, "case": "a2", "outcome": "approve"}, {"program": b, "case": "b1", "outcome": "approve"}], "was not shown"),
+    ]
+    before = len(ctx.log.events())
+    for answers, says in bad:
+        with pytest.raises(EngineError) as e:
+            engine.decide(ctx, "approve_examples", "reject", "no", answers=answers)
+        assert e.value.code == "decide.bad_cases" and says in str(e.value)
+    with pytest.raises(EngineError) as e:
+        engine.decide(ctx, "approve_examples", "reject", "no")
+    assert e.value.code == "decide.cases_required"
+    assert len(ctx.log.events()) == before
+
+    first = [{"program": a, "case": "a1", "outcome": "reject"}, {"program": a, "case": "a2", "outcome": "approve"},
+             {"program": b, "case": "b1", "outcome": "approve"}]
+    out = engine.decide(ctx, "approve_examples", "reject", "a1 has the wrong total.", answers=first)
+    assert out.outcome == "correction"
+    assert ctx.log.state().step(f"programs/{a}/i2/build").state == "ready"
+    assert ctx.log.state().step(f"programs/{b}/i2/build").state == "blocked_on_deps"  # the approved program is kept
+    with pytest.raises(EngineError):  # a second reply to the same request finds it answered
+        engine.decide(ctx, "approve_examples", "reject", "a1 again", answers=first)
+    p = begin(ctx, f"programs/{a}/i2/build")
+    ev = p.manifest["prior_feedback"]["previous_round"]["corrections"][0]
+    assert ev["cases"] == [{"program": a, "case": "a1"}]
+    from runkit import write_result
+
+    write_result(p, {"built": a, "round": 2})
+    engine.submit(ctx, f"programs/{a}/i2/build")
+
+    # Round two, from another set of examples: a's count follows the program, not the case ids.
+    c.show([(a, "a7"), (b, "b7")])
+    second = [{"program": a, "case": "a7", "outcome": "reject"}, {"program": b, "case": "b7", "outcome": "reject"}]
+    out = engine.decide(ctx, "approve_examples", "reject", "Both wrong.", answers=second)
+    assert out.outcome == "correction_limit" and f"programs/{a}: 2 rejected cases used of 2 allowed" in out.reasons[0]
+    assert ctx.log.state().step(f"programs/{b}/i2/build").state == "ready"  # b is within its limit and goes back now
+    assert ctx.log.state().step("approve_examples").state == "escalated"  # the shared approval waits with the held program
+    (pd,) = [x for x in engine.pending_decisions(ctx) if x["ref"] == "approve_examples"]
+    assert pd["kind"] == "correction_limit" and pd["subject"] == f"programs/{a}"
+    out = engine.decide(ctx, "approve_examples", "retry", "One more go at a.")
+    assert out.outcome == "correction" and ctx.log.state().step(f"programs/{a}/i3/build").state == "ready"
+    assert ctx.log.state().step("approve_examples").state == "stale"

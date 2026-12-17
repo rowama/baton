@@ -21,7 +21,9 @@ Only an explicit owner decision adds permission, so no route can renew its own a
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Iterator
 
 from . import tailoring
@@ -490,8 +492,15 @@ def causes(events: list[Any], rule_id: str, subject: str) -> list[int]:
     return out
 
 
-def used(events: list[Any], rule: Correction, subject: str, submission: int | None, cause: int | None = None) -> int:
-    """Lifetime use against the rule, in its unit, counting the outcome ``cause`` if it is not recorded yet."""
+def used(events: list[Any], rule: Correction, subject: str, submission: int | None, cause: int | None = None, rows: int = 1) -> int:
+    """Lifetime use against the rule, in its unit, counting the outcome ``cause`` if it is not recorded yet (``rows``
+    rejected cases for a ``rejected_case`` rule: every rejected row counts, even past the limit; Decision 0235)."""
+    if rule.count == "rejected_case":
+        per: dict[Any, int] = {}
+        for e in events:
+            if e.type in ("correction_authorized", "correction_held") and e.data.get("subject") == subject and rule.id in _rule_ids(e.data):
+                per.setdefault(e.data.get("cause"), len(e.data.get("cases") or []))
+        return sum(per.values()) + (rows if cause is not None and cause not in per else 0)
     if rule.count == "review_round":
         subs = inspected(events, rule, subject)
         if submission is not None and submission not in subs:
@@ -499,6 +508,59 @@ def used(events: list[Any], rule: Correction, subject: str, submission: int | No
         return subs.index(submission) + 1 if submission is not None else len(subs)
     seen = causes(events, rule.id, subject)
     return len(seen) + (1 if cause is not None and cause not in seen else 0)
+
+
+def _rule_ids(d: dict[str, Any]) -> list[str]:
+    ids = d.get("rules") or []
+    return [r if isinstance(r, str) else r.get("rule") for r in ids] + [r.get("rule") for r in d.get("permitted") or []]
+
+
+def expected_cases(packet_dir: Path, rule: Correction) -> list[dict[str, str]]:
+    """The cases an approval was shown, from its pinned packet: one ``{program, case}`` per row of the rule's ``rows``
+    input (§8.5). An answer must give each exactly once."""
+    assert rule.rows is not None
+    manifest = json.loads((packet_dir / "manifest.json").read_text(encoding="utf-8"))
+    entry = next((i for i in manifest.get("inputs") or [] if i.get("name") == rule.rows.input), None)
+    if entry is None:
+        return []
+    value = json.loads((packet_dir / entry["path"]).read_text(encoding="utf-8"))
+    rows = value if isinstance(value, list) else []
+    return [{"program": str(r.get(rule.rows.subject_id)), "case": str(r.get(rule.rows.case_id))} for r in rows if isinstance(r, dict)]
+
+
+CASE_OUTCOMES = ("approve", "reject")
+
+
+def check_cases(expected: list[dict[str, str]], answers: Any, live: set[str]) -> tuple[list[dict[str, str]], list[str]]:
+    """``(rows, problems)``: the owner's answer on each case, checked as a whole (§8.5). Each case shown is answered
+    exactly once with ``approve`` or ``reject``; a case not shown, given twice, missing, or of a program no longer in
+    the work is refused, and nothing is recorded."""
+    if not isinstance(answers, list):
+        return [], ["the answer is a list of {program, case, outcome}, one per case shown"]
+    want = {(e["program"], e["case"]) for e in expected}
+    seen: set[tuple[str, str]] = set()
+    rows: list[dict[str, str]] = []
+    problems: list[str] = []
+    for n, a in enumerate(answers, start=1):
+        if not isinstance(a, dict) or set(a) - {"program", "case", "outcome"}:
+            problems.append(f"row {n} is not {{program, case, outcome}}")
+            continue
+        key = (str(a.get("program")), str(a.get("case")))
+        if a.get("outcome") not in CASE_OUTCOMES:
+            problems.append(f"row {n} ({key[0]}/{key[1]}): outcome must be approve or reject")
+        elif key in seen:
+            problems.append(f"row {n}: case {key[0]}/{key[1]} is answered twice")
+        elif key not in want:
+            problems.append(f"row {n}: case {key[0]}/{key[1]} was not shown for this approval")
+        elif key[0] not in live:
+            problems.append(f"row {n}: program {key[0]} is no longer part of the work")
+        else:
+            seen.add(key)
+            rows.append({"program": key[0], "case": key[1], "outcome": a["outcome"]})
+    missing = [f"{p}/{c}" for p, c in sorted(want - seen) if not any(f"({p}/{c})" in x for x in problems)]
+    if missing:
+        problems.append("no answer for case " + ", ".join(missing))
+    return rows, problems
 
 
 def permits(rule: Correction, n_used: int, cap: int) -> bool:
@@ -533,6 +595,8 @@ def evidence(events: list[Any], correction_seq: int) -> list[dict[str, Any]]:
                      "reasons": list(d.get("reasons") or []), "cause": d.get("cause")}
             if d.get("findings"):
                 entry["findings"] = list(d["findings"])
+            if d.get("cases"):
+                entry["cases"] = list(d["cases"])
             if e.type == "correction_authorized":
                 entry["rules"] = list(d.get("rules") or [])
                 entry["counts"] = d.get("counts") or {}

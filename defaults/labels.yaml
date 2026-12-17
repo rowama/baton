@@ -45,6 +45,8 @@ iteration_limit:           # a repeated piece of work that hasn't converged; {ne
 correction_limit:          # work sent back for correction as often as its rule allows; {next} {after} {subject} {to} {max} are filled in (Decision 0228)
   retry:   { label: "Allow one more", effect: "{subject} gets one more correction, number {next}, starting again at {to} with what was found and what you said. If it still doesn't pass, we'll ask again before number {after}." }
   extend:  { label: "Allow more", effect: "{subject} gets the number of extra corrections you choose (the process allows up to {max} at once), starting again at {to}. If it still doesn't pass after the last of them, we'll ask again." }
+  fresh_guidance: { label: "Give new instructions", effect: "Your new instructions go to {to}. {subject} has used {used} and has {left} left; new instructions start a fresh allowance of {fresh}, for up to {total} in total." }
+  waive:   { label: "Accept it as it is", effect: "The check {check} is accepted for this version only, with your reason recorded; nothing goes back and no extra rounds are given." }
   stop:    { label: "Stop here", effect: "The work stops at this check; the work as a whole can't finish until the plan changes." }
 correction_rounds:         # a correction would reopen a group that has used its rounds; {next} {after} {to} {max} are filled in (Decision 0228)
   retry:   { label: "Give it one more round", effect: "{to} gets one more round, round {next}, starting again from its beginning with what was found and what you said. If it needs more after that, we'll ask again before round {after}." }

@@ -65,6 +65,13 @@ Some work goes round in a loop: it is done, checked, and done again with what th
 
 The same choices come up when a process sends work back for correction across several parts, for example a package that goes back to its writer after a later review: **Allow one more** or **Allow more** (with the numbers the process allows), or **Stop here**. If the work would go back to a repeated piece of work that has already used its rounds, such as a design, the choices are **Give it one more round**, **Give it more rounds** or **Stop here**, as for any round limit. Your assistant shows what stopped, what was counted ("All 3 package reviews have been used. The rule check still found a mismatch."), and where the work would go back.
 
+Where the process allows it, there may be two more choices:
+
+- **Give new instructions** starts a fresh allowance from where you are: "You have used 2 rounds and have 1 left. Giving new instructions starts an allowance of 3, for up to 5 rounds in total." Your instructions go to whoever does the work. They're required.
+- **Accept it as it is** accepts the check's result for this version only, with your reason recorded. Nothing goes back, and no extra rounds are given: if a later check finds a problem, you're asked again.
+
+Some approvals list several cases, for example examples for each of several programs. You answer each case: approve it or reject it. Each program with a rejected case goes back on its own, and its count follows the program, even when the examples change. A program that has used its allowance waits for you; the others go back straight away, and the approval waits until every program is settled. Your assistant checks the whole answer before recording it: every case shown must be answered once.
+
 What you say goes to the next round as guidance. More rounds don't excuse a check: the work still has to pass it. A grant is kept in the record with your words, how many rounds it allowed and how many had been used. If the question changes while you are deciding (another round ended, say), an answer to the old question is refused and your assistant shows you the new one.
 
 ## Items a check couldn't decide {#check-items}

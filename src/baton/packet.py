@@ -1220,13 +1220,19 @@ def _correction_lines(feedback: dict[str, Any]) -> list[str]:
 def _previous_round_result(view: groups.View, loc: groups.Located, step_path: str) -> Event | None:
     """This step's accepted result in the previous round of its loop, when it runs again there (Decisions 0192, 0193).
 
-    Only for a direct child of a ``repeat_until`` group, in an iteration after the first, that the round runs again
-    (``repeat_from`` on) and that is not a reviewer: a reviewer has its earlier findings as ``prior_findings``."""
+    Only for a direct child of a ``repeat_until`` group (or of any group, in a round a declared correction started), in
+    an iteration after the first, that the round runs again (``repeat_from`` on) and that is not a reviewer: a reviewer
+    has its earlier findings as ``prior_findings``."""
     frame = loc.frame
-    if frame is None or not frame.group.repeat_until or frame.iteration < 2:
+    if frame is None or frame.iteration < 2:
         return None
     if reviews.split_review(step_path) is not None or reviews.is_reviewer(loc.node) or loc.node.id not in groups.iterated_ids(frame.group):
         return None
+    if not frame.group.repeat_until:  # a round of a group that is no loop: only one a declared correction started (§8.5)
+        started = next((e for e in view.iterations.get(frame.instance_path, []) if e.data.get("iteration") == frame.iteration), None)
+        if started is None or not started.data.get("correction"):
+            return None
+        return view.accepted.get(groups.child_path(frame.at(frame.iteration - 1), loc.node.id))
     return view.previous_result(loc, loc.node.id)
 
 
