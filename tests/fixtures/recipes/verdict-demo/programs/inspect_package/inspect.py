@@ -11,7 +11,7 @@ def main() -> None:
     ap.add_argument("--output", required=True)
     args = ap.parse_args()
     inputs = json.loads(Path(args.input).read_text(encoding="utf-8"))
-    package = json.loads(Path(inputs["candidate"]["path"]).read_text(encoding="utf-8"))
+    package = inputs["candidate"]  # a JSON input arrives as its value
     allowed = inputs["specification"]["rounds"]
     mismatches = []
     if package.get("rounds") != allowed:

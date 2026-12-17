@@ -940,6 +940,14 @@ def submit(
     sub = read_result(ctx, step, adir / "result", adir / "packet", built.data["packet_sha256"])
     claims: list[dict[str, Any]] = []
     dropped: list[dict[str, Any]] = []
+    verdicts_ = _assess_verdicts(ctx, step, step_path, n, worker_exit=worker_exit, status=sub.status, output=sub.output, problems=sub.problems)
+    for rec in verdicts_:
+        if rec["execution"] == "succeeded" and rec["report"] != "valid":
+            sub.problems += [p for p in rec["problems"] if p not in sub.problems]  # the report problem, retried or escalated as one
+        elif rec["execution"] == "unknown" and sub.status == "completed":
+            why = "there is no runtime record that the program ran for this attempt, so its report is not trusted"
+            if why not in sub.problems:
+                sub.problems.append(why)
     if sub.status == "completed" and not sub.problems:
         loc = groups.locate(ctx.recipe, step_path)
         assert loc is not None
@@ -961,6 +969,7 @@ def submit(
               # A completed result's questions ask the owner to confirm its guesses; nothing waits for them (Decision 0184).
               **({"questions": sub.questions} if sub.status == "completed" and sub.questions and not sub.problems else {})},
     )
+    _record_verdicts(ctx, step_path, n, verdicts_)
     _record_worker_feedback(ctx, step_path, n, actor, sub.process_feedback)
     if sub.status == "completed" and sub.questions and not sub.problems:
         _reasked(ctx, step_path, n, sub.questions)
@@ -1005,6 +1014,53 @@ def submit(
         if held is not None:
             return held
     return _after_protected(ctx, step, step_path, n)
+
+
+def _assess_verdicts(
+    ctx: RunContext, step: Step, step_path: str, n: int, *, worker_exit: dict[str, Any] | None, status: str | None, output: Any,
+    problems: list[str],
+) -> list[dict[str, Any]]:
+    """The three answers for each verdict gate that applies to this attempt (§8.10; Decision 0229), with what it inspected.
+
+    Execution comes from the supervisor's record of the runner and the runner's ``execution.json``, checked against this
+    attempt's packet; a result submitted any other way has no trusted execution.
+    """
+    from . import verdicts
+
+    record = ctx.record()
+    level, unbound, active = record.ratings(), record.unbound_roles(), record.records_active()
+    gates = [(i, g) for i, g in verdicts.verdict_gates(step) if gate_included(g, level, unbound, active)]
+    if not gates:
+        return []
+    adir = ctx.attempt_dir(step_path, n)
+    built = record.last("packet_built", step_path, n)
+    packet_sha = built.data["packet_sha256"] if built is not None else ""
+    evidence = verdicts.read_execution(adir / "result", packet_sha)
+    execution = verdicts.execution_of(evidence, worker_exit)
+    try:
+        manifest = json.loads((adir / "packet" / "manifest.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError):  # expected: a packet intake has already found missing or unreadable; no version is known
+        manifest = {}
+    program = _last_data(ctx.log.events(), "dispatched", step_path, n).get("program") or {}
+    out = []
+    for i, g in gates:
+        rec = verdicts.assess(g, i, execution=execution, evidence=evidence, status=status, output=output, intake_problems=list(problems))
+        rec["subject"] = {"input": g.subject, "version": verdicts.subject_version(manifest, g.subject)}
+        rec["packet_sha256"] = packet_sha
+        rec["program"] = {k: program[k] for k in ("id", "sha256", "lock_sha256") if k in program}
+        out.append(rec)
+    return out
+
+
+def _record_verdicts(ctx: RunContext, step_path: str, n: int, recs: list[dict[str, Any]]) -> None:
+    """``verdict_recorded`` for each, bound to the attempt's submission (its output hash, when it has one)."""
+    if not recs:
+        return
+    sub = ctx.record().last("result_submitted", step_path, n)
+    out_sha = sub.data.get("output_sha256") if sub is not None else None
+    for rec in recs:
+        ctx.log.append("verdict_recorded", step_path=step_path, attempt=n,
+                       data={**rec, **({"output_sha256": out_sha} if out_sha else {}), **({"result_seq": sub.seq} if sub is not None else {})})
 
 
 def _after_protected(ctx: RunContext, step: Step, step_path: str, n: int) -> Outcome:
@@ -1831,6 +1887,12 @@ def finish_child(
     escalated with its class (platform failures wait for a fix, §8.8).
     """
     log = ctx.log
+    if child.timed_out or not (ctx.attempt_dir(step_path, n) / "result" / "result.json").is_file():
+        node = groups.locate(ctx.recipe, step_path)
+        if node is not None and isinstance(node.node, Step):
+            # No report to take in: record that the check gave no verdict, and why (§8.10).
+            _record_verdicts(ctx, step_path, n, _assess_verdicts(ctx, node.node, step_path, n, worker_exit=child.as_dict(), status=None,
+                                                                 output=None, problems=[]))
     if child.timed_out:
         log.append("step_timed_out", step_path=step_path, attempt=n, data=child.as_dict())
         if workspace_changes:

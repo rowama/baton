@@ -1,0 +1,131 @@
+"""2026-12-program-verdicts: verdicts through real dispatch and intake (§8.10; Decisions 0229, 0232, 0234).
+
+Each test runs the verdict-demo recipe: the owner plays the design and write steps, and the inspector program runs
+under the supervisor as any program step does. These spawn processes and build a program environment: ``slow``.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import shutil
+from pathlib import Path
+
+import pytest
+
+from conftest import ROOT
+from projectkit import Cli, git, make_git_project, make_home, packet_dir, write_result
+
+VERDICT_DEMO = ROOT / "tests" / "fixtures" / "recipes" / "verdict-demo"
+
+FAILS = "import sys\nprint('cannot read the package', file=sys.stderr)\nsys.exit(2)\n"
+SILENT = "pass\n"
+CONTRADICTS = r'''
+import json, sys
+from pathlib import Path
+out = Path(sys.argv[sys.argv.index("--output") + 1])
+report = {"passed": True, "mismatches": [{"id": "round-limit", "description": "Expected 3 rounds, found 6"}], "questions": []}
+(out / "output.json").write_text(json.dumps(report), encoding="utf-8")
+'''
+
+
+class Run:
+    def __init__(self, tmp_path: Path, *, script: str | None = None):
+        src = tmp_path / "src" / "verdict-demo"
+        shutil.copytree(VERDICT_DEMO, src)
+        if script is not None:
+            (src / "programs" / "inspect_package" / "inspect.py").write_text(script, encoding="utf-8")
+        self.project = make_git_project(tmp_path / "proj")
+        self.home = make_home(tmp_path / "home")
+        self.cli = Cli(self.project, self.home)
+        self.cli.run("init", str(self.project), "--bare")
+        self.cli.run("vendor", str(src), "--approved", "--note", "Yes, use the inspector.")
+        git(self.project, "add", "-A")
+        git(self.project, "commit", "-qm", "Adopt Baton")
+        self.run = self.cli.run("start", "verdict-demo", "--inputs", json.dumps({"title": "Pkg", "goal": "a three-round package"}))["run_id"]
+
+    def owner(self, step: str, output, attempt: int = 1, **artifacts: str) -> None:
+        self.cli.run("dispatch", self.run, step, "--worker", "owner")
+        pdir = packet_dir(self.project, self.run, step, attempt)
+        listed = []
+        for name, text in artifacts.items():
+            (pdir.parent / "result" / "artifacts").mkdir(parents=True, exist_ok=True)
+            (pdir.parent / "result" / "artifacts" / f"{name}.json").write_text(text, encoding="utf-8")
+            listed.append({"name": name, "path": f"artifacts/{name}.json"})
+        write_result(pdir, output, artifacts=listed)
+        self.cli.run("submit", self.run, step)
+
+    def up_to_inspect(self, package: dict) -> str:
+        self.owner("design", {"rounds": 3})
+        text = json.dumps(package)
+        self.owner("write", None, package=text)
+        return hashlib.sha256(text.encode("utf-8")).hexdigest()
+
+    def inspect(self):
+        return self.cli("dispatch", self.run, "inspect", "--worker", "program:inspect_package", "--wait", expect=None)
+
+    def events(self) -> list[dict]:
+        p = self.project / ".baton" / "runs" / self.run / "events.jsonl"
+        return [json.loads(line) for line in p.read_text(encoding="utf-8").splitlines()]
+
+    def last(self, etype: str, step: str = "inspect") -> dict:
+        return [e for e in self.events() if e["type"] == etype and e["step_path"] == step][-1]
+
+    def has(self, etype: str, step: str) -> bool:
+        return any(e["type"] == etype and e["step_path"] == step for e in self.events())
+
+
+def _answers(rec: dict) -> tuple[str, str, str, str]:
+    return rec["execution"], rec["report"], rec["verdict"], rec["clearance"]
+
+
+@pytest.mark.slow
+def test_a_failed_inspector_gives_no_verdict_and_charges_no_writer(tmp_path):
+    r = Run(tmp_path, script=FAILS)
+    r.up_to_inspect({"rounds": 3})
+    assert r.inspect().payload["outcome"] == "escalated"
+    rec = r.last("verdict_recorded")["data"]
+    assert _answers(rec) == ("failed", "untrusted", "unknown", "none")
+    assert r.last("step_escalated")["data"]["reason"] == "worker_failed"  # Decision 0180: the inspector's failure, not the package's
+    assert [e["type"] for e in r.events() if e["step_path"] == "write"][-1] == "step_passed"  # the writer is untouched
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("script, report, says", [
+    (SILENT, "missing", "without writing output.json"),
+    (CONTRADICTS, "invalid", "passed is true but mismatches lists 1 defect(s)"),
+], ids=["no-report", "contradictory"])
+def test_an_unusable_report_holds_the_inspector_and_names_the_problem(tmp_path, script, report, says):
+    r = Run(tmp_path, script=script)
+    r.up_to_inspect({"rounds": 6})
+    assert r.inspect().payload["outcome"] == "escalated"
+    rec = r.last("verdict_recorded")["data"]
+    assert _answers(rec) == ("succeeded", report, "unknown", "none")
+    assert any(says in p for p in rec["problems"])
+    rejected = r.last("result_rejected")["data"]
+    assert "worker_status" not in rejected and any(says in p for p in rejected["reasons"])  # a report problem, not a worker failure
+    assert not r.has("step_passed", "inspect") and not r.has("step_ready", "release")
+
+
+@pytest.mark.slow
+@pytest.mark.parametrize("package, answers, defects, unresolved", [
+    ({"rounds": 6}, ("succeeded", "valid", "failed", "blocked"), ["round-limit"], []),
+    ({"rounds": 6, "open": ["wording"]}, ("succeeded", "valid", "failed", "blocked"), ["round-limit"], ["wording"]),
+    ({"rounds": 3, "open": ["wording"]}, ("succeeded", "valid", "passed", "pending"), [], ["wording"]),
+    ({"rounds": 3}, ("succeeded", "valid", "passed", "complete"), [], []),
+], ids=["mismatch", "mismatch-and-open-item", "open-item", "clean"])
+def test_a_valid_report_keeps_its_verdict_bound_to_the_inspected_version(tmp_path, package, answers, defects, unresolved):
+    r = Run(tmp_path)
+    sha = r.up_to_inspect(package)
+    r.inspect()
+    rec = r.last("verdict_recorded")["data"]
+    assert _answers(rec) == answers
+    assert [d["id"] for d in rec["defects"]] == defects and [u["id"] for u in rec["unresolved"]] == unresolved
+    if defects:
+        assert rec["defects"][0] == {"id": "round-limit", "description": "Expected 3 rounds, found 6", "expected": 3, "actual": 6}
+    (version,) = rec["subject"]["version"]
+    assert rec["subject"]["input"] == "candidate" and version["sha256"] == sha and version["from"] == "steps.write.artifacts.package"
+    dispatched = r.last("dispatched")["data"]
+    assert rec["program"] == {k: dispatched["program"][k] for k in ("id", "sha256", "lock_sha256")}
+    assert rec["packet_sha256"] == r.last("packet_built")["data"]["packet_sha256"]
+    assert rec["output_sha256"] == r.last("result_submitted")["data"]["output_sha256"]

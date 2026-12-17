@@ -2,6 +2,9 @@
 
 Slice 1: the ``program_verdict`` gate is declared on a program step and checked at load against the step's inputs and
 report schema; the plan, the published recipe schema and the explorer show what it covers and what it blocks.
+
+Slice 2: the rules that keep execution, report validity and verdict apart. The same cases through real dispatch and
+intake are in ``test_program_verdict_runs.py``.
 """
 
 from __future__ import annotations
@@ -212,3 +215,104 @@ def _steps(pkg: dict) -> list[dict]:
 
     walk(pkg)
     return out
+
+
+# -- slice 2: three answers ------------------------------------------------------
+
+from baton import verdicts  # noqa: E402
+from baton.program_runner import EXECUTION_FILE, EXECUTION_FORMAT  # noqa: E402
+
+GATE = ProgramVerdictGate(type="program_verdict", subject="candidate", passed="passed", defects="mismatches", unresolved="questions",
+                          resolve_with="owner")
+MISMATCH = {"id": "round-limit", "description": "Expected 3 rounds, found 6"}
+QUESTION = {"id": "wording", "description": "Does the explanation match the approved wording?"}
+RAN = {"format": EXECUTION_FORMAT, "packet_sha256": "p" * 64, "child": {"exit_code": 0, "left_running": []}, "report": {"state": "read"}}
+EXITED = {"exit_code": 0, "duration_s": 1.0, "timed_out": False}
+
+
+def _assess(output, *, evidence=RAN, execution="succeeded", status="completed", problems=()):
+    return verdicts.assess(GATE, 0, execution=execution, evidence=evidence, status=status, output=output, intake_problems=list(problems))
+
+
+@pytest.mark.parametrize("output, answers", [
+    ({"passed": False, "mismatches": [MISMATCH], "questions": []}, ("valid", "failed", "blocked")),
+    ({"passed": False, "mismatches": [MISMATCH], "questions": [QUESTION]}, ("valid", "failed", "blocked")),
+    ({"passed": True, "mismatches": [], "questions": [QUESTION]}, ("valid", "passed", "pending")),
+    ({"passed": True, "mismatches": [], "questions": []}, ("valid", "passed", "complete")),
+], ids=["mismatch", "mismatch-and-question", "question", "clean"])
+def test_a_valid_report_gives_its_verdict_and_clearance(output, answers):
+    rec = _assess(output)
+    assert (rec["report"], rec["verdict"], rec["clearance"]) == answers
+    assert rec["defects"] == output["mismatches"] and rec["unresolved"] == output["questions"]
+
+
+@pytest.mark.parametrize("output, says", [
+    ({"passed": True, "mismatches": [MISMATCH], "questions": []}, "passed is true but mismatches lists 1 defect"),
+    ({"passed": False, "mismatches": [], "questions": []}, "passed is false but mismatches lists no defect"),
+    ({"passed": False, "mismatches": [MISMATCH, MISMATCH], "questions": []}, "lists 'round-limit' more than once"),
+    ({"passed": False, "mismatches": [MISMATCH], "questions": [{**QUESTION, "id": "round-limit"}]}, "both a defect and an open item"),
+    ({"passed": False, "mismatches": [{"id": " ", "description": "x"}], "questions": []}, "has no id"),
+    ({"passed": "no", "mismatches": [MISMATCH], "questions": []}, "passed must be true or false"),
+], ids=["passed-with-defects", "failed-without-defects", "duplicate-id", "shared-id", "blank-id", "not-boolean"])
+def test_a_contradictory_report_is_invalid_even_when_its_schema_accepts_it(output, says):
+    rec = _assess(output)
+    assert (rec["report"], rec["verdict"], rec["clearance"]) == ("invalid", "unknown", "none")
+    assert any(says in p for p in rec["problems"])
+
+
+def test_a_simple_yes_no_verdict_needs_no_defect_list():
+    simple = ProgramVerdictGate(type="program_verdict", subject="candidate", passed="ok")
+    rec = verdicts.assess(simple, 0, execution="succeeded", evidence=RAN, status="completed", output={"ok": False}, intake_problems=[])
+    assert (rec["verdict"], rec["clearance"]) == ("failed", "blocked")
+
+
+def test_schema_problems_make_the_report_invalid():
+    rec = _assess({"passed": True}, problems=["output (root): 'mismatches' is a required property"])
+    assert rec["report"] == "invalid" and rec["problems"] == ["output (root): 'mismatches' is a required property"]
+
+
+@pytest.mark.parametrize("execution", ["failed", "timed_out", "unknown"])
+def test_without_a_clean_run_the_report_is_untrusted(execution):
+    rec = _assess({"passed": True, "mismatches": [], "questions": []}, execution=execution)
+    assert (rec["report"], rec["verdict"], rec["clearance"]) == ("untrusted", "unknown", "none")
+
+
+@pytest.mark.parametrize("state, report", [("missing", "missing"), ("invalid", "invalid")])
+def test_a_report_the_runner_could_not_read(state, report):
+    rec = _assess(None, evidence={**RAN, "report": {"state": state, "error": "why"}}, status="failed")
+    assert (rec["report"], rec["verdict"], rec["problems"]) == (report, "unknown", ["why"])
+
+
+@pytest.mark.parametrize("evidence, worker_exit, execution", [
+    (RAN, EXITED, "succeeded"),
+    ({**RAN, "child": {"exit_code": 2, "left_running": []}}, EXITED, "failed"),
+    ({**RAN, "child": {"exit_code": 0, "left_running": ["sleep (pid 7)"]}}, EXITED, "failed"),
+    (RAN, {**EXITED, "timed_out": True, "exit_code": None}, "timed_out"),
+    (RAN, None, "unknown"),
+    (None, EXITED, "unknown"),
+    (RAN, {**EXITED, "exit_code": 3}, "unknown"),
+], ids=["clean", "program-failed", "left-running", "timed-out", "not-through-the-supervisor", "no-runner-record", "runner-failed"])
+def test_execution_comes_from_the_runtime_records(evidence, worker_exit, execution):
+    assert verdicts.execution_of(evidence, worker_exit) == execution
+
+
+def test_the_runner_record_must_be_for_this_packet(tmp_path):
+    (tmp_path / EXECUTION_FILE).write_text(json.dumps(RAN), encoding="utf-8")
+    assert verdicts.read_execution(tmp_path, "p" * 64) == RAN
+    assert verdicts.read_execution(tmp_path, "q" * 64) is None
+    (tmp_path / EXECUTION_FILE).write_text("{", encoding="utf-8")
+    assert verdicts.read_execution(tmp_path, "p" * 64) is None
+
+
+def test_the_subject_version_is_the_pinned_packet_entry():
+    manifest = {"inputs": [{"name": "candidate", "from": "steps.write.artifacts.package", "kind": "file", "path": "inputs/candidate.json",
+                            "sha256": "a" * 64}, {"name": "specification", "from": "steps.design.output", "sha256": "b" * 64}]}
+    assert verdicts.subject_version(manifest, "candidate") == [{"from": "steps.write.artifacts.package", "kind": "file", "sha256": "a" * 64}]
+
+
+def test_the_owner_reads_one_plain_sentence():
+    failed = _assess({"passed": False, "mismatches": [{"id": "r", "description": "found six rounds where the approved design allows three"}],
+                      "questions": []})
+    assert verdicts.describe(failed) == "The check ran and found: found six rounds where the approved design allows three. The work needs correction."
+    missing = _assess(None, evidence={**RAN, "report": {"state": "missing"}}, status="failed")
+    assert verdicts.describe(missing) == "The check ran but produced no report. The work is waiting for a usable check."

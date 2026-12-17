@@ -28,6 +28,11 @@ protocol. This runner:
 5. ends anything the program left running once it has exited, and fails the
    result naming it (``run_contained``; Decision 0164, item 6): a program
    keeps no service running (Decision 0155, item 4).
+6. writes ``execution.json`` beside the result once the program has ended:
+   what the runner itself observed, the program's exit code, anything it left
+   running, and whether its report could be read. A program verdict (§5.9,
+   §8.10) takes execution and report validity from this, never from the
+   program's own output or the result's notes.
 
 A problem that is not the step's (the command is not in the environment)
 writes no result: one line ``baton-worker: failure=platform code=<code>
@@ -114,6 +119,21 @@ def envelope(manifest: dict[str, Any], status: str, output: Any, artifacts: list
     }
 
 
+#: The runner's own record of a program's run, beside ``result.json`` (§8.10).
+EXECUTION_FILE = "execution.json"
+EXECUTION_FORMAT = "baton-program-run/1"
+
+
+def write_execution(result_dir: Path, manifest: dict[str, Any], exit_code: int, left: list[str], report: str, error: str = "") -> None:
+    """What the runner saw: ``report`` is ``read``, ``missing``, ``invalid``, ``not_met`` or ``not_examined`` (the program failed first)."""
+    result_dir.mkdir(parents=True, exist_ok=True)
+    body = {"format": EXECUTION_FORMAT, "packet_sha256": manifest["packet_sha256"],
+            "child": {"exit_code": exit_code, "left_running": left}, "report": {"state": report, **({"error": error} if error else {})}}
+    tmp = result_dir / (EXECUTION_FILE + ".tmp")
+    tmp.write_text(json.dumps(body, ensure_ascii=False), encoding="utf-8")
+    os.replace(tmp, result_dir / EXECUTION_FILE)
+
+
 def write(result_dir: Path, env: dict[str, Any]) -> None:
     result_dir.mkdir(parents=True, exist_ok=True)
     tmp = result_dir / "result.json.tmp"
@@ -152,6 +172,8 @@ def run(packet_dir: Path, result_dir: Path, program_dir: Path, bin_dir: Path, en
         returncode, stdout, stderr, left = run_contained(argv, scratch, env, base)
         sys.stdout.write(stdout)  # into the attempt's log
         sys.stderr.write(stderr)
+        if left or returncode != 0:
+            write_execution(result_dir, manifest, returncode, left, "not_examined")
         if left:
             write(result_dir, envelope(manifest, "failed", None, [],
                                        f"the program left a process running after it finished ({', '.join(left)}); it was stopped. "
@@ -175,12 +197,16 @@ def run(packet_dir: Path, result_dir: Path, program_dir: Path, bin_dir: Path, en
                 why = "a waiting step's check must report met: true or false in output.json"
             elif not met:
                 result_dir.mkdir(parents=True, exist_ok=True)
+                write_execution(result_dir, manifest, returncode, left, "not_met")
                 (result_dir / NOT_MET_FILE).write_text(json.dumps({"met": False}), encoding="utf-8")
                 return 0
         found, problems = collect(out_dir, manifest)
         if why or problems:
+            missing = output is None and why.startswith("the program finished without")
+            write_execution(result_dir, manifest, returncode, left, "missing" if missing else "invalid", "; ".join([w for w in [why] if w] + problems))
             write(result_dir, envelope(manifest, "failed", None, [], "; ".join([w for w in [why] if w] + problems)))
             return 0
+        write_execution(result_dir, manifest, returncode, left, "read")
         listed = []
         (result_dir / "artifacts").mkdir(parents=True, exist_ok=True)
         for name, path in sorted(found.items()):
