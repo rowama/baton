@@ -1083,6 +1083,7 @@ class _Checker:
                        f"the step is workspace: {step.workspace}; a verdict covers only pinned inputs (Decision 0234, item 3): "
                        "give the program what it compares as inputs, and use workspace: none")
         self._check_verdict_subject(step, gate, where)
+        self._check_verdict_clearance(step, place, gate, where)
         roles = gate.selectors()
         for role, field in roles.items():
             if not _TOP_LEVEL_NAME.match(field):
@@ -1112,6 +1113,39 @@ class _Checker:
         elif reviewer:
             self.error("gate.verdict_reviewer_settings", f"{where}.{reviewer[0]}", f"{', '.join(reviewer)} only apply with resolve_with: reviewer")
         self._check_verdict_report(step, gate, where, roles)
+
+    def _check_verdict_clearance(self, step: Step, place: _Place, gate: ProgramVerdictGate, where: str) -> None:
+        """Work that depends on the inspector needs its clearance (§8.10): the inspector and its gate run whenever that
+        work does, and a wait that ends in a skip would hand on no verdict."""
+        if step.wait is not None and step.wait.on_expire == "skip":
+            self.error("gate.verdict_skippable", f"{self.where(step)}.wait.on_expire",
+                       "a check whose verdict is binding cannot be skipped when its wait ends: use on_expire: escalate")
+        mine: dict[str, set[Any]] = {}
+        for key, attr in (("applies_to", "applies_to"), ("when_unbound", "when_unbound"), ("for", "for_")):
+            a, b = getattr(step, attr), getattr(gate, attr)
+            if a is not None and b is not None:
+                self.error("gate.verdict_conditions", f"{where}.{key}",
+                           f"both the step and its verdict gate set {key}, so when the verdict applies cannot be checked against "
+                           "the work that depends on it: set it on one of them")
+                return
+            if a is not None or b is not None:
+                mine[key] = _condition_set(key, a if a is not None else b)
+        if step.only_if is not None:
+            mine["only_if"] = {step.only_if}
+        if not mine:
+            return
+        for node in place.scope.nodes.values():
+            if step.id not in node.depends_on:
+                continue
+            for key, values in mine.items():
+                raw = getattr(node, {"for": "for_"}.get(key, key), None)
+                theirs = _condition_set(key, raw) if raw is not None else None
+                covered = theirs == values if key == "only_if" else theirs is not None and theirs <= values
+                if not covered:
+                    self.error("gate.verdict_clearance_conditions", f"{self.where(node)}.depends_on",
+                               f"{node.id!r} needs the clearance of {step.id!r}, but could run when its verdict does not apply "
+                               f"({key} differs): give {node.id!r} the same {key}, or narrower")
+                    break
 
     def _check_verdict_subject(self, step: Step, gate: ProgramVerdictGate, where: str) -> None:
         inp = next((i for i in step.inputs if i.name == gate.subject), None)
@@ -1873,6 +1907,13 @@ def _readable_loc(raw: Any, loc: tuple) -> str:
 
 
 _GATE_TAGS = frozenset({"schema", "script", "review", "findings", "human", "program_verdict"})
+
+
+def _condition_set(key: str, value: Any) -> set[Any]:
+    """A node's condition as the set of alternatives any one of which makes it run (they are ORed, §5.5)."""
+    if key == "applies_to":
+        return {(axis, v) for axis, vs in (tailoring.conditions(value) or {}).items() for v in vs}
+    return set(value) if isinstance(value, list) else {value}
 
 
 _TOP_LEVEL_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_-]*$")

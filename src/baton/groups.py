@@ -75,6 +75,11 @@ def new_instance_id() -> str:
 # ---------------------------------------------------------------------------
 
 
+def gives_clearance(node: Step | Group) -> bool:
+    """Whether work that depends on ``node`` needs its clearance: a step with a ``program_verdict`` gate (§5.9)."""
+    return isinstance(node, Step) and any(g.type == "program_verdict" for g in node.gates)
+
+
 @dataclass(frozen=True)
 class Frame:
     """One enclosing group of a path: which instance, which iteration."""
@@ -271,8 +276,11 @@ class View:
     def deps_met(self, node: Step | Group, outer: Frame | None) -> bool:
         for dep in node.depends_on:
             dep_node = self._scope_node(outer, dep)
-            if dep_node is None or self.node_state(dep_node, child_path(outer, dep), outer) not in SATISFIES_DEPS:
+            if dep_node is None:
                 return False
+            state = self.node_state(dep_node, child_path(outer, dep), outer)
+            if state not in SATISFIES_DEPS or (state == "skipped" and gives_clearance(dep_node)):
+                return False  # a skipped check supplies no clearance to what depends on it (§8.10)
         return True
 
     def _scope_node(self, outer: Frame | None, node_id: str) -> Step | Group | None:

@@ -5,6 +5,9 @@ report schema; the plan, the published recipe schema and the explorer show what 
 
 Slice 2: the rules that keep execution, report validity and verdict apart. The same cases through real dispatch and
 intake are in ``test_program_verdict_runs.py``.
+
+Slice 3: what depends on an inspector needs its clearance. The loader refuses a consumer that could run when the
+verdict does not apply, and a skipped inspector clears nothing. The hold itself is exercised end to end.
 """
 
 from __future__ import annotations
@@ -316,3 +319,60 @@ def test_the_owner_reads_one_plain_sentence():
     assert verdicts.describe(failed) == "The check ran and found: found six rounds where the approved design allows three. The work needs correction."
     missing = _assess(None, evidence={**RAN, "report": {"state": "missing"}}, status="failed")
     assert verdicts.describe(missing) == "The check ran but produced no report. The work is waiting for a usable check."
+
+
+# -- slice 3: clearance for what depends on the inspector ---------------------------
+
+
+def _levels(data: dict, d: Path) -> None:
+    """Rate the work small or large, the design step being the triage step."""
+    data["complexity"] = {"levels": ["small", "large"], "triage_step": "design"}
+    p = d / "schemas" / "design.json"
+    schema = json.loads(p.read_text(encoding="utf-8"))
+    schema["required"].append("level")
+    schema["properties"]["level"] = {"enum": ["small", "large"]}
+    p.write_text(json.dumps(schema), encoding="utf-8")
+
+
+def _set(sid: str, **values: Any):
+    def apply(data: dict, _: Path) -> None:
+        _node(data, sid).update(values)
+
+    return apply
+
+
+@pytest.mark.parametrize("edits", [
+    [_levels, _set("inspect", applies_to=["large"]), _set("release", applies_to=["large"])],
+    [_levels, _gate(applies_to=["large"]), _set("release", applies_to=["large"])],
+], ids=["inspector-conditional", "gate-conditional"])
+def test_a_consumer_with_the_inspectors_conditions_loads(make_recipe, edits):
+    load_recipe(make_recipe(lambda d, p: [f(d, p) for f in edits], source=VERDICT_DEMO))
+
+
+@pytest.mark.parametrize("edits, code", [
+    ([_levels, _set("inspect", applies_to=["large"])], "gate.verdict_clearance_conditions"),
+    ([_levels, _gate(applies_to=["large"])], "gate.verdict_clearance_conditions"),
+    ([_levels, _set("inspect", applies_to=["large"]), _set("release", applies_to=["small", "large"])], "gate.verdict_clearance_conditions"),
+    ([_levels, _set("inspect", applies_to=["large"]), _gate(applies_to=["large"]), _set("release", applies_to=["large"])],
+     "gate.verdict_conditions"),
+    ([_set("inspect", wait={"until": "1d", "on_expire": "skip"})], "gate.verdict_skippable"),
+], ids=["inspector-conditional", "gate-conditional", "consumer-wider", "both-conditional", "skippable-wait"])
+def test_a_consumer_that_could_run_without_the_verdict_is_refused(make_recipe, edits, code):
+    assert code in _codes(make_recipe, *edits)
+
+
+@pytest.mark.not_slow("folds two events")
+def test_a_skipped_inspector_clears_nothing():
+    from baton.groups import View, gives_clearance
+    from baton.state import RunState
+
+    loaded = load_recipe(VERDICT_DEMO)
+    nodes = {n.id: n for n in loaded.recipe.steps}
+    rs = RunState(run_id="r")
+    rs.apply({"type": "run_started", "step_path": None, "attempt": None, "data": {}})
+    for sid in ("inspect", "design"):
+        rs.apply({"type": "step_skipped", "step_path": sid, "attempt": None, "data": {}})
+    view = View(loaded, [], rs, None)
+    assert gives_clearance(nodes["inspect"]) and not gives_clearance(nodes["design"])
+    assert not view.deps_met(nodes["release"], None)  # depends on the skipped inspector
+    assert view.deps_met(nodes["notes"], None)  # a skipped ordinary step still satisfies what depends on it

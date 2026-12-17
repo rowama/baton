@@ -45,7 +45,7 @@ class Run:
         self.run = self.cli.run("start", "verdict-demo", "--inputs", json.dumps({"title": "Pkg", "goal": "a three-round package"}))["run_id"]
 
     def owner(self, step: str, output, attempt: int = 1, **artifacts: str) -> None:
-        self.cli.run("dispatch", self.run, step, "--worker", "owner")
+        self.cli("dispatch", self.run, step, "--worker", "owner", expect=None)  # 4 while something else awaits the owner
         pdir = packet_dir(self.project, self.run, step, attempt)
         listed = []
         for name, text in artifacts.items():
@@ -53,7 +53,7 @@ class Run:
             (pdir.parent / "result" / "artifacts" / f"{name}.json").write_text(text, encoding="utf-8")
             listed.append({"name": name, "path": f"artifacts/{name}.json"})
         write_result(pdir, output, artifacts=listed)
-        self.cli.run("submit", self.run, step)
+        assert self.cli("submit", self.run, step, expect=None).payload["outcome"] == "passed"
 
     def up_to_inspect(self, package: dict) -> str:
         self.owner("design", {"rounds": 3})
@@ -129,3 +129,56 @@ def test_a_valid_report_keeps_its_verdict_bound_to_the_inspected_version(tmp_pat
     assert rec["program"] == {k: dispatched["program"][k] for k in ("id", "sha256", "lock_sha256")}
     assert rec["packet_sha256"] == r.last("packet_built")["data"]["packet_sha256"]
     assert rec["output_sha256"] == r.last("result_submitted")["data"]["output_sha256"]
+
+
+def _fold(r: Run) -> dict[str, str]:
+    from baton.state import RunState
+
+    rs = RunState(run_id=r.run)
+    for e in r.events():
+        rs.apply(e)
+    return {p: s.state for p, s in rs.steps.items()}
+
+
+@pytest.mark.slow
+def test_a_failed_verdict_holds_dependents_and_a_replacement_needs_fresh_evidence(tmp_path):
+    r = Run(tmp_path)
+    first = r.up_to_inspect({"rounds": 6})
+    assert r.inspect().payload["outcome"] == "escalated"
+
+    # The inspection is complete: kept, not retried, and the work that needs it is held.
+    held = r.last("step_escalated")["data"]
+    rec = r.last("verdict_recorded")
+    assert held["reason"] == "verdict_failed" and held["defects"] == ["round-limit"] and held["verdict_seq"] == rec["seq"]
+    assert "The check ran and found: Expected 3 rounds, found 6. The work needs correction." in held["reasons"]
+    failed = r.last("gate_failed")["data"]
+    assert failed["type"] == "program_verdict" and failed["verdict"] == "failed" and failed["clearance"] == "blocked"
+    assert not any(e["type"] == "step_ready" and e["step_path"] == "inspect" and e["data"].get("retry_of") for e in r.events())
+    states = _fold(r)
+    assert states["inspect"] == "escalated" and states.get("release", "blocked_on_deps") == "blocked_on_deps"
+    assert states["notes"] == "ready"  # independent work goes on
+
+    # Neither a waiver nor a report of success advances it.
+    assert r.cli("waive", r.run, "inspect", "0", "--reason", "ship it", expect=1).payload["error"] == "waive.not_waivable"
+
+    # The owner sends the package back; the writer's replacement is inspected afresh.
+    assert r.cli("revise", r.run, "write", "--reason", "The package must have three rounds, as designed.", expect=None).payload["outcome"] == "revised"
+    text = json.dumps({"rounds": 3})
+    r.owner("write", None, attempt=2, package=text)
+    r.cli("decide", r.run, "inspect", "retry", "--note", "Check the corrected package.", expect=None)
+    assert r.inspect().payload["outcome"] == "passed"
+    recs = [e["data"] for e in r.events() if e["type"] == "verdict_recorded"]
+    assert [x["clearance"] for x in recs] == ["blocked", "complete"]
+    assert recs[0]["subject"]["version"][0]["sha256"] == first  # the first evidence is kept
+    assert recs[1]["subject"]["version"][0]["sha256"] == hashlib.sha256(text.encode("utf-8")).hexdigest()
+    assert _fold(r)["release"] == "ready"
+
+
+@pytest.mark.slow
+def test_a_clean_verdict_clears_and_open_items_hold(tmp_path):
+    r = Run(tmp_path)
+    r.up_to_inspect({"rounds": 3, "open": ["wording"]})
+    assert r.inspect().payload["outcome"] == "escalated"
+    held = r.last("step_escalated")["data"]
+    assert held["reason"] == "verdict_open_items" and held["unresolved"] == ["wording"] and held["defects"] == []
+    assert _fold(r).get("release", "blocked_on_deps") == "blocked_on_deps"

@@ -1424,11 +1424,10 @@ def _run_gates(ctx: RunContext, step: Step, step_path: str, n: int, start: int) 
         elif isinstance(gate, ReviewGate):
             return _open_review(ctx, step, step_path, n, i)
         elif isinstance(gate, ProgramVerdictGate):
-            # Enforcement arrives with 2026-12-program-verdicts slice 3; until then the gate never passes silently.
-            reasons = [f"gate {i} (program_verdict) is not enforced by this Baton yet: the work stays held"]
-            log.append("gate_failed", step_path=step_path, attempt=n, data={**base, "reasons": reasons})
-            log.append("step_escalated", step_path=step_path, attempt=n, data={"reason": "configuration", "reasons": reasons})
-            return Outcome(step_path, n, "escalated", reasons)
+            out = _verdict_gate(ctx, step_path, n, i, base)
+            if out is None:
+                continue
+            return out
         elif isinstance(gate, HumanGate):
             log.append("human_gate_opened", step_path=step_path, attempt=n, data={**base, "prompt": gate.prompt, "ref": step_path})
             return Outcome(step_path, n, "needs_human", [gate.prompt])
@@ -1483,6 +1482,47 @@ def _evaluate(
     if _gate_result(ctx, step_path, n, i, not data["blocking"], gdata, gate.advisory) or gate.advisory:
         return None
     return _gate_failed(ctx, step_path, n, i, reasons)
+
+
+def verdict_reasons(rec: dict[str, Any]) -> list[str]:
+    """What a held verdict says, for the owner and the next packet: the sentence, then each defect and open item."""
+    from . import verdicts
+
+    return [verdicts.describe(rec), *(f"defect {d['id']}: {d['description']}" for d in rec.get("defects") or []),
+            *(f"open item {u['id']}: {u['description']}" for u in rec.get("unresolved") or [])]
+
+
+def _verdict_gate(ctx: RunContext, step_path: str, n: int, i: int, base: dict[str, Any]) -> Outcome | None:
+    """A ``program_verdict`` gate (§9.1; Decisions 0229, 0232, 0234); ``None`` to go on with later gates.
+
+    It reads this attempt's own ``verdict_recorded`` for the gate, never an earlier attempt's: a replacement version
+    starts with no clearance. Complete clearance passes. A failed verdict is a completed inspection, never a reason to
+    run the inspector again: the result and its evidence are kept and the step is held, so work that depends on it
+    stays blocked. A judge's failed verdict ends its iteration (Decision 0026). With no declared correction route the
+    held result is escalated for the owner, as are items left for a decision.
+    """
+    log = ctx.log
+    rec = next((e for e in reversed(ctx.record().attempt_events(step_path, n))
+                if e.type == "verdict_recorded" and (e.data or {}).get("gate") == i), None)
+    if rec is None or rec.data.get("report") != "valid":
+        reasons = [f"gate {i}: no usable verdict was recorded for attempt {n}"]
+        log.append("gate_failed", step_path=step_path, attempt=n, data={**base, "reasons": reasons})
+        log.append("step_escalated", step_path=step_path, attempt=n, data={"reason": "verdict_missing", "reasons": reasons})
+        return Outcome(step_path, n, "escalated", reasons)
+    d = rec.data
+    data = {**base, "verdict_seq": rec.seq, "verdict": d["verdict"], "clearance": d["clearance"]}
+    if d["clearance"] == "complete":
+        log.append("gate_passed", step_path=step_path, attempt=n, data=data)
+        return None
+    reasons = verdict_reasons(d)
+    log.append("gate_failed", step_path=step_path, attempt=n, data={**data, "reasons": reasons})
+    loc = groups.locate(ctx.recipe, step_path)
+    if d["verdict"] == "failed" and loc is not None and groups.is_judge(loc):
+        return _gate_failed(ctx, step_path, n, i, reasons)  # the iteration's work is not done; its result is kept (0026)
+    held = {"reason": "verdict_failed" if d["verdict"] == "failed" else "verdict_open_items", "reasons": reasons, "gate": i,
+            "verdict_seq": rec.seq, "defects": [x["id"] for x in d.get("defects") or []], "unresolved": [x["id"] for x in d.get("unresolved") or []]}
+    log.append("step_escalated", step_path=step_path, attempt=n, data=held)
+    return Outcome(step_path, n, "escalated", reasons)
 
 
 def _open_review(ctx: RunContext, step: Step, step_path: str, n: int, i: int) -> Outcome:
