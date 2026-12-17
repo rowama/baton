@@ -201,9 +201,10 @@ def test_a_failed_verdict_holds_dependents_and_a_replacement_needs_fresh_evidenc
 def test_a_clean_verdict_clears_and_open_items_hold(tmp_path):
     r = Run(tmp_path)
     r.up_to_inspect({"rounds": 3, "open": ["wording"]})
-    assert r.inspect().payload["outcome"] == "escalated"
-    held = r.last("step_escalated")["data"]
-    assert held["reason"] == "verdict_open_items" and held["unresolved"] == ["wording"] and held["defects"] == []
+    assert r.inspect().payload["outcome"] == "needs_human"  # open items wait on their resolver (slice 5)
+    opened = r.last("human_gate_opened")["data"]
+    assert opened["type"] == "program_verdict" and [x["id"] for x in opened["items"]] == ["wording"]
+    assert r.last("verdict_recorded")["data"]["clearance"] == "pending" and not r.has("step_escalated", "inspect")
     assert _fold(r).get("release", "blocked_on_deps") == "blocked_on_deps"
 
 
