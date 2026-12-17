@@ -356,7 +356,7 @@ A step with its own `steps:` is a group.
 | `concurrency` | Max instances active at once (WIP limit); default 1. An instance is active from its first iteration until it passes or is abandoned; one escalated at its iteration limit keeps its slot |
 | `repeat_until` | Condition over gates of steps in the group (`group.steps.<id>.gates.passed`, joined by `and`); the steps it names are the iteration's **judges** |
 | `repeat_from` | Where a new iteration starts (default: first step). An iteration after the first runs `repeat_from` and every step listed after it |
-| `max_iterations` | Required with `repeat_until` (1–10); reaching it escalates |
+| `max_iterations` | Required with `repeat_until` (1–10); reaching it escalates. The owner may then grant exactly one more round or a stated number up to this value, each grant raising the instance's lifetime ceiling by that much (§8.5; Decision: [0228](../decisions/0228-exact-extensions.md)) |
 | `only_if` | As a step's (§5.5): the group runs only when an owner's answer holds |
 
 A group without `foreach` has a single instance. Every instance, including that one and the `once` instance, gets a runtime-assigned id (§5.8).

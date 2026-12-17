@@ -418,7 +418,10 @@ def _advance_group(
         state = view.instance_state(group, path, item["id"])
         if state == "not_started":
             if active < group.concurrency:
-                log.append("iteration_started", step_path=ipath, data={"iteration": 1, "from": group.steps[0].id, "budget_base": 0})
+                first: dict[str, Any] = {"iteration": 1, "from": group.steps[0].id}
+                if group.max_iterations is not None:
+                    first["ceiling"] = group.max_iterations
+                log.append("iteration_started", step_path=ipath, data=first)
                 return True
             continue
         if state in ("abandoned", "superseded", "escalated", "passed"):
@@ -427,24 +430,53 @@ def _advance_group(
         assert f is not None
         failed = view.judged_failed(f)
         if failed is not None:
-            if view.limit_for(ipath, failed) is not None:
-                continue
-            cur, base = view.current_iteration(ipath) or (1, 0)
+            lim = view.limit_for(ipath, failed)
+            if lim is not None:
+                grant = view.unfinished_grant(ipath, lim)
+                if grant is None:
+                    continue
+                # The owner's grant was recorded but the call ended before the next iteration started: finish it.
+                log.append("iteration_started", step_path=ipath, data=_granted_iteration(group, lim, grant))
+                return True
+            cur = (view.current_iteration(ipath) or (1, 0))[0]
+            ceiling = view.ceiling(group, ipath)
             reasons = (failed.data.get("condition") or {}).get("reasons") or []
-            if group.max_iterations is not None and cur - base >= group.max_iterations:
+            if ceiling is not None and cur >= ceiling:
                 log.append(
                     "iteration_limit_reached", step_path=ipath,
-                    data={"iteration": cur, "max_iterations": group.max_iterations, "judged": failed.step_path, "judged_seq": failed.seq, "reasons": reasons},
+                    data={"iteration": cur, "max_iterations": group.max_iterations, "ceiling": ceiling, "judged": failed.step_path,
+                          "judged_seq": failed.seq, "reasons": reasons},
                 )
             else:
-                log.append(
-                    "iteration_started", step_path=ipath,
-                    data={"iteration": cur + 1, "from": group.repeat_from or group.steps[0].id, "budget_base": base, "after": failed.step_path},
-                )
+                nxt: dict[str, Any] = {"iteration": cur + 1, "from": group.repeat_from or group.steps[0].id, "after": failed.step_path}
+                if ceiling is not None:
+                    nxt["ceiling"] = ceiling
+                log.append("iteration_started", step_path=ipath, data=nxt)
             return True
         if _advance(ctx, view, group.steps, f, readied, importer):
             return True
     return False
+
+
+def _granted_iteration(group: Group, limit: Any, decision: Any) -> dict[str, Any]:
+    """The next iteration an owner's grant at an iteration limit starts (Decision 0228).
+
+    A grant records its resulting ceiling. One recorded before exact extensions has none: it renewed the full
+    allowance, so its iteration keeps that rule (``budget_base``) and the ceiling it implies (§14.2).
+    """
+    cur = int(limit.data["iteration"])
+    d = decision.data
+    data: dict[str, Any] = {"iteration": cur + 1, "from": group.repeat_from or group.steps[0].id, "after_decision": True,
+                            "decision_seq": decision.seq}
+    if isinstance(d.get("ceiling_after"), int):
+        data["ceiling"] = d["ceiling_after"]
+    else:
+        data["budget_base"] = cur
+        data["ceiling"] = cur + int(group.max_iterations or 0)
+        data["legacy_grant"] = True
+    if d.get("note"):
+        data["note"] = d["note"]
+    return data
 
 
 def _completed(ctx: RunContext) -> bool:
@@ -1723,7 +1755,8 @@ def _gate_failed(ctx: RunContext, step_path: str, n: int, gate: int | str, reaso
     ipath = loc.frame.instance_path
     limit = ctx.record().last("iteration_limit_reached", ipath)
     if limit is not None and limit.data.get("judged") == step_path and limit.data.get("judged_seq") == ctx.record().last("step_passed", step_path, n).seq:
-        return Outcome(step_path, n, "iteration_limit", [f"{ipath} reached {limit.data['max_iterations']} iterations", *reasons], ready, _completed(ctx))
+        used = limit.data.get("ceiling") or limit.data["max_iterations"]
+        return Outcome(step_path, n, "iteration_limit", [f"{ipath} used {_all_rounds(used)} allowed", *reasons], ready, _completed(ctx))
     return Outcome(step_path, n, "next_iteration", reasons, ready, _completed(ctx))
 
 
@@ -2251,6 +2284,31 @@ def escalate_no_worker(ctx: RunContext, step_path: str, excluded: list[dict[str,
 
 GATE_DECISIONS = ("approve", "reject")
 ESCALATION_DECISIONS = ("retry", "abandon")
+#: At a group's round limit: exactly one more round, the number of rounds the owner states, or stop (Decision 0228).
+ITERATION_LIMIT_DECISIONS = ("retry", "extend", "abandon")
+
+
+def _rounds_at_limit(view: groups.View, group: Group, ipath: str, lim: Any) -> dict[str, Any]:
+    """Lifetime use and the current ceiling of an instance held at its limit, in rounds (Decision 0228)."""
+    used = int(lim.data["iteration"])
+    ceiling = view.ceiling(group, ipath) or used
+    limit = int(group.max_iterations or ceiling)
+    return {"used": used, "ceiling": ceiling, "remaining": max(ceiling - used, 0), "limit": limit, "granted": ceiling - limit,
+            "extend_max": limit}
+
+
+def _all_rounds(n: Any) -> str:
+    """"all 3 rounds", "its 1 round"."""
+    return f"its {n} round" if n == 1 else f"all {n} rounds"
+
+
+def iteration_limit_options(group: Group, rounds: dict[str, Any]) -> list[dict[str, Any]]:
+    """The owner's choices at a round limit, each with its exact effect: the numbers are part of what is asked, so a
+    changed offer has a new request id (Decision 0228)."""
+    used = rounds["used"]
+    values = {"next": used + 1, "after": used + 2, "max": rounds["extend_max"]}
+    decisions = [d for d in ITERATION_LIMIT_DECISIONS if d != "extend" or rounds["extend_max"] >= 2]
+    return labels.options("iteration_limit", decisions, values=values)
 #: An expired wait: wait another period, go on without it (only where the step declares on_expire: skip), or stop (Decision 0165, item 9).
 WAIT_EXPIRED_DECISIONS = ("retry", "skip", "abandon")
 
@@ -2347,12 +2405,16 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
             })
     for ipath, lim in view.pending_limits():
         d = lim.data
+        hit = groups.locate_instance(ctx.recipe, ipath)
+        assert hit is not None and isinstance(hit[0].node, Group)
+        group = hit[0].node
+        rounds = _rounds_at_limit(view, group, ipath, lim)
         out.append(
             {
                 "ref": ipath, "step_path": ipath, "kind": "iteration_limit", "iteration": d.get("iteration"),
-                "max_iterations": d.get("max_iterations"), "reason": "iteration_limit",
-                "reasons": [f"{ipath} reached {d.get('max_iterations')} iterations without meeting its exit condition", *(d.get("reasons") or [])],
-                "options": labels.options("iteration_limit", ESCALATION_DECISIONS),
+                "max_iterations": d.get("max_iterations"), "reason": "iteration_limit", "rounds": rounds,
+                "reasons": [f"{ipath} used {_all_rounds(rounds['ceiling'])} allowed without meeting its exit condition", *(d.get("reasons") or [])],
+                "options": iteration_limit_options(group, rounds),
             }
         )
     out += skip_notices(ctx)
@@ -2370,7 +2432,7 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
 
 def decide(
     ctx: RunContext, ref: str, decision: str, note: str = "", *, actor: str = "human", recorded_by: str | None = None,
-    path: str | None = None, answers: Any = None, partial: bool = False,
+    path: str | None = None, answers: Any = None, partial: bool = False, rounds: int | None = None,
 ) -> Outcome:
     """Record the owner's decision, verbatim, then continue the step.
 
@@ -2399,6 +2461,8 @@ def decide(
         return _decide_bundle_edited(ctx, ref, decision, note, actor, extra)
     if path is not None:
         raise EngineError("decide.bad_decision", "--path is only for a publish conflict (alternate)")
+    if rounds is not None and groups.locate_instance(ctx.recipe, ref) is None:
+        raise EngineError("decide.bad_rounds", "--rounds is only for a repeated piece of work at its round limit (retry or extend)")
     held = log.state().step(ref)
     if held.state == "awaiting_human":
         opened_v = ctx.record().last("human_gate_opened", ref, held.attempt)
@@ -2413,7 +2477,7 @@ def decide(
     if "#" in ref:
         return _decide_finding(ctx, ref, decision, note, actor, extra)
     if groups.locate_instance(ctx.recipe, ref) is not None:
-        return _decide_iteration_limit(ctx, ref, decision, note, actor, extra)
+        return _decide_iteration_limit(ctx, ref, decision, note, actor, extra, rounds)
     current = log.state().step(ref)
     if current.state == "escalated":
         return _decide_escalation(ctx, ref, decision, note, actor, extra)
@@ -2857,15 +2921,17 @@ def _waive_verdict(ctx: RunContext, step: Step, step_path: str, g: int, reason: 
     return _run_gates(ctx, step, step_path, n, g + 1)
 
 
-def _decide_iteration_limit(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any]) -> Outcome:
-    """The owner's answer to an instance at ``max_iterations`` (§8.5).
+def _decide_iteration_limit(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any],
+                            rounds: int | None = None) -> Outcome:
+    """The owner's answer to an instance at its round limit (§8.5; Decision 0228).
 
-    ``retry``: a fresh budget of ``max_iterations``; the next iteration starts at
-    ``repeat_from`` (the note reaches it with the open findings). ``abandon``:
-    the instance is abandoned and the group cannot pass.
+    ``retry``: exactly one more round. ``extend`` with ``rounds``: that many more, from 2 to the group's
+    ``max_iterations``. Either raises the instance's ceiling by the grant alone, records the quantity, the rounds used
+    and the ceilings before and after with the owner's words, and starts the next iteration at ``repeat_from`` (the
+    note reaches it with the open findings). ``abandon``: the instance is abandoned and the group cannot pass.
     """
-    if decision not in ESCALATION_DECISIONS:
-        raise EngineError("decide.bad_decision", f"{ref} reached its iteration limit; decision must be one of {ESCALATION_DECISIONS}, got {decision!r}")
+    if decision not in ITERATION_LIMIT_DECISIONS:
+        raise EngineError("decide.bad_decision", f"{ref} reached its round limit; decision must be one of {ITERATION_LIMIT_DECISIONS}, got {decision!r}")
     hit = groups.locate_instance(ctx.recipe, ref)
     assert hit is not None
     loc, inst = hit
@@ -2874,18 +2940,28 @@ def _decide_iteration_limit(ctx: RunContext, ref: str, decision: str, note: str,
     lim = view.pending_limit(loc.node, loc.path, inst)
     if lim is None:
         raise EngineError("decide.nothing_pending", f"{ref} has no open owner decision")
-    cur = int(lim.data["iteration"])
-    ctx.log.append(
-        "human_decision", actor=actor, step_path=ref,
-        data={"ref": ref, "kind": "iteration_limit", "iteration": cur, "decision": decision, "note": note, **extra},
-    )
+    at = _rounds_at_limit(view, loc.node, ref, lim)
+    grant: int | None = None
     if decision == "retry":
-        data: dict[str, Any] = {"iteration": cur + 1, "from": loc.node.repeat_from or loc.node.steps[0].id, "budget_base": cur, "after_decision": True}
-        if note:
-            data["note"] = note
-        ctx.log.append("iteration_started", step_path=ref, data=data)
+        if rounds not in (None, 1):
+            raise EngineError("decide.bad_rounds", f"retry gives exactly one more round; for {rounds}, decide extend --rounds {rounds}")
+        grant = 1
+    elif decision == "extend":
+        if not isinstance(rounds, int) or isinstance(rounds, bool) or not 2 <= rounds <= at["extend_max"]:
+            raise EngineError("decide.bad_rounds", f"extend needs --rounds from 2 to {at['extend_max']}, got {rounds!r}"
+                              if at["extend_max"] >= 2 else f"{ref} allows one more round at a time: decide retry")
+        grant = rounds
+    elif rounds is not None:
+        raise EngineError("decide.bad_rounds", "--rounds is only for retry or extend")
+    cur = int(lim.data["iteration"])
+    data: dict[str, Any] = {"ref": ref, "kind": "iteration_limit", "iteration": cur, "decision": decision, "note": note, **extra}
+    if grant is not None:
+        data.update({"grant": grant, "used": cur, "ceiling_before": at["ceiling"], "ceiling_after": at["ceiling"] + grant})
+    dec = ctx.log.append("human_decision", actor=actor, step_path=ref, data=data)
+    if grant is not None:
+        ctx.log.append("iteration_started", step_path=ref, data=_granted_iteration(loc.node, lim, dec))
     ready = refresh(ctx)
-    return Outcome(ref, cur, "next_iteration" if decision == "retry" else "abandoned", [note] if note else [], ready, _completed(ctx))
+    return Outcome(ref, cur, "abandoned" if decision == "abandon" else "next_iteration", [note] if note else [], ready, _completed(ctx))
 
 
 def _decide_locked_gate(ctx: RunContext, step: Step, ref: str, n: int, decision: str, note: str, opened: Any) -> Outcome:
@@ -6439,7 +6515,7 @@ class Api:
         return out
 
     def decide(self, run_id: str, ref: str, decision: str, note: str = "", *, path: str | None = None,
-               answers: Any = None, partial: bool = False, items: list[str] | None = None) -> dict[str, Any]:
+               answers: Any = None, partial: bool = False, items: list[str] | None = None, rounds: int | None = None) -> dict[str, Any]:
         """Record the owner's decision verbatim (gates, escalations, findings, stale steps, notices, deliverables,
         a blocked step's confirmed answers, a framing selection)."""
 
@@ -6451,7 +6527,7 @@ class Api:
 
                 return {"run_id": ctx.run_id, **framing.select(self, ctx, ref, decision, note, items, extra)}
             outcome = decide(ctx, ref, decision, note, actor="human", recorded_by=self.recorder, path=path,
-                             answers=answers, partial=partial)
+                             answers=answers, partial=partial, rounds=rounds)
             return {"run_id": ctx.run_id, **_outcome_dict(outcome)}
 
         return self._mutate(run_id, body, extra=extra)
@@ -6639,6 +6715,8 @@ class Api:
                 out = self.decide(rid, ref, "retry", words, answers=answers, partial=partial)
             elif kind == "frame" and choice == "select":
                 out = self.decide(rid, ref, "select", words, items=list(values.get("items") or []))
+            elif kind == "iteration_limit" and choice == "extend":
+                out = self.decide(rid, ref, "extend", words, rounds=values.get("rounds"))
             elif kind == "verdict_items" and choice == "resolve":
                 items = [{"id": k, **v} for k, v in values.items() if isinstance(v, dict)]
                 out = self.decide(rid, ref, "resolve", words, answers={"verdict": p.get("verdict_seq"), "items": items})
@@ -8786,7 +8864,7 @@ def _checkpoint_message(ctx: RunContext, triggers: list[Any], new: list[Any]) ->
         elif e.type == "human_decision":
             phrases.append(f"{e.step_path} decision {e.data.get('decision')}" + (f" [attempt {e.attempt}]" if e.attempt else ""))
         elif e.type == "iteration_limit_reached":
-            phrases.append(f"{e.step_path} reached {e.data.get('max_iterations')} iterations")
+            phrases.append(f"{e.step_path} used {_all_rounds(e.data.get('ceiling') or e.data.get('max_iterations'))}")
         elif e.type == "framing_started_later":
             phrases.append(f"part {e.data.get('part')} started later as {e.data.get('run')}")
         elif e.type == "run_completed":

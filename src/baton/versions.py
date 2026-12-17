@@ -60,10 +60,18 @@ class Family:
         return f"{self.prefix}/{n}"
 
 
-#: The registry. Every family is at version 1, so no upcaster exists yet; a new
-#: version adds its upcaster here and bumps ``current``.
+def _events_1_to_2(obj: dict[str, Any]) -> dict[str, Any]:
+    """``baton-events/1`` to ``/2``: nothing changes in the data. Version 2 adds exact group extensions and correction
+    facts (Decision 0228): an ``iteration_started`` with no ``ceiling`` is read under the original rule (its
+    ``budget_base`` plus the pinned group's ``max_iterations``), so a recorded grant keeps its effect on replay. The
+    version exists so that a runtime that knows only version 1 refuses a log holding exact grants instead of reading
+    one as a full renewal (§14.2)."""
+    return dict(obj)
+
+
+#: The registry. A new version adds its upcaster here and bumps ``current``.
 FAMILIES: dict[str, Family] = {
-    "events": Family("events", "baton-events", 1, "event"),
+    "events": Family("events", "baton-events", 2, "event", {1: _events_1_to_2}),
     "lock": Family("lock", "baton-lock", 1, "lockfile"),
     "recipe": Family("recipe", "baton-recipe", 1, "recipe"),
 }

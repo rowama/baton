@@ -279,13 +279,15 @@ def build_server(project: str | Path | None = None, director: str | None = None)
 
     @tool
     def decide(run: str, ref: str, decision: str, note: str = "", path: str | None = None,
-               answers: list[dict[str, Any]] | str | None = None, partial: bool = False, items: list[str] | None = None) -> dict[str, Any]:
+               answers: list[dict[str, Any]] | str | None = None, partial: bool = False, items: list[str] | None = None,
+               rounds: int | None = None) -> dict[str, Any]:
         """Record the owner's decision verbatim (note = the owner's words). ref: a step awaiting the owner, an instance path,
         <step>#<finding>, skip:<seq>, publish:<step>.<artifact>, drift:<step>.<artifact> or lock:<step>#<gate>, or a step with open questions, a step not yet started or a loop
         instance (decision answer). answers: the owner's confirmed answers [{id, answer, owner_words}], or the path of a JSON file holding
         them: to a blocked step's questions (retry), a step's open questions or, each with ask (the question as the owner confirmed it), what no question
         asked, for a step not yet started (answer), or the open questions under ref with a
-        retry or a reject; partial: a deliberately partial set of a blocked step's answers. items (select, a framing run's frame gate): the chosen part ids."""
+        retry or a reject; partial: a deliberately partial set of a blocked step's answers. items (select, a framing run's frame gate): the chosen part ids.
+        rounds (extend, at an instance's round limit): how many more rounds the owner allows; retry gives exactly one."""
 
         def body(api: Any) -> dict[str, Any]:
             parsed: Any = answers
@@ -294,7 +296,7 @@ def build_server(project: str | Path | None = None, director: str | None = None)
                     parsed = json.loads(Path(answers).read_text(encoding="utf-8-sig"))
                 except (OSError, ValueError) as e:
                     raise EngineError("answers.unreadable", f"cannot read answers file {answers}: {e}") from e
-            return api.decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=items)
+            return api.decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=items, rounds=rounds)
 
         return t.call(body)
 

@@ -67,7 +67,7 @@ def test_events_are_canonical_chained_lines(store):
         obj = json.loads(line)
         assert canonical_json(obj) == line
         assert obj["seq"] == i and obj["prev_sha256"] == prev
-        assert obj["format"] == "baton-events/1" and obj["run_id"] == "r_20261101_ab12"
+        assert obj["format"] == "baton-events/2" and obj["run_id"] == "r_20261101_ab12"
         assert event_sha256(obj) == obj["sha256"]
         prev = obj["sha256"]
     assert log.verify() == []

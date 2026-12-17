@@ -38,8 +38,9 @@ wait_expired:              # a step waited for something that did not happen in 
   abandon: { label: "Stop waiting and set this aside", effect: "This part stops here; the rest of the work may not be able to finish without it." }
 open_questions:            # choices a part of the work made on a best guess, for the owner to confirm (nothing waits)
   answer:  { label: "Confirm or correct these", effect: "Your answers are kept for the rest of this piece of work: every later try at that part, and its checks, follow them." }
-iteration_limit:           # a repeated piece of work that hasn't converged
-  retry:   { label: "Give it another round", effect: "Another set of tries is allowed, with what you said as guidance." }
+iteration_limit:           # a repeated piece of work that hasn't converged; {next} {after} {max} are filled in (Decision 0228)
+  retry:   { label: "Give it one more round", effect: "One more round allows round {next}, with what you said as guidance. If it still needs changes, we'll ask again before round {after}." }
+  extend:  { label: "Give it more rounds", effect: "Allows the number of extra rounds you choose, from 2 to {max}, starting with round {next}, with what you said as guidance. If it still needs changes after the last of them, we'll ask again." }
   abandon: { label: "Stop working on this piece", effect: "This piece stops here; the work as a whole can't finish until the plan changes." }
 baseline:                  # bringing an existing project under the process
   establish: { label: "That's an accurate picture", effect: "The summary of your existing work is accepted as the starting point." }

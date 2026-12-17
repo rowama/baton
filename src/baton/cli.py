@@ -757,18 +757,19 @@ def submit(
 def decide(
     run: Annotated[str, typer.Argument(help="Run id.")],
     ref: Annotated[str, typer.Argument(help="What is being decided: the step path awaiting the owner, an instance path at its iteration limit, a step with open questions, or one not yet started, or a loop instance (answer), <step>#<finding>, skip:<seq>, publish:<step>.<artifact>, drift:<step>.<artifact> or lock:<step>#<gate>.")],
-    decision: Annotated[str, typer.Argument(help="approve | reject (gates); retry | abandon (escalations); answer (with --answers: a step's open questions, or answers to what no question asked, each with its ask); accept-risk (a finding); confirm (a runnable stale step); acknowledge (a skip notice); overwrite | keep | alternate (a publish conflict); leave (drift); resolve (with --answers: a check's open items).")],
+    decision: Annotated[str, typer.Argument(help="approve | reject (gates); retry | abandon (escalations); retry | extend | abandon (a round limit); answer (with --answers: a step's open questions, or answers to what no question asked, each with its ask); accept-risk (a finding); confirm (a runnable stale step); acknowledge (a skip notice); overwrite | keep | alternate (a publish conflict); leave (drift); resolve (with --answers: a check's open items).")],
     note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")] = "",
     path: Annotated[Optional[str], typer.Option("--path", help="alternate: the project path to publish at instead.")] = None,
     answers: Annotated[Optional[Path], typer.Option("--answers", help="A JSON file [{id, answer, owner_words}] of the owner's confirmed answers (keep it outside .baton/): to a blocked step's questions (retry), to a step's open questions or, each with `ask` (the question as the owner confirmed it), to what no question asked, for a step not yet started (answer), or to the open questions under the ref, with a retry or a reject. For resolve: {verdict, items: [{id, outcome: satisfied|defect, evidence}]}.")] = None,
     partial: Annotated[bool, typer.Option("--partial", help="With --answers to a blocked step: record a deliberately partial set (a needed question left open). Answers to open questions may always be partial.")] = False,
     items: Annotated[Optional[str], typer.Option("--items", help="select (a framing run's frame gate): the chosen part ids, comma-separated; empty for none.")] = None,
+    rounds: Annotated[Optional[int], typer.Option("--rounds", help="extend (a repeated piece of work at its round limit): how many more rounds the owner allows, from 2 to its group's max_iterations. retry gives exactly one.")] = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Record the owner's decision, verbatim."""
     parsed = _read_answers(answers, as_json) if answers is not None else None
     chosen = [i.strip() for i in items.split(",") if i.strip()] if items is not None else None
-    out = _call(as_json, lambda: _api().decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=chosen))
+    out = _call(as_json, lambda: _api().decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=chosen, rounds=rounds))
     if out.get("outcome") == "selected":
         lines = [f"Framing {out['framing']}: selected {', '.join(out['selected']) or 'nothing'} ({out['decision_id']}); {out['state']}"]
         lines += [f"  vendored {r}" for r in out["vendored"]]

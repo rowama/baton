@@ -21,9 +21,16 @@ of a judge's declared blocking gates fails, the judge's result is still kept
 later steps of that iteration never start, and the next iteration starts at
 ``repeat_from`` with the open findings and gate reasons
 (``group.previous_iteration.findings``). At ``max_iterations`` the instance
-escalates instead (``iteration_limit_reached``); the owner decides ``retry`` (a
-fresh budget of ``max_iterations``) or ``abandon`` (the instance is abandoned
-and the group cannot pass).
+escalates instead (``iteration_limit_reached``); the owner decides ``retry``
+(exactly one more round), ``extend`` (the number of rounds the owner states) or
+``abandon`` (the instance is abandoned and the group cannot pass). Decision 0228.
+
+**Ceilings.** An instance's *ceiling* is the lifetime number of rounds it may
+run: ``max_iterations`` at first, raised only by the owner's grants. Each
+``iteration_started`` written since exact extensions records ``ceiling``. One
+written before them records ``budget_base`` instead, and its ceiling is that base
+plus the pinned group's ``max_iterations``: a recorded retry under the original
+rule keeps the full renewal it was given (§14.2).
 
 **Group events** (``step_path`` is the group's or instance's path; none is a
 step transition):
@@ -34,12 +41,16 @@ step transition):
   order; ``sha256`` is the item blob in CAS with its ``id`` set) and, for a
   re-expansion, ``kept`` / ``changed`` / ``added`` / ``superseded`` ids.
 * ``iteration_started`` on the instance path: ``iteration``, ``from``,
-  ``budget_base`` (the iteration count when the current budget started).
+  ``ceiling`` (older events: ``budget_base``, the iteration count when the
+  current budget started) and, after the owner's grant, ``after_decision`` and
+  ``decision_seq``.
 * ``iteration_limit_reached`` on the instance path: ``iteration``,
   ``max_iterations``, ``judged`` (the judge's step path), ``judged_seq`` (its
   ``step_passed``), ``reasons``.
 * The owner's decision is a ``human_decision`` on the instance path with
-  ``kind: iteration_limit``.
+  ``kind: iteration_limit``; a grant records ``grant`` (the rounds granted),
+  ``used``, ``ceiling_before`` and ``ceiling_after``. One without ``grant`` was
+  recorded under the original rule (a full renewal).
 """
 
 from __future__ import annotations
@@ -311,6 +322,26 @@ class View:
             return None
         last = its[-1].data
         return int(last["iteration"]), int(last.get("budget_base") or 0)
+
+    def ceiling(self, group: Group, instance_path: str) -> int | None:
+        """The lifetime number of rounds the instance may run (Decision 0228): the newest iteration's ``ceiling``, or,
+        recorded before exact extensions, its ``budget_base`` plus the pinned ``max_iterations``. ``None`` with no limit."""
+        if group.max_iterations is None:
+            return None
+        its = self.iterations.get(instance_path)
+        if not its:
+            return group.max_iterations
+        last = its[-1].data
+        if isinstance(last.get("ceiling"), int):
+            return int(last["ceiling"])
+        return int(last.get("budget_base") or 0) + group.max_iterations
+
+    def unfinished_grant(self, instance_path: str, limit: Event) -> Event | None:
+        """The owner's grant at ``limit`` whose next iteration has not started yet (a call interrupted between the two)."""
+        its = self.iterations.get(instance_path) or []
+        if its and int(its[-1].data["iteration"]) > int(limit.data["iteration"]):
+            return None
+        return next((d for d in self.decisions.get(instance_path, []) if d.seq > limit.seq and d.data.get("decision") in ("retry", "extend")), None)
 
     def frame(self, group: Group, group_path: str, instance: str) -> Frame | None:
         cur = self.current_iteration(f"{group_path}/{instance}")
@@ -677,9 +708,12 @@ def describe(view: View, group: Group, group_path: str) -> dict[str, Any]:
             "iteration": f.iteration if f else None,
         }
         if group.max_iterations:
-            cur = view.current_iteration(f"{group_path}/{entry['id']}")
+            ipath = f"{group_path}/{entry['id']}"
+            ceiling = view.ceiling(group, ipath) or group.max_iterations
+            used = f.iteration if f else 0
             inst["max_iterations"] = group.max_iterations
-            inst["budget_base"] = cur[1] if cur else 0
+            inst["rounds"] = {"used": used, "ceiling": ceiling, "remaining": max(ceiling - used, 0), "limit": group.max_iterations,
+                              "granted": ceiling - group.max_iterations}
         if f is not None:
             inst["steps"] = {c.id: view.node_state(c, child_path(f, c.id), f) for c in group.steps}
         out["instances"].append(inst)
@@ -696,9 +730,14 @@ def summary_line(info: dict[str, Any], group: Group) -> str:
         counts[i["state"]] = counts.get(i["state"], 0) + 1
     parts = [f"{n} {s.replace('_', ' ')}" for s, n in counts.items()]
     line = f"{len(insts)} instance{'s' if len(insts) != 1 else ''}: " + ", ".join(parts)
-    loops = [i for i in insts if i["state"] in ("active", "escalated") and i.get("max_iterations")]
+    loops = [i for i in insts if i["state"] in ("active", "escalated") and i.get("rounds")]
     if loops:
-        line += "; " + ", ".join(
-            f"{i.get('title') or i['id']}: iteration {i['iteration'] - i.get('budget_base', 0)} of {i['max_iterations']}" for i in loops
-        )
+        line += "; " + ", ".join(f"{i.get('title') or i['id']}: {rounds_phrase(i['rounds'])}" for i in loops)
     return line
+
+
+def rounds_phrase(r: dict[str, Any]) -> str:
+    """"round 4 of 4 (3 allowed, 1 more granted)": lifetime use against the current ceiling, in rounds (Decision 0228)."""
+    granted = r.get("granted") or 0
+    more = f" ({r['limit']} allowed, {granted} more granted)" if granted else ""
+    return f"round {r['used']} of {r['ceiling']}{more}"

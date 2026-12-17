@@ -453,7 +453,7 @@ def _group_lines(group: Group, info: dict[str, Any]) -> list[str]:
     if not info["instances"]:
         return lines + [f"- {info['state']}", ""]
     for i in info["instances"]:
-        it = f", iteration {i['iteration']}" + (f" of {i['max_iterations']}" if i.get("max_iterations") else "") if i.get("iteration") else ""
+        it = (f", {groups.rounds_phrase(i['rounds'])}" if i.get("rounds") else f", iteration {i['iteration']}") if i.get("iteration") else ""
         name = f"{i['title']} (`{i['id']}`)" if i.get("title") else f"`{i['id']}`"
         steps = ", ".join(f"{k} {v}" for k, v in (i.get("steps") or {}).items())
         lines.append(f"- {name}: **{i['state'].replace('_', ' ')}**{it}" + (f" — {steps}" if steps else ""))
@@ -552,6 +552,13 @@ def _timeline_text(ev: Event, order: list[str] | None = None) -> str:
         return f"owner bound `{d.get('role')}` to {', '.join(f'`{p}`' for p in d.get('paths') or [])}{note}"
     if t == "step_stale" and d.get("cause") == "rebound":
         return f"stale (`{d.get('role')}` was rebound)"
+    if t == "human_decision" and d.get("kind") == "iteration_limit" and d.get("decision") in ("retry", "extend"):
+        note = f' — "{d.get("note")}"' if d.get("note") else ""
+        if isinstance(d.get("grant"), int):  # an exact grant (Decision 0228)
+            n = d["grant"]
+            return (f"owner decided **{d.get('decision')}**: {n} more round{'s' if n != 1 else ''} after {d.get('used')} "
+                    f"(limit {d.get('ceiling_before')} → {d.get('ceiling_after')}){note}")
+        return f"owner decided **{d.get('decision')}**: a full new allowance, under the rule before exact extensions{note}"
     if t == "human_decision" and d.get("kind") != "sme":
         note = f' — "{d.get("note")}"' if d.get("note") else ""
         return f"owner decided **{d.get('decision')}**{note}"
@@ -587,9 +594,11 @@ def _timeline_text(ev: Event, order: list[str] | None = None) -> str:
             return f"re-expanded ({d.get('mode')}): kept {len(d.get('kept') or [])}, changed {len(d.get('changed') or [])}, added {len(d.get('added') or [])}, superseded {len(d.get('superseded') or [])}"
         return f"expanded ({d.get('mode')}) into {len(ids)} instance{'s' if len(ids) != 1 else ''}"
     if t == "iteration_started":
-        return f"iteration {d.get('iteration')} started at {d.get('from')}" + (" after the owner's decision" if d.get("after_decision") else "")
+        of = f" of {d['ceiling']}" if isinstance(d.get("ceiling"), int) else ""
+        return f"round {d.get('iteration')}{of} started at {d.get('from')}" + (" after the owner's decision" if d.get("after_decision") else "")
     if t == "iteration_limit_reached":
-        return f"iteration limit reached ({d.get('max_iterations')}); waiting for the owner"
+        n = d.get("ceiling") or d.get("max_iterations")
+        return f"{'the only round' if n == 1 else f'all {n} rounds'} used; waiting for the owner"
     if t == "step_revised":
         return f"revised: {d.get('reason')}"
     if t == "step_stale":

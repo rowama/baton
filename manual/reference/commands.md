@@ -156,12 +156,13 @@ Explained in the manual: [Answer questions and decide](user.answer-questions-and
 |---|---|
 | `run <str>` | Run id. |
 | `ref <str>` | What is being decided: the step path awaiting the owner, an instance path at its iteration limit, a step with open questions, or one not yet started, or a loop instance (answer), `<step>`#`<finding>`, skip:`<seq>`, publish:`<step>`.`<artifact>`, drift:`<step>`.`<artifact>` or lock:`<step>`#`<gate>`. |
-| `decision <str>` | approve \| reject (gates); retry \| abandon (escalations); answer (with --answers: a step's open questions, or answers to what no question asked, each with its ask); accept-risk (a finding); confirm (a runnable stale step); acknowledge (a skip notice); overwrite \| keep \| alternate (a publish conflict); leave (drift); resolve (with --answers: a check's open items). |
+| `decision <str>` | approve \| reject (gates); retry \| abandon (escalations); retry \| extend \| abandon (a round limit); answer (with --answers: a step's open questions, or answers to what no question asked, each with its ask); accept-risk (a finding); confirm (a runnable stale step); acknowledge (a skip notice); overwrite \| keep \| alternate (a publish conflict); leave (drift); resolve (with --answers: a check's open items). |
 | `--note <str>` | The owner's words, recorded verbatim. |
 | `--path <str>` | alternate: the project path to publish at instead. |
 | `--answers <path>` | A JSON file [{id, answer, owner_words}] of the owner's confirmed answers (keep it outside .baton/): to a blocked step's questions (retry), to a step's open questions or, each with `ask` (the question as the owner confirmed it), to what no question asked, for a step not yet started (answer), or to the open questions under the ref, with a retry or a reject. For resolve: {verdict, items: [{id, outcome: satisfied\|defect, evidence}]}. |
 | `--partial` | With --answers to a blocked step: record a deliberately partial set (a needed question left open). Answers to open questions may always be partial. |
 | `--items <str>` | select (a framing run's frame gate): the chosen part ids, comma-separated; empty for none. |
+| `--rounds <int>` | extend (a repeated piece of work at its round limit): how many more rounds the owner allows, from 2 to its group's max_iterations. retry gives exactly one. |
 | `--json` | Machine-readable output. |
 
 ## baton detect {#baton-detect}

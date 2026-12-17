@@ -23,7 +23,7 @@ Decision: [0051](../decisions/0051-launcher-mechanics.md) (with §18 #15).
 
 ### 14.2 Compatibility and migration
 
-Under the approved exact-extension design, replay a recorded group retry made under the original rule with the pinned group's full allowance. A recorded base of three with a pinned limit of three authorized rounds four through six. New grants carry their exact quantity. Replace an unanswered offer when its effect changes and reject the superseded request ID. Decision: [0231](../decisions/0231-correction-choices.md).
+Exact extensions (§8.5) moved event logs to `baton-events/2`. The upcaster from version 1 changes no data: an `iteration_started` with no `ceiling` is read under the original rule, its `budget_base` plus the pinned group's `max_iterations`, so a recorded group retry keeps the full allowance it was given. A recorded base of three with a pinned limit of three authorized rounds four through six, and a log that ends between such a decision and its round starts that round under the same rule. New grants carry their exact quantity. An unanswered offer whose effect changed is a new request, and an answer to the superseded request id is refused (`interaction.stale`). A runtime that reads only version 1 refuses a log with version 2 events (`format.too_new`), so it never reads an exact grant as a full renewal; no historical event is rewritten. Decisions: [0228](../decisions/0228-exact-extensions.md), [0231](../decisions/0231-correction-choices.md).
 
 - A runtime reads all older format versions it declares as supported, and continues runs started under them.
 - A run keeps its recipe version and hash for its whole life. Upgrading a recipe mid-run requires an owner decision and is recorded.

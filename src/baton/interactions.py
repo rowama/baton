@@ -298,6 +298,12 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
         built = open_questions_schema(entries)
         if built is not None:
             return {"schema": built[0], "prefill": built[1], "renderable": True, "hints": question_hints(_single_questions(entries))}
+    if kind == "iteration_limit" and decision == "extend":
+        top = int((p.get("rounds") or {}).get("extend_max") or 2)
+        return {"schema": {"type": "object", "required": ["rounds"], "additionalProperties": False, "properties": {
+            "rounds": {"type": "integer", "minimum": 2, "maximum": top, "title": "How many more rounds",
+                       "description": f"From 2 to {top}; the work is checked after each, and we ask again if it still needs changes after the last"}}},
+                "prefill": {}, "renderable": True}
     if kind == "frame" and decision == "select":
         from .frame import frame_output
 

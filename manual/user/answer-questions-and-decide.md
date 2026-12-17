@@ -46,13 +46,23 @@ The wording changes with the situation. These are the choices, and what each doe
 | **That's an accurate picture** | The summary of your existing work is accepted as the starting point. |
 | **Try again** / **Try again with your answers** | A part that stopped is tried again, with what you said. |
 | **Set this aside for now** | That part stops. The rest of the work may not be able to finish without it. |
-| **Give it another round** / **Stop working on this piece** | For a repeated piece of work that has not settled: allow another set of tries, or stop it. You can answer any [choices made on a best guess](#best-guesses) at the same time. |
+| **Give it one more round** / **Give it more rounds** / **Stop working on this piece** | For a repeated piece of work that has not settled: allow exactly one more round, allow the number of rounds you say, or stop it. See [another round](#another-round). You can answer any [choices made on a best guess](#best-guesses) at the same time. |
 | **Confirm or correct these** | For [choices a part made on a best guess](#best-guesses): your answers are kept for every later try at that part. Nothing waits for them. |
 | **Keep that change** / **Undo that change** | A change to files the process protects stays, or is undone and redone. |
 | **Keep the change** | Files you approved earlier were changed outside the work (by hand, say): the change stays and becomes what you approved. Otherwise, put the files back as they were, and the work carries on. See [files you approved](#approved-files). |
 | **Replace the existing file** / **Keep the existing file** / **Save the new one alongside** | What to do when the work wants to write a file that already exists. |
 | **Leave it as it is** / **Use my edited version** | After you edited a file Baton delivered: keep your edit as it is, or let later work build on it. |
 | **Settle each item** | A check found no problem but left items it couldn't decide. For each one, you say whether it's fine or a problem the work must fix, and why. See [items a check couldn't decide](#check-items). |
+
+## Another round {#another-round}
+
+Some work goes round in a loop: it is done, checked, and done again with what the check found, up to a number of rounds the process sets. When the last of those rounds still needs changes, the work stops and asks you. Your assistant tells you how many rounds have been used and what the check still found.
+
+- **Give it one more round** allows exactly one. After three rounds, it allows round 4: "One more round allows round 4. If it still needs changes, we'll ask again before round 5."
+- **Give it more rounds** allows the number you say, up to the number of rounds the process set to begin with. Three more after three rounds allows rounds 4 to 6, and you are asked again only if round 6 still needs changes.
+- **Stop working on this piece** stops it. The work as a whole can't finish until the plan changes.
+
+What you say goes to the next round as guidance. More rounds don't excuse a check: the work still has to pass it. A grant is kept in the record with your words, how many rounds it allowed and how many had been used. If the question changes while you are deciding (another round ended, say), an answer to the old question is refused and your assistant shows you the new one.
 
 ## Items a check couldn't decide {#check-items}
 

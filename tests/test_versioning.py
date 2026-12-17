@@ -1,6 +1,6 @@
 """Phase 15 (§16): versioning: the launcher, `upgrade`, `migrate`, compatibility rules (§14).
 
-Every format is at version 1, so newer runtimes are simulated with synthetic format
+Newer runtimes are simulated with synthetic format
 versions (``versionkit.synthetic``) and installed runtime versions with copies of this
 source tree under another version number (``versionkit.fake_install``).
 """
@@ -63,8 +63,9 @@ def _commit_files(project: Path, rev: str = "HEAD") -> set[str]:
 
 @pytest.mark.not_slow("measured under 1 s")
 def test_the_readable_window_is_current_and_previous(monkeypatch):
-    assert versions.classify("events", "baton-events/1") == "current"
-    assert versions.classify("events", "baton-events/2") == "too_new"
+    assert versions.classify("events", "baton-events/2") == "current"
+    assert versions.classify("events", "baton-events/1") == "readable"  # before exact extensions (Decision 0228)
+    assert versions.classify("events", "baton-events/3") == "too_new"
     assert versions.classify("events", "baton-recipe/1") == "unknown"
     synthetic(monkeypatch, events=3)
     assert versions.readable_formats("events") == ("baton-events/2", "baton-events/3")
@@ -82,12 +83,12 @@ def test_an_old_run_continues_under_a_newer_runtime(tmp_path, monkeypatch):
     cli, project = setup_fit_check(tmp_path)
     run = _start(cli)
     _describe(cli, project, run)
-    synthetic(monkeypatch, events=2, lock=2, recipe=2)  # the next runtime: every format one version newer
+    synthetic(monkeypatch, events=3, lock=2, recipe=2)  # the next runtime: every format one version newer
     assert cli.run("status", run)["state"] == "active"
     assert _assess(cli, project, run)["run_completed"]
     formats = [e["format"] for e in _raw_events(project / ".baton" / "runs" / run / "events.jsonl")]
-    assert formats[0] == "baton-events/1" and formats[-1] == "baton-events/2"
-    assert set(formats) == {"baton-events/1", "baton-events/2"}  # one log, two versions (§8.2)
+    assert formats[0] == "baton-events/2" and formats[-1] == "baton-events/3"
+    assert set(formats) == {"baton-events/2", "baton-events/3"}  # one log, two versions (§8.2)
     assert cli.run("check")["ok"]
     assert cli.run("migrate", "--dry-run")["items"] == []  # nothing is below the window
 
@@ -102,7 +103,7 @@ def test_an_unreadable_format_is_refused_with_the_migrate_hint_and_migrate_fixes
     original = log.read_bytes()
     project_lines = len((project / ".baton" / "project" / "events.jsonl").read_bytes().splitlines())
 
-    synthetic(monkeypatch, events=3, lock=3, recipe=3)  # two versions on: version 1 is out of the window
+    synthetic(monkeypatch, events=4, lock=3, recipe=3)  # two versions on: what this runtime wrote is out of the window
     refused = cli("status", run, expect=1).payload
     assert "baton migrate" in json.dumps(refused)
     codes = {i["code"] for i in cli("check", expect=1).payload["issues"] if i["severity"] == "error"}
@@ -126,8 +127,8 @@ def test_an_unreadable_format_is_refused_with_the_migrate_hint_and_migrate_fixes
     # Earlier events are never rewritten: the log only grew, by one `migrated` record.
     assert log.read_bytes().startswith(original)
     last = _raw_events(log)[-1]
-    assert last["type"] == "migrated" and last["format"] == "baton-events/3" and last["step_path"] is None
-    assert last["data"]["from"] == ["baton-events/1"] and last["data"]["to"] == "baton-events/3"
+    assert last["type"] == "migrated" and last["format"] == "baton-events/4" and last["step_path"] is None
+    assert last["data"]["from"] == ["baton-events/2"] and last["data"]["to"] == "baton-events/4"
     assert json.loads((project / ".baton" / "baton.lock").read_text())["format"] == "baton-lock/3"
     proj = _raw_events(project / ".baton" / "project" / "events.jsonl")
     assert {e["data"]["family"] for e in proj if e["type"] == "migrated"} == {"events", "lock", "recipe"}
@@ -150,7 +151,7 @@ def test_a_newer_format_is_refused_naming_the_launcher(tmp_path):
     run = _start(cli)
     log = project / ".baton" / "runs" / run / "events.jsonl"
     last = _raw_events(log)[-1]
-    ev = {**last, "format": "baton-events/2", "seq": last["seq"] + 1, "type": "lease_renewed", "prev_sha256": last["sha256"], "data": {}}
+    ev = {**last, "format": "baton-events/3", "seq": last["seq"] + 1, "type": "lease_renewed", "prev_sha256": last["sha256"], "data": {}}
     ev.pop("sha256")
     ev["sha256"] = event_sha256(ev)
     with open(log, "a", encoding="utf-8", newline="\n") as f:

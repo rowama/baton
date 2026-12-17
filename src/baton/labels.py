@@ -27,22 +27,26 @@ def defaults() -> dict[str, dict[str, dict[str, str]]]:
     return {k: v for k, v in raw.items() if k != "format"}
 
 
-def option(kind: str, decision: str, *, label: str | None = None, command: str | None = None) -> dict[str, Any]:
-    """One option: the decision name, its label and effect (a recipe's ``label`` overrides the default)."""
+def option(kind: str, decision: str, *, label: str | None = None, command: str | None = None,
+           values: dict[str, Any] | None = None) -> dict[str, Any]:
+    """One option: the decision name, its label and effect (a recipe's ``label`` overrides the default). ``values``
+    fill the ``{name}`` fields of an effect that states exact numbers (a round limit's grant, Decision 0228)."""
     entry = defaults().get(kind, {}).get(decision) or {}
+    effect = entry.get("effect", "")
     out: dict[str, Any] = {
         "decision": decision,
         "label": label or entry.get("label") or decision,
-        "effect": entry.get("effect", ""),
+        "effect": effect.format(**values) if values else effect,
     }
     if command:
         out["command"] = command
     return out
 
 
-def options(kind: str, decisions: list[str] | tuple[str, ...], overrides: dict[str, str] | None = None) -> list[dict[str, Any]]:
+def options(kind: str, decisions: list[str] | tuple[str, ...], overrides: dict[str, str] | None = None,
+            values: dict[str, Any] | None = None) -> list[dict[str, Any]]:
     over = overrides or {}
-    return [option(kind, d, label=over.get(d)) for d in decisions]
+    return [option(kind, d, label=over.get(d), values=values) for d in decisions]
 
 
 def decision_names(opts: list[Any]) -> list[str]:

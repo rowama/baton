@@ -265,7 +265,7 @@ def test_open_high_finding_starts_iteration_two_with_the_finding(store, tmp_path
     assert ctx.log.state().step(f"{base}/i1/accept").state == "blocked_on_deps"
     assert ready(ctx) == [f"{base}/i2/implement"]
     it = [e.data for e in ctx.log.events() if e.type == "iteration_started" and e.step_path == base]
-    assert it[-1] == {"iteration": 2, "from": "implement", "budget_base": 0, "after": f"{base}/i1/review"}
+    assert it[-1] == {"iteration": 2, "from": "implement", "ceiling": 3, "after": f"{base}/i1/review"}
 
     p = begin(ctx, f"{base}/i2/implement")
     found = inputs_of(p)["open_findings"]
@@ -357,12 +357,12 @@ def test_max_iterations_escalates_and_owner_decides(store, tmp_path):
     assert ready(ctx) == []  # the escalated instance holds the only slot
     assert state(ctx, "slices") == "active"
     pending = engine.pending_decisions(ctx)
-    assert [(p["ref"], p["kind"], [o["decision"] for o in p["options"]]) for p in pending] == [(f"slices/{a}", "iteration_limit", ["retry", "abandon"])]
+    assert [(p["ref"], p["kind"], [o["decision"] for o in p["options"]]) for p in pending] == [(f"slices/{a}", "iteration_limit", ["retry", "extend", "abandon"])]
     with pytest.raises(EngineError) as e:
         engine.decide(ctx, f"slices/{a}", "approve")
     assert e.value.code == "decide.bad_decision"
 
-    # retry: a fresh budget of max_iterations, starting at repeat_from, with the owner's note.
+    # retry: exactly one more round (Decision 0228), starting at repeat_from, with the owner's note.
     out = engine.decide(ctx, f"slices/{a}", "retry", "try a sliding expiry")
     assert out.outcome == "next_iteration" and engine.pending_decisions(ctx) == []
     assert ready(ctx) == [f"slices/{a}/i3/implement"]
@@ -371,10 +371,7 @@ def test_max_iterations_escalates_and_owner_decides(store, tmp_path):
     write_result(p, {})
     engine.submit(ctx, f"slices/{a}/i3/implement")
     _, out = run_step(ctx, f"slices/{a}/i3/review", HIGH)
-    assert out.outcome == "next_iteration"  # iteration 1 of the new budget of 2
-    run_step(ctx, f"slices/{a}/i4/implement", {})
-    _, out = run_step(ctx, f"slices/{a}/i4/review", HIGH)
-    assert out.outcome == "iteration_limit"
+    assert out.outcome == "iteration_limit"  # the one round granted is used: round 4 needs a new decision
 
     # abandon: the instance stops, the next one starts, and the group can no longer pass.
     out = engine.decide(ctx, f"slices/{a}", "abandon", "drop it")
@@ -764,7 +761,7 @@ def test_group_run_through_the_cli(tmp_path):
     out = step(f"slices/{a}/i1/review", HIGH, expect=4)  # max_iterations 1: the owner decides now
     assert out["outcome"] == "iteration_limit"
     assert out["pending_decisions"][0]["ref"] == f"slices/{a}" and out["pending_decisions"][0]["kind"] == "iteration_limit"
-    assert "reached 1 iterations" in out["checkpoint"]["subject"]
+    assert "used its 1 round" in out["checkpoint"]["subject"]
     # What a completion hook would be told: the owner is needed (on_needs_human).
     api = engine.Api.open(project, home=cli.home)
     try:
@@ -793,7 +790,8 @@ def test_group_run_through_the_cli(tmp_path):
     docs = project / ".baton" / "runs" / run / "docs"
     summary = (docs / "SUMMARY.md").read_text(encoding="utf-8")
     assert "## Groups" in summary and "re-expanded (foreach): kept 1, changed 1, added 1, superseded 0" in summary
-    assert "iteration limit reached (1); waiting for the owner" in summary
+    assert "the only round used; waiting for the owner" in summary
+    assert "owner decided **retry**: 1 more round after 1 (limit 1 → 2)" in summary
     assert (docs / "slices" / a / "i2" / "review.md").is_file()
     rec = (docs / "slices" / a / "i1" / "review.md").read_text(encoding="utf-8")
     assert "result kept, iteration not done" in rec and "findings: 1 high, 1 low" in rec
