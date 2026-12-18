@@ -303,6 +303,11 @@ def due(ctx: RunContext) -> list[Due]:
 def conflict_reason(ctx: RunContext, step_path: str, target: str, sha: str, standing_role: str | None = None) -> str | None:
     """``None`` when ``target`` may be written silently, else why not (§10.4). A standing role's record is updated
     silently when this run bound its latest version or established it, and it was not edited since (Decision 0196)."""
+    from .acceptance import protected_at
+
+    draft = protected_at(ctx.store, target, except_run=ctx.run_id)
+    if draft is not None:  # another run's draft is in progress there (Decision 0238 Q4)
+        return f"{target} is a draft run {draft['run']} is still checking ({draft['role']})"
     now = file_sha(project_root(ctx) / target)
     if now != sha:
         from . import file_locks
@@ -518,6 +523,12 @@ def ingest_drift(ctx: RunContext, step_path: str, artifact: str, note: str, feed
         raise EngineError("revision.deleted", f"{x['path']} was deleted; a deleted file can only be left (decide {ref} leave)")
     if not note.strip():
         raise EngineError("revision.no_note", "ingesting a revision is the owner's decision; give their words with --note")
+    from .acceptance import protected_at
+
+    draft = protected_at(ctx.store, x["path"])
+    if draft is not None:  # a draft is never ingested as a revision (Decision 0238 Q4)
+        raise EngineError("revision.draft_in_progress", f"{x['path']} is a draft run {draft['run']} is still checking ({draft['role']}); "
+                                                        "it cannot be ingested as a revision meanwhile")
     if not x["recorded"]:
         ctx.log.append("drift_detected", step_path=step_path, data={k: x[k] for k in ("artifact", "path", "published_sha256", "current_sha256")})
     content = (project_root(ctx) / x["path"]).read_bytes()

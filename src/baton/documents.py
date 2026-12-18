@@ -192,6 +192,12 @@ def attest(store: Store, raw_path: str, note: str, *, actor: str = "human", reco
         raise EngineError("attest.no_file", f"{rel} is not a file in the project" if full.exists() else f"{rel} does not exist")
     from . import bundles
 
+    from .acceptance import protected_at
+
+    draft = protected_at(store, rel)
+    if draft is not None:  # a draft is never attested into a version (Decision 0238 Q4)
+        raise EngineError("attest.draft_in_progress", f"{rel} is a draft run {draft['run']} is still checking ({draft['role']}); it is "
+                                                      "handed on when that work accepts it, and cannot be attested meanwhile")
     inside = next((b for b in bundles.register(store).values() if bundles.inside(rel, b.path)), None)
     if inside is not None:  # a file in a bundle is accepted only with the bundle (criterion 5)
         raise EngineError("attest.in_bundle", f"{rel} is inside the bundle {inside.id} ({inside.path}/), whose versions are accepted "
@@ -256,6 +262,8 @@ def check_binding(store: Store, recipe: Any, role_name: str, raw_paths: list[str
     if len(set(paths)) != len(paths):
         raise EngineError("bind.duplicate", f"role {role_name}: a document is given more than once")
     docs = collect(store)
+    from .acceptance import protected_at
+
     out = []
     for rel in paths:
         doc = docs.get(rel)
@@ -263,6 +271,17 @@ def check_binding(store: Store, recipe: Any, role_name: str, raw_paths: list[str
             raise EngineError("bind.not_a_document", f"{rel} is not a project document: only a published deliverable or a file "
                                                      "the owner attested can be bound (the owner may attest it first)")
         info = describe(doc, store.root)
+        draft = protected_at(store, rel)
+        if draft is not None:  # a draft is in progress there: the accepted copy, never the living file (Decision 0238 Q4)
+            content = accepted_bytes(store, doc.latest)
+            if content is None:
+                raise EngineError("bind.not_a_document", f"{rel} is being drafted by run {draft['run']} and its accepted version's "
+                                                         "bytes are not available here")
+            if not media_fits(role.media_type, info["media_type"]):
+                raise EngineError("bind.media_type", f"role {role_name} takes {role.media_type}; {rel} is {info['media_type'] or 'of unknown type'}")
+            info = {**info, "sha256": doc.latest.sha256, "state": "unchanged", "draft_in_progress": {"run": draft["run"], "role": draft["role"]}}
+            out.append({"info": info, "content": content})
+            continue
         if info["state"] == "deleted":
             raise EngineError("bind.deleted", f"{rel} was deleted; restore it, or bind another document")
         if not media_fits(role.media_type, info["media_type"]):
@@ -313,7 +332,8 @@ def record_binding(ctx: Any, role: Any, entries: list[dict[str, Any]], note: str
         src = {k: v for k, v in info["source"].items() if k != "note"}
         docs.append({"path": info["path"], "sha256": sha, "accepted_sha256": info["accepted_sha256"], "version": info["version"],
                      "kind": info["kind"], "source": src, "edited_since_accepted": sha != info["accepted_sha256"],
-                     **({"media_type": info["media_type"]} if info["media_type"] else {})})
+                     **({"media_type": info["media_type"]} if info["media_type"] else {}),
+                     **({"draft_in_progress": info["draft_in_progress"]} if info.get("draft_in_progress") else {})})
     decision_id = f"d{ctx.log.state().last_seq + 1}"
     ctx.log.append("human_decision", actor=actor, data={
         "kind": "bind", "decision": "bind", "role": role.role, "paths": [d["path"] for d in docs], "note": note, "decision_id": decision_id,
@@ -487,7 +507,8 @@ def record_workstream_binding(ctx: Any, role: Any, entries: list[dict[str, Any]]
         src = {k: v for k, v in info["source"].items() if k != "note"}
         docs.append({"path": info["path"], "sha256": sha, "accepted_sha256": info["accepted_sha256"], "version": info["version"],
                      "kind": info["kind"], "source": src, "edited_since_accepted": sha != info["accepted_sha256"],
-                     **({"media_type": info["media_type"]} if info["media_type"] else {})})
+                     **({"media_type": info["media_type"]} if info["media_type"] else {}),
+                     **({"draft_in_progress": info["draft_in_progress"]} if info.get("draft_in_progress") else {})})
     extra = {"from": from_} if from_ else {}
     ctx.log.append("project_input_bound", actor="runtime", data={"role": role.role, "many": role.many, "documents": docs,
                                                                  "bound_by": "workstream", "workstream": workstream, **extra})

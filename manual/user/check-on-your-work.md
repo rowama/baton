@@ -68,6 +68,10 @@ For each record that a process keeps up to date, `baton documents` also shows wh
 
 If a document changes after a piece of work started using it, for example you edit the plan or a later piece produces a new version, nothing changes for the work under way. It keeps using the version you confirmed, and `baton status` and `baton board` tell you a newer one exists. Whether to switch to it is your choice; see [changing your mind about a document](user.answer-questions-and-decide#documents). When one body of work reads another's record, for example the app reading the protocol the firmware keeps, each new job of the app starts from the firmware's latest approved version; a newer version that appears while a job is under way is shown beside the one that job uses, and nothing switches on its own.
 
+### Drafts still being checked {#drafts}
+
+Some processes hold what they make back until it has been checked, and often until you approve it. While such a draft is being written or checked, every other piece of work keeps using the version you last accepted, even if it names the draft's file directly; its record says a newer draft is being checked. The draft can't be vouched for as it stands (`baton attest` refuses it), and nothing else may publish over it. Once the draft is accepted, the next piece of work to start uses it; work already under way keeps the version it started with and is told a newer one exists.
+
 ## Sets of files kept together {#bundles}
 
 Some work keeps many files that only make sense together, such as a book's outline and chapters, or an app's source. Baton keeps such a set as one *bundle*: one body of work writes it, and each version it approves is the whole set exactly as it was then. Changes elsewhere in your project don't count as a change to it.

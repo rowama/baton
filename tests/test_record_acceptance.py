@@ -681,3 +681,95 @@ def test_an_unchanged_member_is_carried_and_an_unchanged_set_makes_no_version(tm
     assert {e["data"]["role"] for e in _events(root, three, "output_unchanged")} == {"manuscript", "notes"}
     assert api.status(three)["state"] == "completed"
     assert {d["path"]: d["version"] for d in api.documents()["documents"]} == {"book-notes.md": 2}
+
+
+# ---------------------------------------------------------------------------
+# Slice 4: protect draft paths and one consistent view (criteria 3 and 5)
+# ---------------------------------------------------------------------------
+
+
+def _annotator(root: Path) -> Path:
+    from runkit import OBJ, make_recipe
+
+    step = {"id": "read", "output_schema": "schemas/out.json", "inputs": [{"name": "notes", "from": "project.notes"}]}
+    return make_recipe(root, [step], schemas={"out.json": OBJ}, id="annotator",
+                       project_inputs=[{"role": "notes", "description": "Notes to annotate"}],
+                       run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+
+
+@pytest.mark.slow
+def test_naming_a_drafts_path_binds_the_accepted_copy_and_it_cannot_be_attested(tmp_path):
+    """Decision 0238 Q4: from the writer's dispatch until acceptance, an explicit binding of the notes takes version 1's
+    bytes and says a draft is in progress; attesting the draft is refused. After acceptance both see version 2."""
+    from baton.packet import EngineError
+    from projectkit import packet_dir, write_result
+
+    api, root, _ = _accepted_v1(tmp_path)
+    api.vendor(str(_annotator(tmp_path / "annotator")))
+    two = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    n = api.dispatch(two, "write", "owner")["attempt"]
+    (prot,) = [e["data"] for e in _events(root, two, "draft_protected") if e["data"]["role"] == "notes"]
+    assert prot["path"] == "book-notes.md" and prot["base"]["version"] == 1
+    (root / "book-notes.md").write_text("Notes v2, half written\n", encoding="utf-8")  # mid-write, nothing saved yet
+
+    def bound_notes(label: str) -> tuple[str, dict]:
+        rd = api.start("annotator", {"title": label})["run_id"]
+        out = api.bind(rd, "notes", ["book-notes.md"], NOTE)
+        m = api.dispatch(rd, "read", "owner")["attempt"]
+        words = (_packet(root, rd, "read", m) / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+        assert ("A newer draft is being checked by other work" in words) == ("draft_in_progress" in out["documents"][0])
+        return (_packet(root, rd, "read", m) / "inputs/notes.md").read_text(encoding="utf-8"), out["documents"][0]
+
+    text, doc = bound_notes("mid-write")
+    assert text == "Notes v1\n" and doc["version"] == 1 and doc["draft_in_progress"] == {"run": two, "role": "notes"}
+    assert not doc["edited_since_accepted"]
+    with pytest.raises(EngineError) as e:
+        api.attest("book-notes.md", NOTE)
+    assert e.value.code == "attest.draft_in_progress"
+    with pytest.raises(EngineError) as e:
+        api.attest("book/ch1.md", NOTE)  # inside the bundle being drafted
+    assert e.value.code == "attest.draft_in_progress"
+
+    from projectkit import git
+
+    (root / "book-notes.md").write_text("Notes v2\n", encoding="utf-8")
+    for rel, body in V2.items():
+        (root / rel).write_text(body, encoding="utf-8")
+    git(root, "add", "--", *V2)
+    git(root, "commit", "-q", "-m", "draft two")
+    write_result(packet_dir(root, two, "write", n), {})
+    assert api.submit(two, "write")["outcome"] == "passed"
+    assert bound_notes("after writing")[0] == "Notes v1\n"
+    _do(api, root, two, "check")
+    _do(api, root, two, "approve")
+    assert bound_notes("awaiting the owner")[0] == "Notes v1\n"
+    api.decide(two, "approve", "approve", NOTE)
+    text, doc = bound_notes("after acceptance")
+    assert text == "Notes v2\n" and doc["version"] == 2 and "draft_in_progress" not in doc
+    assert _events(root, two, "draft_protected") and api.status(two)["state"] == "completed"
+
+
+@pytest.mark.slow
+def test_another_run_cannot_publish_over_a_draft(tmp_path):
+    """Decision 0238 Q4: a deliverable another run would publish at a draft's path is a publish conflict naming it."""
+    from runkit import OBJ, make_recipe
+
+    api, root, _ = _accepted_v1(tmp_path)
+    steps = [{"id": "jot", "output_schema": "schemas/out.json", "artifacts": [{"name": "n", "required": True, "publish": {"to": "book-notes.md"}}]}]
+    make_recipe(tmp_path / "jotter", steps, schemas={"out.json": OBJ}, id="jotter",
+                run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+    api.vendor(str(tmp_path / "jotter"))
+    two = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    assert _do(api, root, two, "write", V2)["outcome"] == "passed"
+    jot = api.start("jotter", {"title": "A note"})["run_id"]
+    from projectkit import packet_dir, write_result
+
+    n = api.dispatch(jot, "jot", "owner")["attempt"]
+    pdir = packet_dir(root, jot, "jot", n)
+    (pdir.parent / "result" / "artifacts").mkdir(parents=True, exist_ok=True)
+    (pdir.parent / "result" / "artifacts" / "n.md").write_text("Overwritten\n", encoding="utf-8")
+    write_result(pdir, {}, artifacts=[{"name": "n", "path": "artifacts/n.md"}])
+    api.submit(jot, "jot")
+    (conflict,) = [p for p in api.status(jot)["pending_decisions"] if p["kind"] == "publish_conflict"]
+    assert f"a draft run {two} is still checking (notes)" in conflict["reasons"][0]
+    assert (root / "book-notes.md").read_text(encoding="utf-8") == "Notes v2\n"

@@ -4828,6 +4828,13 @@ class Api:
             if bind or workstream:
                 raise EngineError("start.from_plan_alone", "--from-plan starts the part's recorded proposal; bind its documents with `bind` once it has started")
             return self._start_from_plan(from_plan, recipe, inputs, title, note or "")
+        from .locks import project_lock
+
+        with project_lock(self.project.baton):  # every input of one start from one view of the records (§8.6; Decision 0238)
+            return self._start(recipe, inputs, title=title, run_id=run_id, bind=bind, note=note, workstream=workstream)
+
+    def _start(self, recipe: str | None, inputs: dict[str, Any] | None, *, title: str | None, run_id: str | None,
+               bind: dict[str, list[str]] | None, note: str | None, workstream: str | None) -> dict[str, Any]:
         entry = self._workstream_entry(workstream, recipe) if workstream is not None else None
         if entry is not None:
             recipe = entry["recipe"]
@@ -5123,7 +5130,13 @@ class Api:
             cur = self.project.role_aliases(ref.split("@", 1)[0]).require(role, f"binding {role!r}")
             if cur != role:
                 was, role = role, cur
-        out = self._mutate(run_id, lambda ctx: bind(ctx, role, paths, note, recorded_by=self.director.actor))
+        from .locks import project_lock
+
+        def locked(ctx: RunContext) -> dict[str, Any]:
+            with project_lock(self.project.baton):  # one view of the project's records (§8.6; Decision 0238)
+                return bind(ctx, role, paths, note, recorded_by=self.director.actor)
+
+        out = self._mutate(run_id, locked)
         if was is not None:
             out["was"] = was
         return out
@@ -5929,6 +5942,11 @@ class Api:
             waiting = self._role_leases(ctx, step_path)
             if waiting:
                 return waiting
+            from . import acceptance, locks
+
+            if ctx.recipe.recipe.deferred_outputs():
+                with locks.project_lock(self.project.baton):  # before the writer can change it (§8.9; Decision 0238 Q4)
+                    acceptance.protect(ctx, step_path, n_next)
             if mode != "write":
                 return _start(ctx, dispatch_id, n_next, node, mode, False)
             st = ctx.log.state().step(step_path)

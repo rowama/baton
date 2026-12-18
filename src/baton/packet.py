@@ -556,6 +556,8 @@ def _project_input(ctx: RunContext, record: RunRecord, name: str, raw: str, role
                "bound_by": ev.data.get("bound_by") or ev.data.get("decision_id")}
         if d.get("edited_since_accepted"):
             src["edited_since_accepted"] = True
+        if d.get("draft_in_progress"):
+            src["draft_in_progress"] = d["draft_in_progress"]
         filename = f"{name}/{i}{suffix}" if many else f"{name}{suffix}"
         out.append(_Resolved(name, raw, "file", filename, ctx.log.cas.read(d["sha256"]), d.get("media_type"), source=src, index=i if many else None))
     return out
@@ -713,6 +715,8 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
         if r.source is not None:
             how = "a file the owner attested" if r.source.get("kind") == "attested" else "a document an earlier process in this project published"
             edited = " The owner confirmed it as it is now, edited since it was accepted." if r.source.get("edited_since_accepted") else ""
+            if r.source.get("draft_in_progress"):  # another job is still checking a newer draft (Decision 0238 Q4)
+                edited += " A newer draft is being checked by other work; this is the version accepted before it."
             if r.source.get("kind") == "latest":  # another run's newer version of a standing record (§8.9)
                 lines += [f"This is the newest version of `{r.source['path']}` (version {r.source.get('version')}), written by another "
                           "run after this one started. Merge your update into it (see \"Merge required\").", ""]

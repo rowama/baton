@@ -701,7 +701,10 @@ def accept_due(ctx: Any) -> int:
             continue
         if any(e.type in ("step_revised", "step_stale") and e.step_path == acc.at and e.seq > at_pass.seq for e in events):
             continue  # the accepting step is to run again
-        n += _accept(ctx, key, members, at_pass)
+        from .locks import project_lock
+
+        with project_lock(ctx.store.baton):  # one consistent view: no reader starts between the checks and the append
+            n += _accept(ctx, key, members, at_pass)
     return n
 
 
@@ -882,3 +885,69 @@ def finish(ctx: Any) -> int:
 def accepted_members(events: list[Any]) -> list[tuple[Any, dict[str, Any]]]:
     """``(records_accepted event, member)`` for each member a run's acceptances changed: a new accepted version."""
     return [(e, m) for e in events if e.type == "records_accepted" for m in e.data.get("members") or [] if m.get("kept") == "changed"]
+
+
+# ---------------------------------------------------------------------------------------------------
+# Protected paths (§8.6, §8.9; Decision 0238 Q4)
+# ---------------------------------------------------------------------------------------------------
+#
+# * ``draft_protected``: before a writer of a deferred record is dispatched, under the project lock, once per run and
+#   role until the record is accepted or handed on unchanged: ``role``, ``path``, ``bundle`` (whether ``path`` is a
+#   directory), ``base``, ``step``, ``attempt``. While it holds, every binding of the path takes the accepted copy,
+#   and the path cannot be attested, adopted, ingested or published over by other work.
+
+
+def _resolved_after(events: list[Any], role: str, seq: int) -> bool:
+    return any(e.seq > seq and ((e.type == "records_accepted" and any(m.get("role") == role for m in e.data.get("members") or []))
+                                or (e.type == "output_unchanged" and e.data.get("role") == role and e.data.get("set")))
+               for e in events)
+
+
+def protecting(events: list[Any]) -> list[Any]:
+    """A run's ``draft_protected`` events still in force (none once the run has ended)."""
+    if any(e.type in ("run_completed", "run_abandoned") for e in events):
+        return []
+    return [e for e in events if e.type == "draft_protected" and not _resolved_after(events, e.data.get("role"), e.seq)]
+
+
+def protect(ctx: Any, step_path: str, attempt: int) -> int:
+    """Protect each deferred record a writer is about to change (the caller holds the project lock)."""
+    recipe = ctx.recipe.recipe
+    outs = [o for o in recipe.deferred_outputs() if _step_id(step_path) in writers(recipe, o)]
+    if not outs:
+        return 0
+    held = {e.data.get("role") for e in protecting(ctx.log.events())}
+    n = 0
+    for o in outs:
+        if o.role in held:
+            continue
+        ctx.log.append("draft_protected", step_path=step_path, attempt=attempt, data={
+            "role": o.role, "path": _target(ctx, o), "bundle": bool(o.bundle), "base": base_of(ctx, o), "step": step_path})
+        n += 1
+    return n
+
+
+def protected(store: Any) -> dict[str, dict[str, Any]]:
+    """Every path a draft is in progress at, in the whole project: ``path -> {run, role, bundle}``."""
+    out: dict[str, dict[str, Any]] = {}
+    for rid in store.run_ids():
+        try:
+            events = store.run(rid).events()
+        except Exception:  # expected: an unreadable run log is reported by check's integrity pass
+            continue
+        for e in protecting(events):
+            if e.data.get("path"):
+                out[e.data["path"]] = {"run": rid, "role": e.data.get("role"), "bundle": bool(e.data.get("bundle"))}
+    return out
+
+
+def protected_at(store: Any, rel: str, *, except_run: str | None = None) -> dict[str, Any] | None:
+    """The draft in progress at ``rel``, or around it (a bundle's directory), by a run other than ``except_run``."""
+    from .bundles import inside, norm
+
+    for path, info in protected(store).items():
+        if info["run"] == except_run:
+            continue
+        if norm(path) == norm(rel) or (info["bundle"] and inside(rel, path)):
+            return {"path": path, **info}
+    return None
