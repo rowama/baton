@@ -2708,6 +2708,8 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
                         "options": [labels.option("verdict_items", "resolve",
                                                   command=f"baton decide {ctx.run_id} {path} resolve --answers '<json>' --note \"<your words>\"")]})
         elif st.state == "awaiting_human":
+            from . import acceptance
+
             opened = record.last("human_gate_opened", path, st.attempt)
             out.append(
                 {
@@ -2715,6 +2717,8 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
                     "prompt": opened.data["prompt"] if opened else "",
                     "options": _gate_options(ctx, path, opened.data.get("gate") if opened else None),
                     **({"accepts": opened.data["accepts"]} if opened is not None and opened.data.get("accepts") else {}),
+                    **({"handing_on": [v["text"] for v in acceptance.view(ctx) if v["at"] == path]}
+                       if opened is not None and opened.data.get("accepts") else {}),
                     **_cases_shown(ctx, path, st.attempt),
                 }
             )
@@ -5388,9 +5392,13 @@ class Api:
         from . import file_locks
 
         lock_rows = file_locks.status(events, self.project.root)
+        from . import acceptance
+
+        drafts = acceptance.view(ctx) if ctx.recipe.recipe.deferred_outputs() else []
         return {
             "run_id": run_id,
             **project_inputs,
+            **({"drafts": drafts} if drafts else {}),  # records handed on only once accepted (§10.4; Decision 0238)
             **({"locks": lock_rows} if lock_rows else {}),  # only when a gate locked files, so other status output is unchanged
             "deliverables": deliverables,
             "drift": [x for x in drifted.values()],
@@ -8648,9 +8656,12 @@ class Api:
             extra_rt: dict[str, Any] = {"level": None, "levels": [], "ratings": ratings, "axes": tailoring.scales(cx)}
         else:
             extra_rt = {"level": level, "levels": levels}
+        if st.get("drafts"):  # records handed on only once accepted (§10.4; Decision 0238)
+            lines += ["", "Handed on once accepted:"] + [f"  {d['set']}: {d['text']}" for d in st["drafts"]]
         return {"run_id": run_id, "title": st["title"], "recipe": st["recipe"], "state": st["state"], **extra_rt,
                 "done": done, "position": position, "remaining": remaining, "other_levels": other_levels, "branches": branches,
                 **({"locks": st["locks"]} if st.get("locks") else {}), **({"checks": checks} if checks else {}),
+                **({"drafts": st["drafts"]} if st.get("drafts") else {}),
                 "text": "\n".join(lines), "pending_decisions": st["pending_decisions"], "needs_owner": st["needs_owner"]}
 
     def _observed_fact(self, worker: str, resolved: Any) -> None:

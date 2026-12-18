@@ -69,7 +69,7 @@ Each record that changes gets one entry `{role, was?, changes, needs_decision, d
 | `moved` | Its path, rendered over the workstream's paths, differs | yes |
 | `bundle_layout` | It became or stopped being a bundle, or a bundle read's `file` changed | yes |
 | `format_changed` | Its `format` (then `review: true`: the Director offers a domain review, never starting one itself) or its media type differs | yes |
-| `assurance_changed` | A truth check (a gate on its producing step, or one `for` it, §5.1) was removed or made advisory; `standing` or `concurrency` changed; or it became optional (adoption keeps it chosen, Decision 0208 Q3) | yes |
+| `assurance_changed` | A truth check (a gate on its producing step, or one `for` it, §5.1) was removed or made advisory; `standing` or `concurrency` changed; it became optional (adoption keeps it chosen, Decision 0208 Q3); or how it is accepted changed: `accept` added or removed, or its acceptance point, writers, set, checks or owner approval changed (§10.4; Decision: [0238](../decisions/0238-record-acceptance-details.md)) | yes |
 | `removed` | It is gone, or a read the workstream's own `bind` names is gone; `detail` names its last accepted version and says it stays available, and its readers keep that version until the owner switches them (Q7) | yes |
 | `reads_unreadable` | The record a role reads (its own standing record's latest accepted version, or what its standing binding `from` another workstream binds) is in a format the new version does not read (`formats`, §5.1) | yes |
 | `compatible` | Only its description changed: the author says it is compatible (U2) | no |

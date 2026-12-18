@@ -1193,3 +1193,94 @@ def dispose(store: Any, root: Path, ref: str, action: str) -> dict[str, Any]:
         write_file(root / rec["path"], store.run(rec["run"]).cas.read(rec["sha256"]))
         out["written"] = [rec["path"]]
     return out
+
+
+# ---------------------------------------------------------------------------------------------------
+# What the owner sees (§8.2 status; Decision 0238)
+# ---------------------------------------------------------------------------------------------------
+
+
+def view(ctx: Any) -> list[dict[str, Any]]:
+    """Each set this run hands on only once accepted: its members (producer, path, the version others use, this run's
+    draft), the checks the current draft still needs, the owner's approval, why it is held, and one sentence."""
+    from .documents import collect
+
+    recipe = ctx.recipe.recipe
+    events = ctx.log.events()
+    docs = collect(ctx.store)
+    out = []
+    for key, members in _active_sets(recipe).items():
+        acc = members[0].accept
+        if acc is None:
+            continue
+        rows = []
+        for m in members:
+            target = _target(ctx, m)
+            if m.bundle:
+                from . import bundles
+
+                b = bundles.by_path(bundles.register(ctx.store), target) if target else None
+                using = b.accepted.get("version") if b is not None and b.accepted else None
+            else:
+                doc = docs.get(target) if target else None
+                using = len(doc.versions) if doc is not None else None
+            cand = latest_candidate(events, m.role)
+            row: dict[str, Any] = {"role": m.role, "producer": producer_of(m), "path": target, "in_use": using}
+            if cand is not None and not cand.data.get("absent"):
+                row["draft"] = {"step": cand.data.get("step"), "attempt": cand.data.get("attempt"), "changed": bool(cand.data.get("changed")),
+                                "event": cand.seq}
+            rows.append(row)
+        accepted = [e for e in events if e.type == "records_accepted" and e.data.get("set") == key]
+        at_pass = _last(events, "step_passed", acc.at)
+        latest_draft = max((r["draft"]["event"] for r in rows if r.get("draft")), default=0)
+        remaining = []
+        for c in acc.checks:
+            p = _last(events, "step_passed", c.step)
+            if p is None or p.seq < latest_draft:
+                remaining.append({"step": c.step, "gate": c.gate})
+        entry: dict[str, Any] = {"set": key, "at": acc.at, "members": rows, "checks_remaining": remaining}
+        if acc.owner_gate is not None:
+            entry["owner_approval"] = "given" if at_pass is not None and at_pass.seq > latest_draft else "needed"
+        if accepted and (not latest_draft or accepted[-1].seq > latest_draft):
+            entry["state"] = "accepted"
+            entry["accepted"] = [{"role": x.get("role"), "version": x.get("version"), "kept": x.get("kept")}
+                                 for x in accepted[-1].data.get("members") or []]
+        elif latest_draft:
+            entry["state"] = "draft"
+        else:
+            entry["state"] = "not_started"
+        held = next((e for e in reversed(events) if e.type == "acceptance_held" and e.data.get("set") == key), None)
+        if held is not None and entry["state"] == "draft" and at_pass is not None and held.data.get("at_passed_seq") == at_pass.seq:
+            entry["held"] = list(held.data.get("reasons") or [])
+        released = [e.data for e in events if e.type == "draft_released" and e.data.get("role") in {m.role for m in members}]
+        if released:
+            entry["released"] = [{k: r.get(k) for k in ("role", "path", "restored", "uncertain", "ref", "recovery") if r.get(k)} for r in released]
+        entry["text"] = _say(entry)
+        out.append(entry)
+    return out
+
+
+def _say(entry: dict[str, Any]) -> str:
+    """One sentence for the owner, e.g. "The new package passed inspection. Other jobs still use version 5. ..."."""
+    names = [r["role"] for r in entry["members"]]
+    what = " and ".join(names) if len(names) < 3 else ", ".join(names[:-1]) + " and " + names[-1]
+    using = "; ".join(f"{r['role']} version {r['in_use']}" if r["in_use"] else f"no {r['role']} yet" for r in entry["members"])
+    if entry["state"] == "accepted":
+        vs = ", ".join(f"{a['role']} version {a['version']}" for a in entry.get("accepted") or [])
+        return f"The {what} were checked and handed on together ({vs})." if len(names) > 1 else f"The {what} was checked and handed on ({vs})."
+    if entry["state"] == "not_started":
+        return f"No new draft of the {what} yet. Other jobs use: {using}."
+    parts = []
+    if entry["checks_remaining"]:
+        parts.append(f"The new draft still needs {', '.join(c['step'] for c in entry['checks_remaining'])}.")
+    else:
+        parts.append("The new draft passed its checks.")
+    parts.append(f"Other jobs still use: {using}.")
+    if entry.get("held"):
+        parts.append("It is held: " + "; ".join(entry["held"]) + ".")
+    elif entry.get("owner_approval") == "needed":
+        parts.append(f"Approving this draft at {entry['at']} makes the {what} available" + (" together." if len(names) > 1 else "."))
+    if entry.get("released"):
+        parts.append("The draft was stopped and saved: " + "; ".join(
+            f"{r['path']} " + ("put back as accepted" if r.get("restored") else "left as it is") for r in entry["released"]) + ".")
+    return " ".join(parts)

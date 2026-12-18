@@ -70,6 +70,8 @@ If a document changes after a piece of work started using it, for example you ed
 
 ### Drafts still being checked {#drafts}
 
+`baton status <run>` shows each set of records a piece of work hands on only once it's checked: which checks the current draft still needs, which version other work uses meanwhile, and whether your approval is needed. For example: "The new draft passed its checks. Other jobs still use: manuscript version 1; notes version 1. Approving this draft at approve makes the manuscript and notes available together." The same words appear when you're asked to approve, in `baton explain`, and in the work's summary.
+
 Some processes hold what they make back until it has been checked, and often until you approve it. While such a draft is being written or checked, every other piece of work keeps using the version you last accepted, even if it names the draft's file directly; its record says a newer draft is being checked. The draft can't be vouched for as it stands (`baton attest` refuses it), and nothing else may publish over it. Once the draft is accepted, the next piece of work to start uses it; work already under way keeps the version it started with and is told a newer one exists.
 
 ## Sets of files kept together {#bundles}

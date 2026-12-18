@@ -178,6 +178,8 @@ def _context(p: dict[str, Any]) -> list[dict[str, Any]]:
                     "rows": [[s.get("step_path"), s.get("suggested"), s.get("reason")] for s in p["signals"]]})
     if p.get("path"):
         out.append(_text("path", "File", str(p["path"])))
+    if p.get("handing_on"):  # what an approval hands on, and what other work uses meanwhile (§10.4; Decision 0238)
+        out.append(_text("handing_on", "What approving hands on", "\n".join(p["handing_on"])))
     if p.get("limits"):  # a correction limit: what was counted, how much is used and left (§13.8)
         out.append({"id": "limits", "kind": "table", "label": "What was counted", "columns": ["limit", "used", "allowed", "left"],
                     "rows": [[x.get("rule"), x.get("used"), x.get("ceiling"), x.get("remaining")] for x in p["limits"]]})

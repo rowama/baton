@@ -446,6 +446,7 @@ _TIMELINE = {
     "correction_authorized", "correction_held",
     "complexity_set", "retriage_requested", "retriage_applied", "step_imported", "research_recorded", "baseline_established",
     "sme_requested", "sme_answered", "sme_promoted",
+    "record_candidate", "records_accepted", "acceptance_held", "draft_released",
 }
 
 
@@ -499,6 +500,10 @@ def summary(ctx: RunContext, events: list[Event] | None = None) -> str:
         lines += ["", "## Groups", ""] + group_lines
     lines += _project_document_lines(ctx, events)
     lines += _handoff_lines(ctx, events)
+    if ctx.recipe.recipe.deferred_outputs():  # records handed on only once accepted (§10.4; Decision 0238)
+        from . import acceptance
+
+        lines += ["", "## Handed on once accepted", ""] + [f"- {d['set']}: {d['text']}" for d in acceptance.view(ctx)]
     lines += ["", "## Timeline", ""]
     for ev in events:
         if ev.type not in _TIMELINE or (ev.type == "gate_failed" and ev.data.get("advisory")):
@@ -633,6 +638,16 @@ def _timeline_text(ev: Event, order: list[str] | None = None) -> str:
         return f"expert answer `{d.get('consultation')}` promoted as a {d.get('target')} with the owner's agreement"
     if t == "human_decision" and d.get("kind") == "sme":
         return f"owner promoted an expert answer as decision `{d.get('decision_id')}`" + (f' — "{d.get("note")}"' if d.get("note") else "")
+    if t == "record_candidate":  # deferred records (§10.4; Decision 0238)
+        return f"draft of {d.get('role')} saved" if d.get("changed") else f"{d.get('role')} unchanged in this draft"
+    if t == "records_accepted":
+        return "handed on after its checks: " + ", ".join(
+            f"{m.get('role')} version {m.get('version')}" + (" (unchanged)" if m.get("kept") == "carried" else "") for m in d.get("members") or [])
+    if t == "acceptance_held":
+        return "not handed on yet: " + "; ".join(d.get("reasons") or [])
+    if t == "draft_released":
+        where = "put back as accepted" if d.get("restored") else "left as it is: " + "; ".join(d.get("uncertain") or [])
+        return f"draft of {d.get('role')} stopped and saved ({d.get('ref') or d.get('recovery') or 'nothing on disk'}); {d.get('path')} {where}"
     if t == "lease_taken_over":
         return f"lease taken over by {d.get('director_id')} from {d.get('from_director_id')}: {d.get('reason')}"
     return t  # pragma: no cover

@@ -67,6 +67,35 @@ def _template(recipe: Any, out: Any) -> str | None:
     return art.publish.to if art is not None and art.publish is not None else None
 
 
+def _acceptance_change(ra: Any, fo: Any, rb: Any, to_: Any) -> str | None:
+    """How a record's acceptance changes between two versions: its point, writers, set, checks or owner approval."""
+    from .acceptance import set_of, writers
+
+    xa, xb = fo.accept, to_.accept
+    if xa is None and xb is None:
+        return None
+    if xa is None:
+        return f"now handed on only once accepted at {xb.at}"
+    if xb is None:
+        return f"now handed on as soon as it is written, not once accepted at {xa.at}"
+    out = []
+    if xa.at != xb.at:
+        out.append(f"accepted at {xb.at} instead of {xa.at}")
+    if sorted(writers(ra, fo)) != sorted(writers(rb, to_)):
+        out.append(f"written by {', '.join(sorted(writers(rb, to_)))} instead of {', '.join(sorted(writers(ra, fo)))}")
+    sa = sorted(m.role for m in (set_of(ra, fo.role) or ("", []))[1])
+    sb = sorted(m.role for m in (set_of(rb, to_.role) or ("", []))[1])
+    if sa != sb:
+        out.append(f"handed on together with {', '.join(sb)} instead of {', '.join(sa)}")
+    ca = sorted((c.step, str(c.gate)) for c in xa.checks)
+    cb = sorted((c.step, str(c.gate)) for c in xb.checks)
+    if ca != cb:
+        out.append("checks before acceptance: " + (", ".join(f"{s} gate {g}" for s, g in cb) or "none"))
+    if (xa.owner_gate is None) != (xb.owner_gate is None) or str(xa.owner_gate) != str(xb.owner_gate):
+        out.append("the owner approves it before it is handed on" if xb.owner_gate is not None else "no longer needs the owner's approval")
+    return "acceptance: " + "; ".join(out) if out else None
+
+
 def _media_type(recipe: Any, out: Any) -> str | None:
     if out.media_type:
         return out.media_type
@@ -244,6 +273,10 @@ def _record(ctx: _Context, a: _Side, b: _Side, cur: str, reverting: bool) -> dic
         if (fo.concurrency or "reconcile") != (to_.concurrency or "reconcile") and not fo.bundle:
             changes.append("assurance_changed")
             detail.append(f"concurrent updates: {fo.concurrency or 'reconcile'} becomes {to_.concurrency or 'reconcile'}")
+        acc = _acceptance_change(a.recipe, fo, b.recipe, to_)
+        if acc:  # where and how the record is accepted before it is handed on (§10.4; Decision 0238)
+            changes.append("assurance_changed")
+            detail.append(acc)
         if fo.role in a.recipe.intrinsic_roles() and to_.role in b.recipe.optional_roles():
             changes.append("assurance_changed")
             detail.append("becomes optional; it stays chosen for this body of work")

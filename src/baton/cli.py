@@ -461,6 +461,8 @@ def _status_text(s: dict) -> str:
         who = "you" if lease["yours"] else lease["director_id"]
         bits.append(f"lease: {who} until {lease['expires_at']}" + (" (expired)" if lease["expired"] else ""))
     lines = [" · ".join(bits)]
+    for d in s.get("drafts") or []:  # records handed on only once accepted (Decision 0238)
+        lines.append(f"  handed on once accepted ({d['set']}): {d['text']}")
     for gid, g in (s.get("groups") or {}).items() if s["state"] != "completed" else ():  # quiet when done (§13.1)
         lines.append(f"  {gid}: {g['summary']}")
     for r in s["running"]:

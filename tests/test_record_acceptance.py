@@ -963,3 +963,85 @@ def test_a_competing_update_is_merged_before_it_is_handed_on(tmp_path):
     assert acc["data"]["members"][0]["base"]["version"] == 1
     assert (root / "docs/plan.md").read_text(encoding="utf-8") == "# B's plan\n# and A's\n"
     assert [d["version"] for d in api.documents()["documents"]] == [2] and api.status(a)["state"] == "completed"
+
+
+# ---------------------------------------------------------------------------
+# Slice 7: visibility, upgrades and entry points (criterion 7)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.slow
+def test_status_explain_request_and_summary_show_the_same_draft(tmp_path):
+    from baton import interactions
+
+    api, root, _ = _accepted_v1(tmp_path)
+    two = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    (before,) = api.status(two)["drafts"]
+    assert before["state"] == "not_started" and {m["role"]: m["in_use"] for m in before["members"]} == {"manuscript": 1, "notes": 1}
+    _do(api, root, two, "write", V2)
+    (mid,) = api.status(two)["drafts"]
+    assert mid["state"] == "draft" and [c["step"] for c in mid["checks_remaining"]] == ["check"]
+    assert mid["owner_approval"] == "needed" and "still needs check" in mid["text"] and "manuscript version 1" in mid["text"]
+    _do(api, root, two, "check")
+    _do(api, root, two, "approve")
+    st = api.status(two)
+    (at_gate,) = st["drafts"]
+    assert at_gate["checks_remaining"] == [] and "passed its checks" in at_gate["text"]
+    assert "Approving this draft at approve makes the manuscript and notes available together." in at_gate["text"]
+    (gate,) = [p for p in st["pending_decisions"] if p["kind"] == "gate"]
+    assert gate["handing_on"] == [at_gate["text"]]
+    req = interactions.build(api, api._ctx(two), gate)
+    assert any(c["id"] == "handing_on" and at_gate["text"] in c["text"] for c in req["context"])
+    ex = api.explain(two)
+    assert ex["drafts"] == st["drafts"] and at_gate["text"] in ex["text"]
+    summary = (root / ".baton" / "runs" / two / "docs" / "SUMMARY.md").read_text(encoding="utf-8")
+    assert "## Handed on once accepted" in summary and "draft of notes saved" in summary
+    api.decide(two, "approve", "approve", NOTE)
+    (done,) = api.status(two)["drafts"]
+    assert done["state"] == "accepted" and {a["role"]: a["version"] for a in done["accepted"]} == {"manuscript": 2, "notes": 2}
+    summary = (root / ".baton" / "runs" / two / "docs" / "SUMMARY.md").read_text(encoding="utf-8")
+    assert "handed on after its checks: manuscript version 2, notes version 2" in summary
+
+
+@pytest.mark.slow
+def test_the_cli_status_prints_the_draft(tmp_path):
+    from baton.cli import _status_text
+
+    api, root, _ = _accepted_v1(tmp_path)
+    two = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    _do(api, root, two, "write", V2)
+    text = _status_text(api.status(two))
+    assert "handed on once accepted (" in text and "still needs check" in text
+
+
+def test_changing_how_a_record_is_accepted_is_an_assurance_change(tmp_path):
+    from baton.obligations import _acceptance_change
+    from baton.recipe import load_recipe
+
+    old = load_recipe(_book(tmp_path / "a", 1, deferred=True)).recipe
+    imm = load_recipe(_book(tmp_path / "b", 2, deferred=False)).recipe
+    o = {x.role: x for x in old.project_outputs}
+    i = {x.role: x for x in imm.project_outputs}
+    assert _acceptance_change(old, o["notes"], old, o["notes"]) is None
+    assert _acceptance_change(imm, i["notes"], imm, i["notes"]) is None
+    assert "now handed on only once accepted at approve" in _acceptance_change(imm, i["notes"], old, o["notes"])
+    assert "handed on as soon as it is written" in _acceptance_change(old, o["notes"], imm, i["notes"])
+
+
+@pytest.mark.slow
+def test_a_run_handed_on_at_once_replays_unchanged(tmp_path):
+    """Criterion 7: an immediate recipe's run shows no drafts, records none of the new events, and its records
+    regenerate byte for byte; its documents are those its own events published."""
+    from baton.docs import write_records
+
+    api, root, tree1 = _accepted_v1(tmp_path)
+    (one,) = [r for r in (root / ".baton" / "runs").iterdir() if r.is_dir() and (r / "events.jsonl").is_file()
+              and "book@1" in (r / "events.jsonl").read_text(encoding="utf-8")]
+    st = api.status(one.name)
+    assert "drafts" not in st and st["state"] == "completed"
+    new = {"record_candidate", "records_accepted", "acceptance_held", "draft_protected", "draft_released"}
+    assert not [e for t in new for e in _events(root, one.name, t)]
+    before = (one / "docs" / "SUMMARY.md").read_bytes()
+    assert write_records(api._ctx(one.name)) == [] and (one / "docs" / "SUMMARY.md").read_bytes() == before
+    api.project.store.rebuild_run(one.name)
+    assert [d["version"] for d in api.documents()["documents"] if d["path"] == "book-notes.md"] == [1]
