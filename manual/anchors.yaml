@@ -77,6 +77,7 @@ published:
 - admin.recipes-and-vendoring#authors
 - admin.recipes-and-vendoring#axes
 - admin.recipes-and-vendoring#bundles
+- admin.recipes-and-vendoring#deferred-records
 - admin.recipes-and-vendoring#guides
 - admin.recipes-and-vendoring#here-now
 - admin.recipes-and-vendoring#interaction-hints

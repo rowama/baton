@@ -449,6 +449,25 @@ class ProjectInput(_Strict):
 Continuity = Literal["terminal", "feeder", "continuing"]
 
 
+class AcceptCheck(_Strict):
+    """A blocking gate that must clear a deferred record's saved draft (§5.1; Decision 0238 Q1): a step and its gate by
+    zero-based index, or by type when the step has exactly one gate of that type, as in §5.4."""
+
+    step: str = Field(pattern=STEP_ID)
+    gate: int | str
+
+
+class Accept(_Strict):
+    """When a record is ready to hand on (§5.1; Decisions 0230, 0233, 0238): the later top-level step that authorizes
+    the checked version (``at``), the checks it needs, the owner's gate on ``at`` where the owner decides, and the set of
+    outputs accepted together. Absent on an output: it is handed on when its producer passes, as before."""
+
+    at: str = Field(pattern=STEP_ID)
+    checks: list[AcceptCheck] = Field(default_factory=list)
+    owner_gate: int | str | None = None
+    together: str | None = Field(default=None, pattern=STEP_ID)
+
+
 class ProjectOutput(_Strict):
     """A record the recipe hands on, by role (§5.1; Decisions 0195, 0196).
 
@@ -475,11 +494,21 @@ class ProjectOutput(_Strict):
     #: written for the old one could misread the new. Absent: 1.
     format: int | None = None
     renamed_from: list[str] = Field(default_factory=list)  # the role's earlier names, as a project input's
+    #: Deferred acceptance (§5.1; Decisions 0230, 0238): the record is handed on only when ``accept.at`` authorizes the
+    #: checked version; until then the producing run keeps a recoverable draft.
+    accept: Accept | None = None
+    #: A workspace record's other writers (Decision 0238 Q2): the steps, at any depth, that may change it after its
+    #: producer and before its final checks.
+    amend_by: list[str] = Field(default_factory=list)
 
     @field_validator("renamed_from", mode="before")
     @classmethod
     def _one_or_many(cls, v: Any) -> Any:
         return [v] if isinstance(v, str) else v
+
+    @property
+    def deferred(self) -> bool:
+        return self.accept is not None
 
     @property
     def format_version(self) -> int:
@@ -624,6 +653,10 @@ class Recipe(_Strict):
         if out.bundle:  # one writer at a time (Decision 0210, Q3)
             return "serialize"
         return out.concurrency or "reconcile"
+
+    def deferred_outputs(self) -> list[ProjectOutput]:
+        """The records handed on only once accepted (§5.1; Decision 0230)."""
+        return [o for o in self.project_outputs if o.accept is not None]
 
     def bundle_outputs(self) -> list[ProjectOutput]:
         return [o for o in self.project_outputs if o.bundle]
@@ -1114,6 +1147,7 @@ class Plan(BaseModel):
     axes: list[PlanAxis] | None = None  # a recipe with axes, shown per axis (no combination given)
     warnings: list[Issue] = Field(default_factory=list)
     corrections: list[dict[str, Any]] = Field(default_factory=list)  # each rule as the loader resolved it (§5.4)
+    acceptance: list[dict[str, Any]] = Field(default_factory=list)  # each deferred record as the loader resolved it (§5.1)
 
 
 # --------------------------------------------------------------------------

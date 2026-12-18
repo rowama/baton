@@ -69,10 +69,17 @@ def _events_1_to_2(obj: dict[str, Any]) -> dict[str, Any]:
     return dict(obj)
 
 
+def _lock_1_to_2(obj: dict[str, Any]) -> dict[str, Any]:
+    """``baton-lock/1`` to ``/2``: nothing changes in the data. Version 2 marks a project whose recipes may hand records
+    on only once accepted (Decision 0230): a runtime that knows only version 1 would select a draft another run is still
+    checking, or skip a run log it cannot read, so it refuses the project at open instead (§14.2)."""
+    return dict(obj)
+
+
 #: The registry. A new version adds its upcaster here and bumps ``current``.
 FAMILIES: dict[str, Family] = {
     "events": Family("events", "baton-events", 2, "event", {1: _events_1_to_2}),
-    "lock": Family("lock", "baton-lock", 1, "lockfile"),
+    "lock": Family("lock", "baton-lock", 2, "lockfile", {1: _lock_1_to_2}),
     "recipe": Family("recipe", "baton-recipe", 1, "recipe"),
 }
 

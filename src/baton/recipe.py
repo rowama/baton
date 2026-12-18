@@ -199,9 +199,11 @@ class _Checker:
                 self._check_step(node, place)
         self._check_proposing()
         if self.steps_readable:
-            from . import corrections
+            from . import acceptance, corrections
 
             for code, where, message in corrections.problems(self.recipe):
+                self.error(code, where, message)
+            for code, where, message in acceptance.problems(self.recipe):
                 self.error(code, where, message)
         self._check_program_dirs()
         self._check_sme()
@@ -621,6 +623,10 @@ class _Checker:
             self._check_run_input_ref(ref, where)
         elif ref.kind == "static":
             self._file(f"static/{ref.name}", where, "static file")
+        elif ref.kind == "candidate" and not any(o.role == ref.name and o.deferred for o in self.recipe.project_outputs):
+            deferred = ", ".join(o.role for o in self.recipe.deferred_outputs()) or "none"
+            self.error("ref.unknown_candidate", where, f"{raw!r}: a draft is read only of a record this recipe hands on once accepted "
+                                                       f"(project_outputs with accept; declared: {deferred})")
         elif ref.kind == "project" and self.recipe.role(ref.name or "") is None:
             declared = ", ".join(r.role for r in self.recipe.project_inputs) or "none"
             self.error("ref.unknown_role", where, f"{raw!r}: the recipe declares no project_inputs role {ref.name!r} (declared: {declared})")
@@ -2221,10 +2227,11 @@ def build_plan(loaded: LoadedRecipe, level: str | None = None, ratings: dict[str
         visit(recipe.steps, 0, "", True)
         plan_levels.append(PlanLevel(level=lv, steps=rows, ratings=rt if multi else None))
 
-    from . import corrections
+    from . import acceptance, corrections
 
     return Plan(
         corrections=corrections.describe(recipe),
+        acceptance=acceptance.describe(recipe),
         recipe=recipe.ref,
         format=recipe.format,
         capabilities_vocab=recipe.capabilities_vocab,
@@ -2391,6 +2398,10 @@ def render_plan(plan: Plan) -> str:
         lines.append("")
         lines.append("Corrections:")
         lines += [f"  {c['text']}" for c in plan.corrections]
+    if plan.acceptance:
+        lines.append("")
+        lines.append("Handed on once accepted:")
+        lines += [f"  {a['text']}" for a in plan.acceptance]
     if any(g.implicit for lv in plan.levels for r in lv.steps for g in r.gates):
         lines.append("")
         lines.append("* implicit gate, enforced by the runtime")

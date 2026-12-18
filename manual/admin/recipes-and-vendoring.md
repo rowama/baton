@@ -234,6 +234,40 @@ project_outputs:
 
 `baton vendor` refuses a bundle that is not standing, has another `concurrency`, isn't written by a workspace step, or isn't read back as a bundle (`bundle: true` on its `project_inputs` role, with no `file`); `file:` on a role that isn't a bundle, or a `file:` path that leaves the bundle; and `many` on a bundle role.
 
+### Records handed on only once checked {#deferred-records}
+
+Usually a record is handed on as soon as the step that writes it is accepted. For something that still needs checking, such as a recipe folder whose programs are built later and which the owner must approve, the recipe can hold it back until a later step accepts the checked version. Until then other work keeps using the last accepted version:
+
+```yaml
+project_outputs:
+  - role: package
+    description: The recipe folder
+    from: steps.generate.workspace
+    path: "{{ paths.draft }}"
+    bundle: true
+    amend_by: [examples, implement]           # later steps that may change it too
+    accept:
+      at: accept                              # the step that hands it on
+      checks: [{ step: inspect, gate: 0 }]    # the checks it must pass first
+      owner_gate: human                       # the owner's approval on that step (leave out to hand it on once checked)
+      together: draft                         # records handed on together, or not at all
+  - role: ledger
+    description: The requirements ledger
+    from: steps.generate.workspace
+    path: "{{ paths.draft }}.ledger.json"
+    standing: true
+    accept: { at: accept, checks: [{ step: inspect, gate: 0 }], owner_gate: human, together: draft }
+```
+
+- **Each check reads the draft.** A checking step takes `candidate.<role>` as a required input: this job's latest saved draft, not the version it started from (`project.<role>`).
+- **In order.** The step that writes the record, then each step in `amend_by`, then the checks, then `accept.at`. A check can be on `accept.at` itself, before the owner's approval.
+- **No way round the checks.** If some rating, chosen record or owner's answer lets a step change the record, the checks and the approval must run then too.
+- **Together means together.** Records in one `together` set share the step and the approval, and a body of work keeps all of them or none.
+
+`baton plan` lists each such record under *Handed on once accepted*. `baton vendor` refuses a declaration Baton couldn't enforce: a step or gate that isn't there, an advisory check, an owner's gate that isn't a human approval on the accepting step, steps out of order, a check that doesn't read the draft, a rating or choice that skips a check while the record can still change, a set that could be partly kept, or a draft kept where something else is published at once. This version of Baton checks such a recipe but doesn't start it yet.
+
+A project that uses this version of Baton keeps its lockfile in a format that older versions of Baton refuse, so an older version can't hand another job a draft that is still being checked.
+
 ### Changing a record in a new version {#record-changes}
 
 Projects rely on the records a recipe keeps and hands on. When a new version of a recipe changes one, say so in the recipe, so Baton can show each project what changes for it:

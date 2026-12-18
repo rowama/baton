@@ -1,5 +1,84 @@
 {
   "$defs": {
+    "Accept": {
+      "additionalProperties": false,
+      "description": "When a record is ready to hand on (\u00a75.1; Decisions 0230, 0233, 0238): the later top-level step that authorizes\nthe checked version (``at``), the checks it needs, the owner's gate on ``at`` where the owner decides, and the set of\noutputs accepted together. Absent on an output: it is handed on when its producer passes, as before.",
+      "properties": {
+        "at": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "At",
+          "type": "string"
+        },
+        "checks": {
+          "items": {
+            "$ref": "#/$defs/AcceptCheck"
+          },
+          "title": "Checks",
+          "type": "array"
+        },
+        "owner_gate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Owner Gate"
+        },
+        "together": {
+          "anyOf": [
+            {
+              "pattern": "^[a-z][a-z0-9_]*$",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Together"
+        }
+      },
+      "required": [
+        "at"
+      ],
+      "title": "Accept",
+      "type": "object"
+    },
+    "AcceptCheck": {
+      "additionalProperties": false,
+      "description": "A blocking gate that must clear a deferred record's saved draft (\u00a75.1; Decision 0238 Q1): a step and its gate by\nzero-based index, or by type when the step has exactly one gate of that type, as in \u00a75.4.",
+      "properties": {
+        "gate": {
+          "anyOf": [
+            {
+              "type": "integer"
+            },
+            {
+              "type": "string"
+            }
+          ],
+          "title": "Gate"
+        },
+        "step": {
+          "pattern": "^[a-z][a-z0-9_]*$",
+          "title": "Step",
+          "type": "string"
+        }
+      },
+      "required": [
+        "step",
+        "gate"
+      ],
+      "title": "AcceptCheck",
+      "type": "object"
+    },
     "Artifact": {
       "additionalProperties": false,
       "properties": {
@@ -1276,6 +1355,24 @@
       "additionalProperties": false,
       "description": "A record the recipe hands on, by role (\u00a75.1; Decisions 0195, 0196).\n\n``from`` is ``steps.<id>.artifacts.<name>`` (a top-level step's published artifact) or ``steps.<id>.workspace``\n(a file a top-level workspace step commits, at ``path``). A *standing* role is one living document at a fixed\npath that every run updates; it is the default in a continuing recipe, and must also be read as a project input.",
       "properties": {
+        "accept": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Accept"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "amend_by": {
+          "items": {
+            "type": "string"
+          },
+          "title": "Amend By",
+          "type": "array"
+        },
         "bundle": {
           "default": false,
           "title": "Bundle",

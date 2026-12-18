@@ -36,6 +36,7 @@ _PATTERNS: list[tuple[str, re.Pattern[str]]] = [
     ("policy", re.compile(r"^project\.policy$")),  # before project.<role>: `policy` is not a role name (§5.2)
     ("summary", re.compile(r"^project\.summary$")),  # nor is `summary`: the project's state (§5.2; Decision 0152)
     ("project", re.compile(rf"^project\.({_ID})$")),
+    ("candidate", re.compile(rf"^candidate\.({_ID})$")),  # this run's saved draft of a deferred record (Decision 0230)
 ]
 
 # Kinds that may only appear inside a group.
@@ -71,7 +72,7 @@ def parse(raw: str) -> Ref:
             return Ref(kind, raw, step=g[0])
         if kind == "item":
             return Ref(kind, raw, path=_split(g[0]))
-        if kind in ("static", "human", "project", "catalog"):
+        if kind in ("static", "human", "project", "catalog", "candidate"):
             return Ref(kind, raw, name=g[0])
         return Ref(kind, raw)
     raise RefSyntaxError(f"{raw!r} is not a valid reference (see §5.2 for the grammar)")

@@ -4824,6 +4824,9 @@ class Api:
         variables = self.project.variables()
         variables["paths"] = workstreams.paths_for(variables["paths"], entry)
         active = workstreams.active_records(loaded.recipe, entry)
+        if any(o.role in active for o in loaded.recipe.deferred_outputs()):  # held handoff arrives with slice 2 of record acceptance
+            raise EngineError("start.acceptance_unsupported", f"{loaded.recipe.ref} hands on records only once accepted (accept), which "
+                                                              "this runtime can check but not yet run")
         self._check_start_paths(workstream, entry, loaded)
         self._check_start_bundles(workstream, entry, loaded)
         self._check_documents_inside(workstream, entry, loaded, inputs or {}, title)
