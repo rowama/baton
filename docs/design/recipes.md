@@ -282,6 +282,8 @@ A recipe may declare `retired: {replaced_by: <id>}`: new work goes to the replac
 
 An absent `parent` marks a recipe that predates the field; `null` and a named parent both record where it came from, and all three are roots as far as the runtime goes. The loader rejects any other key under `scope` or `parent` (`recipe.unknown_key`) a missing required key (`recipe.missing_key`) and a malformed value (`recipe.invalid_value`).
 
+**When a record is ready to hand on** (Decisions: [0230](../decisions/0230-record-acceptance.md), [0233](../decisions/0233-acceptance-choices.md)). A recipe may defer acceptance of a published artifact, a workspace file or a bundle. The output still names its producer. The recipe identifies the required verification and the point that authorizes the checked version. It may require related outputs to become available together. Omission keeps publication at producer success. The [proposal](../changes/2026-12-record-acceptance.md) describes the declaration and validation under review.
+
 ### 5.2 Input references (closed grammar)
 
 | Reference | Resolves to |

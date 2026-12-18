@@ -101,6 +101,8 @@ These are all the concepts a recipe author, Director or owner may encounter. Add
 
 Correction rules (§5.4) add none: a recipe's `corrections:` attaches a limit to existing steps, groups and gates, the run's event log supplies the count, and the owner grants additional work through an interaction request. Decision: [0227](decisions/0227-bounded-corrections.md).
 
+**Record acceptance** (§10.4) adds no separate kind of deliverable. A candidate is a recoverable working version of a project document or bundle. The producing run can use it while other runs keep using the last accepted version. A recipe can require several records to become available together. Decisions: [0230](decisions/0230-record-acceptance.md), [0233](decisions/0233-acceptance-choices.md).
+
 Experts (§12) add none either: a *consultation* is a series of SME dispatches (turns); an *incident* is a platform record; a person is reached through a proxy SME, never directly.
 
 Adoption (§11) adds no concept: an *adoption run* is a run of a built-in recipe whose one step is research, a *crosswalk* is a recipe (or project) file, and the *baseline* is one owner decision over a proposal file.

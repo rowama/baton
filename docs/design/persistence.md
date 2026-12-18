@@ -26,6 +26,8 @@ A new machine needs only the pinned runtime and its own worker profiles: clone â
 
 ### 10.4 Publishing
 
+**Deferred acceptance** (Decisions: [0230](../decisions/0230-record-acceptance.md), [0233](../decisions/0233-acceptance-choices.md)). The timing rules below are the default. For an output whose recipe defers handoff, save recoverable content and provenance at production. Only acceptance makes the checked version available as a project document or bundle. A joint acceptance makes all its members visible together, including on replay after an interruption. Independent outputs retain their own timing. Preserve rejected and abandoned work for an explicit decision about reuse or disposal. The [change proposal](../changes/2026-12-record-acceptance.md) describes how readers and recovery share the same acceptance record.
+
 Artifacts may declare `publish.to` using **logical** path keys mapped in `project.yaml`:
 
 ```yaml

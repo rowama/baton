@@ -3,7 +3,7 @@ id: 2026-12-record-acceptance
 title: "A recipe can defer handing on a record until the checked version is accepted"
 status: proposed
 level: major
-decisions: ["0196", "0206", "0207", "0208", "0210", "0212", "0213", "0230", "0233"]
+decisions: ["0196", "0206", "0207", "0208", "0210", "0212", "0213", "0230", "0233", "0238"]
 touches: [principles.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/versioning.md]
 manual: [user/check-on-your-work.md, user/answer-questions-and-decide.md, user/when-something-is-wrong.md, admin/recipes-and-vendoring.md]
 ---
@@ -17,6 +17,8 @@ manual: [user/check-on-your-work.md, user/answer-questions-and-decide.md, user/w
 The recipe-builder@23 draft declares the package writer as the source of the draft bundle and ledger. Programs are built later. The package still needs verification and the owner's acceptance. Today [refresh](../../src/baton/engine.py) runs publication and [recording](../../src/baton/handoff.py) when the producing step passes. The [bundle register](../../src/baton/bundles.py) reads accepted versions from runs even before those runs end.
 
 A consumer starting between writing and approval can therefore bind an unfinished package. So can the next run inheriting its own work. Rejecting it later cannot undo that binding. A commit is valuable for recovery long before its contents are eligible for handoff.
+
+**Reproduced on `ab77c0c`.** In a temporary project using the [bundle test helpers](../../tests/test_bundles.py), add a top-level step with a human gate after `write`. Approve five drafts. Submit a sixth with an unfinished outline and leave the later gate open. A new consumer bound both the manuscript and its outline at version 6. A continuing run also bound version 6. After rejection the register still showed 6, and both copies in the consumer's packet contained the unfinished outline. The first draft alone showed the same problem with no prior version. Keep this behavior as a compatibility case for recipes that omit the new declaration.
 
 ### Acceptance criteria
 
@@ -36,33 +38,115 @@ Acceptance governs handoff through Baton. Access to a shared working directory i
 
 The owner accepted the recommendations for Q7–Q9 in [0233](../decisions/0233-acceptance-choices.md).
 
+### Open questions
+
+[0238](../decisions/0238-record-acceptance-details.md) asks where to authorize handoff, which checks survive an amendment, how to carry unchanged members, what explicit file bindings read, how to resolve publication conflicts and what to restore after rejection. The recommendations below remain open for review.
+
 ## Design
 
-Proposed for the owner's review under [0233](../decisions/0233-acceptance-choices.md).
+**New readers get version 5 until Baton records acceptance of the complete, checked version 6.** The producing run can recover its work throughout. Passing a step still makes its result available inside that run.
 
-**Choose when to hand on a record.** Extend a recipe's output declaration with an optional later acceptance point and the evidence it requires. Apply it to a published artifact, a workspace file or a bundle. The original producer remains responsible for its work. Recipes that omit this choice keep their existing publication timing. A recipe may name related outputs that must become visible together. Check that their conditions can be met together on every applicable path.
+| Point in the builder run | What the builder can use | What a new consumer or continuing run receives |
+|---|---|---|
+| Package writer passes | Initial package and ledger | Prior accepted pair |
+| Examples approved, programs still being built | Saved revisions, including the approved examples | Prior accepted pair |
+| Final inspection passes, owner has yet to decide | Inspected pair and evidence | Prior accepted pair |
+| Owner rejects, or the work changes before handoff | Recoverable draft and reason for stopping | Prior accepted pair |
+| Baton records acceptance | Exact package and ledger named in that event | Newly accepted pair |
 
-**Keep work available inside the run.** Capture a recoverable version when the producer succeeds. Let declared later steps add to it, including a program build inside a group. Bind checks to the resulting artifact hashes or committed tree and the inputs they examined. Keep intermediate files separate from the accepted version used by readers. For a shared workspace, read through the recorded snapshot for handoff, irrespective of what is currently checked out. Keep the steward's write grant and recovery protections.
+With no prior acceptance, the first four rows give the reader no version. A later run can establish a missing standing record under §8.6. It still needs the write grant before writing. The owner's answer alone never makes a partially recorded set visible.
 
-**Authorize the reviewed content.** At acceptance verify that the required evidence, any permitted exceptions and any owner approval all refer to the candidate being handed on. Recheck the producer's authority, version of the accepted base, format and content under the applicable locks. If a check or the owner rejects the work, leave the prior version available and preserve the candidate. Changes after verification reopen affected checks and require renewed approval where applicable.
+### Declaration and validation
 
-**Publish together.** For a package and ledger, prepare both immutable versions first. Use one durable acceptance decision for the set. Readers select only complete accepted sets, and recovery can finish interrupted publication without exposing a mixed pair or generating duplicates. A reader already using version 5 stays pinned. A new reader after acceptance binds version 6. With no prior acceptance, first-use rules continue to apply.
+The following **proposed** syntax illustrates the recommendations in [0238](../decisions/0238-record-acceptance-details.md). The example uses the builder's package and ledger. It leaves the shipped builder and existing runs alone.
 
-**Recover without publishing.** A rejected or abandoned candidate stays identifiable by run, content, producing work and reason. Stop treating it as active when the run ends. Preserve the last accepted snapshot independently. Recovery, further use or disposal requires an explicit choice and the current authority to act. Merely finding a newer working file cannot publish it.
+```yaml
+project_inputs:
+  - {role: package, description: The recipe folder, bundle: true, required: false}
+  - {role: ledger, description: The requirements ledger, required: false}
+project_outputs:
+  - role: package
+    description: The recipe folder
+    from: steps.generate.workspace
+    path: "{{ paths.draft }}"
+    bundle: true
+    amend_by: [examples, implement]
+    accept: {at: accept, checks: [{step: inspect, gate: program_verdict}], owner_gate: human, together: draft}
+  - role: ledger
+    description: The requirements ledger
+    from: steps.generate.workspace
+    path: "{{ paths.draft }}.ledger.json"
+    standing: true
+    accept: {at: accept, checks: [{step: inspect, gate: program_verdict}], owner_gate: human, together: draft}
+```
+
+Here `generate` writes both records. Where the rating calls for programs, `examples` places the examples and each `implement` in `build_programs` can change the package under its existing grant and file protections. The top-level `inspect` depends on the writer and those stages, takes required inputs `candidate.package` and `candidate.ledger`, and checks the package against the ledger. Its verdict names the package input as subject. The later `accept` step depends on `inspect` and asks “Use this process?” once. Nothing here installs it.
+
+- `from` retains the existing source and path rules. A returned artifact uses `steps.<id>.artifacts.<name>` and its declared `publish.to`. Revise its producer to replace it. Only workspace records take `amend_by`, a list of unique writing step ids (§5.8). Omit `accept` for today's behavior.
+- `at` names a later top-level step. `checks` identifies required blocking gates by step and zero-based index or unambiguous gate type, as in §5.4. Each final check must take the record as a required pinned input and use that snapshot. A command that reads only the live workspace cannot establish coverage. A joint check can cover several inputs. A check can be on the authorizing step itself, before any required owner gate. An automatic handoff can end at the successful inspector. All other applicable blocking gates still apply.
+- `owner_gate`, when required, names a blocking human gate on `at`. `together` groups outputs within this recipe. Members share the authorization step and owner requirement, and their checks accumulate. Omitting `together` makes a record independent even when several use the same step. A shared question identifies everything it covers.
+- Validate dependency order from producer through applicable amendments, final checks and authorization. A nested writer must be inside a group that finishes before inspection. Evaluate all legal ratings and active record selections, including `requires`. Check `for`, `when_unbound`, `only_if`, group skips and waits that can expire with a skip. Whenever work can produce an update, its required checks and approval must run. Reject unprovable coverage, a partially active set, missing or ambiguous references, cycles, a check of the old `project.<role>`, an advisory check or a path shared with an immediate publication. Check rendered paths and overlaps again at start. For example, reject a recipe that writes on both simple and complex jobs but asks for the required approval only on complex jobs.
+- An inactive output creates no obligation. A skipped or imported standing producer keeps its existing unchanged reason. A worker declaring no change must still satisfy §8.7 and intake, including the first-use check. Evaluate the final change after amendments. If no member changes, create no version or extra decision. A recipe must guard a required candidate input against a path where every producer skips and no base exists. For a mixed set, pin each unchanged member's accepted base for inspection and carry it forward. Hold if missing. A skipped check or approval can never clear an actual update, even if ordinary dependency handling would advance.
+
+### Capture and verification
+
+Protect each resolved workspace path under the project lock **before** a worker can edit it, including a bundle awaiting its first accepted version. Record the run, role, path, accepted base identity or absence, and the authorized attempt. Capture the starting state so earlier or unrelated edits cannot be attributed to that worker. Respect the workspace lock, role leases and bundle grants (§8.9). Keep this protection in the log across calls and restarts, until acceptance and copying finish or the draft is safely set aside. A first draft reserves its directory without establishing a readable bundle. A path with uncertain ownership waits for resolution.
+
+At intake, save the attempt's content before releasing the workspace or waiting for later gates. Keep a returned artifact in the run CAS without copying it to the publication path. Take a workspace file from the verified commit into CAS. Keep a clean bundle's directory tree and commit reachable under a distinct ref per saved revision. Only rejected or abandoned work needs the owner's recovery choices. Dirty, failed or unauthorized results remain recovery evidence only. A later refresh cannot reconstruct a missing snapshot from whatever is now at `HEAD`.
+
+Append `record_candidate` with role, path, format, base, content identity, producer and contributing step paths, attempts, packet hashes, grant where applicable, and predecessor. Only successful current work advances the draft. For a group, require completion of every live instance and its final review. Keep earlier iterations for history. Verify protected examples against their approved file hashes. An unexpected edit stops the handoff and identifies the work to revisit.
+
+`candidate.<role>` is a proposed run-local input (§5.2). It resolves from the saved version after the declared writers finish. Use the existing file or directory packet representation with the source event and content hash. A worker in another run cannot name this draft. `project.<role>` keeps its original binding even in the producing run.
+
+For every required check, retain the current step path, attempt, gate, packet and subject hashes, comparison inputs, result and clearance events, including review outcomes, resolutions and permitted waivers. Apply §8.10 to a program verdict. Neither a writer's success, a judge's `step_passed` with a failed condition, an advisory report nor confirmation of a stale step proves clearance. An open item or pending correction concerning this work holds acceptance. An exception covers only its authorized occurrence. It cannot replace required owner approval or authority to write.
+
+Bind the approval request to the ordered members, bases, exact snapshots, checks and exceptions. Include that identity in the request id. Require it on every answer route, including direct decisions, so a late answer addressed only to a reused step name cannot approve a replacement. On revision, rebind, correction, re-triage or a changed file, invalidate affected evidence and dependent approvals. Reuse a check only if all its inputs and the relevant occurrences remain current. A changed ledger invalidates the package inspection that compared against it. A change elsewhere in the repository leaves the checked tree intact.
+
+### One point of visibility
+
+1. In [refresh](../../src/baton/engine.py), exclude deferred outputs from both [ordinary publication](../../src/baton/publish.py) and [handoff recording](../../src/baton/handoff.py). Run the same acceptance check after any route to a pass, on resume and before completion. Hold completion for every unresolved active deferred output, including a non-standing one. A revision opens a new obligation even when an earlier version was accepted in this run.
+2. Prepare all immutable content and resolve destination conflicts before accepting. A conflicting file holds the set for reconciliation or an authorized overwrite at the declared path. Neither `keep` nor `alternate` can satisfy this handoff. With the run lock held, take the project lock and exclude a competing workspace write. Re-read the log, current bases, steward, grant identity, formats, file protections, paths, working content, checks and decisions. Check `append` against the final bytes. On a newer base use the existing hold and merge process, then recheck the result. Never silently rebase an approval. An older format needs the existing scoped decision. Losing a grant stops the former writer even if the bytes still match.
+3. Append one `records_accepted` event to the run log. Its identity combines the run, set or independent role, candidate events and authorizing occurrence. Include the evidence and decision references, and for each member its source, path, format, base, content and resulting version. Include first bundle establishment and steward here. A carried member references its existing version. Derive document and bundle histories from this event alongside legacy events. Never append a second independently visible publication for a member.
+4. Select all inputs for one start or binding operation from one consistent view under the same project lock. Share that view across [documents](../../src/baton/documents.py), [bundles](../../src/baton/bundles.py), continuity, workstream paths and aliases, explicit binding, producer hints and reporting. A reader crossing the append sees one complete pair. An explicit pin to a historical version stays explicit. Once pinned, even a single file comes from its recorded version. A later acceptance reports a newer version only.
+5. Finish artifact copies, permanent bundle refs, derived records and checkpoint from the event. Handoff through Baton is atomic. Separate filesystem writes can finish at different times. Protect pending paths until copying succeeds. Retry only missing work, verifying the expected old or new bytes and current authority first. A later edit or successor stops a repair from overwriting it. Show any conflict and keep completion pending.
+
+Before the append, interruption leaves the old versions in force. Resume revalidates any recorded answer against the same work. After the append, resume finds the identity and finishes repairs without allocating another version or asking again. Rebuilding SQLite has no publication side effects. A damaged log or missing object is a recovery problem. Never fall back to an older member of the pair or the working copy.
+
+### Rejection, recovery and compatibility
+
+- While a path is protected, explicit binding and a workstream's `documents` binding would use accepted bytes, even where §8.6 normally takes a living file. Block shortcuts through attestation, adoption, ingesting drift, treating a draft as edits made outside a grant, or publishing over it from another run. Report draft activity separately from a newer accepted version. Ordinary unrelated documents retain their existing rules.
+- Rejection records the owner's reason and follows the recipe's correction route and limits. Preserve all candidate versions with their provenance. On rejection, abandonment or revocation, save remaining edits before restoring safe paths. Check that the writer has stopped, its changes still match and no successor has intervened. Record uncertain edits for the owner. A late result from a revoked writer is kept separately and cannot restore or publish anything.
+- Extend the existing recovery choices to saved files and sets. A confirmed restore supplies work for the current authorized writer to check again. Discard retires the recovery option and releases only unneeded refs. Preserve history, the blobs it references and every pin. Closing the run ends active work. Recovery information remains available. Revising an already accepted result starts another candidate and leaves all earlier acceptances intact.
+- Keep the declaration additive in the strict recipe format. Replaying earlier logs requires no invented draft or approval. A runtime unable to interpret deferred handoff must refuse the affected project before selecting inputs, even for an older consumer recipe. Use a lockfile format the earlier runtime refuses before the first deferred run can write. This also protects readers that would otherwise skip an unreadable run log. Test downgrade refusal at project open as well as recipe loading. Compare changes to the acceptance point, writers, membership, checks and owner requirement as `assurance_changed` for active obligations (§14.4). Preserve the pins and format checks of existing writers.
+
+### What the owner sees and how to test it
+
+Show the producer, working revision, accepted version or absence, remaining checks, decision and recovery options in status, history and explain. For example, “The new package passed inspection. Other jobs still use version 5. Approving this draft makes the package and its requirements ledger available together.” After rejection show where the draft was saved and why it stopped. CLI, MCP, the interaction request and the regenerated summary use the same facts.
+
+| Criteria | Test the boundary |
+|---|---|
+| 1, 2 | Load and reject contrasting declarations across ratings and optional records. Inspect the saved package after two program builds and a revised example. Exercise a returned artifact and a committed file separately. |
+| 3, 4 | Start both kinds of reader before writing, mid-write, after inspection and at the approval prompt. Assert actual packet bytes for a folder, one file and the ledger. Repeat with no base, an edit, a stale answer, an unresolved verdict, a scoped exception and a held correction. |
+| 5 | Interrupt before and after the append and between individual copies. Race a reader against acceptance. Replay the answer, resume twice and rebuild the cache. Assert one accepted set, complete old or new bindings, stable existing pins and no triggered work. |
+| 6 | Exercise skips, unchanged and missing members, rejection, revision, abandonment, conflicting targets, competing updates, an older format, grant loss, restoration and a late result after reassignment. Verify the successor's files and history. |
+| 7 | Compare plan, status, explain, records, CLI and MCP with actual selections. Replay immediate recipes and historical logs, including a pinned writer across adoption. |
 
 ### Doc edits
 
-- `principles.md` §2 and `design/recipes.md` §5.1 and §5.3 distinguish production from acceptance and validate the conditions.
-- `design/runtime.md` §8.2, §8.6, §8.9 and §8.10 cover evidence, bindings, corrections and authority. `design/persistence.md` §10.3–§10.6 covers recovery, publication, drift and history.
-- `design/director-interface.md` §13.1 and §13.8 describe the owner's view. `design/versioning.md` §14.2 and §14.4 cover existing recipes and obligations.
+- `principles.md` §2 and `design/recipes.md` §5.1–§5.3 and §5.9 distinguish production from acceptance and validate the conditions.
+- `design/runtime.md` §8.2, §8.6, §8.7, §8.9 and §8.10 cover evidence, bindings, corrections and authority. `design/persistence.md` §10.3–§10.6 covers recovery, publication, drift and history.
+- `design/director-interface.md` §13.1, §13.3 and §13.8 describe the owner's view. `design/versioning.md` §14.2 and §14.4 cover existing recipes and obligations.
 
 ### Manual edits
 
-Explain which draft can be recovered, what the owner is accepting and which version other runs receive in the status, decisions, troubleshooting and recipe administration topics.
+- `manual/user/check-on-your-work.md` shows the draft alongside the usable version, checks still needed and any newer accepted version.
+- `manual/user/answer-questions-and-decide.md` explains which records the owner would approve together and why a changed draft needs a fresh answer.
+- `manual/user/when-something-is-wrong.md` covers a held update, interrupted publication and how to restore or discard saved work.
+- `manual/admin/recipes-and-vendoring.md` shows the declaration, validation, default timing and upgrade comparison.
 
 ### Decisions
 
-[0230](../decisions/0230-record-acceptance.md) settles the handoff boundary. Preserve [0196](../decisions/0196-handoff-contract-details.md) continuity, [0206](../decisions/0206-coordination-stops-at-reporting.md) reporting without propagation and [0210](../decisions/0210-bundles-details.md) single-writer and recovery guarantees. [0233](../decisions/0233-acceptance-choices.md) records the owner’s answers.
+[0230](../decisions/0230-record-acceptance.md) settles the handoff boundary. Preserve [0196](../decisions/0196-handoff-contract-details.md) continuity, [0206](../decisions/0206-coordination-stops-at-reporting.md) reporting without propagation and [0210](../decisions/0210-bundles-details.md) single-writer and recovery guarantees. [0233](../decisions/0233-acceptance-choices.md) records the owner’s answers on scope, joint visibility and recovery. [0238](../decisions/0238-record-acceptance-details.md) remains proposed.
 
 ## Plan
 
@@ -71,3 +155,5 @@ Define implementation slices after the owner approves the Request and Design.
 ## Log
 
 2026-12-16. Proposed after reviewing the recipe-builder@23 draft and Baton at `08c4640`. The owner accepted Q7–Q9. Request and Design remain proposed. No implementation or change to the active run.
+
+2026-12-17. Reproduced early binding in two temporary projects and expanded the proposed design with the builder example, validation, evidence, publication and recovery rules, and test cases to implement for criteria 1–7. Recorded six open choices in 0238. Request and Design await owner review. No implementation or changes to active runs.
