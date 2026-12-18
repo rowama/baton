@@ -175,8 +175,14 @@ def _context(p: dict[str, Any]) -> list[dict[str, Any]]:
                     "rows": [[s.get("step_path"), s.get("suggested"), s.get("reason")] for s in p["signals"]]})
     if p.get("path"):
         out.append(_text("path", "File", str(p["path"])))
+    if p.get("limits"):  # a correction limit: what was counted, how much is used and left (§13.8)
+        out.append({"id": "limits", "kind": "table", "label": "What was counted", "columns": ["limit", "used", "allowed", "left"],
+                    "rows": [[x.get("rule"), x.get("used"), x.get("ceiling"), x.get("remaining")] for x in p["limits"]]})
+    if p.get("cases"):  # an approval answered case by case
+        out.append({"id": "cases", "kind": "table", "label": "Cases shown", "columns": ["program", "case"],
+                    "rows": [[x.get("program"), x.get("case")] for x in p["cases"]]})
     c = p.get("check")
-    if c:  # the check's three answers, from the recorded occurrence (§13.8)
+    if c and "execution" in c:  # a program verdict's three answers, from the recorded occurrence (§13.8)
         rows = [["Ran", c["execution"]], ["Report", c["report"]], ["Verdict", c["verdict"]], ["Clearance", c["clearance"]]]
         rows += [["Problem", d] for d in c.get("defects") or []] + [["Still open", i] for i in c.get("open_items") or []]
         if c.get("exception"):

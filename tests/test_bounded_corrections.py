@@ -1245,3 +1245,223 @@ def test_restart_and_correction_budgets_are_independent(store, tmp_path):
     assert interrupt(ctx, tmp_path)[1].outcome == "escalated"
     auth = corrections_of(ctx, "correction_authorized")[0]
     assert auth.data["counts"]["package_review"]["used"] == 1  # interruptions spend no review round
+
+
+# =====================================================================================================
+# Slice 7: every entry point and owner view (criteria 6-8)
+# =====================================================================================================
+
+
+def _types(ctx, *names: str) -> list[str]:
+    return [e.type for e in ctx.log.events() if e.type in names]
+
+
+def test_a_return_interrupted_after_its_authorization_is_finished_by_the_next_call(store, tmp_path, monkeypatch):
+    ctx = writer_run(store, tmp_path)
+    draft(ctx, 1)
+    run_step(ctx, "check_rules", CLEAN)
+    real = engine.refresh
+    monkeypatch.setattr(engine, "refresh", lambda c, *a, **k: (_ for _ in ()).throw(RuntimeError("the call ended")))
+    with pytest.raises(RuntimeError):
+        run_step(ctx, "review_package", BLOCKING)
+    monkeypatch.setattr(engine, "refresh", real)
+    assert _types(ctx, "correction_authorized", "correction_applied") == ["correction_authorized"]
+    with pytest.raises(EngineError) as e:  # the writer cannot start on the old draft meanwhile
+        begin(ctx, "write_package")
+    assert e.value.code in ("dispatch.correction_pending", "dispatch.not_ready", "engine.not_ready")
+    engine.refresh(ctx)  # any later call (another Director's included) finishes it
+    assert _types(ctx, "correction_authorized", "correction_applied") == ["correction_authorized", "correction_applied"]
+    assert ctx.log.state().step("write_package").state == "ready"
+
+
+def test_a_return_interrupted_part_way_writes_each_effect_once(store, tmp_path, monkeypatch):
+    ctx = writer_run(store, tmp_path)
+    draft(ctx, 1)
+    run_step(ctx, "check_rules", CLEAN)
+    real = engine._reopen
+    calls = {"n": 0}
+
+    def crash_once(*a, **k):
+        calls["n"] += 1
+        if calls["n"] == 1:
+            raise RuntimeError("the call ended between the kept check and the reopened writer")
+        return real(*a, **k)
+
+    monkeypatch.setattr(engine, "_reopen", crash_once)
+    with pytest.raises(RuntimeError):
+        run_step(ctx, "review_package", BLOCKING)
+    assert ctx.log.state().step("review_package").state == "passed"  # the check's result was kept before the crash
+    engine.refresh(ctx)
+    assert _types(ctx, "step_revised").count("step_revised") == 1
+    assert len([e for e in ctx.log.events() if e.type == "step_passed" and e.step_path == "review_package"]) == 1
+    assert _types(ctx, "correction_applied") == ["correction_applied"] and ctx.log.state().step("write_package").state == "ready"
+
+
+def test_a_duplicate_completion_changes_no_count(store, tmp_path):
+    ctx = writer_run(store, tmp_path)
+    draft(ctx, 1)
+    run_step(ctx, "check_rules", CLEAN)
+    run_step(ctx, "review_package", BLOCKING)
+    before = [e.data for e in corrections_of(ctx, "correction_authorized")]
+    with pytest.raises(EngineError):
+        engine.submit(ctx, "review_package")  # the same completion reported again
+    assert [e.data for e in corrections_of(ctx, "correction_authorized")] == before
+
+
+def test_every_entry_point_refuses_a_fourth_draft_at_the_limit(store, tmp_path):
+    ctx = writer_run(store, tmp_path)
+    for n in (1, 2, 3):
+        blocked_round(ctx, n)
+    for attempt in (lambda: begin(ctx, "write_package"),  # direct dispatch
+                    lambda: engine.revise(ctx, "write_package", "one more draft"),  # an ad hoc revision
+                    lambda: engine.decide(ctx, "write_package", "confirm", "fine"),  # nothing to confirm
+                    lambda: engine.decide(ctx, "review_package", "extend", "lots", rounds=9)):  # a quantity not offered
+        with pytest.raises(EngineError):
+            attempt()
+    assert ctx.log.state().step("write_package").state == "passed"
+    # Another Director, with a rebuilt view, sees the same hold and the same offer.
+    again = engine.open_run(store, ctx.run_id, ctx.recipe)
+    assert engine.pending_decisions(again) == engine.pending_decisions(ctx)
+
+
+QUEUE_PROFILE = """\
+owner:
+  adapter: manual
+  vendor: human
+  person: owner
+  capabilities: [human_judgment, structured_output, long_form_writing, technical_reasoning, file_write, repo_workspace]
+  tier: strong
+"""
+
+
+@pytest.mark.slow
+def test_a_queued_dispatch_is_checked_again_when_it_starts(tmp_path):
+    from baton.engine import Api
+    from baton.project import init
+    from projectkit import git, make_git_project, make_home, packet_dir
+    from runkit import Clock
+    from projectkit import write_result as put
+
+    write = {"workspace": "write", "requires": {"capabilities": ["structured_output", "repo_workspace"]}}
+    steps = writer_steps()
+    steps[1].update(write)  # write_package changes the working tree
+    del steps[2]  # no program construction here
+    steps[2]["depends_on"] = ["write_package"]
+    steps += [{"id": "tidy", "depends_on": ["triage"], **write}, {"id": "polish", "depends_on": ["write_package"], **write},
+              {"id": "summary", "depends_on": ["write_package"]}]
+    recipe = write_package_recipe(tmp_path / "queue", writer_rule(), steps=steps)
+    root = make_git_project(tmp_path / "proj")
+    init(root)
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "baton")
+    api = Api.open(root, director_id="alice@host1", home=make_home(tmp_path / "home", QUEUE_PROFILE), clock=Clock())
+    api.vendor(str(recipe))
+    run = api.start("package", {"title": "Package"})["run_id"]
+
+    def go(step: str, output: Any) -> dict:
+        n = api.dispatch(run, step, "owner")["attempt"]
+        put(packet_dir(root, run, step, n), output)
+        return api.submit(run, step)
+
+    go("triage", {"level": "major"})
+    api.decide(run, "triage", "approve", "Yes, major.")
+    go("write_package", {"draft": 1})
+    go("check_rules", CLEAN)
+    tidy = api.dispatch(run, "tidy", "owner")["attempt"]  # holds the working tree
+    assert api.dispatch(run, "polish", "owner").get("queued") is True  # waits for the tree
+    summary = api.dispatch(run, "summary", "owner")["attempt"]  # reads the draft about to be replaced
+    assert go("review_package", BLOCKING)["outcome"] == "correction"
+    put(packet_dir(root, run, "tidy", tidy), {})
+    api.submit(run, "tidy")  # frees the tree: the queued polish would build on the replaced draft
+    dropped = [e for e in _events(root, run, "dispatch_dequeued") if e["step_path"] == "polish"]
+    assert dropped and dropped[-1]["data"]["started"] is False and dropped[-1]["data"]["code"] == "dispatch.correction_pending"
+    put(packet_dir(root, run, "summary", summary), {})
+    api.submit(run, "summary")
+    assert [e["type"] for e in _events(root, run, "correction_applied")] == ["correction_applied"]
+    assert any(e["step_path"] == "write_package" and e["data"].get("correction") for e in _events(root, run, "step_ready"))
+
+
+def _events(root, run: str, etype: str) -> list[dict]:
+    lines = (root / ".baton" / "runs" / run / "events.jsonl").read_text(encoding="utf-8").splitlines()
+    return [e for e in map(json.loads, lines) if e["type"] == etype]
+
+
+@pytest.mark.slow
+def test_the_owner_views_agree_and_an_answer_binds_its_offer(tmp_path, monkeypatch):
+    import asyncio
+
+    from mcp import Client
+
+    from baton.mcp_server import build_server
+    from projectkit import Cli, git, make_git_project, make_home, packet_dir
+    from projectkit import write_result as cli_result
+
+    project = make_git_project(tmp_path / "proj")
+    cli = Cli(project, make_home(tmp_path / "home"))
+    cli.run("init", str(project))
+    rules = writer_rule()
+    rules[0]["at_limit"] = ["stop", {"extend": [1, 3]}]
+    cli.run("vendor", str(write_package_recipe(tmp_path / "pkg", rules, steps=writer_steps())))
+    git(project, "add", "-A")
+    git(project, "commit", "-q", "-m", "Adopt Baton")
+    plan = cli.run("plan", "package")
+    assert "package_review" in json.dumps(plan)  # the plan shows the loaded rule
+    run = cli.run("start", "package", "--inputs", json.dumps({"title": "Package"}))["run_id"]
+
+    def step(path: str, output: Any, expect: int | None = 0) -> dict:
+        d = cli.run("dispatch", run, path, "--worker", "owner", expect=None)
+        cli_result(packet_dir(project, run, path, d["attempt"]), output)
+        return cli.run("submit", run, path, expect=expect)
+
+    step("triage", {"level": "major"}, expect=None)
+    cli.run("decide", run, "triage", "approve", "--note", "Yes, major.", expect=None)
+    step("notes", {}, expect=None)
+    for n in (1, 2, 3):
+        step("write_package", {"draft": n}, expect=None)
+        step("build", {"built": n}, expect=None)
+        step("check_rules", CLEAN, expect=None)
+        out = step("review_package", BLOCKING, expect=None)
+    (pd,) = out["pending_decisions"]
+    assert pd["kind"] == "correction_limit" and pd["limits"][0] == {"rule": "package_review", "used": 3, "ceiling": 3, "unit": "review_round", "remaining": 0}
+
+    # The same view through MCP, and through the open requests.
+    monkeypatch.setenv("BATON_HOME", str(cli.home))
+
+    async def mcp_status():
+        async with Client(build_server(project, cli.director)) as c:
+            return (await c.call_tool("status", {"run": run})).structured_content
+
+    st = asyncio.run(mcp_status())
+    (via_mcp,) = st["pending_decisions"]
+    assert {k: via_mcp[k] for k in ("kind", "limits", "options", "request_id", "subject", "to")} == {
+        k: pd[k] for k in ("kind", "limits", "options", "request_id", "subject", "to")}
+    reqs = cli.run("interactions", "--run", run, expect=None)
+    (req,) = [r for r in reqs["requests"] if r["kind"] == "correction_limit"]
+    assert req["id"] == pd["request_id"]
+    full = cli.run("interaction", pd["request_id"], expect=None)  # the request in full: what was counted, each choice's effect
+    (limits,) = [c for c in full["context"] if c["id"] == "limits"]
+    assert limits["rows"] == [["package_review", 3, 3, 0]]
+    assert {c["decision"] for c in full["choices"]} == {"retry", "extend", "stop"}
+
+    # An answer binds the offer it saw: three more, then a new offer replaces the old one.
+    (tmp_path / "ext.json").write_text(json.dumps({"choice": "extend", "values": {"rounds": 2}}), encoding="utf-8")
+    assert cli.run("answer", pd["request_id"], "--file", str(tmp_path / "ext.json"), "--note", "Two.", expect=1)["error"] == "answer.invalid"
+    (tmp_path / "ext.json").write_text(json.dumps({"choice": "extend", "values": {"rounds": 3}}), encoding="utf-8")
+    out = cli.run("answer", pd["request_id"], "--file", str(tmp_path / "ext.json"), "--note", "Three more, then stop.", expect=None)
+    assert out["outcome"] == "correction"
+    assert cli.run("answer", pd["request_id"], "--choice", "retry", "--note", "Again.", expect=1)["error"] in ("interaction.stale", "interaction.unknown")
+    summary = (project / ".baton" / "runs" / run / "docs" / "SUMMARY.md").read_text(encoding="utf-8")
+    assert "sent `write_package` back for correction (blocking; package_review: 1 of 3)" in summary
+    assert "correction held at its limit: package_review: 3 of 3 used" in summary
+    assert "owner decided **extend**: 3 more for package_review (limit 3 → 6)" in summary
+    assert '"Three more, then stop."' in summary
+
+
+def test_the_status_text_names_what_a_held_correction_waits_for():
+    from baton.cli import _pending_lines
+
+    entry = {"kind": "correction_limit", "ref": "review_package", "subject": "write_package", "to": "write_package",
+             "reasons": ["write_package: 3 review rounds used of 3 allowed (package_review)"],
+             "options": [{"decision": "retry", "label": "Allow one more"}, {"decision": "stop", "label": "Stop here"}]}
+    (line,) = _pending_lines({"pending_decisions": [entry]})
+    assert line.startswith("Owner decision owed on review_package: write_package would go back to write_package, but write_package: 3 review")

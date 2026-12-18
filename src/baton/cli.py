@@ -168,7 +168,11 @@ def _pending_lines(payload: dict) -> list[str]:
     lines = []
     for p in payload.get("pending_decisions") or []:
         if p["kind"] == "gate":
-            lines.append(f"Owner decision owed on {p['ref']} (attempt {p['attempt']}): {p['prompt']}  [{' | '.join(_names(p['options']))}]")
+            cases = f" ({len(p['cases'])} cases, answered one by one with --answers)" if p.get("cases") else ""
+            lines.append(f"Owner decision owed on {p['ref']} (attempt {p['attempt']}): {p['prompt']}{cases}  [{' | '.join(_names(p['options']))}]")
+        elif p["kind"] == "correction_limit":  # a declared correction used up (§8.5)
+            why = "; ".join(p.get("reasons") or [])
+            lines.append(f"Owner decision owed on {p['ref']}: {p['subject']} would go back to {p['to']}, but {why}  [{' | '.join(_names(p['options']))}]")
         elif p["kind"] == "baseline":
             lines.append(f"Owner decision owed: {p['prompt']}  [{p['options'][0].get('command') or p['options'][0]['decision']}]")
         elif p["kind"] == "skip_notice":
