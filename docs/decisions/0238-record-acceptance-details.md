@@ -1,9 +1,9 @@
 ---
 id: "0238"
 title: "How a recipe authorizes a checked draft and protects related records"
-status: proposed
-date:
-source: "Questions raised on 2026-12-17 while tracing record acceptance through publication, binding and recovery."
+status: accepted
+date: 2026-12-18
+source: 'Owner, 2026-12-18: “Agree with all six”, accepting the six recommendations raised on 2026-12-17.'
 sections: ["§5.1", "§5.2", "§5.3", "§8.6", "§8.9", "§10.4", "§10.5", "§13.8"]
 ---
 
@@ -14,8 +14,6 @@ sections: ["§5.1", "§5.2", "§5.3", "§8.6", "§8.9", "§10.4", "§10.5", "§1
 [0230](0230-record-acceptance.md) separates writing, verification and acceptance. [0233](0233-acceptance-choices.md) covers files and bundles, joint acceptance and preservation. The [proposal](../changes/2026-12-record-acceptance.md) needs rules for six cases where today's behavior can leave a reader with an unfinished or inconsistent version.
 
 ## Decision
-
-Open for the owner. Each answer below is a recommendation.
 
 1. **Where does authorization happen?** Name a later top-level step and the blocking checks the record needs. Where the owner must decide, name the human gate on that step. One approval can cover a package and its ledger. This gives the run one identifiable answer after the checks, even when the work contains many group instances. An automated process needs no new question.
 2. **How can several writers contribute?** Name the steps allowed to amend a workspace record, including steps inside groups. Give the final checks a saved copy of the finished work. Keep earlier evidence only where its subject and every input it relied on are demonstrably unchanged and still current. A program build can then preserve the owner's approval of its examples while requiring a fresh inspection of the package.

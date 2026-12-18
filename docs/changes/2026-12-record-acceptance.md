@@ -1,7 +1,7 @@
 ---
 id: 2026-12-record-acceptance
 title: "A recipe can defer handing on a record until the checked version is accepted"
-status: proposed
+status: accepted
 level: major
 decisions: ["0196", "0206", "0207", "0208", "0210", "0212", "0213", "0230", "0233", "0238"]
 touches: [principles.md, design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/versioning.md]
@@ -38,9 +38,7 @@ Acceptance governs handoff through Baton. Access to a shared working directory i
 
 The owner accepted the recommendations for Q7–Q9 in [0233](../decisions/0233-acceptance-choices.md).
 
-### Open questions
-
-[0238](../decisions/0238-record-acceptance-details.md) asks where to authorize handoff, which checks survive an amendment, how to carry unchanged members, what explicit file bindings read, how to resolve publication conflicts and what to restore after rejection. The recommendations below remain open for review.
+The owner approved the design on 2026-12-18 and accepted all six recommendations in [0238](../decisions/0238-record-acceptance-details.md): where handoff is authorized, which checks survive an amendment, how unchanged members are carried, what explicit file bindings read, how publication conflicts are resolved and what is restored after rejection.
 
 ## Design
 
@@ -58,7 +56,7 @@ With no prior acceptance, the first four rows give the reader no version. A late
 
 ### Declaration and validation
 
-The following **proposed** syntax illustrates the recommendations in [0238](../decisions/0238-record-acceptance-details.md). The example uses the builder's package and ledger. It leaves the shipped builder and existing runs alone.
+The following syntax implements [0238](../decisions/0238-record-acceptance-details.md). The example uses the builder's package and ledger. It leaves the shipped builder and existing runs alone.
 
 ```yaml
 project_inputs:
@@ -96,7 +94,7 @@ At intake, save the attempt's content before releasing the workspace or waiting 
 
 Append `record_candidate` with role, path, format, base, content identity, producer and contributing step paths, attempts, packet hashes, grant where applicable, and predecessor. Only successful current work advances the draft. For a group, require completion of every live instance and its final review. Keep earlier iterations for history. Verify protected examples against their approved file hashes. An unexpected edit stops the handoff and identifies the work to revisit.
 
-`candidate.<role>` is a proposed run-local input (§5.2). It resolves from the saved version after the declared writers finish. Use the existing file or directory packet representation with the source event and content hash. A worker in another run cannot name this draft. `project.<role>` keeps its original binding even in the producing run.
+`candidate.<role>` is a run-local input (§5.2). It resolves from the saved version after the declared writers finish. Use the existing file or directory packet representation with the source event and content hash. A worker in another run cannot name this draft. `project.<role>` keeps its original binding even in the producing run.
 
 For every required check, retain the current step path, attempt, gate, packet and subject hashes, comparison inputs, result and clearance events, including review outcomes, resolutions and permitted waivers. Apply §8.10 to a program verdict. Neither a writer's success, a judge's `step_passed` with a failed condition, an advisory report nor confirmation of a stale step proves clearance. An open item or pending correction concerning this work holds acceptance. An exception covers only its authorized occurrence. It cannot replace required owner approval or authority to write.
 
@@ -146,14 +144,26 @@ Show the producer, working revision, accepted version or absence, remaining chec
 
 ### Decisions
 
-[0230](../decisions/0230-record-acceptance.md) settles the handoff boundary. Preserve [0196](../decisions/0196-handoff-contract-details.md) continuity, [0206](../decisions/0206-coordination-stops-at-reporting.md) reporting without propagation and [0210](../decisions/0210-bundles-details.md) single-writer and recovery guarantees. [0233](../decisions/0233-acceptance-choices.md) records the owner’s answers on scope, joint visibility and recovery. [0238](../decisions/0238-record-acceptance-details.md) remains proposed.
+[0230](../decisions/0230-record-acceptance.md) settles the handoff boundary. Preserve [0196](../decisions/0196-handoff-contract-details.md) continuity, [0206](../decisions/0206-coordination-stops-at-reporting.md) reporting without propagation and [0210](../decisions/0210-bundles-details.md) single-writer and recovery guarantees. [0233](../decisions/0233-acceptance-choices.md) records the owner’s answers on scope, joint visibility and recovery. [0238](../decisions/0238-record-acceptance-details.md) settles the six details of authorization, amendment, carried members, direct bindings, conflicts and restoration.
 
 ## Plan
 
-Define implementation slices after the owner approves the Request and Design.
+Each slice includes its tests and the design and manual edits for the behavior it delivers.
+
+| Slice | Outcome and acceptance evidence | Effort |
+|---|---|---|
+| 1. Declare and validate the acceptance point | `accept` and `amend_by` load in the strict format; the loader refuses missing, ambiguous or advisory checks, an `at` that is not a later top-level step, an owner gate that is not a blocking human gate there, a mixed `together` set, cycles, a check of the old `project.<role>`, and coverage that fails under some rating, record selection or skip path. `plan` shows the acceptance point. A project that has a deferred run is refused by an older runtime (criteria 1 and 7). | M |
+| 2. Hold handoff and save the draft | A deferred output is left out of publication and handoff recording. Each successful producing or amending attempt saves its content (`record_candidate`: CAS for files, a ref for a bundle tree) with its provenance and base. `candidate.<role>` resolves for later steps of the run. A consumer and a continuing run started at every point before acceptance bind the prior version, or report it missing; completion holds (criteria 2 and 3). | L |
+| 3. Accept the exact checked version | At the authorization step Baton verifies that every required check covered the current candidate snapshot, binds the owner's approval to the set's identity, rechecks base, grant, format and content, and appends one `records_accepted`. Documents, bundles, continuity and producer hints derive versions from it. Exercise a stale answer, a changed file, a failed verdict, a pending correction, an unchanged member carried forward and a never-accepted member (criteria 4 and 5). | L |
+| 4. Protect draft paths and one consistent view | While a draft is in progress, explicit and workstream bindings of its path take the accepted copy, attestation, adoption and ingesting are refused, and all of a start's inputs come from one view under the project lock. A reader racing acceptance sees the old pair or the new pair (criteria 3 and 5). | M |
+| 5. Finish publication after interruption | Copies, refs and checkpoint follow from the event; resume after an interruption before or after the append, or between copies, finishes without a second version or question; a conflicting file holds the set; rebuilding the cache publishes nothing (criterion 5). | M |
+| 6. Rejection, recovery and competing updates | Rejection, revision, abandonment, a skipped producer or approval, an unchanged record, a competing update, grant loss and a late result from a revoked writer never promote working files. Saved drafts can be restored or discarded by the owner; safe paths are restored (criterion 6). | L |
+| 7. Visibility, upgrades and entry points | Status, history, explain, the interaction request and the summary show the draft, outstanding checks and usable version alike through CLI and MCP; `assurance_changed` compares acceptance declarations; immediate recipes and historical logs replay unchanged (criterion 7). | M |
 
 ## Log
 
 2026-12-16. Proposed after reviewing the recipe-builder@23 draft and Baton at `08c4640`. The owner accepted Q7–Q9. Request and Design remain proposed. No implementation or change to the active run.
 
 2026-12-17. Reproduced early binding in two temporary projects and expanded the proposed design with the builder example, validation, evidence, publication and recovery rules, and test cases to implement for criteria 1–7. Recorded six open choices in 0238. Request and Design await owner review. No implementation or changes to active runs.
+
+2026-12-18. The owner approved the design and accepted all six recommendations in Decision 0238. Recorded the implementation slices and marked the change accepted.
