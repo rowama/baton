@@ -150,7 +150,9 @@ def latest_inputs(ctx: RunContext, step: Any, step_path: str) -> list[dict[str, 
     if "/" in step_path or not ctx.recipe.recipe.project_outputs:
         return []
     out = []
-    for o in produced_by(ctx.recipe.recipe, step.id):
+    recipe = ctx.recipe.recipe
+    deferred = [o for o in recipe.deferred_outputs() if _step_of(o) == step.id and not recipe.is_standing(o)]  # merged too (§10.4)
+    for o in produced_by(recipe, step.id) + deferred:
         target = role_target(ctx, o)
         version, sha = seen(ctx, o.role, target)
         if sha is not None and version > bound_version(ctx, o.role):

@@ -4409,14 +4409,18 @@ def project_inputs_status(ctx: RunContext, ready: list[str]) -> tuple[list[dict[
     return roles, waiting
 
 
-def abandon_run(ctx: RunContext, reason: str, *, actor: str = "director") -> None:
-    """End the run without completing it (§13.1 ``abandon``)."""
+def abandon_run(ctx: RunContext, reason: str, *, actor: str = "director") -> list[str]:
+    """End the run without completing it (§13.1 ``abandon``); the paths of drafts put back as accepted."""
     if not reason.strip():
         raise EngineError("abandon.reason_required", "abandoning a run needs a reason")
-    from . import handoff
+    from . import acceptance, handoff
 
+    restored: list[str] = []
+    if ctx.recipe.recipe.deferred_outputs():  # a draft in progress is saved and its path put back where safe (§10.4)
+        restored = [p for r in acceptance.release(ctx, "abandoned") for p in r["restored"]]
     handoff.release_all(ctx, "abandoned")
     ctx.log.append("run_abandoned", actor=actor, data={"reason": reason})
+    return restored
 
 
 # ---------------------------------------------------------------------------
@@ -7538,11 +7542,14 @@ class Api:
         return self._mutate(run_id, body)
 
     def abandon(self, run_id: str, reason: str) -> dict[str, Any]:
-        def body(ctx: RunContext) -> dict[str, Any]:
-            abandon_run(ctx, reason, actor=self.director.actor)
-            return {"run_id": ctx.run_id, "state": "abandoned"}
+        extra: list[Path] = []
 
-        out = self._mutate(run_id, body)
+        def body(ctx: RunContext) -> dict[str, Any]:
+            restored = abandon_run(ctx, reason, actor=self.director.actor)
+            extra.extend(self.project.root / p for p in restored)  # committed with the run's checkpoint
+            return {"run_id": ctx.run_id, "state": "abandoned", **({"restored": restored} if restored else {})}
+
+        out = self._mutate(run_id, body, extra=extra)
         self._drop_run_entries(run_id, "the run was abandoned")
         self.start_queued()
         return out
@@ -7648,7 +7655,12 @@ class Api:
         each with its accepted version, the living file's hash and state (unchanged | edited | deleted)."""
         from . import documents, workstreams
 
+        from . import acceptance
+
         out: dict[str, Any] = {"documents": documents.list_documents(self.project.store, standing=True)}
+        saved = acceptance.file_recoveries(self.project.store)
+        if saved:  # drafts of ended runs, for the owner to restore or discard (§10.4; Decision 0238 Q6)
+            out["saved_drafts"] = [{k: r[k] for k in ("ref", "run", "role", "path", "cause", "at", "restored", "uncertain")} for r in saved]
         in_force = self.project.workstream_state().in_force
         if in_force:  # a document's source.workstream is one of these (criterion 9); without any, the output is unchanged
             described = workstreams.describe(in_force, self.project.recipe)
@@ -7854,6 +7866,25 @@ class Api:
         if not (note or "").strip():
             raise EngineError("recovery.note_required", "recovered edits are the owner's to dispose of; give their words with --note")
         store = self.project.store
+        from . import acceptance
+
+        if ref.startswith(acceptance.DRAFT_RECOVERY):  # a saved file draft of an ended run (§10.4; Decision 0238 Q6)
+            with project_lock(self.project.baton):
+                res = acceptance.dispose(store, self.project.root, ref, action)
+                plog = store.project_log()
+                decision_id = f"d{len(plog.events()) + 1}"
+                plog.append("human_decision", actor="human", data={
+                    "ref": f"recovery:{ref}", "kind": "recovery", "decision": action, "role": res["role"], "note": note,
+                    "decision_id": decision_id, "recorded_by": self.director.actor})
+                plog.append("recovery_disposed", actor="human", data={"ref": ref, "role": res["role"], "path": res["path"], "run": res["run"],
+                                                                      "sha256": res["sha256"], "decision": action, "decision_id": decision_id,
+                                                                      **({"written": res["written"]} if "written" in res else {})})
+            out = {"ref": ref, "role": res["role"], "action": action, "decision_id": decision_id,
+                   **({"written": res["written"]} if "written" in res else {})}
+            cp = self._project_checkpoint(f"{action} saved draft {ref}")
+            if cp is not None:
+                out["checkpoint"] = cp.as_dict()
+            return out
         full = ref if ref.startswith("refs/") else f"{bundles.RECOVERY_PREFIX}/{ref}"
         with project_lock(self.project.baton):
             rec = next((r for r in bundles.recoveries(store) if r["ref"] == full), None)

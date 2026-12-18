@@ -1284,6 +1284,10 @@ def documents(as_json: JsonOpt = False) -> None:
     """The project's documents: deliverables accepted steps published, and files the owner attested."""
     out = _call(as_json, lambda: _api().documents())
     lines = [_document_line(d) for d in out["documents"]] or ["No project documents yet."]
+    for s in out.get("saved_drafts") or []:  # drafts of ended runs (Decision 0238 Q6)
+        where = "put back as accepted" if s["restored"] else "left as it is: " + "; ".join(s["uncertain"] or ["nothing to put back"])
+        lines.append(f"Saved draft of {s['path']} from run {s['run']} ({s['cause']}); {where}. "
+                     f"baton recovery {s['ref']} restore|discard --note \"...\"")
     _done(out, as_json, "\n".join(lines))
 
 

@@ -882,3 +882,84 @@ def test_a_file_in_the_way_holds_the_set_until_put_back_or_replaced(tmp_path):
     (root2 / "docs/plan.md").unlink()  # put back as it was: absent
     _next_call(api2, run2)
     assert len(_events(root2, run2, "records_accepted")) == 1 and api2.status(run2)["state"] == "completed"
+
+
+# ---------------------------------------------------------------------------
+# Slice 6: rejection, recovery and competing updates (criterion 6)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.slow
+def test_a_rejected_then_abandoned_draft_is_saved_and_its_paths_put_back(tmp_path):
+    from baton.packet import EngineError
+
+    api, root, tree1 = _accepted_v1(tmp_path)
+    two = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    assert _do(api, root, two, "write", V2)["outcome"] == "passed"
+    _do(api, root, two, "check")
+    _do(api, root, two, "approve")
+    api.decide(two, "approve", "reject", "Not yet: chapter one is thin.")
+    assert _events(root, two, "records_accepted") == []
+    assert [d["version"] for d in api.documents()["documents"] if d["path"] == "book-notes.md"] == [1]
+    out = api.abandon(two, "The owner stopped this draft.")
+    assert sorted(out["restored"]) == sorted(["book-notes.md", "book/ch1.md", "book/outline.md"])
+    for rel, body in V1.items():
+        assert (root / rel).read_text(encoding="utf-8") == body
+    released = {e["data"]["role"]: e["data"] for e in _events(root, two, "draft_released")}
+    assert set(released) == {"manuscript", "notes"} and not any(r.get("uncertain") for r in released.values())
+    assert released["notes"]["ref"] == f"draft:{two}/notes"
+    (saved,) = api.documents()["saved_drafts"]
+    assert saved["ref"] == f"draft:{two}/notes" and saved["restored"] and saved["path"] == "book-notes.md"
+    (rec,) = [e["data"] for e in _events(root, two, "bundle_recovered") if e["data"]["cause"] == "draft_released"]
+    assert rec["ref"].endswith(f"/{two}/draft/manuscript")
+    from projectkit import git
+
+    assert git(root, "status", "--porcelain", "--", "book", "book-notes.md").strip() == ""  # the restore was committed
+    assert git(root, "rev-parse", "HEAD:book").strip() == tree1
+    assert _reader_sees(api, root, "after abandonment")[2] == 1  # nothing was handed on
+
+    with pytest.raises(EngineError) as e:
+        api.recovery(f"draft:{two}/notes", "restore", "")
+    assert e.value.code == "recovery.note_required"
+    res = api.recovery(f"draft:{two}/notes", "restore", "Keep going from my draft.")
+    assert res["written"] == ["book-notes.md"] and (root / "book-notes.md").read_text(encoding="utf-8") == "Notes v2\n"
+    with pytest.raises(EngineError) as e:
+        api.recovery(f"draft:{two}/notes", "discard", NOTE)  # disposed of once
+    assert e.value.code == "recovery.unknown"
+    assert api.recovery(rec["ref"], "discard", "Not needed.")["action"] == "discard"
+    assert [d["version"] for d in api.documents()["documents"] if d["path"] == "book-notes.md"] == [1]
+
+
+@pytest.mark.slow
+def test_a_competing_update_is_merged_before_it_is_handed_on(tmp_path):
+    """Two runs draft the plan; the second to be accepted merges into the first's version, so neither is lost."""
+    from projectkit import packet_dir, write_result
+
+    api, root, a = _planner(tmp_path)
+    b = api.start("planner", {"title": "Another plan"})["run_id"]
+    n = api.dispatch(b, "draft", "owner")["attempt"]
+    pdir = packet_dir(root, b, "draft", n)
+    (pdir.parent / "result" / "artifacts").mkdir(parents=True, exist_ok=True)
+    (pdir.parent / "result" / "artifacts" / "plan.md").write_text("# B's plan\n", encoding="utf-8")
+    write_result(pdir, {}, artifacts=[{"name": "plan", "path": "artifacts/plan.md"}])
+    assert api.submit(b, "draft")["outcome"] == "passed"
+    _do(api, root, b, "check")
+    assert (root / "docs/plan.md").read_text(encoding="utf-8") == "# B's plan\n"
+
+    _do(api, root, a, "check")  # A's draft started before B's version: sent back to merge, nothing handed on
+    assert _events(root, a, "records_accepted") == []
+    (held,) = _events(root, a, "output_held")
+    assert held["data"]["current_version"] == 1 and held["data"]["deferred"]
+    assert (root / "docs/plan.md").read_text(encoding="utf-8") == "# B's plan\n"
+    n = api.dispatch(a, "draft", "owner")["attempt"]
+    pdir = packet_dir(root, a, "draft", n)
+    assert "B's plan" in "".join(p.read_text(encoding="utf-8") for p in (pdir / "inputs").rglob("*") if p.is_file())
+    (pdir.parent / "result" / "artifacts").mkdir(parents=True, exist_ok=True)
+    (pdir.parent / "result" / "artifacts" / "plan.md").write_text("# B's plan\n# and A's\n", encoding="utf-8")
+    write_result(pdir, {}, artifacts=[{"name": "plan", "path": "artifacts/plan.md"}])
+    assert api.submit(a, "draft")["outcome"] == "passed"
+    _do(api, root, a, "check")
+    (acc,) = _events(root, a, "records_accepted")
+    assert acc["data"]["members"][0]["base"]["version"] == 1
+    assert (root / "docs/plan.md").read_text(encoding="utf-8") == "# B's plan\n# and A's\n"
+    assert [d["version"] for d in api.documents()["documents"]] == [2] and api.status(a)["state"] == "completed"

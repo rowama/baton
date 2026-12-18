@@ -18,6 +18,7 @@ Nothing here reads a run; the engine works from the event log.
 from __future__ import annotations
 
 import itertools
+from pathlib import Path
 from typing import Any, Iterator
 
 from . import refs, tailoring
@@ -478,6 +479,12 @@ def base_of(ctx: Any, o: ProjectOutput) -> dict[str, Any] | None:
     from . import bundles
     from .documents import accepted_bytes, collect
 
+    if not o.bundle:  # a merge gave this run a newer version to start from (§8.9 output_held)
+        from .handoff import seen
+
+        version, sha = seen(ctx, o.role, _target(ctx, o))
+        if sha is not None and any(e.type == "output_held" and e.data.get("role") == o.role for e in ctx.log.events()):
+            return {"version": version, "sha256": sha}
     ev = ctx.record().binding(o.role)
     if ev is not None:
         if ev.data.get("bundle"):
@@ -782,6 +789,7 @@ def _accept(ctx: Any, key: str, members: list[ProjectOutput], at_pass: Any) -> i
         reasons.append("a correction of this work is still pending")
     # authority, base, content and the paths it will be handed on at
     out_members = []
+    moved: list[tuple[ProjectOutput, dict[str, Any]]] = []
     conflicts: list[dict[str, Any]] = []
     overwrite = {e.data.get("path") for e in events if e.type == "human_decision" and e.data.get("kind") == "acceptance_conflict"
                  and e.data.get("set") == key and e.data.get("at_passed_seq") == at_pass.seq and e.data.get("decision") == "overwrite"}
@@ -820,8 +828,13 @@ def _accept(ctx: Any, key: str, members: list[ProjectOutput], at_pass: Any) -> i
         else:
             doc = docs.get(target) if target else None
             current = len(doc.versions) if doc is not None else None
+            if kept == "changed" and isinstance(draft, dict) and "event" in draft:
+                base = content.get("base")  # what the draft started from, not what is latest now
+                entry["base"] = base
             if (base or {}).get("version") != current and kept == "changed":
                 reasons.append(f"{m.role} moved on to version {current} after this work started from version {(base or {}).get('version')}")
+                if doc is not None and doc.latest.source.get("run") != ctx.run_id:
+                    moved.append((m, content))
             if not ctx.log.cas.has(content["sha256"]):
                 reasons.append(f"the saved draft of {m.role} is missing from this work's store")
             living = file_sha(root / target) if target else None
@@ -832,6 +845,8 @@ def _accept(ctx: Any, key: str, members: list[ProjectOutput], at_pass: Any) -> i
                 entry["overwrote"] = living
             entry.update(sha256=content["sha256"], version=(current or 0) + 1 if kept == "changed" else current)
         out_members.append(entry)
+    if reasons and moved:
+        return _merge(ctx, key, at_pass, moved, reasons)
     if reasons:
         last = next((e for e in reversed(events) if e.type == "acceptance_held" and e.data.get("set") == key
                      and e.data.get("at_passed_seq") == at_pass.seq), None)
@@ -899,6 +914,31 @@ def finish(ctx: Any) -> int:
                     write_file(full, ctx.log.cas.read(m["sha256"]))
                     n += 1
     return n
+
+
+def _merge(ctx: Any, key: str, at_pass: Any, moved: list[tuple[ProjectOutput, dict[str, Any]]], reasons: list[str]) -> int:
+    """A competing update (criterion 6): another run handed on a newer version of a file record after this draft started.
+    The writer is sent back, not counted, to merge its draft into the newer version (``project.<role>.latest``), and
+    the checks after it run again; nothing is handed on meanwhile. A writer inside a group leaves the set held."""
+    from . import engine, handoff
+
+    steps = {_step_id(c["step"]) for _m, c in moved}
+    if any("/" in c["step"] for _m, c in moved) or len(steps) != 1:
+        ctx.log.append("acceptance_held", step_path=at_pass.step_path, data={"set": key, "at_passed_seq": at_pass.seq, "reasons": reasons})
+        return 1
+    (step,) = steps
+    holds = []
+    for m, _c in moved:
+        h = handoff.moved_on(ctx, m)
+        if h is not None:
+            holds.append({**h, "step": step, "strategy": ctx.recipe.recipe.output_concurrency(m)})
+    if not holds:
+        return 0
+    for h in holds:
+        ctx.log.append("output_held", step_path=step, data={**h, "deferred": True, "set": key})
+    reason = "; ".join(handoff.hold_message(h) for h in holds)
+    engine._reopen(ctx, step, reason, "runtime", engine._top_dependents(ctx, step), {"after": "output_held", "not_counted": True})
+    return 1
 
 
 def unfinished(ctx: Any) -> list[str]:
@@ -1037,3 +1077,119 @@ def protected_at(store: Any, rel: str, *, except_run: str | None = None) -> dict
         if norm(path) == norm(rel) or (info["bundle"] and inside(rel, path)):
             return {"path": path, **info}
     return None
+
+
+# ---------------------------------------------------------------------------------------------------
+# Ending a run with a draft unaccepted (criterion 6; Decision 0238 Q6)
+# ---------------------------------------------------------------------------------------------------
+#
+# * ``draft_released``: when a run ends with a draft still in progress (abandonment, revocation), once per draft:
+#   ``role``, ``path``, ``bundle``, ``base``, ``cause``, ``restored`` (the paths put back as accepted), ``uncertain``
+#   (why a path was left as it is, for the owner), and for a file ``ref`` (``draft:<run>/<role>``) and ``sha256`` of
+#   the edits it saved. A bundle's edits are saved as ``bundle_recovered {cause: draft_released}``.
+
+DRAFT_RECOVERY = "draft:"
+
+
+def release(ctx: Any, cause: str) -> list[dict[str, Any]]:
+    """Save each draft still in progress and put its path back as accepted where that is safe: the writer has stopped,
+    and no newer version was handed on since the draft started. Otherwise the path is left and the owner told why."""
+    from . import bundles
+    from .documents import accepted_bytes, collect
+    from .groups import IN_FLIGHT
+    from .publish import file_sha, project_root, write_file
+
+    recipe = ctx.recipe.recipe
+    events = ctx.log.events()
+    root = project_root(ctx)
+    state = ctx.log.state()
+    out = []
+    for e in protecting(events):
+        role, path, base = e.data.get("role"), e.data.get("path"), e.data.get("base")
+        o = next((x for x in recipe.project_outputs if x.role == role), None)
+        if o is None or not path:
+            continue
+        ids = set(writers(recipe, o))
+        busy = sorted(p for p, s in state.steps.items() if s.state in IN_FLIGHT and s.state != "awaiting_human" and _step_id(p) in ids)
+        data: dict[str, Any] = {"role": role, "path": path, "bundle": bool(e.data.get("bundle")), "base": base, "cause": cause,
+                                "restored": []}
+        uncertain = [f"{', '.join(busy)} may still be changing it"] if busy else []
+        if e.data.get("bundle"):
+            b = bundles.by_path(bundles.register(ctx.store), path)
+            if b is None or b.accepted is None:
+                data["uncertain"] = ["it has no accepted version to put back; its files are left as they are"]
+                ctx.log.append("draft_released", data=data)
+                out.append(data)
+                continue
+            if b.accepted.get("version") != (base or {}).get("version"):
+                uncertain.append(f"version {b.accepted.get('version')} was handed on after this draft started")
+            edited = bundles.drift(root, b)
+            if edited:
+                rref = f"{bundles.RECOVERY_PREFIX}/{ctx.run_id}/draft/{role}"
+                commit = bundles.save_recovery(root, rref, b, f"baton: {ctx.run_id} draft of {role}, {cause}")
+                restored = bundles.restore(root, b) if not uncertain else []
+                ctx.log.append("bundle_recovered", data={"bundle": b.id, "ref": rref, "commit": commit, "files": list(edited),
+                                                         "base_tree": b.accepted["tree"], "cause": "draft_released", "restored": restored})
+                data.update(recovery=rref, restored=restored)
+        elif is_workspace(o):
+            full = root / path
+            living = file_sha(full)
+            doc = collect(ctx.store).get(path)
+            if (len(doc.versions) if doc is not None else None) != (base or {}).get("version"):
+                uncertain.append(f"a newer version of {path} was handed on after this draft started")
+            if living is not None and living != (base or {}).get("sha256"):
+                data.update(ref=f"{DRAFT_RECOVERY}{ctx.run_id}/{role}", sha256=ctx.log.cas.put(full.read_bytes()))
+                if not uncertain:
+                    if base is not None and doc is not None:
+                        content = accepted_bytes(ctx.store, doc.latest)
+                        if content is not None:
+                            write_file(full, content)
+                            data["restored"] = [path]
+                    elif base is None:
+                        full.unlink()
+                        data["restored"] = [path]
+        if uncertain:
+            data["uncertain"] = uncertain
+        ctx.log.append("draft_released", data=data)
+        out.append(data)
+    return out
+
+
+def file_recoveries(store: Any) -> list[dict[str, Any]]:
+    """Saved file drafts of ended runs that still wait for the owner (restore or discard), newest last."""
+    from .bundles import _project_events, _run_events
+
+    disposed = {e.data.get("ref") for e in _project_events(store) if e.type == "recovery_disposed"}
+    out = {}
+    for rid, e in _run_events(store):
+        if e.type == "draft_released" and e.data.get("ref") and e.data["ref"] not in disposed:
+            out[e.data["ref"]] = {"ref": e.data["ref"], "run": rid, "role": e.data.get("role"), "path": e.data.get("path"),
+                                  "sha256": e.data.get("sha256"), "cause": e.data.get("cause"), "at": e.ts,
+                                  "restored": bool(e.data.get("restored")), "uncertain": e.data.get("uncertain") or []}
+    return sorted(out.values(), key=lambda r: r["at"])
+
+
+def dispose(store: Any, root: Path, ref: str, action: str) -> dict[str, Any]:
+    """``restore`` puts a saved file draft back at its path, as work for the next writer to check again (only while no
+    draft is in progress there and the file holds its latest accepted version, or is absent); ``discard`` retires it.
+    The saved bytes and every record of them are kept. The caller holds the project lock and records the decision."""
+    from .documents import collect
+    from .packet import EngineError
+    from .publish import file_sha, write_file
+
+    rec = next((r for r in file_recoveries(store) if r["ref"] == ref), None)
+    if rec is None:
+        raise EngineError("recovery.unknown", f"{ref} is not a saved draft waiting for the owner (see `documents`)")
+    out: dict[str, Any] = {"path": rec["path"], "run": rec["run"], "role": rec["role"], "sha256": rec["sha256"]}
+    if action == "restore":
+        draft = protected_at(store, rec["path"])
+        if draft is not None:
+            raise EngineError("recovery.draft_in_progress", f"run {draft['run']} is drafting {rec['path']} now; restore once it is handed on")
+        doc = collect(store).get(rec["path"])
+        now = file_sha(root / rec["path"])
+        if now is not None and (doc is None or now != doc.latest.sha256):
+            raise EngineError("recovery.file_changed", f"{rec['path']} holds changes that are not its accepted version; "
+                                                       "put it back as accepted before restoring the saved draft")
+        write_file(root / rec["path"], store.run(rec["run"]).cas.read(rec["sha256"]))
+        out["written"] = [rec["path"]]
+    return out

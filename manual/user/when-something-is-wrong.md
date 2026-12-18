@@ -83,6 +83,15 @@ A check that found a problem can't be waved through unless the process allows it
 
 Work you approved is handed on as one set, all of it or none. If something stops that, the job stays open and `baton status` says why. Usually the work changed after it was checked, or another job handed on a newer version first: the work is checked and put to you again. If a file is where the approved version belongs, you're asked to put that file back as it was, or to replace it with the approved version (**Replace it with the approved version**); keeping both is not offered, because other work would then get something you didn't approve.
 
+If you turn a draft down, the work goes back to be redone, as the process sets out, and nothing is handed on. If you stop the job (`baton abandon`), the draft is saved and its files are put back to the version you last accepted, unless someone handed on a newer version meanwhile or the work may still be writing them; then they're left as they are and Baton tells you why. `baton documents` lists saved drafts; to pick one up again, or to drop it:
+
+```baton
+baton recovery draft:<run>/<role> restore --note "<why>"
+baton recovery draft:<run>/<role> discard --note "<why>"
+```
+
+Restoring puts the draft back in place as work for the next job to check again; it isn't approved by being restored. When two jobs update the same record and one is handed on first, the other merges its changes into the newer version and is checked again before it's handed on, so neither update is lost.
+
 If Baton stopped part way through, for example because the computer went off, the next command finishes the hand-over. Nothing is handed on twice, nobody is asked again, and a file someone changed since is never written over.
 
 ## Still stuck {#still-stuck}
