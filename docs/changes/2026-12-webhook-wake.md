@@ -1,7 +1,7 @@
 ---
 id: 2026-12-webhook-wake
 title: "A Director can register its own webhook, and Baton calls it to wake the Director when a step finishes"
-status: in-progress
+status: done
 level: standard
 decisions: ["0225", "0058", "0059", "0060", "0061"]
 touches: [principles.md, design/runtime.md, design/director-interface.md, design/platform-and-security.md]
@@ -136,3 +136,8 @@ What's missing is on Baton's side. A Director has no way to register such an end
 - **Tests:** `tests/test_wake.py`: the MCP tools give the CLI's results, refusals included; the scenario, through the CLI on a real project: a Director that takes the run over registers with Standard Webhooks, the owner gives the key, it tests and confirms, `eligible` reports the webhook, a detached dispatch gives no wake warning, and the step that needs the owner wakes it through a local receiver. `tests/test_director_surface.py`: the five new tools.
 - **Docs:** `director-interface.md` §13.1 (the wake calls, `wake.webhook` in `eligible`), §13.3 (the skill's wake rules). **Manual:** `admin/director-commands.md`. Skill: `skills/baton-director/SKILL.md`.
 
+### Done
+
+- **Full suite:** green on later commits that contain every slice of this change (for example `cfab246`, recorded in 2026-12-program-verdicts' Log); this Log had still said it was pending.
+- **Owner decision:** 2026-12-17, tried and accepted, with 2026-12-owner-input-dialogs: "Both work well at this point."
+- **Accepted:** Yes. Status `done`.
