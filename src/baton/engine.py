@@ -290,6 +290,7 @@ def refresh(ctx: RunContext, importer: Importer | None = None) -> list[str]:
     from . import acceptance
 
     acceptance.record_candidates(ctx)  # a deferred record's draft, saved before anything reads it (§10.4)
+    acceptance.accept_due(ctx)  # a checked set whose accepting step passed is handed on, all or none (§10.4)
     readied: list[str] = list(reopened)
     events = log.events()
     if importer is None:
@@ -309,6 +310,7 @@ def refresh(ctx: RunContext, importer: Importer | None = None) -> list[str]:
     if all(view.node_state(n, n.id, None) in SATISFIES_DEPS for n in ctx.recipe.recipe.steps) and not publish.outstanding(ctx):
         handoff.record_due(ctx)  # a step skipped in this pass hands its records on unchanged
         acceptance.record_candidates(ctx)
+        acceptance.accept_due(ctx)
         if not handoff.missing(ctx) and not acceptance.unresolved(ctx):  # each record handed on, or accepted (§8.7, §10.4)
             handoff.release_all(ctx, "completed")  # its role leases go with it (§8.9)
             log.append("run_completed")  # a pending publish conflict or drift holds completion (§10.4, §10.5)
@@ -857,6 +859,11 @@ def begin_attempt(
     pb = {"packet_sha256": built.sha256, "profile": profile_name, "worker_profile_sha256": built.manifest["worker_profile_sha256"]}
     if guidance:
         pb["guidance"] = guidance
+    from . import acceptance
+
+    drafts = acceptance.checked_drafts(built.manifest.get("inputs") or [])
+    if drafts:
+        pb["candidates"] = drafts  # the drafts a check examined, the evidence acceptance relies on (§10.4)
     log.append("packet_built", step_path=step_path, attempt=n, data=pb)
     disp: dict[str, Any] = {"profile": profile_name, "packet_sha256": built.sha256}
     if dispatch_id:
@@ -1470,7 +1477,11 @@ def _run_gates(ctx: RunContext, step: Step, step_path: str, n: int, start: int) 
                 continue
             return out
         elif isinstance(gate, HumanGate):
-            log.append("human_gate_opened", step_path=step_path, attempt=n, data={**base, "prompt": gate.prompt, "ref": step_path})
+            from . import acceptance
+
+            accepts = acceptance.opening(ctx, step_path, i)  # the exact drafts this approval hands on (§10.4; Decision 0238)
+            log.append("human_gate_opened", step_path=step_path, attempt=n, data={**base, "prompt": gate.prompt, "ref": step_path,
+                                                                                   **({"accepts": accepts} if accepts else {})})
             return Outcome(step_path, n, "needs_human", [gate.prompt])
         else:  # pragma: no cover - every gate type is handled above
             raise EngineError("engine.unsupported_gate", f"unknown gate type {gate.type}")
@@ -2701,6 +2712,7 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
                     "ref": path, "step_path": path, "attempt": st.attempt, "kind": "gate",
                     "prompt": opened.data["prompt"] if opened else "",
                     "options": _gate_options(ctx, path, opened.data.get("gate") if opened else None),
+                    **({"accepts": opened.data["accepts"]} if opened is not None and opened.data.get("accepts") else {}),
                     **_cases_shown(ctx, path, st.attempt),
                 }
             )

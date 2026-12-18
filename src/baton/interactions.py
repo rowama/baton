@@ -142,6 +142,8 @@ def request_id(ctx: Any, p: dict[str, Any]) -> str:
     """The request id of a pending decision (Decision 0170, item 10)."""
     kind = kind_of(ctx, p)
     basis = [ctx.run_id, p.get("ref"), kind, _opened_seq(ctx, p), _file_sha(ctx, p), _asked(p)]
+    if p.get("accepts"):  # the exact drafts an approval hands on (§10.4; Decision 0238)
+        basis.append(p["accepts"])
     open_ = _open_asked(ctx, p, kind)
     if open_:
         basis.append(open_)

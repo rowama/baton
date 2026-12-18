@@ -94,6 +94,15 @@ def collect(store: Store) -> dict[str, Document]:
                     src["revision"] = d["revision"]
                 found.setdefault(d["path"], []).append(Version(d["path"], d["sha256"], "deliverable", src, e.ts, (e.ts, rid, e.seq), mt,
                                                                d.get("format")))
+            elif e.type == "records_accepted":  # a deferred record's checked version, handed on at acceptance (§10.4; Decision 0230)
+                for m in d.get("members") or []:
+                    if m.get("kept") != "changed" or m.get("tree") or not m.get("path") or not m.get("sha256"):
+                        continue
+                    src = {"kind": "deliverable", "run": rid, "step": e.step_path, "artifact": m.get("role"), "accepted": d.get("identity")}
+                    if not ws["implicit"]:
+                        src["workstream"] = ws["id"]
+                    found.setdefault(m["path"], []).append(Version(m["path"], m["sha256"], "deliverable", src, e.ts, (e.ts, rid, e.seq),
+                                                                   None, m.get("format")))
             elif e.type == "human_revision_ingested" and d.get("path") and d.get("sha256") and d.get("source") == "drift":
                 # The owner accepted their edit of a published file (§10.5): that edit is the accepted version now.
                 src = {"kind": "deliverable", "run": rid, "step": e.step_path, "artifact": d.get("artifact"),
@@ -379,11 +388,15 @@ def previous_standing(store: Store, workstream: str, recipe_ref: str, names: dic
             continue
         for e in events:
             d = e.data
-            role = role_of.get(d.get("role") or "")
-            if e.type == "artifact_published" and d.get("standing") and not d.get("kept") and d.get("path") and role:
-                key = (e.ts, rid, e.seq)
-                if role not in best or key > best[role][0]:
-                    best[role] = (key, d["path"])
+            entries = [(d.get("role"), d.get("path"))] if e.type == "artifact_published" and d.get("standing") and not d.get("kept") else \
+                [(m.get("role"), m.get("path")) for m in d.get("members") or [] if m.get("standing") and m.get("kept") == "changed"
+                 and not m.get("tree")] if e.type == "records_accepted" else []
+            for name, path in entries:
+                role = role_of.get(name or "")
+                if role and path:
+                    key = (e.ts, rid, e.seq)
+                    if role not in best or key > best[role][0]:
+                        best[role] = (key, path)
     return {role: path for role, (_, path) in best.items()}
 
 

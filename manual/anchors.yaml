@@ -396,6 +396,7 @@ published:
 - user.answer-questions-and-decide#another-round
 - user.answer-questions-and-decide#answer-file
 - user.answer-questions-and-decide#answer-on-a-page
+- user.answer-questions-and-decide#approve-handoff
 - user.answer-questions-and-decide#approved-files
 - user.answer-questions-and-decide#best-guesses
 - user.answer-questions-and-decide#changed

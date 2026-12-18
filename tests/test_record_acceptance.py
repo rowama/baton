@@ -526,8 +526,6 @@ def test_readers_keep_the_accepted_version_while_a_draft_is_written_checked_and_
     assert _do(api, root, two, "approve")["outcome"] != "passed"  # the owner's answer is pending
     assert _reader_sees(api, root, "awaiting the owner") == ("# One v1\n", "# Outline v1\n", 1)
     assert _continuing_binds(api, root, "awaiting the owner") == {"manuscript": 1, "notes": 1}
-    api.decide(two, "approve", "approve", NOTE)
-    assert api.status(two)["state"] == "active"  # every step is done, but the draft is not accepted: completion holds
     assert _events(root, two, "bundle_accepted") == [] and _events(root, two, "artifact_published") == []
 
 
@@ -584,3 +582,102 @@ def test_a_returned_artifact_is_held_in_the_run_until_accepted(tmp_path):
     assert c["data"]["changed"] and c["data"]["path"] == "docs/plan.md"
     m = api.dispatch(run, "check", "owner")["attempt"]
     assert (_packet(root, run, "check", m) / "inputs/plan.md").read_text(encoding="utf-8") == "# The plan, draft\n"
+
+
+# ---------------------------------------------------------------------------
+# Slice 3: accept the exact checked version (criteria 4 and 5)
+# ---------------------------------------------------------------------------
+
+
+def _through_approval(api, root: Path, run: str, files: dict[str, str] | None, *, unchanged: list | None = None) -> str:
+    """write, check and approve up to the owner's answer; the open request's id."""
+    assert _do(api, root, run, "write", files, unchanged=unchanged)["outcome"] == "passed"
+    assert _do(api, root, run, "check")["outcome"] == "passed"
+    _do(api, root, run, "approve")
+    (p,) = [p for p in api.status(run)["pending_decisions"] if p["ref"] == "approve"]
+    return p["request_id"]
+
+
+@pytest.mark.slow
+def test_the_owners_approval_hands_on_the_checked_pair_together(tmp_path):
+    """Criteria 4, 5: one records_accepted makes version 2 of both records available; new readers bind it, a reader
+    pinned earlier keeps version 1 and sees a newer one exists; the run completes."""
+    from projectkit import git
+
+    api, root, tree1 = _accepted_v1(tmp_path)
+    early = api.start("reader", {"title": "Pinned early"})["run_id"]
+    api.bind(early, "manuscript", ["book"], NOTE)
+    api.bind(early, "outline", ["book"], NOTE)
+    two = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    _through_approval(api, root, two, V2)
+    (pending,) = [p for p in api.status(two)["pending_decisions"] if p["ref"] == "approve"]
+    assert [m["role"] for m in pending["accepts"][0]["members"]] == ["manuscript", "notes"]
+    api.decide(two, "approve", "approve", NOTE)
+    tree2 = git(root, "rev-parse", "HEAD:book").strip()
+    (acc,) = _events(root, two, "records_accepted")
+    members = {m["role"]: m for m in acc["data"]["members"]}
+    assert (members["manuscript"]["kept"], members["manuscript"]["version"], members["manuscript"]["tree"]) == ("changed", 2, tree2)
+    assert (members["notes"]["kept"], members["notes"]["version"]) == ("changed", 2)
+    assert [e["step"] for e in acc["data"]["evidence"]] == ["check"] and acc["data"]["owner"]["step"] == "approve"
+    assert api.status(two)["state"] == "completed"
+    assert git(root, "rev-parse", "refs/baton/bundles/manuscript/v2").strip() == members["manuscript"]["commit"]
+    assert {d["path"]: d["version"] for d in api.documents()["documents"]} == {"book-notes.md": 2}
+    assert _reader_sees(api, root, "after acceptance") == ("# One v2\n", "# Outline v2, unfinished\n", 2)
+    assert _continuing_binds(api, root, "after acceptance") == {"manuscript": 2, "notes": 2}
+    changes = {c["role"]: c for c in api.status(early)["upstream_changes"]}
+    assert (changes["manuscript"]["bound_version"], changes["manuscript"]["current_version"]) == (1, 2)
+    n = api.dispatch(early, "read", "owner")["attempt"]
+    assert (_packet(root, early, "read", n) / "inputs/manuscript/ch1.md").read_text(encoding="utf-8") == "# One v1\n"
+
+
+@pytest.mark.slow
+def test_a_changed_draft_needs_a_fresh_answer(tmp_path):
+    """Criterion 4: the approval request names the exact drafts; after the work changes, the earlier request is stale and
+    what is accepted is the draft the owner answered."""
+    from baton.packet import EngineError
+    from projectkit import git
+
+    api, root, _ = _accepted_v1(tmp_path)
+    two = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    first = _through_approval(api, root, two, V2)
+    api.decide(two, "approve", "reject", "The outline is unfinished.")
+    api.revise(two, "write", "The outline is unfinished.")
+    v3 = {**V2, "book/outline.md": "# Outline v2, finished\n"}
+    second = _through_approval(api, root, two, v3)
+    assert second != first
+    with pytest.raises(EngineError) as e:
+        api.interaction(first)
+    assert e.value.code == "interaction.stale"
+    api.decide(two, "approve", "approve", NOTE)
+    (acc,) = _events(root, two, "records_accepted")
+    assert {m["role"]: m["tree"] for m in acc["data"]["members"] if m.get("tree")} == {"manuscript": git(root, "rev-parse", "HEAD:book").strip()}
+    assert _reader_sees(api, root, "after acceptance")[1] == "# Outline v2, finished\n"
+
+
+@pytest.mark.slow
+def test_an_unchanged_member_is_carried_and_an_unchanged_set_makes_no_version(tmp_path):
+    """Decision 0238 Q3: the unchanged manuscript is carried at version 1 beside notes version 2; a job that changes
+    neither hands on no version and completes."""
+    from baton import bundles
+
+    api, root, tree1 = _accepted_v1(tmp_path)
+    two = api.start(None, {"title": "Notes only"}, workstream="writing")["run_id"]
+    _through_approval(api, root, two, {"book-notes.md": "Notes v2\n"}, unchanged=[{"role": "manuscript", "reason": "No change to the text."}])
+    api.decide(two, "approve", "approve", NOTE)
+    (acc,) = _events(root, two, "records_accepted")
+    members = {m["role"]: m for m in acc["data"]["members"]}
+    assert (members["manuscript"]["kept"], members["manuscript"]["version"], members["manuscript"]["tree"]) == ("carried", 1, tree1)
+    assert members["notes"]["kept"] == "changed" and members["notes"]["version"] == 2
+    assert [b["versions"] for b in bundles.listing(api.project.store)] == [1]
+    assert api.status(two)["state"] == "completed"
+
+    three = api.start(None, {"title": "Nothing"}, workstream="writing")["run_id"]
+    same = [{"role": "manuscript", "reason": "No change."}, {"role": "notes", "reason": "No change."}]
+    assert _do(api, root, three, "write", unchanged=same)["outcome"] == "passed"
+    _do(api, root, three, "check")
+    _do(api, root, three, "approve")
+    api.decide(three, "approve", "approve", NOTE)
+    assert _events(root, three, "records_accepted") == []
+    assert {e["data"]["role"] for e in _events(root, three, "output_unchanged")} == {"manuscript", "notes"}
+    assert api.status(three)["state"] == "completed"
+    assert {d["path"]: d["version"] for d in api.documents()["documents"]} == {"book-notes.md": 2}

@@ -1177,7 +1177,7 @@ EVENT_TYPES_BY_AREA: dict[str, tuple[str, ...]] = {
     "project_documents": ("project_input_bound",),
     "deliverables": ("artifact_published", "drift_detected", "output_unchanged", "output_held", "role_lease_acquired", "role_lease_released",
                      "waiting_on_lease", "bundle_established", "bundle_accepted", "bundle_recovered",
-                     "grant_revoked", "record_candidate", "records_accepted"),
+                     "grant_revoked", "record_candidate", "records_accepted", "acceptance_held"),
     "assessment": ("trial_failed", "model_standing_changed", "shadow_dispatched", "shadow_result"),
     "adoption": ("situation_detected", "research_recorded", "step_imported", "baseline_established"),
     "framing": ("framing_selected", "framing_started_later"),

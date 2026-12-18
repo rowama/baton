@@ -128,13 +128,25 @@ def register(store: Any) -> dict[str, Bundle]:
         except Exception:  # expected: an unreadable run log holds no bundle here; its own commands report it
             continue
         for e in events:
-            if e.type in ("bundle_established", "bundle_accepted"):
+            if e.type in ("bundle_established", "bundle_accepted", "records_accepted"):
                 found.append(((e.ts, rid, e.seq), rid, e))
     found.sort(key=lambda x: x[0])
     out: dict[str, Bundle] = {}
     for _, rid, e in found:
         d = e.data
-        if e.type == "bundle_established":
+        if e.type == "records_accepted":  # a deferred bundle's checked version (§10.4; Decision 0230)
+            for m in d.get("members") or []:
+                if m.get("kept") != "changed" or not m.get("tree") or not m.get("bundle"):
+                    continue
+                if m.get("established"):
+                    out.setdefault(m["bundle"], Bundle(m["bundle"], m["path"], m["role"], m["established"]["steward"],
+                                                       {"bundle": m["bundle"], "path": m["path"], "role": m["role"],
+                                                        "steward": m["established"]["steward"], "run": rid, "at": e.ts}))
+                b = out.get(m["bundle"])
+                if b is not None:
+                    b.versions.append({"version": len(b.versions) + 1, "tree": m["tree"], "commit": m["commit"], "run": rid,
+                                       "step": e.step_path, "at": e.ts, "role": m.get("role"), **({"format": m["format"]} if m.get("format") else {})})
+        elif e.type == "bundle_established":
             out.setdefault(d["bundle"], Bundle(d["bundle"], d["path"], d["role"], d["steward"], {**d, "run": rid, "at": e.ts}))
         elif d.get("bundle") in out:
             b = out[d["bundle"]]

@@ -89,6 +89,10 @@ If the check also found a problem, that's fixed first. The open items are then a
 
 Some approvals also lock files: when you approve a set of acceptance specs, say, later parts of the work may not change them on their own. If a part changes one, you are asked (**Keep that change** / **Undo that change**), or, where the process says so, that part is simply redone. If someone changes one by hand between parts, the next part waits until you keep the change or the file is put back. Redoing the part you approved releases the lock; your next approval locks the files again.
 
+## Approving work that is handed on {#approve-handoff}
+
+Some processes keep what they make to themselves until you approve it: a recipe folder and its requirements, say. The question names everything your answer hands on, and they are handed on together. Until you approve, other work keeps using the last version you accepted. If the work changes after you were asked (it is redone or corrected), the earlier question no longer counts and you are asked again about the new draft, so your approval always covers exactly what other work will get.
+
 ## Confirming before anything is recorded {#confirm-back}
 
 Nothing from the conversation is recorded until you confirm what was understood. Your assistant restates it ("So: one machine per site to start, and you will handle the permits yourself?") and records it only after you say yes, together with your own words. If the restatement is wrong, say so; nothing was recorded. Asking your assistant to do something ("set up the recipe builder and run it") is not a confirmation either: it first tells you what it will set up or record, and records your yes, not the request.

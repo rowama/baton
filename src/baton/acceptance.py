@@ -616,3 +616,269 @@ def unresolved(ctx: Any) -> list[str]:
     done = accepted_roles(events)
     unchanged = {e.data.get("role") for e in events if e.type == "output_unchanged"}
     return [o.role for o in ctx.recipe.recipe.deferred_outputs() if o.role not in done and o.role not in unchanged]
+
+
+# ---------------------------------------------------------------------------------------------------
+# At run time: accepting the exact checked version (§10.4; Decisions 0230, 0233, 0238)
+# ---------------------------------------------------------------------------------------------------
+#
+# * ``human_gate_opened`` on the accepting step's owner gate carries ``accepts [{set, members [{role, draft}]}]``: the
+#   exact drafts the owner is asked about. The request id includes it (``interactions.request_id``), so an answer to
+#   an earlier draft is stale.
+# * ``packet_built`` carries ``candidates {role: draft}`` for a step reading ``candidate.<role>``: what it checked.
+# * ``records_accepted``: one per set and authorizing pass. ``set``, ``identity``, ``at``, ``at_passed_seq``,
+#   ``members [{role, path, kept (changed | carried), base, draft, sha256 | tree, commit, version, bundle?, established?,
+#   format?, standing}]``, ``evidence [{step, gate, attempt, passed_seq}]``, ``owner?`` ``{step, attempt, decision_seq}``.
+#   Documents, bundles, continuity and producer hints derive accepted versions from it.
+# * ``acceptance_held``: a set whose authorizing step passed but whose evidence does not cover the current drafts:
+#   ``set``, ``at_passed_seq``, ``reasons``. Once per pass; the run does not complete.
+#
+# A *draft* identifies a member's content: ``{"event": <record_candidate seq>}`` for a saved draft, or
+# ``{"base_version": <n>}`` for a member this run left as it was.
+
+
+def _active_sets(recipe: Recipe) -> dict[str, list[ProjectOutput]]:
+    return sets(recipe)
+
+
+def member_draft(ctx: Any, events: list[Any], o: ProjectOutput) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
+    """``(draft id, content)`` of a member now: its latest saved draft, else the version the run started from."""
+    ev = latest_candidate(events, o.role)
+    if ev is not None and not ev.data.get("absent"):
+        return {"event": ev.seq}, ev.data
+    base = base_of(ctx, o)
+    if base is None:
+        return None, None
+    return {"base_version": base.get("version")}, base
+
+
+def opening(ctx: Any, step_path: str, gate: int) -> list[dict[str, Any]]:
+    """What the owner gate at ``step_path`` accepts: each set and the exact drafts of its members."""
+    if "/" in step_path:
+        return []
+    events = ctx.log.events()
+    out = []
+    for key, members in _active_sets(ctx.recipe.recipe).items():
+        acc = members[0].accept
+        if acc is None or acc.at != step_path or acc.owner_gate is None:
+            continue
+        node = next((n for n in ctx.recipe.recipe.steps if n.id == step_path), None)
+        if not isinstance(node, Step) or resolve_gate(node, acc.owner_gate)[0] != gate:
+            continue
+        out.append({"set": key, "members": [{"role": m.role, "draft": member_draft(ctx, events, m)[0]} for m in members]})
+    return out
+
+
+def checked_drafts(inputs: list[dict[str, Any]]) -> dict[str, dict[str, Any]]:
+    """For ``packet_built``: the draft each ``candidate.<role>`` input of a packet holds (from its manifest)."""
+    out = {}
+    for r in inputs:
+        s = r.get("source") or {}
+        if s.get("kind") == "candidate":
+            out[s["role"]] = {"event": s["event"]} if s.get("event") is not None else {"base_version": s.get("base_version")}
+    return out
+
+
+def _last(events: list[Any], etype: str, step_path: str, attempt: int | None = None) -> Any | None:
+    return next((e for e in reversed(events) if e.type == etype and e.step_path == step_path
+                 and (attempt is None or e.attempt == attempt)), None)
+
+
+def accept_due(ctx: Any) -> int:
+    """Accept each set whose authorizing step has passed on evidence covering its current drafts; the events appended."""
+    recipe = ctx.recipe.recipe
+    groups_ = _active_sets(recipe)
+    if not groups_:
+        return 0
+    n = 0
+    for key, members in groups_.items():
+        events = ctx.log.events()
+        acc = members[0].accept
+        assert acc is not None
+        at_pass = _last(events, "step_passed", acc.at)
+        if at_pass is None or any(e.type in ("records_accepted", "acceptance_held", "output_unchanged") and e.data.get("set") == key
+                                  and e.data.get("at_passed_seq") == at_pass.seq for e in events):
+            continue
+        if any(e.type in ("step_revised", "step_stale") and e.step_path == acc.at and e.seq > at_pass.seq for e in events):
+            continue  # the accepting step is to run again
+        n += _accept(ctx, key, members, at_pass)
+    return n
+
+
+def _accept(ctx: Any, key: str, members: list[ProjectOutput], at_pass: Any) -> int:
+    from . import bundles
+    from .documents import collect
+    from .handoff import format_of, held_leases, run_workstream
+    from .publish import file_sha, project_root
+
+    recipe = ctx.recipe.recipe
+    events = ctx.log.events()
+    root = project_root(ctx)
+    drafts = {m.role: member_draft(ctx, events, m) for m in members}
+    changed = []
+    for m in members:
+        draft, content = drafts[m.role]
+        base = base_of(ctx, m)
+        same = content is None or (base is not None and ("tree" in content and content.get("tree") == base.get("tree")
+                                                          or "sha256" in content and content.get("sha256") == base.get("sha256")))
+        if not same:
+            changed.append(m.role)
+    if not changed:  # nothing to hand on: no version and no decision (Decision 0238 Q3)
+        for m in members:
+            reason = "unchanged" if drafts[m.role][0] is not None else "not produced"
+            ctx.log.append("output_unchanged", step_path=producer_of(m), data={
+                "role": m.role, "reason": reason, "step": producer_of(m), "set": key, "at_passed_seq": at_pass.seq,
+                **({"path": t} if (t := _target(ctx, m)) else {})})
+        return len(members)
+    reasons: list[str] = []
+    for m in members:
+        if drafts[m.role][0] is None:
+            reasons.append(f"{m.role} has never been accepted and this work saved no draft of it, so the set cannot be handed on whole")
+    # evidence: each check read the current drafts and passed after them
+    evidence = []
+    checks = {(c.step, resolve_gate(_node(recipe, c.step), c.gate)[0]) for m in members for c in (m.accept.checks if m.accept else [])}
+    for step, gate in sorted(checks, key=lambda x: (x[0], x[1] or 0)):
+        passed = _last(events, "step_passed", step)
+        if passed is None or passed.seq > at_pass.seq:
+            reasons.append(f"{step} has not passed on this draft")
+            continue
+        built = _last(events, "packet_built", step, passed.attempt)
+        seen = (built.data.get("candidates") or {}) if built is not None else {}
+        stale = [m.role for m in members if m.role in seen and seen[m.role] != drafts[m.role][0]]
+        unread = [m.role for m in members if m.accept and any(c.step == step for c in m.accept.checks) and m.role not in seen]
+        if stale or unread:
+            reasons.append(f"{step} checked " + ("an earlier draft of " + ", ".join(stale) if stale else "without reading " + ", ".join(unread))
+                           + "; it must check the current draft")
+            continue
+        evidence.append({"step": step, "gate": gate, "attempt": passed.attempt, "passed_seq": passed.seq})
+    owner = None
+    acc = members[0].accept
+    assert acc is not None
+    if acc.owner_gate is not None:
+        gi = resolve_gate(_node(recipe, acc.at), acc.owner_gate)[0]
+        opened = next((e for e in reversed(events) if e.type == "human_gate_opened" and e.step_path == acc.at
+                       and e.attempt == at_pass.attempt and e.data.get("gate") == gi), None)
+        asked = next((a for a in (opened.data.get("accepts") or []) if a.get("set") == key), None) if opened is not None else None
+        now = [{"role": m.role, "draft": drafts[m.role][0]} for m in members]
+        if asked is None or asked.get("members") != now:
+            reasons.append("the owner's approval was given for an earlier draft; the current one needs a fresh answer")
+        else:
+            dec = next((e for e in events if e.type == "human_decision" and e.step_path == acc.at and e.seq > opened.seq
+                        and e.seq < at_pass.seq), None)
+            owner = {"step": acc.at, "attempt": at_pass.attempt, **({"decision_seq": dec.seq} if dec is not None else {})}
+    from .corrections import unapplied
+
+    if unapplied(events) or any(e.type == "correction_held" for e in events
+                                if not any(x.type == "correction_applied" and x.data.get("correction") == e.seq for x in events)):
+        reasons.append("a correction of this work is still pending")
+    # authority, base, content and the paths it will be handed on at
+    out_members = []
+    reg = bundles.register(ctx.store)
+    docs = collect(ctx.store)
+    for m in members:
+        draft, content = drafts[m.role]
+        if content is None:
+            continue
+        base = base_of(ctx, m)
+        target = _target(ctx, m)
+        kept = "changed" if m.role in changed else "carried"
+        entry: dict[str, Any] = {"role": m.role, "path": target, "kept": kept, "base": base, "draft": draft,
+                                 "standing": bool(recipe.is_standing(m)), **format_of(m)}
+        if m.bundle:
+            b = bundles.by_path(reg, target) if target else None
+            current = len(b.versions) if b is not None else None
+            if (base or {}).get("version") != current and kept == "changed":
+                reasons.append(f"{m.role} moved on to version {current} after this work started from version {(base or {}).get('version')}")
+            lease = held_leases(events).get(m.role)
+            if kept == "changed" and (lease is None or not lease.data.get("grant")):
+                reasons.append(f"this work no longer holds the write grant on {m.role}")
+            if b is not None and kept == "changed" and bundles.steward(ctx.store, b) != run_workstream(ctx):
+                reasons.append(f"{m.role} is kept by another body of work now")
+            if not bundles.has_object(root, content["tree"]):
+                reasons.append(f"the saved draft of {m.role} is not in this repository")
+            entry.update(tree=content["tree"], commit=content.get("commit"))
+            if kept == "changed":
+                if b is None:
+                    ws = run_workstream(ctx)
+                    entry.update(bundle=bundles.new_id(reg, m.role, ws.lstrip("~")), version=1, established={"steward": ws})
+                else:
+                    entry.update(bundle=b.id, version=len(b.versions) + 1)
+            else:
+                entry.update(bundle=b.id if b is not None else None, version=(base or {}).get("version"))
+        else:
+            doc = docs.get(target) if target else None
+            current = len(doc.versions) if doc is not None else None
+            if (base or {}).get("version") != current and kept == "changed":
+                reasons.append(f"{m.role} moved on to version {current} after this work started from version {(base or {}).get('version')}")
+            if not ctx.log.cas.has(content["sha256"]):
+                reasons.append(f"the saved draft of {m.role} is missing from this work's store")
+            living = file_sha(root / target) if target else None
+            if kept == "changed" and living not in (None, content["sha256"], (base or {}).get("sha256")):
+                reasons.append(f"{target} holds other changes than this draft; reconcile them before {m.role} is handed on")
+            entry.update(sha256=content["sha256"], version=(current or 0) + 1 if kept == "changed" else current)
+        out_members.append(entry)
+    if reasons:
+        ctx.log.append("acceptance_held", step_path=acc.at, data={"set": key, "at_passed_seq": at_pass.seq, "reasons": reasons})
+        return 1
+    identity = _identity(ctx.run_id, key, at_pass.seq, out_members)
+    ctx.log.append("records_accepted", step_path=acc.at, data={
+        "set": key, "identity": identity, "at": acc.at, "at_passed_seq": at_pass.seq, "members": out_members, "evidence": evidence,
+        **({"owner": owner} if owner else {})})
+    finish(ctx)
+    return 1
+
+
+def _node(recipe: Recipe, step_id: str) -> Step:
+    def walk(nodes: list[Any]) -> Step | None:
+        for n in nodes:
+            if n.id == step_id and isinstance(n, Step):
+                return n
+            if isinstance(n, Group) and (hit := walk(n.steps)) is not None:
+                return hit
+        return None
+
+    found = walk(recipe.steps)
+    assert found is not None, step_id
+    return found
+
+
+def _identity(run_id: str, key: str, at_seq: int, members: list[dict[str, Any]]) -> str:
+    import hashlib
+    import json
+
+    raw = json.dumps([run_id, key, at_seq, [[m["role"], m.get("sha256") or m.get("tree"), m["kept"]] for m in members]],
+                     separators=(",", ":"))
+    return "ra_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
+
+
+def finish(ctx: Any) -> int:
+    """Carry out what each ``records_accepted`` of this run hands on: a file at its path, a bundle version's ref. Only
+    what is missing is done, and a file is written only where it is absent or still holds the draft's base."""
+    from . import bundles
+    from .publish import file_sha, project_root, write_file
+
+    root = project_root(ctx)
+    n = 0
+    for e in ctx.log.events():
+        if e.type != "records_accepted":
+            continue
+        for m in e.data.get("members") or []:
+            if m.get("kept") != "changed":
+                continue
+            if m.get("tree"):
+                ref = bundles.ref_name(m["bundle"], m["version"])
+                if bundles._git(root, "rev-parse", "--verify", "-q", ref).returncode != 0 and m.get("commit"):
+                    bundles.write_ref(root, ref, m["commit"])
+                    n += 1
+            elif m.get("path") and m.get("sha256"):
+                full = root / m["path"]
+                now = file_sha(full)
+                if now != m["sha256"] and now in (None, (m.get("base") or {}).get("sha256")):
+                    write_file(full, ctx.log.cas.read(m["sha256"]))
+                    n += 1
+    return n
+
+
+def accepted_members(events: list[Any]) -> list[tuple[Any, dict[str, Any]]]:
+    """``(records_accepted event, member)`` for each member a run's acceptances changed: a new accepted version."""
+    return [(e, m) for e in events if e.type == "records_accepted" for m in e.data.get("members") or [] if m.get("kept") == "changed"]

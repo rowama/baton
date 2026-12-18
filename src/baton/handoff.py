@@ -672,6 +672,7 @@ def missing(ctx: RunContext) -> list[dict[str, Any]]:
             (e.type == "artifact_published" and e.step_path == sid and e.data.get("artifact") == art)
             or (e.type == "bundle_accepted" and e.data.get("role") == o.role)
             or (e.type == "output_unchanged" and e.data.get("role") == o.role)
+            or (e.type == "records_accepted" and any(m.get("role") == o.role for m in e.data.get("members") or []))
             for e in events
         )
         if not handed:
@@ -690,6 +691,10 @@ def summary(events: list[Any]) -> list[dict[str, Any]]:
                         "bundle": e.data.get("bundle"), "version": e.data.get("version")})
         elif e.type == "artifact_published" and e.data.get("source") == "workspace":
             out.append({"role": e.data.get("role"), "step": e.step_path, "path": e.data.get("path"), "source": "workspace"})
+        elif e.type == "records_accepted":  # a deferred record, handed on once accepted (§10.4)
+            for m in e.data.get("members") or []:
+                out.append({"role": m.get("role"), "step": e.step_path, "path": m.get("path"), "source": "accepted", "kept": m.get("kept"),
+                            "version": m.get("version"), **({"bundle": m["bundle"]} if m.get("bundle") else {})})
     return out
 
 
@@ -759,6 +764,10 @@ def records(store: Any) -> dict[str, dict[str, Any]]:
             d = e.data
             if e.type == "artifact_published" and d.get("standing") and not d.get("kept"):
                 note(d.get("path"), d.get("role"))
+            elif e.type == "records_accepted":
+                for m in d.get("members") or []:
+                    if m.get("standing") and not m.get("tree"):
+                        note(m.get("path"), m.get("role"))
             elif e.type == "project_input_bound" and d.get("bound_by") in ("continuity", "baseline"):
                 for doc in d.get("documents") or []:
                     note(doc.get("path"), d.get("role"))
@@ -836,11 +845,10 @@ def published_roles(store: Any) -> dict[tuple[str, str], dict[str, Any]]:
         if not events or events[0].type != "run_started":
             continue
         recipe_id = str(events[0].data.get("recipe") or "").split("@")[0]
-        for e in events:
-            if e.type == "artifact_published" and e.data.get("role") and not e.data.get("kept") and e.data.get("path"):
-                key = (recipe_id, e.data["role"])
-                if key not in best or (e.ts, rid) >= (best[key][0].ts, best[key][1]):
-                    best[key] = (e, rid, e.data["path"])
+        for e, role, path in _handed_on(events):
+            key = (recipe_id, role)
+            if key not in best or (e.ts, rid) >= (best[key][0].ts, best[key][1]):
+                best[key] = (e, rid, path)
     docs = collect(store)
     out = {}
     for key, (_e, rid, path) in best.items():
@@ -868,20 +876,40 @@ def published_by_workstream(store: Any) -> dict[tuple[str, str], dict[str, Any]]
         ws = of_run(events[0].data, rid, names)
         if ws["implicit"]:
             continue
-        for e in events:
-            if (e.type == "artifact_published" and e.data.get("role") and not e.data.get("kept") and e.data.get("path")) \
-                    or e.type == "bundle_accepted":
-                key = (ws["id"], e.data["role"])
-                if key not in best or (e.ts, rid) >= (best[key][0].ts, best[key][1]):
-                    best[key] = (e, rid, e.data["path"])
+        for e, role, path in _handed_on(events, bundles=True):
+            key = (ws["id"], role)
+            if key not in best or (e.ts, rid) >= (best[key][0].ts, best[key][1]):
+                best[key] = (e, rid, path)
     docs = collect(store)
     out = {}
     for key, (e, rid, path) in best.items():
         if e.type == "bundle_accepted":  # a bundle's version is its own count (§10.4)
             out[key] = {"path": path, "version": e.data.get("version"), "run": rid, "bundle": e.data.get("bundle"), "ts": e.ts}
             continue
+        m = next((x for x in e.data.get("members") or [] if x.get("role") == key[1] and x.get("tree")), None) \
+            if e.type == "records_accepted" else None
+        if m is not None:
+            out[key] = {"path": path, "version": m.get("version"), "run": rid, "bundle": m.get("bundle"), "ts": e.ts}
+            continue
         doc = docs.get(path)
         out[key] = {"path": path, "version": len(doc.versions) if doc is not None else None, "run": rid, "ts": e.ts}
+    return out
+
+
+def _handed_on(events: list[Any], *, bundles: bool = False) -> list[tuple[Any, str, str]]:
+    """``(event, role, path)`` for each version a run handed on: a publication with a role, a deferred record's accepted
+    version and, with ``bundles``, a bundle's version."""
+    out = []
+    for e in events:
+        d = e.data
+        if e.type == "artifact_published" and d.get("role") and not d.get("kept") and d.get("path"):
+            out.append((e, d["role"], d["path"]))
+        elif e.type == "bundle_accepted" and bundles:
+            out.append((e, d["role"], d["path"]))
+        elif e.type == "records_accepted":
+            for m in d.get("members") or []:
+                if m.get("kept") == "changed" and m.get("path") and (bundles or not m.get("tree")):
+                    out.append((e, m["role"], m["path"]))
     return out
 
 
