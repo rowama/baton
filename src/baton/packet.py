@@ -450,6 +450,10 @@ def _resolve(
         value = json.loads(cas.read(ev.data["research_sha256"]))
     elif ref.kind == "project":
         return _project_input(ctx, record, name, raw, ref.name or "")
+    elif ref.kind == "candidate":  # this run's saved draft of a deferred record (§5.2; Decision 0230)
+        from .acceptance import candidate_input
+
+        return candidate_input(ctx, name, raw, ref.name or "")
     elif ref.kind == "policy":  # the project policy pinned at the run's start (§5.2, §13.7; Decision 0151)
         sha = record.started.get("policy_sha256")
         if not sha:
@@ -689,6 +693,12 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
         else:
             lines.append(f"File: `inputs/{r.filename}`" + (f" ({r.media_type})" if r.media_type else ""))
         lines.append("")
+        if r.source is not None and r.source.get("kind") == "candidate":  # this run's saved draft (§5.2; Decision 0230)
+            by = (f"as `{r.source['step']}` left it (attempt {r.source.get('attempt')})" if r.source.get("step") else
+                  f"unchanged in this work, so as its accepted version {r.source.get('base_version')} left it")
+            lines += [f"This is this work's draft of `{r.source['role']}`, {by}. It is not handed on yet: other work keeps using the "
+                      "last accepted version until this draft is accepted. Check it as it is; changes to this copy go nowhere.", ""]
+            continue
         if r.source is not None and r.source.get("kind") == "bundle":  # a set of files accepted together (§8.6)
             what = f"`{r.source['file']}` from the bundle" if r.source.get("file") else "The bundle"
             own = r.source.get("bound_by") == "continuity"

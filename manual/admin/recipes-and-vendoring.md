@@ -264,7 +264,7 @@ project_outputs:
 - **No way round the checks.** If some rating, chosen record or owner's answer lets a step change the record, the checks and the approval must run then too.
 - **Together means together.** Records in one `together` set share the step and the approval, and a body of work keeps all of them or none.
 
-`baton plan` lists each such record under *Handed on once accepted*. `baton vendor` refuses a declaration Baton couldn't enforce: a step or gate that isn't there, an advisory check, an owner's gate that isn't a human approval on the accepting step, steps out of order, a check that doesn't read the draft, a rating or choice that skips a check while the record can still change, a set that could be partly kept, or a draft kept where something else is published at once. This version of Baton checks such a recipe but doesn't start it yet.
+`baton plan` lists each such record under *Handed on once accepted*. `baton vendor` refuses a declaration Baton couldn't enforce: a step or gate that isn't there, an advisory check, an owner's gate that isn't a human approval on the accepting step, steps out of order, a check that doesn't read the draft, a rating or choice that skips a check while the record can still change, a set that could be partly kept, or a draft kept where something else is published at once. While a job works on such a record, Baton keeps each draft its writers leave, and other jobs keep using the last accepted version (or find none, if there isn't one yet). The job doesn't finish until the record is accepted.
 
 A project that uses this version of Baton keeps its lockfile in a format that older versions of Baton refuse, so an older version can't hand another job a draft that is still being checked.
 

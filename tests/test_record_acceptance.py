@@ -344,3 +344,243 @@ def test_a_version_1_lockfile_is_still_read(tmp_path):
     path = tmp_path / "baton.lock"
     path.write_text(versions.dump_lock(lock), encoding="utf-8")
     assert read_lock(path)["format"] == "baton-lock/2"
+
+
+# ---------------------------------------------------------------------------
+# Slice 2: hold handoff and save the draft (criteria 2 and 3)
+# ---------------------------------------------------------------------------
+
+NOTE = "As the owner said."
+PROFILE = """\
+owner:
+  adapter: manual
+  vendor: human
+  person: owner
+  capabilities: [human_judgment, structured_output, long_form_writing, technical_reasoning, file_write, repo_workspace]
+  tier: strong
+"""
+BOOK_IN = [{"role": "manuscript", "description": "The book's outline and chapters", "required": False, "bundle": True},
+           {"role": "notes", "description": "The editor's notes", "required": False}]
+BOOK_ACCEPT = {"at": "approve", "checks": [{"step": "check", "gate": 0}], "owner_gate": 1, "together": "draft"}
+
+
+def _book(root: Path, version: int, *, deferred: bool) -> Path:
+    """write (workspace) keeps the manuscript (a bundle) and the notes beside it; check reads the draft; approve asks."""
+    from runkit import OBJ, make_recipe
+
+    outs = [{"role": "manuscript", "description": "The book's outline and chapters", "from": "steps.write.workspace",
+             "path": "{{ paths.book }}", "bundle": True},
+            {"role": "notes", "description": "The editor's notes", "from": "steps.write.workspace", "path": "{{ paths.book }}-notes.md",
+             "standing": True}]
+    reads = []
+    if deferred:
+        for o in outs:
+            o["accept"] = copy.deepcopy(BOOK_ACCEPT)
+        reads = [{"name": "manuscript", "from": "candidate.manuscript", "required": True},
+                 {"name": "notes", "from": "candidate.notes", "required": True}]
+    steps = [
+        {"id": "write", "output_schema": "schemas/out.json", **WS},
+        {"id": "check", "depends_on": ["write"], "output_schema": "schemas/out.json", "inputs": reads, "gates": [{"type": "schema"}]},
+        {"id": "approve", "depends_on": ["check"], "output_schema": "schemas/out.json",
+         "gates": [{"type": "schema"}, {"type": "human", "prompt": "Hand this draft on?"}]},
+    ]
+    return make_recipe(root, steps, schemas={"out.json": OBJ}, id="book", version=version, project_inputs=copy.deepcopy(BOOK_IN),
+                       project_outputs=outs, run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+
+
+def _reader(root: Path) -> Path:
+    from runkit import OBJ, make_recipe
+
+    step = {"id": "read", "output_schema": "schemas/out.json",
+            "inputs": [{"name": "manuscript", "from": "project.manuscript"}, {"name": "outline", "from": "project.outline"}]}
+    return make_recipe(root, [step], schemas={"out.json": OBJ}, id="reader",
+                       project_inputs=[{"role": "manuscript", "description": "The book to edit", "bundle": True},
+                                       {"role": "outline", "description": "Its outline", "bundle": True, "file": "outline.md"}],
+                       run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+
+
+def _project(tmp_path: Path):
+    from baton.engine import Api
+    from baton.project import init
+    from projectkit import git, make_git_project, make_home
+    from runkit import Clock
+
+    root = make_git_project(tmp_path / "proj")
+    (root / "README.md").write_text("# A book\n", encoding="utf-8")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "start")
+    init(root)
+    py = root / ".baton" / "project.yaml"
+    cfg = yaml.safe_load(py.read_text(encoding="utf-8"))
+    cfg.setdefault("paths", {})["book"] = "book"
+    py.write_text(yaml.safe_dump(cfg, sort_keys=False), encoding="utf-8")
+    git(root, "add", "-A")
+    git(root, "commit", "-q", "-m", "baton")
+    api = Api.open(root, director_id="alice@host1", home=make_home(tmp_path / "home", PROFILE), clock=Clock())
+    api.vendor(str(_reader(tmp_path / "reader")))
+    return api, root
+
+
+def _do(api, root: Path, run: str, step: str, files: dict[str, str] | None = None, *, unchanged: list | None = None) -> dict:
+    from projectkit import git, packet_dir, write_result
+
+    n = api.dispatch(run, step, "owner")["attempt"]
+    for rel, text in (files or {}).items():
+        (root / rel).parent.mkdir(parents=True, exist_ok=True)
+        (root / rel).write_text(text, encoding="utf-8")
+    if files:
+        git(root, "add", "--", *files)
+        git(root, "commit", "-q", "-m", f"{run}: {step}")
+    write_result(packet_dir(root, run, step, n), {}, **({"unchanged": unchanged} if unchanged is not None else {}))
+    out = api.submit(run, step)
+    out["attempt"] = n
+    return out
+
+
+def _events(root: Path, run: str, etype: str) -> list[dict]:
+    lines = (root / ".baton" / "runs" / run / "events.jsonl").read_text(encoding="utf-8").splitlines()
+    return [e for e in map(json.loads, lines) if e["type"] == etype]
+
+
+def _packet(root: Path, run: str, step: str, n: int) -> Path:
+    from projectkit import packet_dir
+
+    return packet_dir(root, run, step, n)
+
+
+V1 = {"book/outline.md": "# Outline v1\n", "book/ch1.md": "# One v1\n", "book-notes.md": "Notes v1\n"}
+V2 = {"book/outline.md": "# Outline v2, unfinished\n", "book/ch1.md": "# One v2\n", "book-notes.md": "Notes v2\n"}
+
+
+def _accepted_v1(tmp_path: Path):
+    """A writing body of work on book@1 (handed on at once) accepts version 1; then it moves to book@2 (deferred)."""
+    from projectkit import git
+
+    api, root = _project(tmp_path)
+    api.vendor(str(_book(tmp_path / "book1", 1, deferred=False)))
+    api.workstream_set("writing", NOTE, name="the writing", recipe="book@1")
+    one = api.start(None, {"title": "Draft one"}, workstream="writing")["run_id"]
+    assert _do(api, root, one, "write", V1)["outcome"] == "passed"
+    _do(api, root, one, "check")
+    _do(api, root, one, "approve")
+    api.decide(one, "approve", "approve", NOTE)
+    assert api.status(one)["state"] == "completed"
+    tree1 = git(root, "rev-parse", "HEAD:book").strip()
+    api.vendor(str(_book(tmp_path / "book2", 2, deferred=True)), approved=True, note=NOTE)
+    api.workstream_set("writing", NOTE, recipe="book@2", approved=True)
+    return api, root, tree1
+
+
+def _reader_sees(api, root: Path, label: str) -> tuple[str, str, int]:
+    """A new consumer binds the manuscript and its outline: (ch1.md and outline.md in its packet, bound version)."""
+    rd = api.start("reader", {"title": label})["run_id"]
+    whole = api.bind(rd, "manuscript", ["book"], NOTE)
+    api.bind(rd, "outline", ["book"], NOTE)
+    n = api.dispatch(rd, "read", "owner")["attempt"]
+    p = _packet(root, rd, "read", n)
+    return (p / "inputs/manuscript/ch1.md").read_text(encoding="utf-8"), (p / "inputs/outline.md").read_text(encoding="utf-8"), \
+        whole["bundle"]["version"]
+
+
+def _continuing_binds(api, root: Path, label: str) -> dict[str, Any]:
+    run = api.start(None, {"title": label}, workstream="writing")["run_id"]
+    out = {}
+    for e in _events(root, run, "project_input_bound"):
+        d = e["data"]
+        out[d["role"]] = d["bundle"]["version"] if d.get("bundle") else d["documents"][0]["version"]
+    api.abandon(run, NOTE)
+    return out
+
+
+@pytest.mark.slow
+def test_readers_keep_the_accepted_version_while_a_draft_is_written_checked_and_awaiting_approval(tmp_path):
+    """Criteria 2, 3: from writing through the owner's pending answer, a new consumer and a continuing run bind version 1,
+    whole and one file; the producing run's check reads its own draft; nothing is published and the run cannot finish."""
+    from baton import bundles
+    from projectkit import git
+
+    api, root, tree1 = _accepted_v1(tmp_path)
+    two = api.start(None, {"title": "Draft two"}, workstream="writing")["run_id"]
+    assert _do(api, root, two, "write", V2)["outcome"] == "passed"
+    cands = {c["data"]["role"]: c["data"] for c in _events(root, two, "record_candidate")}
+    tree2 = git(root, "rev-parse", "HEAD:book").strip()
+    assert cands["manuscript"]["tree"] == tree2 and cands["manuscript"]["changed"] and cands["manuscript"]["base"]["version"] == 1
+    assert git(root, "rev-parse", cands["manuscript"]["ref"]).strip() == cands["manuscript"]["commit"]
+    assert cands["notes"]["changed"] and cands["notes"]["base"]["version"] == 1 and cands["notes"]["path"] == "book-notes.md"
+    assert _events(root, two, "bundle_accepted") == [] and _events(root, two, "artifact_published") == []
+    (b,) = bundles.listing(api.project.store)
+    assert b["versions"] == 1 and b["accepted"]["tree"] == tree1
+    assert {d["path"]: d["version"] for d in api.documents()["documents"]} == {"book-notes.md": 1}
+
+    assert _reader_sees(api, root, "after writing") == ("# One v1\n", "# Outline v1\n", 1)
+    assert _continuing_binds(api, root, "after writing") == {"manuscript": 1, "notes": 1}
+
+    n = _do(api, root, two, "check")["attempt"]
+    p = _packet(root, two, "check", n)
+    assert (p / "inputs/manuscript/outline.md").read_text(encoding="utf-8") == "# Outline v2, unfinished\n"
+    assert (p / "inputs/notes.md").read_text(encoding="utf-8") == "Notes v2\n"
+    src = {i["name"]: i["source"] for i in json.loads((p / "manifest.json").read_text(encoding="utf-8"))["inputs"]}
+    assert src["manuscript"]["kind"] == "candidate" and src["manuscript"]["tree"] == tree2
+
+    assert _reader_sees(api, root, "after the check") == ("# One v1\n", "# Outline v1\n", 1)
+    assert _do(api, root, two, "approve")["outcome"] != "passed"  # the owner's answer is pending
+    assert _reader_sees(api, root, "awaiting the owner") == ("# One v1\n", "# Outline v1\n", 1)
+    assert _continuing_binds(api, root, "awaiting the owner") == {"manuscript": 1, "notes": 1}
+    api.decide(two, "approve", "approve", NOTE)
+    assert api.status(two)["state"] == "active"  # every step is done, but the draft is not accepted: completion holds
+    assert _events(root, two, "bundle_accepted") == [] and _events(root, two, "artifact_published") == []
+
+
+@pytest.mark.slow
+def test_with_no_accepted_version_a_draft_leaves_the_record_missing(tmp_path):
+    """Criterion 3: the first draft is no version: a consumer finds no bundle, a continuing run establishes it."""
+    from baton.packet import EngineError
+
+    api, root = _project(tmp_path)
+    api.vendor(str(_book(tmp_path / "book2", 2, deferred=True)))
+    api.workstream_set("writing", NOTE, name="the writing", recipe="book@2")
+    one = api.start(None, {"title": "Draft one"}, workstream="writing")["run_id"]
+    assert _do(api, root, one, "write", V1)["outcome"] == "passed"
+    (c,) = [e["data"] for e in _events(root, one, "record_candidate") if e["data"]["role"] == "manuscript"]
+    assert c["base"] is None and c["changed"] and _events(root, one, "bundle_established") == []
+    assert api.bundles()["bundles"] == [] and api.documents()["documents"] == []
+    rd = api.start("reader", {"title": "Too soon"})["run_id"]
+    with pytest.raises(EngineError) as e:
+        api.bind(rd, "manuscript", ["book"], NOTE)
+    assert e.value.code == "bind.not_a_bundle"
+    again = api.start(None, {"title": "Draft one again"}, workstream="writing")["run_id"]
+    assert _events(root, again, "project_input_bound") == []
+    (started,) = _events(root, again, "run_started")
+    assert set(started["data"]["roles_to_establish"]) == {"manuscript", "notes"}
+
+
+@pytest.mark.slow
+def test_a_returned_artifact_is_held_in_the_run_until_accepted(tmp_path):
+    """Criterion 2: a deferred artifact stays in the run's store; its publication path is left alone."""
+    from runkit import OBJ, make_recipe
+
+    api, root = _project(tmp_path)
+    steps = [
+        {"id": "draft", "output_schema": "schemas/out.json", "artifacts": [{"name": "plan", "required": True, "publish": {"to": "docs/plan.md"}}]},
+        {"id": "check", "depends_on": ["draft"], "output_schema": "schemas/out.json",
+         "inputs": [{"name": "plan", "from": "candidate.plan", "required": True}], "gates": [{"type": "schema"}]},
+    ]
+    accept = {"at": "check", "checks": [{"step": "check", "gate": 0}]}
+    make_recipe(tmp_path / "plan", steps, schemas={"out.json": OBJ}, id="planner",
+                project_outputs=[{"role": "plan", "description": "The plan", "from": "steps.draft.artifacts.plan", "accept": accept}],
+                run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+    api.vendor(str(tmp_path / "plan"))
+    run = api.start("planner", {"title": "A plan"})["run_id"]
+    from projectkit import packet_dir, write_result
+
+    n = api.dispatch(run, "draft", "owner")["attempt"]
+    pdir = packet_dir(root, run, "draft", n)
+    (pdir.parent / "result" / "artifacts").mkdir(parents=True, exist_ok=True)
+    (pdir.parent / "result" / "artifacts" / "plan.md").write_text("# The plan, draft\n", encoding="utf-8")
+    write_result(pdir, {}, artifacts=[{"name": "plan", "path": "artifacts/plan.md"}])
+    assert api.submit(run, "draft")["outcome"] == "passed"
+    assert not (root / "docs" / "plan.md").exists() and api.documents()["documents"] == []
+    (c,) = _events(root, run, "record_candidate")
+    assert c["data"]["changed"] and c["data"]["path"] == "docs/plan.md"
+    m = api.dispatch(run, "check", "owner")["attempt"]
+    assert (_packet(root, run, "check", m) / "inputs/plan.md").read_text(encoding="utf-8") == "# The plan, draft\n"

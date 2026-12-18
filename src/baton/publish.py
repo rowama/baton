@@ -272,8 +272,10 @@ def due(ctx: RunContext) -> list[Due]:
     done = {(e.step_path, e.data.get("artifact"), e.data.get("passed_seq")) for e in events if e.type == "artifact_published"}
     root = project_root(ctx)
     out = []
+    held = {(o.from_.removeprefix("steps.").split(".", 1)[0], o.from_.partition(".artifacts.")[2])
+            for o in ctx.recipe.recipe.deferred_outputs()}  # handed on only once accepted (§10.4; Decision 0230)
     for sid, art in published_artifacts(ctx.recipe.recipe):
-        if rs.step(sid).state != "passed":
+        if rs.step(sid).state != "passed" or (sid, art.name) in held:
             continue
         ev = _last_passed(events, sid)
         if ev is None or ev.type != "step_passed":

@@ -553,6 +553,8 @@ def record_due(ctx: RunContext) -> int:
             if e.type in ("output_unchanged", "artifact_published")}
     n = 0
     for out in recipe.project_outputs:
+        if out.accept is not None:  # handed on only once accepted (acceptance.py; Decision 0230)
+            continue
         sid = _step_of(out)
         ev = _last_pass(events, sid)
         if ev is None or (out.role, ev.seq) in done:

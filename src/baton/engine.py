@@ -287,6 +287,9 @@ def refresh(ctx: RunContext, importer: Importer | None = None) -> list[str]:
     from . import handoff
 
     handoff.record_due(ctx)  # what accepted or skipped producing steps hand on (§8.7)
+    from . import acceptance
+
+    acceptance.record_candidates(ctx)  # a deferred record's draft, saved before anything reads it (§10.4)
     readied: list[str] = list(reopened)
     events = log.events()
     if importer is None:
@@ -305,7 +308,8 @@ def refresh(ctx: RunContext, importer: Importer | None = None) -> list[str]:
     view = view_of(ctx)
     if all(view.node_state(n, n.id, None) in SATISFIES_DEPS for n in ctx.recipe.recipe.steps) and not publish.outstanding(ctx):
         handoff.record_due(ctx)  # a step skipped in this pass hands its records on unchanged
-        if not handoff.missing(ctx):  # a continuing run hands each standing record on (§8.7)
+        acceptance.record_candidates(ctx)
+        if not handoff.missing(ctx) and not acceptance.unresolved(ctx):  # each record handed on, or accepted (§8.7, §10.4)
             handoff.release_all(ctx, "completed")  # its role leases go with it (§8.9)
             log.append("run_completed")  # a pending publish conflict or drift holds completion (§10.4, §10.5)
     return readied
@@ -4824,9 +4828,6 @@ class Api:
         variables = self.project.variables()
         variables["paths"] = workstreams.paths_for(variables["paths"], entry)
         active = workstreams.active_records(loaded.recipe, entry)
-        if any(o.role in active for o in loaded.recipe.deferred_outputs()):  # held handoff arrives with slice 2 of record acceptance
-            raise EngineError("start.acceptance_unsupported", f"{loaded.recipe.ref} hands on records only once accepted (accept), which "
-                                                              "this runtime can check but not yet run")
         self._check_start_paths(workstream, entry, loaded)
         self._check_start_bundles(workstream, entry, loaded)
         self._check_documents_inside(workstream, entry, loaded, inputs or {}, title)

@@ -416,3 +416,203 @@ def sentence(d: dict[str, Any]) -> str:
     return (f"{d['role']}: written by {by}" + (f"; checked by {checks}" if checks else "") + f"; handed on at {d['at']}"
             + (f" with the owner's approval (gate {d['owner_gate']})" if d["owner_gate"] is not None else " once its checks pass")
             + (f", together with {', '.join(others)}" if others else ""))
+
+
+# ---------------------------------------------------------------------------------------------------
+# At run time: the saved draft (§10.4; Decisions 0230, 0233, 0238)
+# ---------------------------------------------------------------------------------------------------
+#
+# Events (§8.2), on the writing step's path:
+#
+# * ``record_candidate``: one per pass of a writer of a deferred record (its producer or an ``amend_by`` step),
+#   recorded before anything reads it. ``role``, ``path``, ``step`` (the writer's path), ``attempt``, ``passed_seq``,
+#   ``producer``, ``base`` (the version the run started from: ``{version, sha256}`` or ``{version, tree, commit}``, or
+#   ``None`` when it establishes the record), ``predecessor`` (the previous candidate's seq, or ``None``), ``changed``
+#   (against the predecessor, else the base), ``format?`` and the content: ``sha256`` (in the run's CAS) for a file,
+#   ``tree``, ``commit`` and ``ref`` (``refs/baton/candidates/<run>/<role>/<n>``, kept reachable) for a bundle, or
+#   ``absent: true`` when there is nothing yet. ``grant_seq`` names a bundle's write grant.
+
+CANDIDATE_REF = "refs/baton/candidates"
+
+
+def _step_id(path: str) -> str:
+    return path.rsplit("/", 1)[-1]
+
+
+def candidates(events: list[Any], role: str) -> list[Any]:
+    """This run's saved drafts of ``role``, oldest first."""
+    return [e for e in events if e.type == "record_candidate" and e.data.get("role") == role]
+
+
+def latest_candidate(events: list[Any], role: str) -> Any | None:
+    found = candidates(events, role)
+    return found[-1] if found else None
+
+
+def record_candidates(ctx: Any) -> int:
+    """Save the draft each writer of a deferred record left when it passed, once per pass; the number recorded."""
+    recipe = ctx.recipe.recipe
+    outs = recipe.deferred_outputs()
+    if not outs:
+        return 0
+    events = ctx.log.events()
+    done = {(e.data.get("role"), e.data.get("passed_seq")) for e in events if e.type == "record_candidate"}
+    n = 0
+    for o in outs:
+        ids = set(writers(recipe, o))
+        for e in events:
+            if e.type == "step_passed" and _step_id(e.step_path) in ids and (o.role, e.seq) not in done:
+                _capture(ctx, o, e)
+                n += 1
+    return n
+
+
+def base_of(ctx: Any, o: ProjectOutput) -> dict[str, Any] | None:
+    """The accepted version this run's draft of ``o`` starts from: the one it bound, else the latest accepted one."""
+    from . import bundles
+    from .documents import accepted_bytes, collect
+
+    ev = ctx.record().binding(o.role)
+    if ev is not None:
+        if ev.data.get("bundle"):
+            b = ev.data["bundle"]
+            return {"version": b.get("version"), "tree": b.get("tree"), "commit": b.get("commit")}
+        docs = ev.data.get("documents") or []
+        if len(docs) == 1:
+            return {"version": docs[0].get("version"), "sha256": docs[0].get("sha256")}
+    target = _target(ctx, o)
+    if target is None:
+        return None
+    if o.bundle:
+        b = bundles.by_path(bundles.register(ctx.store), target)
+        acc = b.accepted if b is not None else None
+        return {"version": acc["version"], "tree": acc["tree"], "commit": acc["commit"]} if acc else None
+    doc = collect(ctx.store).get(target)
+    if doc is None:
+        return None
+    content = accepted_bytes(ctx.store, doc.latest)
+    if content is None:
+        return None
+    return {"version": len(doc.versions), "sha256": ctx.log.cas.put(content)}
+
+
+def _target(ctx: Any, o: ProjectOutput) -> str | None:
+    """Where a deferred record lives in this project: its workspace path, or its artifact's ``publish.to``, rendered."""
+    from .publish import PublishError, render_target
+
+    template = _template(ctx.recipe.recipe, o)
+    if template is None:
+        return None
+    try:
+        return render_target(ctx, template)
+    except PublishError:  # expected: an unmapped paths key; start's configuration check names it
+        return None
+
+
+def _capture(ctx: Any, o: ProjectOutput, passed: Any) -> None:
+    from . import bundles
+    from .handoff import _commit_sha, format_of, held_leases
+    from .publish import project_root
+
+    events = ctx.log.events()
+    prev = latest_candidate(events, o.role)
+    base = base_of(ctx, o)
+    target = _target(ctx, o)
+    root = project_root(ctx)
+    data: dict[str, Any] = {"role": o.role, "path": target, "step": passed.step_path, "attempt": passed.attempt, "passed_seq": passed.seq,
+                            "producer": producer_of(o), "base": base, "predecessor": prev.seq if prev is not None else None,
+                            **format_of(o)}
+    before = prev.data if prev is not None and not prev.data.get("absent") else base
+    if o.bundle:
+        reported = _commit_sha(ctx, passed)
+        head = bundles.head(root)
+        tree = bundles.tree_at(root, head, target) if target else None
+        commit = reported if reported and target and bundles.tree_at(root, reported, target) == tree else head
+        if tree is None:
+            data.update(_carry(before, ("tree", "commit")))
+        else:
+            data.update(tree=tree, commit=commit, changed=not (before and before.get("tree") == tree))
+            if data["changed"]:
+                ref = f"{CANDIDATE_REF}/{ctx.run_id}/{o.role}/{len(candidates(events, o.role)) + 1}"
+                bundles.write_ref(root, ref, commit)
+                data["ref"] = ref
+        lease = held_leases(events).get(o.role)
+        if lease is not None and lease.data.get("grant"):
+            data["grant_seq"] = lease.seq
+    elif is_workspace(o):
+        full = root / target if target else None
+        if full is None or not full.is_file():
+            data.update(_carry(before, ("sha256",)))
+        else:
+            sha = ctx.log.cas.put(full.read_bytes())
+            data.update(sha256=sha, changed=not (before and before.get("sha256") == sha))
+    else:
+        name = o.from_.partition(".artifacts.")[2]
+        reg = (passed.data.get("artifacts") or {}).get(name)
+        if reg is None or not reg.get("sha256"):  # declared unchanged: the draft stays what it was
+            data.update(_carry(before, ("sha256",)))
+        else:
+            data.update(sha256=reg["sha256"], changed=not (before and before.get("sha256") == reg["sha256"]))
+    ctx.log.append("record_candidate", step_path=passed.step_path, data=data)
+
+
+def _carry(before: dict[str, Any] | None, keys: tuple[str, ...]) -> dict[str, Any]:
+    """Nothing new to save: the draft stays the previous one (or the base), unchanged; absent when there is none."""
+    if before is None or not all(before.get(k) for k in keys[:1]):
+        return {"absent": True, "changed": False}
+    return {**{k: before[k] for k in keys if before.get(k)}, "changed": False}
+
+
+def candidate_input(ctx: Any, name: str, raw: str, role: str) -> Any:
+    """``candidate.<role>``: this run's latest saved draft of a deferred record, as a file or a folder (§5.2)."""
+    import hashlib
+    from pathlib import PurePosixPath
+
+    from . import bundles
+    from .packet import EngineError, _Resolved, _Unresolvable
+
+    o = next((x for x in ctx.recipe.recipe.deferred_outputs() if x.role == role), None)
+    if o is None:
+        raise _Unresolvable(f"{role!r} is not a record this run hands on once accepted")
+    events = ctx.log.events()
+    ev = latest_candidate(events, role)
+    d: dict[str, Any] | None = ev.data if ev is not None and not ev.data.get("absent") else None
+    src: dict[str, Any] = {"kind": "candidate", "role": role}
+    if d is not None:
+        src.update(event=ev.seq, step=d.get("step"), attempt=d.get("attempt"))
+    else:
+        d = base_of(ctx, o)  # nothing saved in this run: the version it started from (a member carried unchanged)
+        if d is None:
+            raise _Unresolvable(f"no draft of {role} has been saved yet, and it has no accepted version")
+        src.update(base_version=d.get("version"))
+    if o.bundle:
+        root = ctx.store.root
+        if not bundles.has_object(root, d["tree"]):
+            raise EngineError("bundle.objects_missing", f"the saved draft of {role} (tree {d['tree']}) is not in this repository")
+        src.update(tree=d["tree"], commit=d.get("commit"))
+        return _Resolved(name, raw, "dir", name, b"", None, source=src, files=bundles.read_tree(root, d["tree"]))
+    content = ctx.log.cas.read(d["sha256"])
+    assert hashlib.sha256(content).hexdigest() == d["sha256"]
+    src.update(sha256=d["sha256"])
+    suffix = PurePosixPath(_target(ctx, o) or "").suffix
+    return _Resolved(name, raw, "file", f"{name}{suffix}", content, o.media_type, source=src)
+
+
+def accepted_roles(events: list[Any]) -> set[str]:
+    """The deferred roles a ``records_accepted`` event of this run accepted after their latest draft."""
+    out: set[str] = set()
+    for e in events:
+        if e.type == "record_candidate" and e.data.get("changed"):
+            out.discard(e.data["role"])
+        elif e.type == "records_accepted":
+            out |= {m.get("role") for m in e.data.get("members") or []}
+    return out
+
+
+def unresolved(ctx: Any) -> list[str]:
+    """The active deferred records this run still owes a decision on: neither accepted since their latest draft nor
+    handed on unchanged. They hold the run's completion (§8.7)."""
+    events = ctx.log.events()
+    done = accepted_roles(events)
+    unchanged = {e.data.get("role") for e in events if e.type == "output_unchanged"}
+    return [o.role for o in ctx.recipe.recipe.deferred_outputs() if o.role not in done and o.role not in unchanged]
