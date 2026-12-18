@@ -773,3 +773,112 @@ def test_another_run_cannot_publish_over_a_draft(tmp_path):
     (conflict,) = [p for p in api.status(jot)["pending_decisions"] if p["kind"] == "publish_conflict"]
     assert f"a draft run {two} is still checking (notes)" in conflict["reasons"][0]
     assert (root / "book-notes.md").read_text(encoding="utf-8") == "Notes v2\n"
+
+
+# ---------------------------------------------------------------------------
+# Slice 5: finish publication after interruption (criterion 5)
+# ---------------------------------------------------------------------------
+
+
+def _planner(tmp_path: Path):
+    """draft returns a plan (published at docs/plan.md once accepted); check reads the draft and accepts it."""
+    from runkit import OBJ, make_recipe
+
+    api, root = _project(tmp_path)
+    steps = [
+        {"id": "draft", "output_schema": "schemas/out.json", "artifacts": [{"name": "plan", "required": True, "publish": {"to": "docs/plan.md"}}]},
+        {"id": "check", "depends_on": ["draft"], "output_schema": "schemas/out.json",
+         "inputs": [{"name": "plan", "from": "candidate.plan", "required": True}], "gates": [{"type": "schema"}]},
+    ]
+    make_recipe(tmp_path / "plan", steps, schemas={"out.json": OBJ}, id="planner",
+                project_outputs=[{"role": "plan", "description": "The plan", "from": "steps.draft.artifacts.plan",
+                                  "accept": {"at": "check", "checks": [{"step": "check", "gate": 0}]}}],
+                run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+    api.vendor(str(tmp_path / "plan"))
+    run = api.start("planner", {"title": "A plan"})["run_id"]
+    from projectkit import packet_dir, write_result
+
+    n = api.dispatch(run, "draft", "owner")["attempt"]
+    pdir = packet_dir(root, run, "draft", n)
+    (pdir.parent / "result" / "artifacts").mkdir(parents=True, exist_ok=True)
+    (pdir.parent / "result" / "artifacts" / "plan.md").write_text("# The plan\n", encoding="utf-8")
+    write_result(pdir, {}, artifacts=[{"name": "plan", "path": "artifacts/plan.md"}])
+    assert api.submit(run, "draft")["outcome"] == "passed"
+    return api, root, run
+
+
+def _next_call(api, run: str) -> None:
+    """What any later mutating call does first: refresh the run."""
+    from baton import engine
+
+    with api._run_lock(run):
+        engine.refresh(api._ctx(run))
+
+
+@pytest.mark.slow
+def test_an_interruption_after_acceptance_is_finished_without_a_second_version(tmp_path, monkeypatch):
+    from baton import acceptance
+
+    api, root, run = _planner(tmp_path)
+    monkeypatch.setattr(acceptance, "finish", lambda ctx: 0)  # the process stops after the append, before the copy
+    _do(api, root, run, "check")
+    assert len(_events(root, run, "records_accepted")) == 1 and not (root / "docs/plan.md").exists()
+    assert [d["version"] for d in api.documents()["documents"]] == [1]  # the version exists from the event alone
+    assert api.status(run)["state"] == "active"  # the copy it owes holds completion
+    monkeypatch.undo()
+    _next_call(api, run)
+    _next_call(api, run)
+    assert (root / "docs/plan.md").read_text(encoding="utf-8") == "# The plan\n"
+    assert len(_events(root, run, "records_accepted")) == 1 and api.status(run)["state"] == "completed"
+    api.project.store.rebuild_run(run)  # rebuilding the cache publishes nothing
+    assert len(_events(root, run, "records_accepted")) == 1
+
+
+@pytest.mark.slow
+def test_an_interruption_before_acceptance_leaves_the_old_version_and_is_retried_once(tmp_path, monkeypatch):
+    from baton import acceptance
+
+    api, root, run = _planner(tmp_path)
+
+    def crash(*a, **k):
+        raise RuntimeError("power cut")
+
+    monkeypatch.setattr(acceptance, "_identity", crash)
+    with pytest.raises(RuntimeError):
+        _do(api, root, run, "check")
+    assert _events(root, run, "records_accepted") == [] and api.documents()["documents"] == []
+    monkeypatch.undo()
+    _next_call(api, run)
+    _next_call(api, run)
+    assert len(_events(root, run, "records_accepted")) == 1 and (root / "docs/plan.md").is_file()
+
+
+@pytest.mark.slow
+def test_a_file_in_the_way_holds_the_set_until_put_back_or_replaced(tmp_path):
+    """Decision 0238 Q5: keep and alternate never settle it; putting the file back, or the owner's overwrite, does."""
+    from baton.packet import EngineError
+
+    api, root, run = _planner(tmp_path)
+    (root / "docs").mkdir()
+    (root / "docs/plan.md").write_text("Someone else's plan\n", encoding="utf-8")
+    _do(api, root, run, "check")
+    (held,) = _events(root, run, "acceptance_held")
+    assert held["data"]["conflicts"][0]["path"] == "docs/plan.md"
+    (p,) = [p for p in api.status(run)["pending_decisions"] if p["kind"] == "acceptance_conflict"]
+    assert [o["decision"] for o in p["options"]] == ["overwrite"] and p["ref"] == "accept:plan"
+    with pytest.raises(EngineError):
+        api.decide(run, "accept:plan", "keep", NOTE)
+    _next_call(api, run)
+    assert len(_events(root, run, "acceptance_held")) == 1  # unchanged reasons are not recorded again
+    api.decide(run, "accept:plan", "overwrite", "Replace it; that file was a stray copy.")
+    assert (root / "docs/plan.md").read_text(encoding="utf-8") == "# The plan\n"
+    (acc,) = _events(root, run, "records_accepted")
+    assert acc["data"]["members"][0]["overwrote"] and api.status(run)["state"] == "completed"
+
+    api2, root2, run2 = _planner(tmp_path / "again")
+    (root2 / "docs").mkdir()
+    (root2 / "docs/plan.md").write_text("Someone else's plan\n", encoding="utf-8")
+    _do(api2, root2, run2, "check")
+    (root2 / "docs/plan.md").unlink()  # put back as it was: absent
+    _next_call(api2, run2)
+    assert len(_events(root2, run2, "records_accepted")) == 1 and api2.status(run2)["state"] == "completed"

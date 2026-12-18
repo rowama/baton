@@ -62,6 +62,8 @@ publish_conflict:          # a file the work wants to write already exists
   overwrite: { label: "Replace the existing file", effect: "The new version replaces the file that is there now." }
   keep:      { label: "Keep the existing file", effect: "The file stays as it is; the new version is kept only in the record." }
   alternate: { label: "Save the new one alongside", effect: "The new version is written next to the existing file under another name." }
+acceptance_conflict:       # a file is where an accepted draft is to be handed on (Decision 0238 Q5)
+  overwrite: { label: "Replace it with the approved version", effect: "The approved draft replaces the file there now, and the records you approved are handed on together." }
 drift:                     # a delivered file was edited afterwards
   leave:  { label: "Leave it as it is", effect: "Your edit stays; later work keeps using the original version." }
   ingest: { label: "Use my edited version", effect: "Your edited file becomes the version later work uses." }

@@ -512,6 +512,7 @@ published:
 - user.what-is-baton#who-does-what
 - user.when-something-is-wrong
 - user.when-something-is-wrong#another-assistant
+- user.when-something-is-wrong#approved-not-handed-on
 - user.when-something-is-wrong#baton-problem
 - user.when-something-is-wrong#check-stopped-work
 - user.when-something-is-wrong#here-now

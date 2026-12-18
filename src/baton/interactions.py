@@ -58,6 +58,7 @@ TITLES: dict[str, str] = {
     "skip_notice": "Something was skipped outside the process",
     "rating_signal": "The work may need re-sizing",
     "publish_conflict": "A file is already where the work wants to write",
+    "acceptance_conflict": "A file is in the way of work you approved",
     "drift": "A delivered file was changed afterwards",
     "person_step": "Your part of the work",
     "open_questions": "Choices to confirm",

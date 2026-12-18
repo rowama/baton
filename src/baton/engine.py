@@ -291,6 +291,7 @@ def refresh(ctx: RunContext, importer: Importer | None = None) -> list[str]:
 
     acceptance.record_candidates(ctx)  # a deferred record's draft, saved before anything reads it (§10.4)
     acceptance.accept_due(ctx)  # a checked set whose accepting step passed is handed on, all or none (§10.4)
+    acceptance.finish(ctx)  # what an accepted set still owes on disk after an interruption, and only that
     readied: list[str] = list(reopened)
     events = log.events()
     if importer is None:
@@ -311,7 +312,8 @@ def refresh(ctx: RunContext, importer: Importer | None = None) -> list[str]:
         handoff.record_due(ctx)  # a step skipped in this pass hands its records on unchanged
         acceptance.record_candidates(ctx)
         acceptance.accept_due(ctx)
-        if not handoff.missing(ctx) and not acceptance.unresolved(ctx):  # each record handed on, or accepted (§8.7, §10.4)
+        acceptance.finish(ctx)
+        if not handoff.missing(ctx) and not acceptance.unresolved(ctx) and not acceptance.unfinished(ctx):  # handed on (§8.7, §10.4)
             handoff.release_all(ctx, "completed")  # its role leases go with it (§8.9)
             log.append("run_completed")  # a pending publish conflict or drift holds completion (§10.4, §10.5)
     return readied
@@ -2773,7 +2775,9 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
         from . import publish
 
         out += publish.pending(ctx)
-        from . import file_locks
+        from . import acceptance, file_locks
+
+        out += acceptance.pending(ctx)
 
         out += file_locks.pending(ctx)
         out += _bundle_pending(ctx)
@@ -2801,6 +2805,13 @@ def decide(
         return _decide_rating_signal(ctx, ref, decision, note, actor, extra)
     if ref.startswith(("publish:", "drift:")):
         return _decide_deliverable(ctx, ref, decision, note, actor, extra, path)
+    if ref.startswith("accept:"):  # a file in the way of an accepted draft (§10.4; Decision 0238 Q5)
+        from . import acceptance
+
+        res = acceptance.decide(ctx, ref, decision, note, actor, extra, path)
+        ready = refresh(ctx)
+        sp = acceptance.set_at(ctx.recipe.recipe, ref.removeprefix("accept:")) or ref
+        return Outcome(sp, ctx.log.state().step(sp).attempt, "recorded", [f"{decision}: {res['path']}"], ready, _completed(ctx))
     if ref.startswith("lock:"):
         if path is not None:
             raise EngineError("decide.bad_decision", "--path is only for a publish conflict (alternate)")

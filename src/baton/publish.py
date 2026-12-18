@@ -408,7 +408,10 @@ def record_drift(ctx: RunContext) -> int:
 def deliverable_paths(ctx: RunContext) -> list[Path]:
     """This run's published files that exist, for its checkpoint commits (§10.1)."""
     root = project_root(ctx)
-    paths = {e.data["path"] for e in ctx.log.events() if e.type == "artifact_published" and not e.data.get("kept")}
+    events = ctx.log.events()
+    paths = {e.data["path"] for e in events if e.type == "artifact_published" and not e.data.get("kept")}
+    paths |= {m["path"] for e in events if e.type == "records_accepted" for m in e.data.get("members") or []
+              if m.get("kept") == "changed" and m.get("path") and not m.get("tree")}  # accepted drafts (§10.4)
     return [root / p for p in sorted(paths) if (root / p).is_file()]
 
 

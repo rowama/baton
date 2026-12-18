@@ -52,6 +52,12 @@ def sets(recipe: Recipe) -> dict[str, list[ProjectOutput]]:
     return out
 
 
+def set_at(recipe: Recipe, key: str) -> str | None:
+    """The step a set is accepted at."""
+    members = sets(recipe).get(key) or []
+    return members[0].accept.at if members and members[0].accept else None
+
+
 def set_of(recipe: Recipe, role: str) -> tuple[str, list[ProjectOutput]] | None:
     for key, members in sets(recipe).items():
         if any(m.role == role for m in members):
@@ -696,9 +702,9 @@ def accept_due(ctx: Any) -> int:
         acc = members[0].accept
         assert acc is not None
         at_pass = _last(events, "step_passed", acc.at)
-        if at_pass is None or any(e.type in ("records_accepted", "acceptance_held", "output_unchanged") and e.data.get("set") == key
+        if at_pass is None or any(e.type in ("records_accepted", "output_unchanged") and e.data.get("set") == key
                                   and e.data.get("at_passed_seq") == at_pass.seq for e in events):
-            continue
+            continue  # done for this pass; a held set is checked again each time, as what held it may have been settled
         if any(e.type in ("step_revised", "step_stale") and e.step_path == acc.at and e.seq > at_pass.seq for e in events):
             continue  # the accepting step is to run again
         from .locks import project_lock
@@ -776,6 +782,9 @@ def _accept(ctx: Any, key: str, members: list[ProjectOutput], at_pass: Any) -> i
         reasons.append("a correction of this work is still pending")
     # authority, base, content and the paths it will be handed on at
     out_members = []
+    conflicts: list[dict[str, Any]] = []
+    overwrite = {e.data.get("path") for e in events if e.type == "human_decision" and e.data.get("kind") == "acceptance_conflict"
+                 and e.data.get("set") == key and e.data.get("at_passed_seq") == at_pass.seq and e.data.get("decision") == "overwrite"}
     reg = bundles.register(ctx.store)
     docs = collect(ctx.store)
     for m in members:
@@ -816,12 +825,20 @@ def _accept(ctx: Any, key: str, members: list[ProjectOutput], at_pass: Any) -> i
             if not ctx.log.cas.has(content["sha256"]):
                 reasons.append(f"the saved draft of {m.role} is missing from this work's store")
             living = file_sha(root / target) if target else None
-            if kept == "changed" and living not in (None, content["sha256"], (base or {}).get("sha256")):
+            if kept == "changed" and living not in (None, content["sha256"], (base or {}).get("sha256")) and target not in overwrite:
                 reasons.append(f"{target} holds other changes than this draft; reconcile them before {m.role} is handed on")
+                conflicts.append({"role": m.role, "path": target, "current_sha256": living})
+            elif kept == "changed" and target in overwrite:
+                entry["overwrote"] = living
             entry.update(sha256=content["sha256"], version=(current or 0) + 1 if kept == "changed" else current)
         out_members.append(entry)
     if reasons:
-        ctx.log.append("acceptance_held", step_path=acc.at, data={"set": key, "at_passed_seq": at_pass.seq, "reasons": reasons})
+        last = next((e for e in reversed(events) if e.type == "acceptance_held" and e.data.get("set") == key
+                     and e.data.get("at_passed_seq") == at_pass.seq), None)
+        if last is not None and last.data.get("reasons") == reasons and last.data.get("conflicts") == conflicts:
+            return 0
+        ctx.log.append("acceptance_held", step_path=acc.at, data={"set": key, "at_passed_seq": at_pass.seq, "reasons": reasons,
+                                                                   **({"conflicts": conflicts} if conflicts else {})})
         return 1
     identity = _identity(ctx.run_id, key, at_pass.seq, out_members)
     ctx.log.append("records_accepted", step_path=acc.at, data={
@@ -876,10 +893,79 @@ def finish(ctx: Any) -> int:
             elif m.get("path") and m.get("sha256"):
                 full = root / m["path"]
                 now = file_sha(full)
-                if now != m["sha256"] and now in (None, (m.get("base") or {}).get("sha256")):
+                if now == m["sha256"] or not _latest_version(ctx.store, m["path"], m["sha256"]):
+                    continue  # done, or a later version is there now: never written over (Decision 0238)
+                if now in (None, (m.get("base") or {}).get("sha256"), m.get("overwrote")):
                     write_file(full, ctx.log.cas.read(m["sha256"]))
                     n += 1
     return n
+
+
+def unfinished(ctx: Any) -> list[str]:
+    """Paths an accepted set still owes on disk (a copy not yet written, and still the latest version), which hold the
+    run's completion until ``finish`` has written them or the owner has settled what is in the way."""
+    from . import bundles
+    from .publish import file_sha, project_root
+
+    root = project_root(ctx)
+    out = []
+    for _e, m in accepted_members(ctx.log.events()):
+        if m.get("tree"):
+            if bundles._git(root, "rev-parse", "--verify", "-q", bundles.ref_name(m["bundle"], m["version"])).returncode != 0:
+                out.append(m["path"])
+        elif m.get("path") and file_sha(root / m["path"]) != m.get("sha256") and _latest_version(ctx.store, m["path"], m["sha256"]):
+            out.append(m["path"])
+    return out
+
+
+def _latest_version(store: Any, path: str, sha: str) -> bool:
+    from .documents import collect
+
+    doc = collect(store).get(path)
+    return doc is not None and doc.latest.sha256 == sha
+
+
+def pending(ctx: Any) -> list[dict[str, Any]]:
+    """The owner decisions a held set owes: a file in the way of an accepted draft (§10.4; Decision 0238 Q5)."""
+    from . import labels
+
+    out = []
+    events = ctx.log.events()
+    for key, members in _active_sets(ctx.recipe.recipe).items():
+        acc = members[0].accept
+        at_pass = _last(events, "step_passed", acc.at) if acc is not None else None
+        if at_pass is None or any(e.type in ("records_accepted", "output_unchanged") and e.data.get("set") == key
+                                  and e.data.get("at_passed_seq") == at_pass.seq for e in events):
+            continue
+        held = next((e for e in reversed(events) if e.type == "acceptance_held" and e.data.get("set") == key
+                     and e.data.get("at_passed_seq") == at_pass.seq), None)
+        for c in (held.data.get("conflicts") or []) if held is not None else []:
+            out.append({"ref": f"accept:{key}", "step_path": acc.at, "kind": "acceptance_conflict", "path": c["path"], "role": c["role"],
+                        "reason": "acceptance_conflict", "reasons": list(held.data.get("reasons") or []),
+                        "prompt": f"{c['path']} holds other changes than the {c['role']} you approved. Put it back as it was (then nothing "
+                                  "else is needed), or replace it with the approved version?",
+                        "options": labels.options("acceptance_conflict", ["overwrite"])})
+    return out
+
+
+def decide(ctx: Any, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any], path: str | None) -> dict[str, Any]:
+    """The owner's answer to a held set's conflict: ``overwrite`` the file at its declared path."""
+    from .packet import EngineError
+
+    found = [p for p in pending(ctx) if p["ref"] == ref and (path is None or p["path"] == path)]
+    if not found:
+        raise EngineError("decide.not_pending", f"{ref}: nothing of this set waits for your answer")
+    if decision != "overwrite":
+        raise EngineError("decide.bad_decision", f"{ref}: the choice is overwrite (or put the file back as it was)")
+    if not note.strip():
+        raise EngineError("decide.note_required", "replacing a file is the owner's decision; give their words with --note")
+    key = ref.removeprefix("accept:")
+    at_pass = _last(ctx.log.events(), "step_passed", found[0]["step_path"])
+    for p in found:
+        ctx.log.append("human_decision", actor=actor, step_path=p["step_path"], data={
+            "ref": ref, "kind": "acceptance_conflict", "decision": "overwrite", "set": key, "path": p["path"], "role": p["role"],
+            "at_passed_seq": at_pass.seq if at_pass is not None else None, "note": note, **extra})
+    return {"path": ", ".join(p["path"] for p in found)}
 
 
 def accepted_members(events: list[Any]) -> list[tuple[Any, dict[str, Any]]]:

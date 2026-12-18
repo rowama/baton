@@ -79,6 +79,12 @@ Some processes say ahead of time where such work goes back and how often: for ex
 
 A check that found a problem can't be waved through unless the process allows it. Where it does, you can make an exception: tell your assistant to let the work go ahead as it is, and why. Your reason is recorded word for word. The exception covers only that one result and the problems it lists. If the work changes and the check finds a problem again, you're asked again. You can't make an exception before the check has run, or when its report is missing or unusable, because then nothing is known about the work. Items the check left for a decision still need your answer (see [items a check couldn't decide](user.answer-questions-and-decide#check-items)).
 
+## Approved work isn't handed on {#approved-not-handed-on}
+
+Work you approved is handed on as one set, all of it or none. If something stops that, the job stays open and `baton status` says why. Usually the work changed after it was checked, or another job handed on a newer version first: the work is checked and put to you again. If a file is where the approved version belongs, you're asked to put that file back as it was, or to replace it with the approved version (**Replace it with the approved version**); keeping both is not offered, because other work would then get something you didn't approve.
+
+If Baton stopped part way through, for example because the computer went off, the next command finishes the hand-over. Nothing is handed on twice, nobody is asked again, and a file someone changed since is never written over.
+
 ## Still stuck {#still-stuck}
 
 Ask your assistant: it can read Baton's record of what happened. Or search the manual: [using the manual](user.using-the-manual#here-now).
