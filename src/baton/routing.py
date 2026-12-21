@@ -401,6 +401,8 @@ def eligible_workers(
             reasons.append(f"its provider account {p.resource!r} is switched off (`baton workers enable {p.resource}`)")
         if p.quota_until() is not None:
             reasons.append(f"quota exhausted until {p.quota_until().strftime('%Y-%m-%d %H:%M UTC')}")
+        if p.busy_until() is not None:
+            reasons.append(f"its model was at capacity; tried again from {p.busy_until().strftime('%Y-%m-%d %H:%M UTC')}")
         if reasons:
             out.excluded.append({"profile": name, "reasons": reasons})
             continue

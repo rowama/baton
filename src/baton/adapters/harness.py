@@ -336,6 +336,7 @@ class GrokBuildAdapter(DataHarnessAdapter):
         {"pattern": r"(?im)^Error: Not signed in|You are not authenticated|authentication problem", "class": "platform", "code": "auth_failed"},
         {"pattern": r"(?i)you(?:.|\\u2019)ve hit the rate limit for your plan|your free grok build usage limit|hit your free usage limit|out of credits or over your spending limit",
          "class": "platform", "code": "quota_exhausted"},
+        {"pattern": r"(?m)^Error: .*model is currently at capacity", "class": "platform", "code": "at_capacity"},  # seen 2026-12-21 (0243)
         {"pattern": r"(?i)ENOTFOUND|ECONNREFUSED|ETIMEDOUT|dns error|error sending request", "class": "platform", "code": "network"},
         {"pattern": r"(?i)error: unexpected argument '--", "class": "platform", "code": "harness_flag_rejected"},
         {"pattern": r"(?m)^warning: sandbox could not be applied", "class": "platform", "code": "sandbox_unavailable"},

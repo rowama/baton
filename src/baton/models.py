@@ -930,6 +930,8 @@ class WorkerProfile(_Strict):
     _capability_states: dict[str, Any] = PrivateAttr(default_factory=dict)
     #: When this route's exhausted quota resets (``quota.py``, 0114); attached by ``Project.profiles``, never stored in a profile.
     _quota_until: Any = PrivateAttr(default=None)
+    #: When a route whose model was at capacity is tried again (``quota.py``, 0243); attached the same way.
+    _busy_until: Any = PrivateAttr(default=None)
     #: True when the owner switched this route's resource off (``resources.yaml`` ``enabled: false``, 0113); attached by ``Project.profiles``.
     _switched_off: bool = PrivateAttr(default=False)
     #: True for Baton's built-in profile for a person (``Project.people_profiles``, Decision 0174); never in a file, never hashed.
@@ -1007,6 +1009,7 @@ class WorkerProfile(_Strict):
         out = self.model_copy()
         out._capability_states = dict(self._capability_states)
         out._quota_until = self._quota_until
+        out._busy_until = self._busy_until
         out._switched_off = self._switched_off
         out._builtin_person = self._builtin_person
         out._provided = dict(self._provided)
@@ -1026,6 +1029,14 @@ class WorkerProfile(_Strict):
 
     def quota_until(self) -> Any:
         return self._quota_until
+
+    def with_busy(self, until: Any) -> "WorkerProfile":
+        out = self._copy_private()
+        out._busy_until = until
+        return out
+
+    def busy_until(self) -> Any:
+        return self._busy_until
 
     def with_switched_off(self, off: bool) -> "WorkerProfile":
         out = self._copy_private()

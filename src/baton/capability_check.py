@@ -613,7 +613,7 @@ def check(home: Path, names: list[str] | None = None, *, free: bool = False, pro
 
 
 def rate_limited(o: TaskOutcome) -> bool:
-    return bool(o.error) and "quota_exhausted" in str(o.error)
+    return bool(o.error) and any(code in str(o.error) for code in ("quota_exhausted", "at_capacity"))
 
 
 def _run_profile(home: Path, p: Planned, profile: Any, runner: Runner, sleep: Callable[[float], Any]) -> list[TaskOutcome]:

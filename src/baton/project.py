@@ -429,6 +429,7 @@ class Project:
         from . import resources
 
         until = quota.load(self.home)
+        busy = quota.load(self.home, key=quota.CAPACITY)
         off = resources.switched_off(self.home)
         from . import runner_tools
 
@@ -443,6 +444,7 @@ class Project:
 
         shaped = {n: (lambda q: q.with_quota(until[n]) if n in until else q)(provided(p, states.get(n, {})).with_capability_states(states.get(n, {})))
                   for n, p in out.items()}
+        shaped = {n: (p.with_busy(busy[n]) if n in busy else p) for n, p in shaped.items()}
         return {n: (p.with_switched_off(True) if p.resource in off else p) for n, p in shaped.items()}
 
     # -- git ----------------------------------------------------------------

@@ -168,6 +168,19 @@ def test_an_exhausted_route_is_left_out_until_the_reset(home):
     assert "quota exhausted until 2026-11-11 00:00 UTC" in el.excluded[0]["reasons"][0]
 
 
+def test_a_model_at_capacity_is_left_out_for_a_quarter_hour_beside_any_quota(home):
+    now = dt.datetime(2026, 12, 21, 15, 0, tzinfo=dt.timezone.utc)
+    quota.record(home, "spent", now)
+    until = quota.record(home, "busy", now, key=quota.CAPACITY)
+    assert until == now + dt.timedelta(minutes=15)
+    quota.record(home, "spent2", now)  # recording one kind keeps the other
+    assert set(quota.load(home, now)) == {"spent", "spent2"} and set(quota.load(home, now, quota.CAPACITY)) == {"busy"}
+    assert quota.load(home, until, quota.CAPACITY) == {}
+    el = order({"busy": prof({"free": True}).with_busy(until), "paid": prof({"input": 1.0, "output": 2.0})}, Preferences())
+    assert [e["profile"] for e in el.eligible] == ["paid"]
+    assert el.excluded[0]["reasons"] == ["its model was at capacity; tried again from 2026-12-21 15:15 UTC"]
+
+
 def test_a_rate_limit_error_is_classified_quota_exhausted():
     from baton import worker_runner as wr
 

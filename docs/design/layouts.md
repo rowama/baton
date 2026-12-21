@@ -151,7 +151,7 @@ Like the project policy, the block changes only through a recorded owner decisio
 ├── ui-projects.yaml  # the projects the local page serves: name -> folder; 0600, kept across restarts (§13.9; Decision 0171)
 ├── resources.yaml    # the owner's resource declarations and setup state (baton-resources/1, §6.4)
 ├── listings/         # cached provider model lists, <provider or resource>.json (baton-listing/1, §6.4)
-├── quota.yaml        # routes whose quota is used up, until when (baton-quota/1, §8.8)
+├── quota.yaml        # routes whose quota is used up (profiles) or whose model is busy (at_capacity), until when (baton-quota/1, §8.8)
 ├── known-workers.local.yaml  # the owner's assessed models, merged over the shipped data (§6.4)
 ├── assessment/       # the assessment recipe fetched for this version, <version>/recipe (§6.4)
 ├── assessments/      # reports of owner-run assessments, <date>.json (§6.4)

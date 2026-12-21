@@ -43,7 +43,7 @@ Commit what the process **is** and what it has **produced**; never commit who ru
 | `~/.baton/assessment-spend.yaml` | Today's cost estimates and real costs of trying cheaper models, kept against the daily limit |
 | `~/.baton/shadows/` | A shadow attempt's own task and its copy of the project while it runs; removed when it ends |
 | `~/.baton/listings/` | Cached provider model lists |
-| `~/.baton/quota.yaml` | Routes whose quota is used up, and until when |
+| `~/.baton/quota.yaml` | Routes whose quota is used up or whose model is at capacity, and until when |
 | `~/.baton/known-workers.local.yaml` | Your assessed models, merged over Baton's shipped data |
 | `~/.baton/secrets/` | The file-based secret store (directory 0700, files 0600) |
 | `~/.baton/programs/` | Environments for recipes' programs, one per lock file and Python version, built by Baton (`baton programs setup` builds them ahead). A `~/.baton/tools/` folder left by an earlier Baton is no longer used and can be deleted |

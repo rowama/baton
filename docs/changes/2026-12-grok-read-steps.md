@@ -26,7 +26,7 @@ The owner's first real step on Grok Build, a review in run `r_20261215_e9b8` (`g
 3. Full approval is never lost to the sandbox flag: it is not passed on Windows. A machine that cannot apply the sandbox is reported as `platform` / `sandbox_unavailable`.
 4. None and write steps keep their args.
 5. xAI's capacity message is classified `platform` / `at_capacity`: the attempt is not counted, no incident opens, the worker is left out for 15 minutes, and the step is ready for the next eligible worker, or escalates when there is none.
-6. `workers` and `eligible` say a worker is at capacity, not out of quota; a longer quota entry is kept.
+6. `eligible` says a worker's model was at capacity, not that its quota is used up; a quota entry is kept beside it.
 
 ## Design
 
@@ -68,5 +68,14 @@ The owner's first real step on Grok Build, a review in run `r_20261215_e9b8` (`g
 - **Checked on the real CLI** (`grok` 1.0.116, WSL, 2026-12-21, throwaway repositories): with these args a chained `git diff …; echo …:$?` ran; writes to the home folder and to a sibling folder on `/mnt/d` were refused; `echo hi; git push …` and `git status && git commit …` were refused and the run went on; the result file was written. With the old args, with `echo` allowed, and in `dontAsk` mode, the chained command ended the run.
 - **Not checked:** Windows and macOS (from Grok's documentation), and a machine that cannot apply the sandbox.
 - **Tests:** the args per mode; the new signal.
+- **Review:** clean
+- **Accepted:** not yet
+
+### A model at capacity re-routes
+
+- **Commit:** 2026-12-grok-read-steps: Slice 2, a model at capacity re-routes
+- **Summary:** New signal `at_capacity`, from the error seen in `generate~review` attempt 6. `quota.py` keeps busy routes under their own key, `at_capacity`, for 15 minutes; `Project.profiles` attaches them and routing gives the reason. The engine's quota path (`_route_unavailable`) serves both. A capability check that meets a busy model waits and tries again, as for a rate limit.
+- **Not covered:** the other CLIs' busy messages, since none has been seen.
+- **Tests:** the message classified; the record and its expiry beside a quota entry; a dispatch that re-routes with the attempt not counted and no incident.
 - **Review:** clean
 - **Accepted:** not yet

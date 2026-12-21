@@ -199,6 +199,7 @@ def test_failure_signals_classify_harness_exits(tmp_path):
     ("grok_build", "You\u2019ve reached your free Grok Build usage limit for now.", "quota_exhausted"),
     ("grok_build", "Error: Not signed in. To authenticate without a browser, run:", "auth_failed"),
     ("grok_build", "error: unexpected argument '--no-such-flag' found", "harness_flag_rejected"),
+    ("grok_build", "Error: resource-exhausted: The model is currently at capacity due to high demand. Please try again in a f...e tier", "at_capacity"),
     ("grok_build", "warning: sandbox could not be applied: unsupported kernel", "sandbox_unavailable"),
     ("antigravity_cli", "5-hour usage limit reached", "quota_exhausted"),
     ("antigravity_cli", "You have exhausted your quota on this model.", "quota_exhausted"),
@@ -363,6 +364,30 @@ def test_cli_not_logged_in_is_a_platform_failure(tmp_path):
     cls = next(e["data"] for e in ev if e["type"] == "failure_classified")
     assert cls["class"] == "platform" and cls["code"] == "auth_failed"
     assert [e["type"] for e in ev if e["step_path"] == "describe"][-3:] == ["attempt_orphaned", "failure_classified", "step_escalated"]
+
+
+@pytest.mark.slow
+def test_a_grok_model_at_capacity_reroutes_without_spending_the_attempt(tmp_path):
+    from baton import quota
+
+    cli, project = setup_fit_check(tmp_path)
+    busy = {"describe": {"no_result": True, "exit": 1, "stderr": "Error: resource-exhausted: The model is currently at capacity due to high demand."}}
+    grok = install_fake(tmp_path / "g", "claude", busy)  # the fake's claude takes the same -p and --permission-mode
+    claude = install_fake(tmp_path / "c", "claude", {"describe": {"output": GOOD_PROFILE}})
+    one = harness_profile("grok", "grok_build", "x-ai", executable=str(grok), capabilities=FIT_CAPS)
+    (cli.home / "workers.yaml").write_text(one + harness_profile("claude", "claude_code", "acme", executable=str(claude), capabilities=FIT_CAPS), encoding="utf-8")
+    run = cli.run("start", "fit-check", "--inputs", json.dumps(FIT_INPUTS))["run_id"]
+    out = cli("dispatch", run, "describe", "--worker", "grok", "--wait", expect=1).payload
+    assert out["outcome"] == "retry", out
+    assert "grok" in quota.load(cli.home, key=quota.CAPACITY) and quota.load(cli.home) == {}
+    ev = events(project, run)
+    assert next(e["data"] for e in ev if e["type"] == "failure_classified")["code"] == "at_capacity"
+    assert [e["data"] for e in ev if e["type"] == "step_ready"][-1]["not_counted"] is True
+    assert cli.run("platform-incident", "list")["incidents"] == []
+    el = cli.run("eligible", run, "describe")
+    assert [e["profile"] for e in el["eligible"]] == ["claude"]
+    assert any("at capacity" in r for x in el["excluded"] if x["profile"] == "grok" for r in x["reasons"])
+    assert cli.run("dispatch", run, "describe", "--worker", "claude", "--wait")["outcome"] == "passed"
 
 
 @pytest.mark.slow
