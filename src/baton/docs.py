@@ -300,6 +300,9 @@ def _attempt_section(ctx: RunContext, step_path: str, n: int, evs: list[Event], 
     disp = next((e for e in evs if e.type == "dispatched"), None)
     if disp is not None:
         lines.append(f"- Worker: `{disp.data.get('profile')}`, dispatched by {disp.actor} at {disp.ts}")
+        level = disp.data.get("reasoning")
+        if level:
+            lines.append(f"- Reasoning: {level.get('passed') or 'not set by Baton'} (the step asks for {level['asked']}{'; ' + level['why'] if level.get('why') else ''})")
     gates_open = False
     for ev in evs:
         d = ev.data

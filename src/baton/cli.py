@@ -47,6 +47,14 @@ class _Opts:
 _opts = _Opts()
 
 
+def _thinks(e: dict) -> str:
+    """The reasoning level this worker would get, for an eligibility line (§8.4)."""
+    level = e.get("reasoning")
+    if not level:
+        return ""
+    return f"; reasoning: {level['passed'] or 'its own'}" + (f" ({level['why']})" if level.get("why") else "")
+
+
 def _route(e: dict) -> str:
     """``adapter, creator[, model_id][ via provider]`` for an eligibility line (§8.4)."""
     out = f"{e['adapter']}, {e.get('creator', e.get('vendor'))}"
@@ -669,7 +677,7 @@ def cancel(run: Annotated[str, typer.Argument(help="Run id.")], step: Annotated[
 def eligible(run: Annotated[str, typer.Argument(help="Run id.")], step: Annotated[str, typer.Argument(help="Step path.")], as_json: JsonOpt = False) -> None:
     """Workers that may do a step, in preference order, with every exclusion's reasons."""
     out = _call(as_json, lambda: _api().eligible(run, step))
-    lines = [f"{i}. {e['profile']} ({_route(e)}): {'; '.join(e['reasons'])}" for i, e in enumerate(out["eligible"], 1)]
+    lines = [f"{i}. {e['profile']} ({_route(e)}): {'; '.join(e['reasons'])}{_thinks(e)}" for i, e in enumerate(out["eligible"], 1)]
     if not lines:
         lines.append(f"No eligible worker for {step}." + (" The step is escalated." if out["escalated"] else ""))
     lines += [f"   excluded {e['profile']}: {'; '.join(e['reasons'])}" for e in out["excluded"]]
@@ -1199,7 +1207,7 @@ def sme_eligible(
 ) -> None:
     """Profiles that may answer as this subject's expert, in order."""
     out = _call(as_json, lambda: _api().sme_eligible(subject, run))
-    lines = [f"{e['profile']} ({_route(e)}): {'; '.join(e['reasons'])}" for e in out["eligible"]] or ["No eligible profile."]
+    lines = [f"{e['profile']} ({_route(e)}): {'; '.join(e['reasons'])}{_thinks(e)}" for e in out["eligible"]] or ["No eligible profile."]
     lines += [f"  excluded {x['profile']}: {'; '.join(x['reasons'])}" for x in out["excluded"]]
     lines += _wake_lines(out.get("wake"))
     _done(out, as_json, "\n".join(lines))

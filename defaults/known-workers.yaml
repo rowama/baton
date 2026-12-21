@@ -1057,6 +1057,14 @@ providers:
         sources:
           - { url: "https://code.claude.com/docs/en/cli-reference.md", retrieved: 2026-11-08 }
         note: "--allowedTools pre-approves the tools, so print mode does not deny them; --disallowedTools removes them from steps that do not need the web."
+    # How hard the model thinks (0240, 0242), from `claude --help`: low, medium, high, xhigh, max.
+    reasoning:
+      args: ["--effort", "{level}"]
+      flag: "--effort"
+      levels: { low: low, medium: medium, high: high, max: max }
+      versions: "2.1.353"
+      sources:
+        - { url: "https://code.claude.com/docs/en/cli-reference.md", retrieved: 2026-12-20 }
   # Machine-readable events: codex exec --json.
   codex:
     kind: harness
@@ -1083,6 +1091,14 @@ providers:
         sources:
           - { url: "https://learn.chatgpt.com/docs/developer-commands?surface=cli", retrieved: 2026-11-08 }
         note: "Web search is off unless --search is given (docs: sets web_search = live instead of the default cached). [VERIFY] that exec honours the top-level flag; the first observed use records it."
+    # Read from codex-cli 0.179.0's help and its own model list on 2026-12-20: every listed model offers low to
+    # max. `ultra` and `persistent`, which some add, are not used (0242). The help calls -c deprecated but offers
+    # no other option on exec.
+    reasoning:
+      args: ["-c", "model_reasoning_effort={level}"]
+      flag: "-c"
+      levels: { low: low, medium: medium, high: high, max: max }
+      versions: "0.179.0"
   # Harnesses researched 2026-12-20 from their docs. One with no adapter in this
   # runtime has supported: false routes and no tools map.
   # Machine-readable events: agy -p ... --output-format stream-json.

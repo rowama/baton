@@ -410,6 +410,8 @@ class _Describer:
         ctx = getattr(req, "min_context_tokens", None)
         if ctx:
             rows.append({"name": "min_context_tokens", "text": f"Can take in at least {ctx:,} tokens at once"})
+        if getattr(req, "reasoning", None):
+            rows.append({"name": "reasoning", "text": f"Asks for {req.reasoning} reasoning: how hard the model thinks before it answers"})
         return {"needs": rows, "tier": req.tier}
 
     def independence(self, ind: Any) -> str:

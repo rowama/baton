@@ -58,6 +58,7 @@ owner:                                 # a person: the manual adapter
 | `tier` | A rough capability level |
 | `auth.mode` | `api_key` (resolved secrets injected), `cli_login` (the program's own stored login) or `none` |
 | `env_deny` | Variables always removed, so a stray key cannot switch a login's billing |
+| `reasoning` | Optional: how hard its model thinks before it answers, `low`, `medium`, `high` or `max`. It replaces the level the process asks for, on every step this helper does. Leave it out to let each step choose |
 
 A claimed capability is **likely** until work shows it **verified** or **absent** on this machine; `baton workers status` shows each one.
 

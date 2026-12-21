@@ -318,7 +318,7 @@ def test_cli_login_and_api_key_steps_in_one_run(tmp_path, monkeypatch, litellm_o
     assert "ANTHROPIC_API_KEY" not in call["env"] and "BATON_PACKET_DIR" in call["env"]
     assert "BATON_WORKSPACE" not in call["env"]  # a workspace: none step
     assert Path(call["cwd"]).name == "attempt-1"  # cwd is the attempt directory
-    assert call["argv"][2:] == ["--permission-mode", "acceptEdits", "--disallowedTools", "WebSearch,WebFetch", *STREAM]
+    assert call["argv"][2:] == ["--permission-mode", "acceptEdits", "--disallowedTools", "WebSearch,WebFetch", "--effort", "medium", *STREAM]
     assert git(project, "status", "--porcelain") == ""
     assert SENTINEL not in subprocess.run(["git", "-C", str(project), "log", "-p", "--all"], capture_output=True, text=True).stdout
 
@@ -411,7 +411,7 @@ def test_read_step_that_changes_the_tree_escalates(tmp_path):
     assert (project / "notes.txt").exists()  # never reverted by the runtime
     (call,) = calls(bin_dir)
     assert call["cwd"] == str(project) and "BATON_WORKSPACE" in call["env"]
-    assert call["argv"][2:] == ["--permission-mode", "acceptEdits", "--disallowedTools", "WebSearch,WebFetch", *STREAM]
+    assert call["argv"][2:] == ["--permission-mode", "acceptEdits", "--disallowedTools", "WebSearch,WebFetch", "--effort", "medium", *STREAM]
 
 
 @pytest.mark.slow
@@ -434,7 +434,7 @@ def test_write_step_may_change_the_tree(tmp_path):
     cli, project, bin_dir, run = _ws_setup(tmp_path, "write", {"touch": "src.txt"})
     assert cli.run("dispatch", run, "describe", "--worker", "claude-sub", "--wait")["outcome"] == "passed"
     (call,) = calls(bin_dir)
-    assert call["argv"][2:] == ["--permission-mode", "bypassPermissions", "--disallowedTools", "WebSearch,WebFetch", *STREAM]
+    assert call["argv"][2:] == ["--permission-mode", "bypassPermissions", "--disallowedTools", "WebSearch,WebFetch", "--effort", "medium", *STREAM]
 
 
 @pytest.mark.not_slow("measured under 1 s")

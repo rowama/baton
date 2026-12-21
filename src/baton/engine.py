@@ -2506,6 +2506,12 @@ def checks_failed(ctx: RunContext, step_path: str, n: int, failures: int, last: 
     return Outcome(step_path, n, "escalated", reasons)
 
 
+def adapter_argv(adapter: Any, profile: WorkerProfile, built: Any, workspace: Path | None, mode: str, tools: Any, level: Any) -> list[str] | None:
+    """The adapter's command for a built packet, with the tool and reasoning plans only where the adapter takes them."""
+    plans = {k: v for k, v in (("tools", tools), ("reasoning", level)) if v is not None}
+    return adapter.command(profile, built.dir, built.result_dir, workspace, mode, **plans)
+
+
 def resolve_effort(ctx: RunContext, node: Any, config: Any, step_path: str | None = None) -> tuple[str, str]:
     """The step's effort (``S`` | ``M`` | ``L``) and where it came from (§8.7).
 
@@ -5638,8 +5644,8 @@ class Api:
             env = build_env(prof, home=self.project.home, packet_dir=built.dir, result_dir=built.result_dir, workspace=workspace,
                             config_home_var=adp.config_home_var, resolve=adp.needs_executable)
             tools = self._tool_plan(prof, node.requires, mode)
-            argv = adp.command(prof, built.dir, built.result_dir, workspace, mode, tools=tools) if tools is not None else \
-                adp.command(prof, built.dir, built.result_dir, workspace, mode)
+            level = self._reasoning_plan(prof, node.requires, mode)
+            argv = adapter_argv(adp, prof, built, workspace, mode, tools, level)
             if argv is None:
                 raise EngineError("assessment.shadow_manual", f"{name} has no process to run")
             if env.resolved is not None:
@@ -5651,7 +5657,8 @@ class Api:
                 if "search" in offered and prof.search_via() not in (None, "provider"):
                     argv += self._declared_search_env(env)
             data = {"shadow_id": sid, **identity_record(name, prof), "packet_sha256": built.sha256, "task_sha256": task_digest(built.manifest),
-                    "primary_task_sha256": task_digest(primary.manifest), "estimate_usd": shadow["estimate_usd"], "deadline": shadow["deadline"]}
+                    "primary_task_sha256": task_digest(primary.manifest), "estimate_usd": shadow["estimate_usd"], "deadline": shadow["deadline"],
+                    **({"reasoning": level.describe()} if level is not None else {})}
             ctx.log.append("shadow_dispatched", actor="runtime", step_path=step_path, attempt=n, data=data)
             band_s = self.project.config.effort.seconds(shadow["effort"])
             spec = {
@@ -5872,6 +5879,8 @@ class Api:
         """
         ctx = self._ctx(run_id)
         result, _w = self._routing(ctx, step_path)
+        node = node_for(ctx.recipe, step_path)
+        self._show_reasoning(result.eligible, getattr(node, "requires", None), getattr(node, "workspace", "none"))
         wake = self._step_wake(ctx, step_path, result.eligible)
         out: dict[str, Any] = {"run_id": run_id, **result.as_dict(), "wake": wake}
         if result.eligible or ctx.log.state().step(step_path).state != "ready":
@@ -6048,6 +6057,9 @@ class Api:
                 version = self._harness_version(prof, env)
                 if version:
                     extra["harness_version"] = version
+            level = self._reasoning_plan(prof, getattr(node, "requires", None), mode)
+            if level is not None:
+                extra["reasoning"] = level.describe()
             offered = runner_tools_for(prof, node)
             search_argv: list[str] = []
             if offered:
@@ -6091,8 +6103,7 @@ class Api:
                 out["workspace_lock"] = True
             if trial is not None:
                 out["trial"] = {"candidate": wkr, "fallback": worker, "cost": trial["cost"], "message": trial["message"]}
-            argv = adp.command(prof, built.dir, built.result_dir, workspace, mode, tools=tools) if tools is not None else \
-                adp.command(prof, built.dir, built.result_dir, workspace, mode)
+            argv = adapter_argv(adp, prof, built, workspace, mode, tools, level)
             if argv is None or env is None:
                 self._launch_shadow(ctx, shadow, node, mode, step_path, built, out)
                 return out  # a person does the work (no supervisor, no timeout); the Director submits
@@ -6942,6 +6953,10 @@ class Api:
         if cls.get("code") != "harness_flag_rejected":
             return
         dispatched = _last_data(ctx.log.events(), "dispatched", step_path, attempt)
+        profile, data = self.project.profiles().get(worker), self._known_workers()
+        control = data.reasoning_of(profile.provider or profile.adapter, profile.model)[0] if data is not None and profile is not None else None
+        if control is not None and re.search(rf"(?<![\w-]){re.escape(control.flag)}(?![\w-])", cls.get("message") or ""):
+            return  # it refused the reasoning level's flag, which says nothing about its tools
         for cap in (dispatched.get("tools") or {}).get("on") or []:
             observe_capability(self.project, worker, cap, "absent", f"the CLI rejected its flag: {cls.get('message', '')}"[:300],
                                run_id=ctx.run_id, step_path=step_path, attempt=attempt, harness_version=dispatched.get("harness_version"))
@@ -7084,6 +7099,24 @@ class Api:
         tool_map = data.tool_map(profile.provider or profile.adapter) if data is not None else {}
         needed = needed_capabilities(requires, mode) if requires is not None else []
         return plan_tools(tool_map, needed, list(profile.capabilities))
+
+    def _reasoning_plan(self, profile: WorkerProfile, requires: Any, mode: str) -> Any:
+        """How hard this worker thinks on this step, and the args that say so (§6.3; Decision 0242)."""
+        from . import reasoning
+
+        return reasoning.plan(profile, requires, mode, self._known_workers())
+
+    def _show_reasoning(self, eligible: list[dict[str, Any]], requires: Any, mode: str) -> None:
+        """Add the level each eligible worker would get. It changes neither who is eligible nor their order."""
+        from . import reasoning
+
+        if not eligible:
+            return
+        data, profiles = self._known_workers(), self.project.profiles()
+        for e in eligible:
+            level = reasoning.plan(profiles[e["profile"]], requires, mode, data) if e["profile"] in profiles else None
+            if level is not None:
+                e["reasoning"] = level.describe()
 
     def _current_profiles(self) -> dict[str, WorkerProfile]:
         """Profiles with their capability states, after resetting states seen under an older harness version (0086)."""
@@ -8803,6 +8836,7 @@ class Api:
         from . import supervisor
 
         req, _v, el, ex = self._sme_routing(subject, self._ctx(run_id) if run_id else None)
+        self._show_reasoning(el, req, sme.workspace_mode(req))
         cfg = self.project.config.effort
         # A turn gets the default band and is never extended; an expert is never a person (decision 0045).
         wake = supervisor.wake_info(self.project, cfg.seconds(cfg.default), False, what="the expert's answer comes back", director=self.director.id)
@@ -8928,9 +8962,11 @@ class Api:
             tools = self._tool_plan(profile, req, mode)
             if tools is not None:
                 data["tools"] = tools.describe()
+            level = self._reasoning_plan(profile, req, mode)
+            if level is not None:
+                data["reasoning"] = level.describe()
             w.log.append("sme_requested", actor=self.director.actor, data=data)
-            argv = adapter.command(profile, built.dir, built.result_dir, workspace, mode, tools=tools) if tools is not None else \
-                adapter.command(profile, built.dir, built.result_dir, workspace, mode)
+            argv = adapter_argv(adapter, profile, built, workspace, mode, tools, level)
             if env.resolved is not None:
                 argv = [env.resolved.executable, *argv[1:]]
             rel_baton = self.project.baton.resolve().relative_to(self.project.root.resolve()).as_posix()

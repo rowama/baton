@@ -40,6 +40,9 @@ known-workers data (``ToolPlan``): a step gets the args for the tooling
 capabilities it requires, and the off args for the others. The adapter only
 places them. A dispatch's output is the CLI's event stream, saved as the
 attempt's log; ``tool_evidence`` reads tool use from it, intake never does.
+
+**Reasoning level** (0240, 0242). A dispatch's level, and the args that pass it,
+come from ``reasoning.plan`` and the same data; no-op and login checks pass none.
 """
 
 from __future__ import annotations
@@ -55,6 +58,7 @@ from .. import diag
 from ..known_workers import HarnessDiscovery, harness_facts
 from ..models import WorkerProfile
 from ..profiles import SetupError, executable_for, split_command, user_home
+from ..reasoning import ReasoningPlan
 
 MODES = ("none", "read", "write")
 
@@ -121,6 +125,8 @@ class SubprocessHarnessAdapter:
     stream_args: list[str] = []
     #: Reads a tool map from the known-workers data (0085).
     uses_tool_map = True
+    #: Told how hard to think, where the known-workers data says how (``reasoning.py``).
+    takes_reasoning = True
     #: Text added to the task prompt in one workspace mode, for what the CLI's flags cannot say.
     mode_notes: dict[str, str] = {}
 
@@ -167,12 +173,14 @@ class SubprocessHarnessAdapter:
         return self.argv(exe, prompt, self.mode_args(profile, mode), profile)
 
     def command(self, profile: WorkerProfile, packet_dir: Path, result_dir: Path, workspace: Path | None, mode: str,
-                tools: ToolPlan | None = None) -> list[str] | None:
-        """A dispatch: the task prompt, the mode's args, the tool plan's args and the event-stream args."""
+                tools: ToolPlan | None = None, reasoning: ReasoningPlan | None = None) -> list[str] | None:
+        """A dispatch: the task prompt, the mode's args, the tool plan's args, the reasoning level's and the event-stream args."""
         self.check_profile(profile)
         exe = executable_for(profile)
         assert exe
         before, with_args = (tools or ToolPlan()).split()
+        if reasoning is not None:
+            (before if reasoning.position == "before_subcommand" else with_args).extend(reasoning.args)
         prompt = TASK_PROMPT.format(packet=packet_dir.as_posix(), result=result_dir.as_posix())
         if mode in self.mode_notes:
             prompt = f"{prompt} {self.mode_notes[mode]}"

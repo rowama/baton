@@ -95,6 +95,13 @@ name the pages you used in `sources`. For each harness provider:
   the `tool_maps` input. List the tooling capabilities each route covers in
   its `capabilities`. In the report, list under `widens_permissions` every flag
   that gives the CLI more than it has by default.
+- Give the provider's **`reasoning` block** when the CLI can be told how hard
+  the model thinks: the `args`, with `{level}` where the level goes, their
+  `position`, the `flag`, the `versions` checked and `sources`. `levels` maps
+  `low`, `medium`, `high` and `max` to the CLI's own words; `max` is the highest
+  ordinary level (not a special mode such as several agents at once). Leave out
+  a level the CLI does not have. A route whose model offers other levels lists
+  its own under `reasoning`; `{}` means the model has no such control.
 - Give the provider's `display_name` and its **`discovery` block**, from the
   CLI's documentation:
   - `executables`: the command's names, the usual one first; `version_args`;

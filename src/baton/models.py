@@ -51,10 +51,17 @@ class Issue(BaseModel):
 # --------------------------------------------------------------------------
 
 
+#: How hard a step's worker thinks, lowest first (§5.2; Decision 0242). Not ``effort``, which is a step's time limit.
+REASONING_LEVELS: tuple[str, ...] = ("low", "medium", "high", "max")
+ReasoningLevel = Literal["low", "medium", "high", "max"]
+
+
 class Requires(_Strict):
     capabilities: list[str] = Field(default_factory=list)
     tier: Tier | None = None
     min_context_tokens: int | None = Field(default=None, ge=1)
+    #: Absent: ``medium``. Never decides who may do the step (``reasoning.py``).
+    reasoning: ReasoningLevel | None = None
 
 
 class Independence(_Strict):
@@ -909,6 +916,8 @@ class WorkerProfile(_Strict):
     executable: str | None = None
     path: ProfilePath | None = None
     args: ProfileArgs | None = None
+    #: The owner's own level for this worker; it wins over the recipe's (Decision 0242, item 5). Setup never writes it.
+    reasoning: ReasoningLevel | None = None
     isolation: Literal["none", "user", "container"] = "none"
     command: str | None = None  # for the `command` adapter
     #: Non-secret adapter options (e.g. ``base_url``, ``temperature`` for ``litellm_api``).

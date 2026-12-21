@@ -1577,6 +1577,24 @@
           "default": null,
           "title": "Min Context Tokens"
         },
+        "reasoning": {
+          "anyOf": [
+            {
+              "enum": [
+                "low",
+                "medium",
+                "high",
+                "max"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Reasoning"
+        },
         "tier": {
           "anyOf": [
             {

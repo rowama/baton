@@ -1,7 +1,7 @@
 ---
 id: 2026-12-reasoning-effort
 title: "A recipe step says how hard its worker should think, and Baton asks every kind of worker for it"
-status: accepted
+status: in-progress
 level: major
 decisions: ["0009", "0085", "0090", "0110", "0178", "0227", "0239", "0240", "0242"]
 touches: [principles.md, design/recipes.md, design/workers.md, design/runtime.md, design/director-interface.md]
@@ -139,4 +139,13 @@ Starts after 2026-12-harness-landscape, which adds two of the four CLI adapters.
 
 ## Log
 
-*Nothing built yet.*
+### A step can ask, and the record shows it
+
+- **Commit:** 2026-12-reasoning-effort: Slice 1, a step asks for a reasoning level
+- **Summary:** `requires.reasoning` loads on steps, reviewers and experts. `reasoning.py` picks the level (the owner's profile, else the step, else `medium`; the nearest lower one a model offers) and `known-workers.yaml` says how Claude Code and Codex are told (`reasoning` blocks) and which levels a route has. Steps, reviews, expert turns, trial and shadow attempts and capability checks pass it; login checks, no-op checks and the gate preflight do not. `dispatched`, `sme_requested`, `shadow_dispatched`, `eligible`, `sme-eligible` and the attempt's record show it.
+- **Differences from the plan:**
+  - A profile whose own `args.<mode>` already set the level is passed nothing more, and the record says so.
+  - A CLI that refuses the level's flag no longer costs the attempt's tools their capability state: the refusal says nothing about them.
+  - The research prompt covers the new data here, with the format, not in a later slice.
+- **Tests:** the key and its bad values; nearest level; the owner's profile and args; the data validator; both CLIs' real arguments; a dispatch, an expert turn, `eligible` and a refused flag through the fake CLIs.
+- **Review:** self-review, clean.

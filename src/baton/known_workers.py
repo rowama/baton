@@ -34,7 +34,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_valida
 
 from . import creators, data
 from .data import YamlError, load_yaml
-from .models import MODEL_ID, Issue
+from .models import MODEL_ID, Issue, ReasoningLevel
 from .vocab import Vocabulary
 
 FORMAT = "baton-known-workers/1"
@@ -132,6 +132,21 @@ class ToolArgs(_Strict):
     note: str | None = None
 
 
+class ReasoningControl(_Strict):
+    """How a harness is told how hard to think (0240, 0242): researched data, like its tool flags."""
+
+    #: Args that set the level; ``{level}`` is replaced by the CLI's own word for it.
+    args: list[str] = Field(min_length=1)
+    position: Literal["with_args", "before_subcommand"] = "with_args"
+    #: The option in ``args``, as the CLI's help and error messages name it.
+    flag: str
+    #: Level -> the CLI's word, for a model whose route lists none of its own. ``max`` is the highest ordinary level.
+    levels: dict[ReasoningLevel, str] = Field(default_factory=dict)
+    versions: str | None = None
+    sources: list[Source] = Field(default_factory=list)
+    note: str | None = None
+
+
 class LoginSign(_Strict):
     """One thing a login check's answer may show, and the login it means: every given condition must hold."""
 
@@ -197,6 +212,8 @@ class KnownProvider(_Strict):
     creators: list[str] = Field(default_factory=list)
     #: A harness's tool map: tooling capability -> how to turn it on (0085).
     tools: dict[str, ToolArgs] = Field(default_factory=dict)
+    #: How a harness is told how hard to think; none: it runs at its own default.
+    reasoning: ReasoningControl | None = None
     #: A harness's discovery facts: how it is found, how its login shows, and the owner's steps.
     discovery: HarnessDiscovery | None = None
     #: The directory facts (0117), all optional: how the owner is told about the provider and where it is reached.
@@ -228,6 +245,8 @@ class KnownRoute(_Strict):
     supported: bool
     capabilities: list[str] = Field(default_factory=list)   # what the route adds (e.g. a harness's tools)
     capability_basis: dict[str, CapabilityBasis] = Field(default_factory=dict)
+    #: The levels this model offers here, as the provider's ``reasoning.levels``; absent: those. Empty: it has no control.
+    reasoning: dict[ReasoningLevel, str] | None = None
     tier: str | None = None             # for an alias route, which has no model entry
     tier_basis: TierBasis | None = None
     context_tokens: int | None = Field(default=None, ge=1)
@@ -246,6 +265,15 @@ class KnownWorkers(_Strict):
         """The harness provider's tool map; empty when it has none."""
         prov = self.providers.get(provider or "")
         return dict(prov.tools) if prov is not None else {}
+
+    def reasoning_of(self, provider: str | None, model: str | None) -> tuple[ReasoningControl | None, dict[str, str]]:
+        """How a model on a provider is told how hard to think, and the levels it offers there."""
+        prov = self.providers.get(provider or "")
+        if prov is None or prov.reasoning is None:
+            return None, {}
+        route = next((r for r in self.routes if r.provider == provider and r.invocation == model), None)
+        levels = route.reasoning if route is not None and route.reasoning is not None else prov.reasoning.levels
+        return prov.reasoning, {str(k): v for k, v in levels.items()}
 
     def route_creator(self, route: KnownRoute) -> str | None:
         if route.model_id is not None and route.model_id in self.models:
@@ -449,6 +477,12 @@ def validate(raw: object, vocab: Vocabulary, adapters: set[str], source: str = F
             issues.append(issue("creators_not_harness", f"providers.{pname}.creators", "only a harness provider names the creators it can run"))
         if prov.discovery is not None and prov.kind != "harness":
             issues.append(issue("discovery_not_harness", f"providers.{pname}.discovery", "only a harness provider has a discovery block"))
+        if prov.reasoning is not None:
+            where = f"providers.{pname}.reasoning"
+            if prov.kind != "harness":
+                issues.append(issue("reasoning_not_harness", where, "only a harness provider says how its reasoning level is passed (an API model's is LiteLLM's)"))
+            if not any("{level}" in a for a in prov.reasoning.args):
+                issues.append(issue("reasoning_no_level", f"{where}.args", "one of the args must hold {level}, where the level goes"))
         for cap in prov.tools:
             where = f"providers.{pname}.tools.{cap}"
             if prov.kind != "harness":
@@ -483,6 +517,8 @@ def validate(raw: object, vocab: Vocabulary, adapters: set[str], source: str = F
             issues.append(issue("unknown_adapter", where, f"supported route names adapter {r.adapter!r}, not in this runtime ({', '.join(sorted(adapters))}); mark it supported: false"))
         if r.supported and r.invocation is None and kw.providers.get(r.provider) and kw.providers[r.provider].kind != "harness":
             issues.append(issue("no_invocation", where, "only a harness route may leave invocation empty (the harness's default model)"))
+        if r.reasoning is not None and kw.providers.get(r.provider) and kw.providers[r.provider].reasoning is None:
+            issues.append(issue("reasoning_no_control", f"{where}.reasoning", f"provider {r.provider} does not say how a level is passed (its reasoning block)"))
         check_caps(r.capabilities, f"{where}.capabilities")
         check_basis(r.capabilities, r.capability_basis, where)
         check_tier(r.tier, f"{where}.tier", r.tier_basis)

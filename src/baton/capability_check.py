@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import concurrent.futures
 import datetime as dt
+import functools
 import json
 import re
 import tempfile
@@ -322,9 +323,16 @@ def write_packet(root: Path, task: Task, api: bool) -> tuple[Path, Path, Path | 
 Runner = Callable[[Path, str, Any, Task], TaskOutcome]
 
 
+@functools.lru_cache(maxsize=1)
+def _known_workers() -> Any:
+    from . import known_workers, vocab
+
+    return known_workers.load(vocab.load(vocab.DEFAULT))
+
+
 def run_task(home: Path, name: str, profile: Any, task: Task) -> TaskOutcome:
     """Run one task through ``profile``'s adapter and grade it."""
-    from . import adapters
+    from . import adapters, reasoning
     from .doctor import _run
     from .engine import classify_exit
     from .profiles import SetupError, build_env, executable_for
@@ -341,7 +349,9 @@ def run_task(home: Path, name: str, profile: Any, task: Task) -> TaskOutcome:
         try:
             env = build_env(profile, home=home, packet_dir=packet, result_dir=result, workspace=workspace,
                             config_home_var=getattr(adapter, "config_home_var", None), resolve=bool(executable_for(profile)))
-            argv = adapter.command(profile, packet, result, workspace, "read" if workspace else "none")
+            mode = "read" if workspace else "none"
+            level = reasoning.plan(profile, None, mode, _known_workers())  # medium, as a step that names none (Decision 0242)
+            argv = adapter.command(profile, packet, result, workspace, mode, **({"reasoning": level} if level is not None else {}))
         except SetupError as e:
             return TaskOutcome(task, error=str(e))
         started = time.monotonic()
