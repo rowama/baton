@@ -217,3 +217,14 @@ Slices are ordered so each preset is built on researched, then live-checked, fac
 - **Found while building:** xAI was not the only case. The data's `zai` and `mistral` did not match the listings' `z-ai` and `mistralai`, and listings themselves use both `meta` and `meta-llama`, and `bytedance` and `bytedance-seed`. All five pairs are mapped.
 - **Tests:** each pair at both independence levels, with an identity recorded before Decision 0075; the shipped data has no second spelling; the researcher's refusal; an old overlay loads.
 - **Review:** self-review, clean.
+
+### Researcher looks for harnesses and accounts for each
+
+- **Commit:** 2026-12-harness-landscape: Slice 2, the researcher accounts for every harness CLI
+- **Summary:** The research prompt surveys harness CLIs, and the report's `harnesses_considered` accounts for each. `baton-worker-research` refuses a run that leaves out a known one, drops one, disagrees with its own proposal or gives one no `discovery` block, and does not start without LiteLLM. `harness-docs.yaml` names twelve CLIs, each page checked to answer. Known-workers harness providers have a validated `discovery` block; Claude Code and Codex use it, and the hardcoded tables in `doctor.py`, `resources.py`, `ui.py` and `profiles.py` are gone.
+- **Differences from the plan:**
+  - Two messages in `workers status` changed slightly, because each fact is now kept once: "run `claude auth login`" (was "run `claude` once and log in"), which is what the setup page and `doctor` already said, and "install Codex (the `codex` command)" (was "install the Codex CLI …").
+  - Claude Code and Codex have no `login_check`: their adapters keep reading the CLI's own answer, which also names the plan.
+  - Cursor's CLI pages now lead to Grok Build's, so it has no entry of its own.
+- **Tests:** the refusals, the block's shape and its malformed forms, the list covering the data, no start without LiteLLM.
+- **Review:** self-review, clean.

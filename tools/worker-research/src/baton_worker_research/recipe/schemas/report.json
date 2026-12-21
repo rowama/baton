@@ -6,7 +6,8 @@
     "categories_covered",
     "coverage_gaps",
     "changes",
-    "harnesses"
+    "harnesses",
+    "harnesses_considered"
   ],
   "properties": {
     "inclusion_criteria": {
@@ -116,6 +117,32 @@
               "type": "string"
             },
             "description": "Any flag in the tool map that widens what the harness may do, and what it widens"
+          }
+        }
+      }
+    },
+    "harnesses_considered": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Every harness CLI looked at: each one in the data, each one in harness_docs, and any other popular one found",
+      "items": {
+        "type": "object",
+        "required": [
+          "provider",
+          "included",
+          "reason"
+        ],
+        "properties": {
+          "provider": {
+            "type": "string",
+            "description": "Its provider name in the data, or the one it would have"
+          },
+          "included": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
           }
         }
       }

@@ -18,7 +18,8 @@ if len(sys.argv) > 4:   # the tests read what the packet carried
     pathlib.Path(sys.argv[4]).write_text(json.dumps(dump), encoding="utf-8")
 report = {"inclusion_criteria": ["can do a bounded job on its own"], "providers_covered": ["anthropic", "openrouter"],
           "categories_covered": ["llm"], "coverage_gaps": ["open-weight models not covered in this fake"],
-          "harnesses": [], "changes": [{"what": "added a model", "why": "test", "sources": ["https://example.org/m"]}]}
+          "harnesses": [], "harnesses_considered": [{"provider": p, "included": True, "reason": "in the data"} for p in ("claude_code", "codex")],
+          "changes": [{"what": "added a model", "why": "test", "sources": ["https://example.org/m"]}]}
 doc = {"protocol": "baton-packet/1", "packet_sha256": manifest["packet_sha256"], "status": "completed", "output": report,
        "artifacts": [{"name": "known_workers", "path": "artifacts/known_workers.yaml"}], "questions_for_human": []}
 (result / "result.json").write_text(json.dumps(doc), encoding="utf-8")

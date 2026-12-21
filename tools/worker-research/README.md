@@ -19,7 +19,9 @@ baton-worker-research --profile <name> [--home ~/.baton] [--repo DIR] [--reports
 It runs the one-step `worker-research` recipe in a scratch Baton project,
 dispatching to the profile you name from your own machine (it needs
 `web_access`, `file_write`, `structured_output` and `technical_reasoning`).
-The proposal is validated; a valid one replaces `defaults/known-workers.yaml`
+It does not start without LiteLLM, whose model map it cites. The proposal is
+validated, and the report must account for every harness CLI in the data and in
+`harness-docs.yaml`; a valid one replaces `defaults/known-workers.yaml`
 in the checkout it was installed from (or `--repo`), and the report goes to
 `tools/worker-research/reports/<date>.md` there. Review both with `git diff`
 before committing. An invalid proposal, or one that adds or changes a

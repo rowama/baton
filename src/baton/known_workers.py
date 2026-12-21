@@ -26,10 +26,11 @@ are separate fields, so an unverified finding is never shown as tested.
 from __future__ import annotations
 
 import datetime as dt
+import re
 from pathlib import Path
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, ValidationError
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
 
 from . import creators, data
 from .data import YamlError, load_yaml
@@ -131,12 +132,66 @@ class ToolArgs(_Strict):
     note: str | None = None
 
 
+class LoginSign(_Strict):
+    """One thing a login check's answer may show, and the login it means: every given condition must hold."""
+
+    mode: Literal["cli_login", "api_key", "none"]
+    exit_code: int | None = None
+    #: A regular expression looked for in the command's output.
+    pattern: str | None = Field(default=None, min_length=1)
+
+    @model_validator(mode="after")
+    def _says_something(self) -> "LoginSign":
+        if self.exit_code is None and self.pattern is None:
+            raise ValueError("a login sign needs an exit_code, a pattern, or both")
+        if self.pattern is not None:
+            try:
+                re.compile(self.pattern)
+            except re.error as e:
+                raise ValueError(f"pattern is not a regular expression: {e}") from e
+        return self
+
+
+class LoginCheck(_Strict):
+    """A command that shows whether the CLI is logged in without calling a model; the first sign that holds decides."""
+
+    args: list[str] = Field(min_length=1)
+    signs: list[LoginSign] = Field(min_length=1)
+
+
+class InstallStep(_Strict):
+    command: str = Field(min_length=1)
+    docs: str = Field(pattern=r"^https?://")
+    #: What must be on the computer first, in the owner's words (e.g. ``Node.js``).
+    needs: str | None = None
+
+
+class HarnessDiscovery(_Strict):
+    """How a harness CLI is found on a machine and what the owner is told (change 2026-12-harness-landscape): researched data."""
+
+    #: Names to look for; the first is the one a profile runs when it names none.
+    executables: list[str] = Field(min_length=1)
+    version_args: list[str] = Field(default_factory=lambda: ["--version"], min_length=1)
+    #: None: Baton cannot tell from this data whether it is logged in, and never assumes that it is.
+    login_check: LoginCheck | None = None
+    #: Args of a command that lists the account's models without calling one (0239, item 2).
+    models_command: list[str] | None = Field(default=None, min_length=1)
+    #: Platform (``windows``, ``macos``, ``linux``) -> directories its installer uses that are not searched otherwise.
+    search: dict[Literal["windows", "macos", "linux"], list[str]] = Field(default_factory=dict)
+    install: InstallStep
+    #: The command the owner runs to log in.
+    login: str = Field(min_length=1)
+    sources: list[Source] = Field(min_length=1)
+
+
 class KnownProvider(_Strict):
     kind: Literal["direct_api", "intermediary", "harness", "local", "openai_compatible"]
     #: A harness's creators: whose models it can run (0089); research must route each of their models or name the gap.
     creators: list[str] = Field(default_factory=list)
     #: A harness's tool map: tooling capability -> how to turn it on (0085).
     tools: dict[str, ToolArgs] = Field(default_factory=dict)
+    #: A harness's discovery facts: how it is found, how its login shows, and the owner's steps.
+    discovery: HarnessDiscovery | None = None
     #: The directory facts (0117), all optional: how the owner is told about the provider and where it is reached.
     display_name: str | None = None
     #: An ``openai_compatible`` provider's endpoint; a resource's own ``base_url`` overrides it. Its listing is ``<base_url>/models``.
@@ -261,6 +316,23 @@ class KnownWorkersError(Exception):
         super().__init__("\n".join(str(i) for i in issues))
 
 
+_HARNESSES: dict[tuple[str, int], dict[str, tuple[str, HarnessDiscovery]]] = {}
+
+
+def harness_facts(provider: str) -> tuple[str, HarnessDiscovery] | None:
+    """``(display name, discovery facts)`` of a shipped harness; None when the data has none.
+
+    Reads only the shipped file's harness providers, once per file version: profiles need a CLI's name often."""
+    path = data.path("defaults") / FILE
+    key = (str(path), path.stat().st_mtime_ns)
+    if key not in _HARNESSES:
+        _HARNESSES.clear()
+        providers = (load_yaml(path) or {}).get("providers") or {}
+        _HARNESSES[key] = {n: (p.get("display_name") or n, HarnessDiscovery.model_validate(p["discovery"]))
+                           for n, p in providers.items() if p.get("kind") == "harness" and p.get("discovery")}
+    return _HARNESSES[key].get(provider)
+
+
 def default_path() -> Path:
     return data.path("defaults") / FILE
 
@@ -368,6 +440,8 @@ def validate(raw: object, vocab: Vocabulary, adapters: set[str], source: str = F
             issues.append(issue("base_url_kind", f"providers.{pname}.base_url", "only an openai_compatible provider has a base_url (its other kinds are reached through LiteLLM's own route)"))
         if prov.creators and prov.kind != "harness":
             issues.append(issue("creators_not_harness", f"providers.{pname}.creators", "only a harness provider names the creators it can run"))
+        if prov.discovery is not None and prov.kind != "harness":
+            issues.append(issue("discovery_not_harness", f"providers.{pname}.discovery", "only a harness provider has a discovery block"))
         for cap in prov.tools:
             where = f"providers.{pname}.tools.{cap}"
             if prov.kind != "harness":
@@ -413,8 +487,6 @@ def validate(raw: object, vocab: Vocabulary, adapters: set[str], source: str = F
 
 
 def _is_model_id(s: str) -> bool:
-    import re
-
     return re.fullmatch(MODEL_ID, s) is not None
 
 

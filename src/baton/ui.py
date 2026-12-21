@@ -151,15 +151,6 @@ def _models(home: Path, status: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
-#: A harness's exact steps (Decision 0123 leaves starting a login to the owner, 2026-11-10). The install commands are the
-#: tools' npm packages and are not run by Baton. [VERIFY against each tool's current install page before relying on one.]
-HARNESS_STEPS = {
-    "claude_code": {"name": "Claude Code", "install": "npm install -g @anthropic-ai/claude-code", "login": "claude auth login",
-                    "docs": "https://docs.claude.com/en/docs/claude-code/setup"},
-    "codex": {"name": "Codex", "install": "npm install -g @openai/codex", "login": "codex login", "docs": "https://github.com/openai/codex"},
-}
-
-
 def platform_name() -> str:
     import platform
 
@@ -171,16 +162,22 @@ def platform_name() -> str:
 
 
 def harness_step(det: dict[str, Any], system: str | None = None) -> dict[str, Any]:
-    """What the owner does next for one detected harness: nothing, log in, or install (the page shows the command with a copy button)."""
+    """What the owner does next for one detected harness: nothing, log in, or install (the page shows the command with a copy button).
+
+    The commands are the known-workers data's (§6.4). Baton runs none of them: a login is between the owner and the provider (Decision 0123)."""
+    from .known_workers import harness_facts
+
     system = system or platform_name()
-    info = HARNESS_STEPS.get(det.get("provider", ""))
+    info = harness_facts(det.get("provider", ""))
     where = {"windows": "Open PowerShell", "macos": "Open Terminal", "linux": "Open a terminal", "wsl": "Open your Linux (WSL) terminal"}[system]
     if det.get("usable") or info is None:
         return {"kind": "ready"}
+    name, facts = info
     if det.get("found"):
-        return {"kind": "login", "command": info["login"], "text": f"{where} and run this, then sign in with your {info['name']} account:"}
-    return {"kind": "install", "command": info["install"], "docs": info["docs"], "needs": "Node.js",
-            "text": f"{where} and run this (it needs Node.js), then come back and sign in:"}
+        return {"kind": "login", "command": facts.login, "text": f"{where} and run this, then sign in with your {name} account:"}
+    needs = f" (it needs {facts.install.needs})" if facts.install.needs else ""
+    return {"kind": "install", "command": facts.install.command, "docs": facts.install.docs, "needs": facts.install.needs,
+            "text": f"{where} and run this{needs}, then come back and sign in:"}
 
 
 def _text(body: dict[str, Any], field: str, *, required: bool = True) -> str | None:

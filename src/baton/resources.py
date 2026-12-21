@@ -338,9 +338,15 @@ class Detection:
         return out
 
 
-#: How to fix what discovery found missing, in plain words.
-LOGIN_HINTS = {"claude_code": "run `claude` once and log in", "codex": "run `codex login`"}
-INSTALL_HINTS = {"claude_code": "install Claude Code (the `claude` command)", "codex": "install the Codex CLI (the `codex` command)"}
+def install_hint(provider: str) -> str | None:
+    """How to fix a harness that is missing, in plain words; None when the data says nothing about it."""
+    facts = kw_mod.harness_facts(provider)
+    return f"install {facts[0]} (the `{facts[1].executables[0]}` command)" if facts else None
+
+
+def login_hint(provider: str) -> str:
+    facts = kw_mod.harness_facts(provider)
+    return f"run `{facts[1].login}`" if facts else "log in to it"
 
 
 #: Where discovery looks for a harness CLI beyond the minimal PATH (§6.2 sources): nvm-managed
@@ -370,7 +376,7 @@ def discover(home: Path, data: kw_mod.KnownWorkers) -> dict[str, Detection]:
         try:
             env = build_env(profile, home=home, config_home_var=getattr(adapter, "config_home_var", None), resolve=True)
         except SetupError as e:
-            out[route.provider] = Detection(route.provider, route.adapter, False, problem=f"not installed here ({INSTALL_HINTS.get(route.adapter, e)})")
+            out[route.provider] = Detection(route.provider, route.adapter, False, problem=f"not installed here ({install_hint(route.provider) or e})")
             continue
         exe = env.resolved.executable if env.resolved else None
         how = env.resolved.how if env.resolved else ""
@@ -378,7 +384,7 @@ def discover(home: Path, data: kw_mod.KnownWorkers) -> dict[str, Detection]:
         mode = eff.get("mode")
         det = Detection(route.provider, route.adapter, True, exe, mode, [how.split(":", 1)[1]] if how.startswith("search:") else [])
         if mode not in ("cli_login", "api_key"):
-            det.problem = f"installed but not logged in ({LOGIN_HINTS.get(route.adapter, 'log in to it')})"
+            det.problem = f"installed but not logged in ({login_hint(route.provider)})"
         if exe:
             det.tools = check_tool_flags(exe, data.tool_map(route.provider), env.env)
             from .engine import harness_version

@@ -56,6 +56,7 @@ from pathlib import Path
 from typing import Any
 
 from . import __version__, diag
+from .known_workers import harness_facts
 from .models import Group, Step
 from .packet import EngineError
 
@@ -65,9 +66,6 @@ NO_WORKER_SETUP_OFFER = "no worker on this machine is ready yet: set them up wit
 NO_WORKER_SETUP_DONE = "no worker on this machine is ready: `baton workers status` shows what was found and why"
 AUTH_TIMEOUT_S = 60
 PREFLIGHT_TIMEOUT_S = 600
-
-#: How to log in again, per harness, for the "not logged in" fix.
-LOGIN_HINTS = {"claude_code": "claude auth login", "codex": "codex login"}
 
 # ---------------------------------------------------------------------------
 # A sandboxed Director (decisions 0053, 0054)
@@ -222,7 +220,8 @@ def _auth_problems(profile: Any, eff: dict[str, Any]) -> tuple[list[str], list[s
     if actual == "unknown":
         return [], [f"cannot tell which auth the CLI would use ({eff.get('detail', '')})"]
     if actual == "none":
-        hint = LOGIN_HINTS.get(profile.adapter)
+        facts = harness_facts(profile.adapter)
+        hint = facts[1].login if facts else None
         fix = f"; log in on this machine with `{hint}`" if hint and declared == "cli_login" else ""
         return [f"auth.mode is {declared} but the worker is not authenticated{fix}"], []
     if declared == "cli_login" and actual == "api_key":

@@ -55,16 +55,15 @@ SEARCH_SOURCES = ("nvm", "pyenv", "asdf")
 BATON_VARS = ("BATON_PACKET_DIR", "BATON_RESULT_DIR", "BATON_WORKSPACE")
 
 
-#: Executable used when a harness profile names none (§6.3 presets).
-DEFAULT_EXECUTABLES = {"claude_code": "claude", "codex": "codex"}
-
-
 def executable_for(profile: WorkerProfile) -> str | None:
-    """The executable to resolve: ``executable``, else the preset's default, else the ``command`` adapter's first word."""
+    """The executable to resolve: ``executable``, else the harness's first name in the known-workers data (§6.4), else the ``command`` adapter's first word."""
     if profile.executable:
         return profile.executable
-    if profile.adapter in DEFAULT_EXECUTABLES:
-        return DEFAULT_EXECUTABLES[profile.adapter]
+    from .known_workers import harness_facts
+
+    facts = harness_facts(profile.adapter)
+    if facts is not None:
+        return facts[1].executables[0]
     if profile.adapter == "command" and profile.command:
         words = split_command(profile.command)
         return words[0] if words else None

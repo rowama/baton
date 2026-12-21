@@ -1,7 +1,7 @@
 # Maintainer-only research recipe (§6.4, Decision 0083). Never shipped: tools/ is
 # outside the wheel. Run it with baton-worker-research.
 id: worker-research
-version: 2
+version: 3
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Research which models and routes Baton should know about, and propose an updated known-workers file.

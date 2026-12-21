@@ -183,3 +183,47 @@ def test_an_overlay_with_an_old_spelling_still_loads():
     extra = {"format": known_workers.FORMAT, "models": {"xai/grok-old": {
         "creator": "xai", "tier": "basic", "sources": [{"url": "https://example.com", "retrieved": "2026-11-06"}], "researched": "2026-11-06"}}}
     assert "xai/grok-old" in known_workers.merge_overlay(VOCAB, extra).models
+
+
+# --- Harness discovery facts (change 2026-12-harness-landscape, criterion 4) ---
+
+DISCOVERY = {"executables": ["newcli"], "login": "newcli login",
+             "login_check": {"args": ["login", "--status"], "signs": [{"mode": "cli_login", "exit_code": 0}, {"mode": "none", "pattern": "not signed in"}]},
+             "models_command": ["models"], "search": {"windows": ["~/AppData/Local/newcli"]},
+             "install": {"command": "npm i newcli", "docs": "https://example.com/install"},
+             "sources": [{"url": "https://example.com/cli", "retrieved": "2026-12-20"}]}
+
+
+def _with_discovery(**changes) -> dict:
+    raw = shipped()
+    raw["providers"]["newcli"] = {"kind": "harness", "creators": ["acme"], "discovery": {**copy.deepcopy(DISCOVERY), **changes}}
+    return raw
+
+
+def test_a_discovery_block_is_accepted_on_a_harness_only():
+    assert codes(_with_discovery()) == set()
+    raw = shipped()
+    raw["providers"]["openai"]["discovery"] = copy.deepcopy(DISCOVERY)
+    assert codes(raw) == {"known_workers.discovery_not_harness"}
+
+
+@pytest.mark.parametrize("bad", [
+    {"sources": []}, {"executables": []}, {"unknown_key": 1}, {"search": {"beos": ["/x"]}}, {"install": {"command": "x"}},
+    {"login_check": {"args": ["s"], "signs": []}},
+    {"login_check": {"args": ["s"], "signs": [{"mode": "cli_login"}]}},
+    {"login_check": {"args": ["s"], "signs": [{"mode": "maybe", "exit_code": 0}]}},
+    {"login_check": {"args": ["s"], "signs": [{"mode": "none", "pattern": "("}]}},
+])
+def test_a_malformed_discovery_block_is_refused(bad):
+    assert codes(_with_discovery(**bad)) == {"known_workers.invalid"}
+
+
+def test_every_shipped_harness_says_how_it_is_found_and_logged_in_to():
+    raw = shipped()
+    for name, prov in raw["providers"].items():
+        if prov["kind"] == "harness":
+            facts = known_workers.harness_facts(name)
+            assert facts is not None and facts[0] != name, name
+    assert known_workers.harness_facts("claude_code")[1].executables == ["claude"]
+    assert known_workers.harness_facts("codex")[1].login == "codex login"
+    assert known_workers.harness_facts("openai") is None and known_workers.harness_facts("command") is None

@@ -87,6 +87,27 @@ def coverage_problems(raw: Any, output: dict[str, Any] | None) -> list[str]:
     return out
 
 
+def harness_problems(raw: Any, current: Any, known: set[str], output: dict[str, Any]) -> list[str]:
+    """Harness CLIs a run did not account for (change 2026-12-harness-landscape, criterion 2).
+
+    ``known`` names the CLIs in ``harness-docs.yaml``. Every one of them, and every harness provider in the current
+    data, needs an entry in the report's ``harnesses_considered`` that agrees with the proposal; none may be dropped."""
+    def harnesses(doc: Any) -> dict[str, Any]:
+        return {n: p for n, p in ((doc or {}).get("providers") or {}).items() if p.get("kind") == "harness"}
+
+    have, before = harnesses(raw), harnesses(current)
+    entries = {e.get("provider"): e for e in output.get("harnesses_considered") or []}
+    out = [f"harness {n} is in the current data and missing from the proposal: keep it (a withdrawn CLI's models are marked retired)"
+           for n in sorted(set(before) - set(have))]
+    for n in sorted(known | set(before) | set(have)):
+        e = entries.get(n)
+        if e is None:
+            out.append(f"harness {n} is not in the report's harnesses_considered: say whether it is included, and why")
+        elif bool(e.get("included")) != (n in have):
+            out.append(f"harness {n} is {'included' if e.get('included') else 'left out'} according to the report, but {'is' if n in have else 'is not'} in the proposal")
+    return out + [f"harness {n} has no discovery block: give its executables, install step, login command and sources" for n in sorted(have) if not have[n].get("discovery")]
+
+
 def check(proposal_text: str, current_text: str, repo: Path, output: dict[str, Any] | None = None) -> list[str]:
     """Why a proposal is refused; empty when it may be written."""
     known_workers, vocab, ADAPTERS, _load_yaml, _Api, _init = _baton()
@@ -101,6 +122,8 @@ def check(proposal_text: str, current_text: str, repo: Path, output: dict[str, A
     if kw is not None:  # the file has the right shape
         problems += known_workers.second_spellings(raw)
     problems += coverage_problems(raw, output)
+    if output is not None and kw is not None:  # --check without --report has no report to compare
+        problems += harness_problems(raw, yaml.safe_load(current_text), set(harness_docs(repo)), output)
     old = verified_entries(yaml.safe_load(current_text))
     new = verified_entries(raw)
     for key, value in new.items():
@@ -181,6 +204,10 @@ def report_markdown(output: dict[str, Any], today: str, profile: str, problems: 
     for key, title in (("inclusion_criteria", "Inclusion criteria"), ("providers_covered", "Providers covered"),
                        ("categories_covered", "Categories covered"), ("coverage_gaps", "Coverage gaps")):
         lines += [f"## {title}", "", *[f"- {x}" for x in output.get(key) or ["(none given)"]], ""]
+    lines += ["## Harness CLIs considered", ""]
+    for e in output.get("harnesses_considered") or []:
+        lines.append(f"- {e.get('provider')}: {'included' if e.get('included') else '**left out**'}: {e.get('reason')}")
+    lines.append("")
     for h in output.get("harnesses") or []:
         lines += [f"## Harness: {h.get('provider')}", "",
                   f"- Models routed: {', '.join(h.get('models_routed') or []) or '(none)'}"]
@@ -247,6 +274,10 @@ def _main(argv: list[str] | None = None) -> int:
 
     raw_current = _load_yaml(target) or {}
     litellm_version, catalog = litellm_entries(raw_current)
+    if litellm_version is None:
+        print("baton-worker-research: LiteLLM is not installed here, so no capability could cite its catalog. Reinstall this command with it:\n"
+              f"  uv tool install --reinstall --editable {repo / 'tools' / 'worker-research'}", file=sys.stderr)
+        return 2
     inputs = {
         "title": f"Worker research {args.today}",
         # YAML dates (a tool map's sources) become ISO strings: run inputs are JSON.

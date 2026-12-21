@@ -759,6 +759,14 @@ providers:
   # Machine-readable events: --output-format stream-json (with --verbose).
   claude_code:
     kind: harness
+    display_name: Claude Code
+    # No login_check here: the adapter reads the CLI's own JSON answer, which also names the plan.
+    discovery:
+      executables: [claude]
+      install: { command: "npm install -g @anthropic-ai/claude-code", docs: "https://code.claude.com/docs/en/setup.md", needs: Node.js }
+      login: claude auth login
+      sources:
+        - { url: "https://code.claude.com/docs/en/cli-reference.md", retrieved: 2026-12-20 }
     creators: [anthropic]
     env_deny: [ANTHROPIC_API_KEY]
     sources:
@@ -777,6 +785,14 @@ providers:
   # Machine-readable events: codex exec --json.
   codex:
     kind: harness
+    display_name: Codex
+    # No login_check here either: the adapter reads `codex login status`.
+    discovery:
+      executables: [codex]
+      install: { command: "npm install -g @openai/codex", docs: "https://github.com/openai/codex", needs: Node.js }
+      login: codex login
+      sources:
+        - { url: "https://github.com/openai/codex", retrieved: 2026-12-20 }
     creators: [openai]
     env_deny: [OPENAI_API_KEY, CODEX_API_KEY]
     sources:

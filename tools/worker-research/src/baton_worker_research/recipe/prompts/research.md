@@ -12,6 +12,8 @@ Cover the landscape systematically, not a shortlist:
 - the hosting and distribution platforms that reach them (direct APIs,
   intermediaries such as OpenRouter, distribution hubs such as Hugging Face,
   local runtimes);
+- the coding-agent harness CLIs people run models through: the frontier
+  creators' own, and the popular independent ones (see *Harnesses*);
 - every model category that can do a bounded job on its own: LLMs and small
   models, vision, transcription of a supplied file, and so on. An ongoing
   interactive session (live conversation, live transcription) is out of scope.
@@ -66,6 +68,13 @@ gaps. Never claim exhaustive coverage without evidence.
 
 ## Harnesses
 
+Survey the harness CLIs first; do not stop at the ones already in the data. Look
+for popular ones neither the data nor `harness_docs` names. Then account for
+every CLI you looked at, one entry each in the report's `harnesses_considered`:
+`included: true` when the proposal has a provider for it, `included: false` with
+the reason when it does not. Every harness in the data and every name in
+`harness_docs` needs an entry. Never remove a harness that is in the data.
+
 A harness provider (`kind: harness`) is a CLI that runs models. The
 `harness_docs` input lists starting pages for each; follow their links, and
 name the pages you used in `sources`. For each harness provider:
@@ -86,6 +95,20 @@ name the pages you used in `sources`. For each harness provider:
   the `tool_maps` input. List the tooling capabilities each route covers in
   its `capabilities`. In the report, list under `widens_permissions` every flag
   that gives the CLI more than it has by default.
+- Give the provider's `display_name` and its **`discovery` block**, from the
+  CLI's documentation:
+  - `executables`: the command's names, the usual one first; `version_args`;
+  - `login_check`: the `args` of a command that shows whether the CLI is logged
+    in **without calling a model**, and its `signs` in order, each a `mode`
+    (`cli_login`, `api_key`, `none`) with the `exit_code` or output `pattern`
+    that shows it. Leave it out when no such command is documented. Never guess;
+  - `models_command`: the args of a command that lists the account's models
+    without calling one, when there is one;
+  - `search`: per platform, directories its installer uses that are not on PATH;
+  - `install` (`command`, `docs`, `needs`), `login` (the command the owner runs)
+    and `sources`.
+- Give `env_deny`: every variable that could switch a subscription login to
+  pay-per-use billing.
 - Name the flag that makes the CLI print machine-readable events: Baton reads
   them as the evidence that a tool was used.
 - A route for another CLI that this runtime has no adapter for is
@@ -94,7 +117,9 @@ name the pages you used in `sources`. For each harness provider:
 ## Check your work
 
 If you can run commands, validate the proposal before returning it:
-append the file's path to the `validator` input's command and run it. (Coverage gaps you intend to report count only if you also write the report as JSON to a file and add `--report <file>` after the path.) It
+append the file's path to the `validator` input's command and run it. Also write
+your report as JSON to a file and add `--report <file>` after the path: coverage
+gaps and `harnesses_considered` are checked only then. It
 prints why the tool would refuse the proposal and exits 1, or exits 0 when it
 would accept it. Fix what you can. What you cannot fix goes in the report's
 `coverage_gaps` and `notes`.
@@ -103,6 +128,6 @@ would accept it. Fix what you can. What you cannot fix goes in the report's
 
 Write the whole proposed file as the `known_workers` artifact. The output is
 your report: inclusion criteria, providers and categories covered, coverage
-gaps, one `harnesses` entry per harness provider (models routed, models not
+gaps, `harnesses_considered`, one `harnesses` entry per harness provider (models routed, models not
 routed with the reason, tools proposed, flags that widen permissions), and
 each change with why and its sources.

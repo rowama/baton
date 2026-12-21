@@ -274,3 +274,55 @@ def test_a_proposal_with_a_second_spelling_of_a_creator_is_refused():
     text = yaml.safe_dump(raw)
     (problem,) = _research().check(text, text, ROOT, None)
     assert "another spelling of 'x-ai'" in problem
+
+
+CONSIDERED = [{"provider": p, "included": True, "reason": "in the data"} for p in ("claude_code", "codex")]
+
+
+def _harness(raw, considered, known=()):
+    return _research().harness_problems(raw, _seed(), set(known), {"harnesses_considered": considered})
+
+
+@pytest.mark.not_slow("measured under 1 s")
+def test_every_known_harness_must_be_accounted_for():
+    assert _harness(_seed(), CONSIDERED) == []
+    (missing,) = _harness(_seed(), CONSIDERED[:1])
+    assert "codex" in missing and "harnesses_considered" in missing
+    (listed,) = _harness(_seed(), CONSIDERED, known=["grok_build"])  # named only in harness-docs.yaml
+    assert "grok_build" in listed
+    left_out = [*CONSIDERED, {"provider": "grok_build", "included": False, "reason": "no headless mode"}]
+    assert _harness(_seed(), left_out, known=["grok_build"]) == []
+
+
+@pytest.mark.not_slow("measured under 1 s")
+def test_the_report_and_the_proposal_must_agree_on_harnesses():
+    dropped = _seed()
+    del dropped["providers"]["codex"]
+    problems = _harness(dropped, CONSIDERED)
+    assert any("missing from the proposal" in p for p in problems) and any("is not in the proposal" in p for p in problems)
+    # Saying why does not make dropping a harness acceptable.
+    assert any("keep it" in p for p in _harness(dropped, [CONSIDERED[0], {"provider": "codex", "included": False, "reason": "old"}]))
+    added = _seed()
+    added["providers"]["grok_build"] = {"kind": "harness", "creators": ["x-ai"]}
+    problems = _harness(added, [*CONSIDERED, {"provider": "grok_build", "included": True, "reason": "popular"}])
+    assert len(problems) == 1 and "no discovery block" in problems[0]
+
+
+@pytest.mark.not_slow("measured under 1 s")
+def test_the_harness_list_covers_the_data_and_the_clis_the_change_names():
+    docs = _research().harness_docs(ROOT)
+    data = yaml.safe_load((ROOT / "defaults" / "known-workers.yaml").read_text(encoding="utf-8"))
+    assert {n for n, p in data["providers"].items() if p["kind"] == "harness"} <= set(docs)
+    assert {"grok_build", "antigravity_cli", "gemini_cli"} <= set(docs)
+    assert all(u.startswith("https://") for urls in docs.values() for u in urls)
+
+
+@pytest.mark.not_slow("stops before any run")
+def test_it_does_not_start_without_litellm(tmp_path, capsys, monkeypatch):
+    repo, home, reports = _setup(tmp_path, _seed())
+    mod = _research()
+    monkeypatch.setattr(mod, "litellm_entries", lambda raw: (None, {}))
+    rc = mod.main(["--profile", "researcher", "--home", str(home), "--repo", str(repo), "--reports", str(reports)])
+    err = capsys.readouterr().err
+    assert rc == 2 and "LiteLLM is not installed" in err and "uv tool install" in err
+    assert not reports.exists()
