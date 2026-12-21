@@ -23,6 +23,7 @@ import datetime as dt
 import hashlib
 import os
 import re
+import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -323,10 +324,12 @@ class Detection:
     #: ``None``: not checked (0085).
     tools: dict[str, bool] | None = None
     version: str | None = None
+    #: False: no adapter here runs this CLI. It is shown to the owner and never yields a profile.
+    runnable: bool = True
 
     @property
     def usable(self) -> bool:
-        return self.found and self.auth_mode in ("cli_login", "api_key")
+        return self.runnable and self.found and self.auth_mode in ("cli_login", "api_key")
 
     def as_dict(self) -> dict[str, Any]:
         out = {"provider": self.provider, "adapter": self.adapter, "found": self.found, "executable": self.executable,
@@ -336,6 +339,17 @@ class Detection:
         if self.version:
             out["version"] = self.version
         return out
+
+
+def _login_state(mode: str | None) -> str:
+    """The login in the owner's words. ``None``: the data gives no way to check, so nothing is assumed."""
+    return {None: "login not checked", "cli_login": "logged in", "api_key": "using an API key", "none": "not logged in"}.get(mode, "login unknown")
+
+
+def not_runnable(detected: dict[str, Detection]) -> list[dict[str, Any]]:
+    """CLIs found here that this runtime has no adapter for: ``found, not yet usable by Baton``."""
+    return [{"provider": d.provider, "name": (kw_mod.harness_facts(d.provider) or (d.provider,))[0], "executable": d.executable,
+             "version": d.version, "login": _login_state(d.auth_mode)} for d in detected.values() if d.found and not d.runnable]
 
 
 def install_hint(provider: str) -> str | None:
@@ -352,6 +366,7 @@ def login_hint(provider: str) -> str:
 #: Where discovery looks for a harness CLI beyond the minimal PATH (§6.2 sources): nvm-managed
 #: Node installs, and ``~/.local/bin`` (where native installers such as Claude Code's put it).
 DISCOVERY_SEARCH = ["nvm", "~/.local/bin"]
+LOGIN_TIMEOUT_S = 30
 
 
 def _probe_profile(adapter: str, creator: str) -> WorkerProfile:
@@ -391,7 +406,61 @@ def discover(home: Path, data: kw_mod.KnownWorkers) -> dict[str, Detection]:
 
             det.version = harness_version(exe, adapter, env.env)
         out[route.provider] = det
+    supported = {r.provider for r in data.routes if r.supported}
+    for name, prov in data.providers.items():
+        if prov.kind == "harness" and prov.discovery is not None and name not in supported:
+            det = _discover_not_runnable(home, name, prov)
+            if det is not None:
+                out[name] = det
     return out
+
+
+def _discover_not_runnable(home: Path, name: str, prov: kw_mod.KnownProvider) -> Detection | None:
+    """A CLI no adapter here runs, found from its data alone; ``None`` when it is not installed (nothing to tell the owner)."""
+    from .adapters.harness import SubprocessHarnessAdapter
+    from .engine import harness_version
+    from .profiles import SetupError, build_env
+
+    facts = prov.discovery
+    assert facts is not None
+    system = {"nt": "windows"}.get(os.name) or ("macos" if sys.platform == "darwin" else "linux")
+    search = [*DISCOVERY_SEARCH, *facts.search.get(system, [])]
+    for exe_name in facts.executables:
+        profile = WorkerProfile.model_validate({"adapter": name, "creator": prov.creators[0] if prov.creators else "unknown", "executable": exe_name,
+                                                "auth": {"mode": "cli_login"}, "env_deny": prov.env_deny, "path": {"search": search}})
+        try:
+            env = build_env(profile, home=home, resolve=True)
+        except SetupError:  # expected: not installed under this name
+            continue
+        if env.resolved is None:
+            continue
+        exe = env.resolved.executable
+        probe = SimpleNamespace(version_argv=lambda e: [e, *facts.version_args], parse_version=SubprocessHarnessAdapter.parse_version)
+        return Detection(name, name, True, exe, check_login(exe, facts.login_check, env.env), runnable=False,
+                         version=harness_version(exe, probe, env.env))
+    return None
+
+
+def check_login(exe: str, check: kw_mod.LoginCheck | None, env: dict[str, str]) -> str | None:
+    """What the data's login check shows: a mode, ``unknown`` when no sign holds, ``None`` when there is no check.
+
+    The output can name the account, so it is read here and never logged or returned."""
+    import subprocess
+
+    if check is None:
+        return None
+    try:
+        with tempfile.TemporaryDirectory(prefix="baton-login-") as tmp:
+            r = subprocess.run([exe, *check.args], env=env, cwd=tmp, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", timeout=LOGIN_TIMEOUT_S, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        diag.note("harness.login_check_failed", "resources:check_login", error=type(e).__name__, exe=str(exe))
+        return "unknown"
+    text = (r.stdout or "") + (r.stderr or "")
+    for sign in check.signs:
+        if (sign.exit_code is None or sign.exit_code == r.returncode) and (sign.pattern is None or re.search(sign.pattern, text)):
+            return sign.mode
+    return "unknown"
 
 
 def check_tool_flags(exe: str, tool_map: dict[str, Any], env: dict[str, str]) -> dict[str, bool]:
@@ -813,7 +882,8 @@ def status(home: Path, *, discover_fn: Callable[[Path, kw_mod.KnownWorkers], dic
         "catalog": {"path": str(kw_mod.default_path()), "sha256": kw_sha},
         "setup_complete": state.completed is not None,
         "setup": state.model_dump(mode="json"),
-        "detected": [d.as_dict() for d in detected.values()],
+        "detected": [d.as_dict() for d in detected.values() if d.runnable],
+        "found_not_runnable": not_runnable(detected),
         "declared": {n: r.model_dump(mode="json", exclude_none=True) for n, r in res.workers().items()},
         "generated": gen,
         "available_not_generated": new,
@@ -971,7 +1041,8 @@ def setup(
     res.setup["worker"] = SetupState(completed=today, runtime=__version__, nothing_more=state.nothing_more)
     save_resources(home, res)
     return {"written": written, "refreshed": refreshed, "kept": kept, "collisions": collisions, "verified": verified, "failed": failed,
-            "not_offered": not_offered, "skipped": skipped, "detected": [d.as_dict() for d in detected.values()], "setup_complete": True}
+            "not_offered": not_offered, "skipped": skipped, "detected": [d.as_dict() for d in detected.values() if d.runnable],
+            "found_not_runnable": not_runnable(detected), "setup_complete": True}
 
 
 def refresh_listings(home: Path, *, fetch: listings_mod.Fetcher | None = None, today: dt.date | None = None) -> dict[str, Any]:

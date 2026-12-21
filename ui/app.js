@@ -73,7 +73,12 @@ function renderHarnesses() {
       h("span", { class: "name" }, d.provider, ready ? "" : helpBtn("ui.subscriptions.not-ready", "a subscription that is not ready")), h("span", { class: ready ? "ok" : "warn" }, ready ? "connected" : (d.problem || "not ready")),
       h("span", { class: "muted" }, d.version ? "version " + d.version : ""), ready ? "" : again), stepBox(d.step)));
   }
-  if (!state.detected.length) list.append(h("p", { class: "muted" }, "No supported command-line tools were found."));
+  for (const d of state.found_not_runnable) {
+    list.append(h("div", { class: "card" }, h("div", { class: "row" },
+      h("span", { class: "name" }, d.name, helpBtn("ui.subscriptions.not-yet-usable", "a subscription Baton can't use yet")), h("span", { class: "muted" }, "found, not yet usable by Baton"),
+      h("span", { class: "muted" }, [d.version ? "version " + d.version : "", d.login].filter(Boolean).join(", ")))));
+  }
+  if (!state.detected.length && !state.found_not_runnable.length) list.append(h("p", { class: "muted" }, "No supported command-line tools were found."));
 }
 
 function busy(btn, on) { btn.disabled = on; }

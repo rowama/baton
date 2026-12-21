@@ -9,11 +9,14 @@ related: [user.connect-an-account, user.choose-models]
 
 ## Here, now {#here-now}
 
-**Subscriptions on this computer** lists the coding assistants Baton found. Each shows one of three states:
+**Subscriptions on this computer** lists the coding assistants Baton found. Each shows one of four states:
 
 - **connected**: installed and logged in. Nothing to do.
 - **not logged in**: installed, but you have not signed in. The card shows the exact command to run. Choose **Copy**, run it in a terminal, sign in, then return to this page; it checks again by itself, or choose **Check again**.
 - **not installed**: the card shows the install step for your computer.
+- **found, not yet usable by Baton**: see [below](#not-yet-usable).
+
+Baton looks on the computer it runs on. If Baton runs in Linux on Windows (WSL), install and sign in to the assistant there, not in Windows.
 
 Baton does not start a login for you, because signing in is between you and the provider.
 
@@ -28,3 +31,7 @@ A subscription lets Baton hand a step to the assistant on your own plan instead 
 - Open a new terminal after installing, so the command is found.
 - Run the assistant once by itself and finish its sign-in.
 - Choose **Check again**.
+
+## Found, not yet usable by Baton {#not-yet-usable}
+
+Baton knows of some coding assistants that it cannot run yet, such as Grok Build and Antigravity. When one is installed, its card shows its version and whether it is logged in (**login not checked** when there is no safe way to ask). Baton gives it no work, and there is nothing for you to do.

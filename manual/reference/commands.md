@@ -1321,6 +1321,8 @@ Explained in the manual: [Connect an API account](user.connect-an-account#here-n
 
 What is discovered, declared and generated, and whether setup is complete. Changes nothing.
 
+A coding assistant that is installed but that Baton cannot run yet is listed as not yet usable (`found_not_runnable` in the JSON).
+
 Explained in the manual: [Connect an API account](user.connect-an-account#here-now).
 
 | Argument or option | What it does |

@@ -1953,9 +1953,15 @@ def _resources(as_json: bool, fn: Callable[[Path], Any]) -> Any:
         _fail(as_json, EXIT_PROBLEM, "configuration.resources", str(e))
 
 
+def _not_runnable_lines(out: dict[str, Any]) -> list[str]:
+    return [f"found {d['provider']}: not yet usable by Baton ({', '.join(x for x in (d['version'], d['login']) if x)})" for d in out["found_not_runnable"]]
+
+
 @workers_app.command("status")
 def workers_status(as_json: JsonOpt = False) -> None:
-    """What is discovered, declared and generated, and whether setup is complete. Changes nothing."""
+    """What is discovered, declared and generated, and whether setup is complete. Changes nothing.
+
+    A coding assistant that is installed but that Baton cannot run yet is listed as not yet usable (`found_not_runnable` in the JSON)."""
     from . import resources
 
     out = _resources(as_json, lambda h: resources.status(h))
@@ -1963,6 +1969,7 @@ def workers_status(as_json: JsonOpt = False) -> None:
              f"catalog: {out['catalog']['path']} (sha {out['catalog']['sha256'][:12]})"]
     for d in out["detected"]:
         lines.append(f"found {d['provider']}: " + ("ready" if d["usable"] else d["problem"] or "not usable"))
+    lines += _not_runnable_lines(out)
     for n, r in out["declared"].items():
         lines.append(f"declared {n}: {r['provider']}")
     for n, pp in out.get("people", {}).items():
@@ -2325,6 +2332,7 @@ def workers_setup(
     lines += [f"kept {n}: {why}" for n, why in out["not_offered"].items()]
     lines += [f"FAILED {f['profile']}: {f['reason']}" for f in out["failed"]]
     lines += [f"left alone {c['profile']}: {c['reason']}" for c in out["collisions"]]
+    lines += _not_runnable_lines(out)
     lines += [f"not available: {s['route']}: {s['reason']}" for s in out["skipped"]]
     lines += [f"not offered by {d['provider']} here: {c} (its --help does not show the flag; a newer version may add it)"
               for d in out["detected"] for c, ok in (d.get("tools") or {}).items() if not ok]

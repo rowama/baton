@@ -7,6 +7,7 @@
 ui:
   ui.subscriptions: user.connect-a-subscription#here-now
   ui.subscriptions.not-ready: user.connect-a-subscription#not-ready
+  ui.subscriptions.not-yet-usable: user.connect-a-subscription#not-yet-usable
   ui.accounts: user.connect-an-account#here-now
   ui.models: user.choose-models#here-now
   ui.models.table: user.choose-models#reading-the-table

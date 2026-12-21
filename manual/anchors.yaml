@@ -437,6 +437,7 @@ published:
 - user.connect-a-subscription
 - user.connect-a-subscription#here-now
 - user.connect-a-subscription#not-ready
+- user.connect-a-subscription#not-yet-usable
 - user.connect-a-subscription#what-for
 - user.connect-an-account
 - user.connect-an-account#command-line

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import sys
 from pathlib import Path
 
 import pytest
@@ -156,3 +157,72 @@ def test_setup_offers_a_tool_only_when_the_cli_shows_its_flag(tmp_path, monkeypa
     claude = resources.read_generated_dir(home)["claude-code"][1]
     codex = resources.read_generated_dir(home)["codex"][1]
     assert "web_access" in claude["capabilities"] and "web_access" not in codex["capabilities"]
+
+
+# --- CLIs Baton cannot run yet (change 2026-12-harness-landscape, criterion 6) ---
+
+def _cli(bin_dir, name, body):
+    """A CLI of a few lines: ``body`` sees ``args`` and may print and exit."""
+    exe = install_fake(bin_dir, name)
+    script = bin_dir / f"{name}.fake.py" if sys.platform == "win32" else exe
+    first = "" if sys.platform == "win32" else f"#!{sys.executable}\n"
+    script.write_text(f"{first}import os, sys\nargs = sys.argv[1:]\n{body}\n", encoding="utf-8")
+    return exe
+
+
+GROK = """if args == ["version"]: print("grok 1.0.116 (abc) [stable]")
+elif args == ["models"]: print(%r + (" KEY" if "XAI_API_KEY" in os.environ else ""))
+else: sys.exit(9)"""
+AGY = """if args == ["--version"]: print("1.6.1")
+elif args == ["login", "--status"]: print("Signed in as someone@example.com"); sys.exit(%d)
+else: sys.exit(9)"""
+
+
+@pytest.fixture
+def future(tmp_path, monkeypatch):
+    home, bins = tmp_path / "home", tmp_path / "bin"
+    home.mkdir()
+    bins.mkdir()
+    monkeypatch.setattr(resources, "DISCOVERY_SEARCH", [str(bins)])
+    monkeypatch.setenv("HOME", str(tmp_path))
+    # Only the CLIs this test installs: a real one on the base PATH must not be found.
+    monkeypatch.setattr("baton.profiles.system_path", lambda environ: [])
+    return home, bins
+
+
+@pytest.mark.not_slow("tiny fake CLIs")
+def test_a_cli_without_an_adapter_is_found_and_never_becomes_a_worker(future, monkeypatch):
+    home, bins = future
+    monkeypatch.setenv("XAI_API_KEY", "x")  # env_deny keeps it from the probe, so the login shown is the subscription's
+    _cli(bins, "grok", GROK % "You are logged in with grok.com.")
+    _cli(bins, "agy", AGY % 0)
+    _cli(bins, "gemini", 'print("0.40.0")')
+    out = resources.setup(home)
+    rows = {d["provider"]: d for d in out["found_not_runnable"]}
+    assert {p: (d["version"], d["login"]) for p, d in rows.items()} == {
+        "grok_build": ("1.0.116", "logged in"), "antigravity_cli": ("1.6.1", "logged in"), "gemini_cli": ("0.40.0", "login not checked")}
+    assert rows["grok_build"]["name"] == "Grok Build" and rows["grok_build"]["executable"]
+    assert not {d["provider"] for d in out["detected"]} & set(rows)
+    assert out["written"] == [] and resources.read_generated_dir(home) == {}
+    assert resources.status(home)["found_not_runnable"] == out["found_not_runnable"]
+    assert "someone@example.com" not in json.dumps(out)
+
+
+@pytest.mark.not_slow("tiny fake CLIs")
+@pytest.mark.parametrize("name, body, login", [
+    ("grok", GROK % "You are not authenticated.", "not logged in"),   # it exits 0 all the same
+    ("grok", GROK % "You are using XAI_API_KEY.", "using an API key"),
+    ("grok", GROK % "Something new.", "login unknown"),
+    ("agy", AGY % 1, "not logged in"),
+])
+def test_the_login_shown_is_what_the_cli_says(future, name, body, login):
+    home, bins = future
+    _cli(bins, name, body)
+    (row,) = resources.status(home)["found_not_runnable"]
+    assert row["login"] == login
+
+
+@pytest.mark.not_slow("nothing is started")
+def test_a_missing_cli_baton_cannot_run_is_not_mentioned(future):
+    st = resources.status(future[0])
+    assert st["found_not_runnable"] == [] and {d["provider"] for d in st["detected"]} == {"claude_code", "codex"}

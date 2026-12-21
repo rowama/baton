@@ -20,7 +20,7 @@ Baton uses two kinds of paid access, and keeps them apart so a job is always bil
 
 ## Keeping billing separate {#billing}
 
-Helpers run in a constructed environment, not the caller's. A subscription profile removes the provider's API-key variables (`env_deny`), so a stray key in your environment cannot switch a login's billing to the API. `baton doctor` reports what each helper would really bill, and flags a login profile that would pick up a key.
+Helpers run in a constructed environment, not the caller's. A subscription profile removes the provider's API-key variables (`env_deny`), so a stray key in your environment cannot switch a login's billing to the API. `baton doctor` reports what each helper would really bill, and flags a login profile that would pick up a key. Baton cannot see a key written into an assistant's own settings file: remove it there if the subscription should be used.
 
 ## Connecting and removing accounts {#connecting}
 
