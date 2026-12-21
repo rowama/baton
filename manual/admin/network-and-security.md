@@ -39,7 +39,7 @@ A recipe's script checks run commands on the machine. Review a recipe before you
 
 ## Helpers may have wide permissions {#helper-permissions}
 
-A coding assistant used as a helper may be able to edit files and run commands. For risky work, prefer a container or a dedicated user. Baton never weakens an assistant's own sandbox: if the shell it gives Baton is sandboxed, `baton detect` and `baton doctor` stop with `director_sandboxed`, and the assistant should reach Baton over MCP instead. See [setting up an assistant](admin.directors#codex).
+A coding assistant used as a helper may be able to edit files and run commands, even on a step that should only read the project. Baton compares the project before and after such a step and stops it if anything changed, but it does not see changes to files git ignores. On those steps Codex and Grok Build also run in their own sandboxes, which keep their commands from writing outside the project, apart from temporary folders and the assistant's own folder. Grok Build can still use the network there, may not run `git push` or `git commit`, and has no sandbox when Baton runs in Windows itself. For risky work, prefer a container or a dedicated user. Baton never weakens an assistant's own sandbox: if the shell it gives Baton is sandboxed, `baton detect` and `baton doctor` stop with `director_sandboxed`, and the assistant should reach Baton over MCP instead. See [setting up an assistant](admin.directors#codex).
 
 ## What an API model may read {#api-model-reading}
 

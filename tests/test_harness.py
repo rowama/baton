@@ -199,6 +199,7 @@ def test_failure_signals_classify_harness_exits(tmp_path):
     ("grok_build", "You\u2019ve reached your free Grok Build usage limit for now.", "quota_exhausted"),
     ("grok_build", "Error: Not signed in. To authenticate without a browser, run:", "auth_failed"),
     ("grok_build", "error: unexpected argument '--no-such-flag' found", "harness_flag_rejected"),
+    ("grok_build", "warning: sandbox could not be applied: unsupported kernel", "sandbox_unavailable"),
     ("antigravity_cli", "5-hour usage limit reached", "quota_exhausted"),
     ("antigravity_cli", "You have exhausted your quota on this model.", "quota_exhausted"),
     ("antigravity_cli", "Authentication required. Please visit the URL to log in:", "auth_failed"),
@@ -232,9 +233,12 @@ def test_grok_build_commands(tmp_path):
         a = argv(mode)
         assert a[:2] == ["grok", "-p"] and "--no-memory" in a and a[-2:] == ["--model", "grok-4.7"] and "--disable-web-search" in a
         assert a[a.index("--output-format") + 1] == "streaming-messages-json"
-        # Full approval only where the step may write; otherwise file edits, by rule.
-        assert ("bypassPermissions" in a) == (mode == "write") and ("Edit" in a) == (mode != "write")
+        # An unapproved call ends the run, so a step with a shell approves every call; a none step has no shell.
+        assert ("bypassPermissions" in a) == (mode != "none") and ("Edit" in a) == (mode == "none")
         assert ("run_terminal_cmd" in a) == (mode == "none")
+        # Only a read step is sandboxed (0243), and never on Windows, where a profile switches full approval off.
+        assert ("--sandbox" in a) == (mode == "read" and os.name != "nt")
+        assert [a[i + 1] for i, x in enumerate(a) if x == "--deny"] == (["Bash(git push *)", "Bash(git commit *)"] if mode == "read" else [])
     web = argv("read", ["web_access"])
     assert "WebSearch,WebFetch" in web and "--disable-web-search" not in web
 

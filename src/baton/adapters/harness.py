@@ -312,18 +312,24 @@ class GrokBuildAdapter(DataHarnessAdapter):
 
     * ``acceptEdits`` alone refuses edits in a headless run; an ``--allow Edit`` rule approves them;
     * a call that needs approval is not merely refused: it **ends the run** (``stop_reason: cancelled``, exit 0).
-      So a none step, which has no project to inspect, gets no shell at all, and a read step is told which commands run.
+      So a none step, which has no project to inspect, gets no shell at all. A read step needs one, and no allow list
+      holds what a reviewer types (``git diff ...; echo $?`` ended a review after 33 turns), so it approves every call
+      inside Grok's own ``workspace`` sandbox, as Codex's read steps run in theirs (0243). A call a ``--deny`` rule
+      refuses is only refused, so publishing and committing are denied by rule: the tree check cannot see a push.
 
     It loads the hooks and MCP servers set up for Claude Code and Cursor, and never its cross-session memory (0241).
     """
 
     name = "grok_build"
     config_home_var = "GROK_HOME"
-    READ_RULE = ("Only read-only shell commands (such as ls, cat, git show, git log, git diff) are approved in this session. "
-                 "Any other shell command ends the session at once with your work lost: never run one. Write files with your file tools.")
+    #: Writes only the working directory, Grok's own folder and the temp folders. Not on Windows: Grok has no file
+    #: isolation there, and any profile switches ``bypassPermissions`` off, so calls would end the run again.
+    SANDBOX = ["--sandbox", "workspace"]
+    READ_DENIED = ["git push", "git commit"]
     default_args = {
         "write": ["--permission-mode", "bypassPermissions"],
-        "read": ["--permission-mode", "acceptEdits", "--allow", "Edit", "--rules", READ_RULE],
+        "read": ["--permission-mode", "bypassPermissions", *([] if os.name == "nt" else SANDBOX),
+                 *(a for c in READ_DENIED for a in ("--deny", f"Bash({c} *)"))],
         "none": ["--permission-mode", "acceptEdits", "--allow", "Edit", "--disallowed-tools", "run_terminal_cmd"],
     }
     failure_signals = [
@@ -332,6 +338,7 @@ class GrokBuildAdapter(DataHarnessAdapter):
          "class": "platform", "code": "quota_exhausted"},
         {"pattern": r"(?i)ENOTFOUND|ECONNREFUSED|ETIMEDOUT|dns error|error sending request", "class": "platform", "code": "network"},
         {"pattern": r"(?i)error: unexpected argument '--", "class": "platform", "code": "harness_flag_rejected"},
+        {"pattern": r"(?m)^warning: sandbox could not be applied", "class": "platform", "code": "sandbox_unavailable"},
         {"pattern": r"(?m)^permission required: .* was not run", "class": "subject", "code": "tool_refused"},
     ]
     stream_args = ["--output-format", "streaming-messages-json"]
