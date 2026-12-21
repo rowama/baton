@@ -1104,6 +1104,16 @@ providers:
         - { url: "https://antigravity.google/docs/getting-started/", retrieved: 2026-12-20 }
         - { url: "https://antigravity.google/docs/cli/reference", retrieved: 2026-12-20 }
     creators: [google, anthropic]
+    tools:
+      web_access:
+        args: ["--settings", '{"permissions": {"allow": ["read_url(*)"]}}']
+        flag: "--settings"
+        off_args: ["--settings", '{"permissions": {"deny": ["read_url(*)"]}}']
+        evidence: [search_web, read_url]
+        versions: "1.6.1"
+        sources:
+          - { url: "https://antigravity.google/docs/permissions?tab=cli", retrieved: 2026-12-21 }
+        note: "Checked on 1.6.1: search_web runs without approval and no rule turns it off; this version offers no page-reading tool, so read_url matters only once one appears."
     # GEMINI_API_KEY counts only when settings.json sets modelProvider: gemini.
     env_deny: [GEMINI_API_KEY, GOOGLE_API_KEY, AGY_ADC_AUTH]
     sources:
@@ -1925,59 +1935,58 @@ routes:
       - { url: "https://learn.chatgpt.com/docs/models", retrieved: 2026-12-20 }
 
   # Antigravity CLI: one slug per model, at high effort (Decision 0240, item 3).
-  # No adapter in this runtime yet.
   - model_id: google/gemini-4-neon-20261118
     provider: antigravity_cli
     adapter: antigravity_cli
     invocation: gemini-4-neon-high
-    supported: false
-    capabilities: [tool_use, shell, file_write]
-    capability_basis: { tool_use: { kind: judgment, reason: "the CLI calls tools with the model" }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } } }
+    supported: true
+    capabilities: [structured_output, tool_use, file_write, shell, code_exec, repo_workspace, workspace_read, long_form_writing, technical_reasoning]
+    capability_basis: { structured_output: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, tool_use: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, code_exec: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, repo_workspace: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, workspace_read: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, long_form_writing: { kind: judgment, reason: "a coding agent on a current model" }, technical_reasoning: { kind: judgment, reason: "a coding agent on a current model" } }
     sources:
       - { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 }
   - model_id: google/gemini-4-carbon-20261110
     provider: antigravity_cli
     adapter: antigravity_cli
     invocation: gemini-4-carbon-high
-    supported: false
-    capabilities: [tool_use, shell, file_write]
-    capability_basis: { tool_use: { kind: judgment, reason: "the CLI calls tools with the model" }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } } }
+    supported: true
+    capabilities: [structured_output, tool_use, file_write, shell, code_exec, repo_workspace, workspace_read, long_form_writing, technical_reasoning]
+    capability_basis: { structured_output: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, tool_use: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, code_exec: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, repo_workspace: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, workspace_read: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, long_form_writing: { kind: judgment, reason: "a coding agent on a current model" }, technical_reasoning: { kind: judgment, reason: "a coding agent on a current model" } }
     sources:
       - { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 }
   - model_id: google/gemini-helium
     provider: antigravity_cli
     adapter: antigravity_cli
     invocation: gemini-helium-high
-    supported: false
-    capabilities: [tool_use, shell, file_write]
-    capability_basis: { tool_use: { kind: judgment, reason: "the CLI calls tools with the model" }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } } }
+    supported: true
+    capabilities: [structured_output, tool_use, file_write, shell, code_exec, repo_workspace, workspace_read, long_form_writing, technical_reasoning]
+    capability_basis: { structured_output: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, tool_use: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, code_exec: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, repo_workspace: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, workspace_read: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, long_form_writing: { kind: judgment, reason: "a coding agent on a current model" }, technical_reasoning: { kind: judgment, reason: "a coding agent on a current model" } }
     sources:
       - { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 }
   - model_id: google/gemini-4-hydrogen-20261112
     provider: antigravity_cli
     adapter: antigravity_cli
     invocation: gemini-4-hydrogen-high
-    supported: false
-    capabilities: [tool_use, shell, file_write]
-    capability_basis: { tool_use: { kind: judgment, reason: "the CLI calls tools with the model" }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } } }
+    supported: true
+    capabilities: [structured_output, tool_use, file_write, shell, code_exec, repo_workspace, workspace_read, long_form_writing, technical_reasoning]
+    capability_basis: { structured_output: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, tool_use: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, code_exec: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, repo_workspace: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, workspace_read: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, long_form_writing: { kind: judgment, reason: "a coding agent on a current model" }, technical_reasoning: { kind: judgment, reason: "a coding agent on a current model" } }
     sources:
       - { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 }
   - model_id: google/gemini-3.8-flash
     provider: antigravity_cli
     adapter: antigravity_cli
     invocation: gemini-3.8-flash-high
-    supported: false
-    capabilities: [tool_use, shell, file_write]
-    capability_basis: { tool_use: { kind: judgment, reason: "the CLI calls tools with the model" }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } } }
+    supported: true
+    capabilities: [structured_output, tool_use, file_write, shell, code_exec, repo_workspace, workspace_read, long_form_writing, technical_reasoning]
+    capability_basis: { structured_output: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, tool_use: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, code_exec: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, repo_workspace: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, workspace_read: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, long_form_writing: { kind: judgment, reason: "a coding agent on a current model" }, technical_reasoning: { kind: judgment, reason: "a coding agent on a current model" } }
     sources:
       - { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 }
   - model_id: google/gemini-3.6-flash
     provider: antigravity_cli
     adapter: antigravity_cli
     invocation: gemini-3.6-flash-high
-    supported: false
-    capabilities: [tool_use, shell, file_write]
-    capability_basis: { tool_use: { kind: judgment, reason: "the CLI calls tools with the model" }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } } }
+    supported: true
+    capabilities: [structured_output, tool_use, file_write, shell, code_exec, repo_workspace, workspace_read, long_form_writing, technical_reasoning]
+    capability_basis: { structured_output: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, tool_use: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, code_exec: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, repo_workspace: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, workspace_read: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, long_form_writing: { kind: judgment, reason: "a coding agent on a current model" }, technical_reasoning: { kind: judgment, reason: "a coding agent on a current model" } }
     sources:
       - { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 }
   # Grok Build. The docs list no --model values; `grok models` (1.0.116) showed

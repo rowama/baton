@@ -13,7 +13,7 @@ Baton uses two kinds of paid access, and keeps them apart so a job is always bil
 
 | | Subscription | API account |
 |---|---|---|
-| What | A coding assistant on its own login (Claude Code, Codex, Grok Build) | A key for a provider's model API, such as OpenRouter |
+| What | A coding assistant on its own login (Claude Code, Codex, Grok Build, Antigravity) | A key for a provider's model API, such as OpenRouter |
 | Billed | By the plan | Per use, to the provider |
 | Where it lives | The program's own stored login | A key on this machine: keyring or `~/.baton/secrets/` |
 | Set up | Log in once; the setup page checks it | `baton workers connect` or the setup page |

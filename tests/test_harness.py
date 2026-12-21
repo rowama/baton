@@ -199,6 +199,11 @@ def test_failure_signals_classify_harness_exits(tmp_path):
     ("grok_build", "You\u2019ve reached your free Grok Build usage limit for now.", "quota_exhausted"),
     ("grok_build", "Error: Not signed in. To authenticate without a browser, run:", "auth_failed"),
     ("grok_build", "error: unexpected argument '--no-such-flag' found", "harness_flag_rejected"),
+    ("antigravity_cli", "5-hour usage limit reached", "quota_exhausted"),
+    ("antigravity_cli", "You have exhausted your quota on this model.", "quota_exhausted"),
+    ("antigravity_cli", "Authentication required. Please visit the URL to log in:", "auth_failed"),
+    ("antigravity_cli", "flags provided but not defined: -no-such-flag", "harness_flag_rejected"),
+    ("antigravity_cli", 'jetski: no output produced — a tool required the "command" permission that headless mode cannot prompt for, so it was auto-denied.', "tool_refused"),
     ("grok_build", "permission required: Write `/work/x` was not run, as a headless run cannot ask for approval", "tool_refused"),
 ])
 def test_each_cli_s_own_messages_are_classified(tmp_path, adapter, line, code):
@@ -207,7 +212,7 @@ def test_each_cli_s_own_messages_are_classified(tmp_path, adapter, line, code):
 
 @pytest.mark.not_slow("no process")
 def test_a_worker_talking_about_limits_is_not_out_of_quota(tmp_path):
-    for adapter in ("claude_code", "codex", "grok_build"):
+    for adapter in ("claude_code", "codex", "grok_build", "antigravity_cli"):
         cls = classify_exit(ChildResult(0, 0.1, False, tmp_path / "x", b"the usage limit and the rate limit are described in the docs"), ADAPTERS[adapter].failure_signals)
         assert cls["code"] != "quota_exhausted"
 
@@ -232,6 +237,39 @@ def test_grok_build_commands(tmp_path):
         assert ("run_terminal_cmd" in a) == (mode == "none")
     web = argv("read", ["web_access"])
     assert "WebSearch,WebFetch" in web and "--disable-web-search" not in web
+
+
+@pytest.mark.not_slow("no process")
+def test_antigravity_commands_keep_the_owner_s_own_rules(tmp_path, monkeypatch):
+    from baton.known_workers import load
+
+    monkeypatch.setenv("HOME", str(tmp_path))
+    own = tmp_path / ".gemini" / "antigravity-cli" / "settings.json"
+    own.parent.mkdir(parents=True)
+    own.write_text(json.dumps({"permissions": {"allow": ["command(make)"], "ask": ["command(git push)"], "deny": ["read_file(/secret)"]}}), encoding="utf-8")
+    agy = ADAPTERS["antigravity_cli"]
+    prof = WorkerProfile.model_validate({"adapter": "antigravity_cli", "creator": "google", "auth": {"mode": "cli_login"}, "model": "gemini-4-hydrogen-high"})
+    tools = load(vocab.load(vocab.DEFAULT)).tool_map("antigravity_cli")
+
+    def argv(mode, needed=()):
+        return agy.command(prof, tmp_path / "p", tmp_path / "r", None, mode, plan_tools(tools, list(needed), ["web_access"]))
+
+    def rules(a):
+        assert a.count("--settings") == 1
+        return json.loads(a[a.index("--settings") + 1])["permissions"]
+
+    for mode in ("none", "read", "write"):
+        a = argv(mode)
+        assert a[:2] == ["agy", "-p"] and "--no-server" in a and a[-2:] == ["--model", "gemini-4-hydrogen-high"]
+        assert ("--dangerously-skip-permissions" in a) == (mode == "write") and ("accept-edits" in a) == (mode != "write")
+        assert {"read_file(/secret)", "command(git push)", "read_url(*)"} <= set(rules(a)["deny"])  # an ask nobody can answer is a deny
+        assert "command(make)" not in rules(a).get("allow", [])
+    assert "command(*)" in rules(argv("none"))["deny"]
+    read = argv("read", ["web_access"])
+    assert {"command(git show)", "read_url(*)"} <= set(rules(read)["allow"]) and "command(*)" not in rules(read)["deny"]
+    assert "git show" in read[2] and "git show" not in argv("write")[2]  # only a read step is told which commands run
+    own.write_text("not json", encoding="utf-8")
+    assert rules(argv("none"))["deny"]
 
 
 # ---------------------------------------------------------------------------

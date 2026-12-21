@@ -1,0 +1,6 @@
+{"event": "init"}
+{"event": "step_update", "step_update": {"step_index": 0, "state": "DONE", "step_type": "user_input"}}
+{"event": "step_update", "step_update": {"step_index": 1, "state": "DONE", "step_type": "agent_response", "duration_seconds": 4.202224125}}
+{"event": "step_update", "step_update": {"step_index": 2, "state": "ACTIVE", "step_type": "tool", "tool_name": "search_web", "tool_info": {"name": "search_web", "parameters": {"query": "title of example.com"}}}}
+{"event": "step_update", "step_update": {"step_index": 2, "state": "DONE", "step_type": "tool", "tool_name": "search_web", "duration_seconds": 2.562530238, "tool_info": {"name": "search_web", "parameters": {"query": "title of example.com"}}}}
+{"event": "result", "result": {"status": "SUCCESS", "response": "I searched the web once using `search_web` (`\"title of example.com\"`), which returned the title **`Example Domain`**.\n\nHowever, I cannot complete the second step or reply with the title only as requested because I do not have a web page fetching/reading tool available in this environment (only `search_web` is available for web access, with no URL-fetching or browser tool). You can use `/browser` i", "duration_seconds": 11.766813729, "num_turns": 1}}

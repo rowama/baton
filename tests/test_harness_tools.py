@@ -226,7 +226,7 @@ def test_the_login_shown_is_what_the_cli_says(future, monkeypatch, name, provide
 @pytest.mark.not_slow("nothing is started")
 def test_a_missing_cli_baton_cannot_run_is_not_mentioned(future):
     st = resources.status(future[0])
-    assert st["found_not_runnable"] == [] and {d["provider"] for d in st["detected"]} >= {"claude_code", "codex", "grok_build"}
+    assert st["found_not_runnable"] == [] and {d["provider"] for d in st["detected"]} >= {"claude_code", "codex", "grok_build", "antigravity_cli"}
 
 
 # --- Grok Build (criteria 7 to 11) ---
@@ -253,6 +253,20 @@ def test_a_logged_in_grok_becomes_workers_for_the_models_the_account_lists(futur
     body = resources.read_generated_dir(home)["grok-build-grok-4-7-20260916"][1]
     assert body["creator"] == "x-ai" and body["model"] == "grok-4.7" and body["auth"] == {"mode": "cli_login"}
     assert {"XAI_API_KEY", "GROK_CODE_XAI_API_KEY"} <= set(body["env_deny"]) and "web_access" in body["capabilities"]
+
+
+@pytest.mark.not_slow("tiny fake CLIs")
+def test_a_logged_in_agy_becomes_workers_for_the_models_the_account_lists(future):
+    home, bins = future
+    _cli(bins, "agy", """if args == ["--version"]: print("1.6.1")
+elif args == ["login", "--status"]: print("Signed in as someone@example.com")
+elif args == ["models"]: print("gemini-helium-high\\tGemini Helium (High)\\ngemini-4-hydrogen-high\\tGemini Hydrogen (High)")
+elif args == ["--help"]: print("  --settings  Settings")""")
+    out = resources.setup(home)
+    assert set(out["written"]) == {"antigravity-cli-gemini-helium", "antigravity-cli-gemini-4-hydrogen-20261112"}
+    body = resources.read_generated_dir(home)["antigravity-cli-gemini-4-hydrogen-20261112"][1]
+    assert body["creator"] == "google" and body["model"] == "gemini-4-hydrogen-high" and "AGY_ADC_AUTH" in body["env_deny"]
+    assert not any("someone@example.com" in f.read_text(encoding="utf-8", errors="replace") for f in home.rglob("*.yaml"))
 
 
 @pytest.mark.not_slow("tiny fake CLIs")

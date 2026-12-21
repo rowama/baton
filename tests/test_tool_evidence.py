@@ -70,3 +70,14 @@ def test_a_failed_provider_search_is_not_a_denial():
     blocks = [{"type": "server_tool_use", "id": "w", "name": "web_search", "input": {}},
               {"type": "web_search_tool_result", "tool_use_id": "w", "content": {"type": "web_search_tool_result_error", "error_code": "unavailable"}}]
     assert scan(json.dumps({"type": "assistant", "message": {"content": blocks}}), GROK_WEB) == (None, "")
+
+
+# Recorded from agy 1.6.1 on 2026-12-21.
+@pytest.mark.parametrize("name, names, verdict", [
+    ("agy-web-used", ["search_web", "read_url"], "used"), ("agy-read-commands", ["search_web", "read_url"], None),
+    # A refused call shows as DONE; only the closing denied_actions tells.
+    ("agy-command-refused", ["run_command", "command"], "denied"),
+    ("agy-command-denied-by-rule", ["run_command"], "denied"), ("agy-read-commands", ["run_command"], "used"),
+])
+def test_antigravity_streams(name, names, verdict):
+    assert scan((STREAMS / f"{name}.log").read_text(encoding="utf-8"), names)[0] == verdict

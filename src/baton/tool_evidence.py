@@ -26,6 +26,10 @@ be read). It understands:
   object when it failed). Its refusals are only on stderr, in the same log:
   ``permission required: <Kind>: ... was not run``, where ``<Kind>`` is one of ``names``.
 
+* Antigravity ``stream-json``: ``step_update`` events of ``step_type: tool``
+  (``tool_name``, ``state`` ``DONE`` or ``ERROR`` with ``tool_info.error``), and
+  the ``result``'s ``denied_actions``.
+
 Unparseable lines are skipped: the stream is evidence, never a protocol.
 """
 
@@ -78,6 +82,7 @@ def scan(text: str, names: Iterable[str]) -> tuple[str | None, str]:
     uses: dict[str, str] = {}  # tool_use id -> name
     used: list[str] = []
     denied: list[str] = []
+    refused: list[str] = []  # Antigravity's closing list: a refused call also shows as DONE, so this outranks it
     for ev in _events(text):
         etype = str(ev.get("type", ""))
         # Claude Code stream-json.
@@ -107,9 +112,25 @@ def scan(text: str, names: Iterable[str]) -> tuple[str | None, str]:
                         denied.append(base)
                     else:
                         used.append(base)
+        # Antigravity.
+        step = ev.get("step_update")
+        if isinstance(step, dict) and step.get("step_type") == "tool" and str(step.get("tool_name", "")).lower() in wanted:
+            info = step.get("tool_info")
+            error = info.get("error") if isinstance(info, dict) else None
+            if step.get("state") == "ERROR" or error:
+                if DENIAL.search(json.dumps(error)):
+                    denied.append(str(step["tool_name"]))
+            elif step.get("state") == "DONE":
+                used.append(str(step["tool_name"]))
+        res = ev.get("result")
+        for d in (res.get("denied_actions") or []) if isinstance(res, dict) else []:
+            if isinstance(d, dict) and str(d.get("action", "")).lower() in wanted:
+                refused.append(str(d["action"]))
         if etype.lower() in wanted:
             used.append(etype)
     denied += [m.group(1) for m in REFUSED.finditer(text) if m.group(1).lower() in wanted]
+    if refused:
+        return "denied", f"{refused[0]} was denied or unavailable"
     if used:
         return "used", f"{used[0]} call succeeded"
     if denied:

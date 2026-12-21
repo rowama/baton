@@ -438,7 +438,7 @@ def reference_pages(base: Path) -> dict[str, str]:
 
 def _source_text() -> str:
     pkg = Path(manual.__file__).parent
-    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(pkg.glob("*.py")) if p.name not in ("manual_gen.py",))
+    return "\n".join(p.read_text(encoding="utf-8") for p in sorted(pkg.rglob("*.py")) if p.name not in ("manual_gen.py",))
 
 
 def source_env_vars() -> set[str]:

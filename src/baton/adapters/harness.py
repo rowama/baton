@@ -28,10 +28,12 @@ Presets (flags checked against ``claude`` 2.1.319 and ``codex-cli`` 0.166.0):
 * ``grok_build`` (``grok`` 1.0.116): ``grok -p <prompt> --permission-mode <mode>
   <tool args> --no-memory --output-format streaming-messages-json``; config
   home ``GROK_HOME``; auth from the known-workers data's ``login_check``.
+* ``antigravity_cli`` (``agy`` 1.6.1): ``agy -p <prompt> <mode args> <tool args>
+  --no-server --output-format stream-json``; auth from the ``login_check``.
 
 Used-up plans (0114): the ``quota_exhausted`` patterns are the messages found
-in the installed programs: ``claude`` 2.1.353, ``codex-cli`` 0.179.0 and
-``grok`` 1.0.116.
+in the installed programs: ``claude`` 2.1.353, ``codex-cli`` 0.179.0, ``grok``
+1.0.116 and ``agy`` 1.6.1.
 
 **Tools** (0085). The tool args come from the provider's tool map in the
 known-workers data (``ToolPlan``): a step gets the args for the tooling
@@ -49,9 +51,10 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from .. import diag
 from ..known_workers import HarnessDiscovery, harness_facts
 from ..models import WorkerProfile
-from ..profiles import SetupError, executable_for, split_command
+from ..profiles import SetupError, executable_for, split_command, user_home
 
 MODES = ("none", "read", "write")
 
@@ -118,6 +121,8 @@ class SubprocessHarnessAdapter:
     stream_args: list[str] = []
     #: Reads a tool map from the known-workers data (0085).
     uses_tool_map = True
+    #: Text added to the task prompt in one workspace mode, for what the CLI's flags cannot say.
+    mode_notes: dict[str, str] = {}
 
     # -- CLI specifics ------------------------------------------------------
 
@@ -169,6 +174,8 @@ class SubprocessHarnessAdapter:
         assert exe
         before, with_args = (tools or ToolPlan()).split()
         prompt = TASK_PROMPT.format(packet=packet_dir.as_posix(), result=result_dir.as_posix())
+        if mode in self.mode_notes:
+            prompt = f"{prompt} {self.mode_notes[mode]}"
         return self.argv(exe, prompt, [*self.mode_args(profile, mode), *with_args, *self.stream_args], profile, before)
 
     def noop_command(self, profile: WorkerProfile) -> list[str]:
@@ -321,6 +328,81 @@ class GrokBuildAdapter(DataHarnessAdapter):
 
     def argv(self, exe: str, prompt: str, args: list[str], profile: WorkerProfile, before: list[str] | None = None) -> list[str]:
         out = [exe, *(before or []), "-p", prompt, *args, "--no-memory"]
+        if profile.model:
+            out += ["--model", profile.model]
+        return out
+
+
+def _settings(allow: list[str], deny: list[str]) -> list[str]:
+    return ["--settings", json.dumps({"permissions": {k: v for k, v in (("allow", allow), ("deny", deny)) if v}})]
+
+
+class AntigravityAdapter(DataHarnessAdapter):
+    """Antigravity CLI. Permissions match Claude Code's (0239), by other means, because of what 1.6.1 does headless:
+
+    * a call that needs approval **ends the run** (exit 0, no answer), and every shell command needs approval,
+      so a read step allows the read-only commands by rule and is told about the rest;
+    * a call a ``deny`` rule refuses is only refused, so a none step denies the shell.
+
+    ``--settings`` holds one session's rules and replaces the owner's own ``permissions``, so the owner's ``deny``
+    and ``ask`` rules are added to it as ``deny``: nobody can answer an ``ask`` here.
+    """
+
+    name = "antigravity_cli"
+    READ_COMMANDS = ["git show", "git log", "git diff", "git status", "git blame", "git ls-files", "ls", "cat", "head", "tail", "grep", "rg", "wc", "pwd"]
+    default_args = {
+        "write": ["--dangerously-skip-permissions"],
+        "read": ["--mode", "accept-edits", *_settings([f"command({c})" for c in READ_COMMANDS], [])],
+        "none": ["--mode", "accept-edits", *_settings([], ["command(*)"])],
+    }
+    mode_notes = {"read": f"Only these shell commands are approved here: {', '.join(READ_COMMANDS)}. Any other command ends the session at once "
+                          "with your work lost: never run one. Write files with your file tools."}
+    failure_signals = [
+        {"pattern": r"(?i)authentication required\. please visit|authentication failed or timed out|not signed in", "class": "platform", "code": "auth_failed"},
+        {"pattern": r"(?i)5-hour usage limit reached|(?:individual|third-party|model) quota reached|quota limit reached|exhausted your (?:quota|capacity) on this model|prepaid balance is insufficient",
+         "class": "platform", "code": "quota_exhausted"},
+        {"pattern": r"(?i)no such host|connection refused|i/o timeout", "class": "platform", "code": "network"},
+        {"pattern": r"flags provided but not defined", "class": "platform", "code": "harness_flag_rejected"},
+        {"pattern": r"a tool required the \"[\w-]+\" permission that headless mode cannot prompt for", "class": "subject", "code": "tool_refused"},
+    ]
+    stream_args = ["--output-format", "stream-json"]
+
+    @staticmethod
+    def owner_rules() -> dict[str, list[str]]:
+        """The ``permissions`` in the owner's own settings; empty when there are none or the file cannot be read."""
+        path = user_home(os.environ) / ".gemini" / "antigravity-cli" / "settings.json"
+        try:
+            rules = json.loads(path.read_text(encoding="utf-8-sig")).get("permissions") or {}
+            return {k: [str(r) for r in rules.get(k) or []] for k in ("allow", "ask", "deny")}
+        except FileNotFoundError:  # expected: the owner set nothing
+            return {}
+        except (OSError, ValueError, AttributeError, TypeError) as e:
+            diag.note("harness.owner_rules_unreadable", "harness:AntigravityAdapter", error=type(e).__name__, path=str(path))
+            return {}
+
+    def argv(self, exe: str, prompt: str, args: list[str], profile: WorkerProfile, before: list[str] | None = None) -> list[str]:
+        """Only one ``--settings`` counts, so the mode's and the tools' rules are joined into one, with the owner's."""
+        rest: list[str] = []
+        settings: dict[str, Any] = {}
+        rules: dict[str, list[str]] = {}
+        it = iter(args)
+        for a in it:
+            if a != "--settings":
+                rest.append(a)
+                continue
+            for k, v in json.loads(next(it)).items():
+                if k == "permissions":
+                    for kind, patterns in v.items():
+                        rules.setdefault(kind, []).extend(patterns)
+                else:
+                    settings[k] = v
+        if rules:
+            own = self.owner_rules()
+            rules["deny"] = list(dict.fromkeys([*rules.get("deny", []), *own.get("deny", []), *own.get("ask", [])]))
+            settings["permissions"] = {k: v for k, v in rules.items() if v}
+        if settings:
+            rest += ["--settings", json.dumps(settings)]
+        out = [exe, *(before or []), "-p", prompt, *rest, "--no-server"]
         if profile.model:
             out += ["--model", profile.model]
         return out

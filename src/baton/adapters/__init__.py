@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..packet import EngineError
 from .base import WorkerAdapter
-from .harness import ClaudeCodeAdapter, CodexAdapter, CommandAdapter, GrokBuildAdapter
+from .harness import AntigravityAdapter, ClaudeCodeAdapter, CodexAdapter, CommandAdapter, GrokBuildAdapter
 from .litellm_api import LitellmApiAdapter
 from .manual import ManualAdapter
 from .program import ProgramAdapter
@@ -16,6 +16,7 @@ ADAPTERS: dict[str, WorkerAdapter] = {
     "claude_code": ClaudeCodeAdapter(),
     "codex": CodexAdapter(),
     "grok_build": GrokBuildAdapter(),
+    "antigravity_cli": AntigravityAdapter(),
     "command": CommandAdapter(),
     "program": ProgramAdapter(),
 }

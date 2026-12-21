@@ -263,3 +263,17 @@ Slices are ordered so each preset is built on researched, then live-checked, fac
   - The used-up-plan patterns are the message texts found in the installed programs (`claude` 2.1.353, `codex-cli` 0.179.0, `grok` 1.0.116). No real used-up plan was met, so none has been seen in use. A route is then left out until the next UTC midnight, as 0114 has it, whatever the plan's real reset time.
 - **Tests:** commands per mode, recorded streams (`tests/fixtures/harness-streams/`), each CLI's messages, account model lists, an API-key login never yielding a `cli_login` profile.
 - **Review:** self-review, clean.
+
+### Antigravity runs steps
+
+- **Commit:** 2026-12-harness-landscape: Slice 6, Antigravity runs steps
+- **Summary:** New preset `antigravity_cli`, checked against `agy` 1.6.1, with a `web_access` tool map, evidence read from its stream, its used-up-plan messages, and its six Gemini routes supported. Setup makes workers only for the models the account lists (Gemini Helium and Gemini Hydrogen on the owner's).
+- **Owner check (criterion 13):** on 2026-12-21, in throwaway projects on the owner's machine and plan, a `read` step (`git log`), a `write` step (a file and a shell command) and a `web_access` step each passed, and `web_access` was recorded `verified`.
+- **Differences from the plan:**
+  - Headless `agy` ends the run at a call that needs approval, even `git status`. Read steps allow a list of read-only commands by session rule; none steps deny the shell. The owner's own `deny` and `ask` rules are kept, both as `deny`.
+  - Web search cannot be turned off, so least privilege (0085) does not fully hold on this CLI. This version offers no tool that opens a page.
+  - No Claude route: Antigravity's docs name no slug for its Claude models, and the owner's account lists none. A research run can add them when they are documented.
+  - As for the other CLIs, the used-up-plan messages come from the installed program (`agy` 1.6.1); none has been seen in use.
+- **Tests:** commands per mode, the owner's rules kept, recorded streams, its messages, account model list.
+- **Found on the way:** the manual's check of diagnostic codes read only the top-level modules; it now reads the subpackages too (`manual_gen.py`).
+- **Review:** self-review, clean.
