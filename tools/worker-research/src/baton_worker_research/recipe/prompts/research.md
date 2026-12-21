@@ -101,7 +101,9 @@ name the pages you used in `sources`. For each harness provider:
   `low`, `medium`, `high` and `max` to the CLI's own words; `max` is the highest
   ordinary level (not a special mode such as several agents at once). Leave out
   a level the CLI does not have. A route whose model offers other levels lists
-  its own under `reasoning`; `{}` means the model has no such control.
+  its own under `reasoning`; `{}` means the model has no such control. A CLI
+  with one model name per level has `by: model` and no `args`; each of its
+  routes then maps the levels to those names, its own `invocation` among them.
 - Give the provider's `display_name` and its **`discovery` block**, from the
   CLI's documentation:
   - `executables`: the command's names, the usual one first; `version_args`;

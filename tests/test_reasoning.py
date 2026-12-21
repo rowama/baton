@@ -132,11 +132,141 @@ def test_claude_code_and_codex_receive_the_level(shipped, tmp_path, adapter, pai
     assert pair[0] not in ADAPTERS[adapter].noop_command(p)  # a login or no-op check passes no level
 
 
-def test_every_route_of_a_controlled_harness_offers_all_levels_or_says_which(shipped):
+def command(shipped, tmp_path, adapter, level, **kw):
+    p = profile(adapter, **kw)
+    plan = reasoning.plan(p, Requires(reasoning=level), "none", shipped)
+    return plan, ADAPTERS[adapter].command(p, tmp_path, tmp_path, None, "none", reasoning=plan)
+
+
+def test_grok_receives_the_level_its_model_offers(shipped, tmp_path):
+    plan, argv = command(shipped, tmp_path, "grok_build", "max", model="grok-4.7")
+    assert argv[argv.index("--effort") + 1] == "xhigh" and plan.describe() == {"asked": "max", "passed": "max", "value": "xhigh"}
+    plan, argv = command(shipped, tmp_path, "grok_build", "max", model="grok-4.5")  # it stops at high
+    assert argv[argv.index("--effort") + 1] == "high" and plan.passed == "high"
+
+
+@pytest.mark.parametrize("level,name", [("low", "low"), ("medium", "medium"), ("high", "high"), ("max", "xhigh")])
+def test_antigravitys_level_chooses_the_model_name_and_the_profile_stays_one(shipped, tmp_path, level, name):
+    p = profile("antigravity_cli", creator="google", model="gemini-4-hydrogen-high", model_id="google/gemini-4-hydrogen-20261112")
+    plan = reasoning.plan(p, Requires(reasoning=level), "none", shipped)
+    argv = ADAPTERS["antigravity_cli"].command(p, tmp_path, tmp_path, None, "none", reasoning=plan)
+    assert argv.count("--model") == 1 and argv[argv.index("--model") + 1] == f"gemini-4-hydrogen-{name}"
+    assert (p.model, p.canonical_model()) == ("gemini-4-hydrogen-high", "google/gemini-4-hydrogen-20261112")
+    assert plan.describe()["value"] == f"gemini-4-hydrogen-{name}"
+
+
+def test_an_antigravity_model_whose_other_names_are_unknown_runs_under_its_own(shipped, tmp_path):
+    for model in ("gemini-4-neon-high", "gemini-4-hydrogen-low"):  # no names in the data; a name the owner chose
+        plan, argv = command(shipped, tmp_path, "antigravity_cli", "medium", model=model)
+        assert plan.passed is None and argv[argv.index("--model") + 1] == model
+
+
+# -- API models ---------------------------------------------------------------
+
+CATALOG = {
+    "acme/deep": {"litellm_provider": "acme", "supports_reasoning": True, "supports_xhigh_reasoning_effort": True, "supports_max_reasoning_effort": True},
+    "acme/plain": {"litellm_provider": "acme"},
+    "acme/three": {"litellm_provider": "acme", "supports_reasoning": True},
+    "acme/two": {"litellm_provider": "acme", "supports_reasoning": True, "reasoning_effort_levels": ["none", "high"]},
+    "acme/no-low": {"litellm_provider": "acme", "supports_reasoning": True, "supports_low_reasoning_effort": False, "supports_xhigh_reasoning_effort": True},
+}
+
+
+@pytest.fixture
+def catalog(monkeypatch):
+    monkeypatch.setattr("baton.runner_tools._catalog", lambda: CATALOG)
+
+
+def api_profile(model="acme/deep", **kw) -> WorkerProfile:
+    return WorkerProfile(**{"adapter": "litellm_api", "creator": "acme", "model": model, **kw})
+
+
+@pytest.mark.parametrize("model,levels", [
+    ("acme/deep", {"low": "low", "medium": "medium", "high": "high", "max": "max"}),
+    ("acme/three", {"low": "low", "medium": "medium", "high": "high"}),
+    ("acme/two", {"high": "high"}),
+    ("acme/no-low", {"medium": "medium", "high": "high", "max": "xhigh"}),
+    ("acme/plain", {}), ("acme/unknown", {}),
+    ("hub/acme/deep", {"low": "low", "medium": "medium", "high": "high", "max": "max"}),  # the same model through an intermediary
+])
+def test_an_api_models_levels_are_litellms(catalog, model, levels):
+    assert reasoning.api_levels(api_profile(model)) == levels
+
+
+def test_an_api_model_not_marked_as_reasoning_is_sent_nothing(catalog, tmp_path):
+    for p, why in ((api_profile("acme/plain"), "does not mark"), (api_profile(options={"base_url": "http://localhost:1/v1"}), "does not mark"),
+                   (api_profile(options={"reasoning_effort": "low"}), "own options")):
+        plan = reasoning.plan(p, Requires(reasoning="high"), "none", None)
+        assert plan.passed is None and why in plan.why
+        assert "--reasoning" not in ADAPTERS["litellm_api"].command(p, tmp_path, tmp_path, None, "none", reasoning=plan)
+    p = api_profile()
+    argv = ADAPTERS["litellm_api"].command(p, tmp_path, tmp_path, None, "none", reasoning=reasoning.plan(p, None, "none", None))
+    assert argv[argv.index("--reasoning") + 1] == "medium"
+    assert "--reasoning" not in ADAPTERS["litellm_api"].noop_command(p)
+
+
+def test_a_tool_loop_sends_back_the_thinking_its_provider_wants():
+    from types import SimpleNamespace
+
+    from baton.worker_runner import _message_dict, _reasoning_fields
+
+    msg = SimpleNamespace(content="x", tool_calls=None, thinking_blocks=[{"type": "thinking", "thinking": "t", "signature": "s"}], reasoning_content="t")
+    assert _message_dict(msg, _reasoning_fields("anthropic/m"))["thinking_blocks"] == msg.thinking_blocks
+    assert _message_dict(msg, _reasoning_fields("deepseek/m"))["reasoning_content"] == "t"
+    assert set(_message_dict(msg, _reasoning_fields("openai/m"))) == {"role", "content"}
+
+
+@pytest.mark.slow
+def test_litellm_takes_every_level_baton_would_send_to_a_shipped_route(shipped, monkeypatch):
+    monkeypatch.setenv("LITELLM_LOCAL_MODEL_COST_MAP", "True")
+    litellm = pytest.importorskip("litellm")
+    sent = 0
     for r in shipped.routes:
-        control, levels = shipped.reasoning_of(r.provider, r.invocation)
-        if control is not None and r.supported:
-            assert levels, f"{r.provider} {r.invocation} offers no level"
+        if r.adapter != "litellm_api" or not r.supported:
+            continue
+        p = WorkerProfile(adapter="litellm_api", creator=shipped.route_creator(r), model=r.invocation, model_id=r.model_id)
+        provider, model = r.invocation.split("/", 1)
+        for word in reasoning.api_levels(p).values():
+            litellm.get_optional_params(model=model, custom_llm_provider=provider, reasoning_effort=word)
+            sent += 1
+    assert sent
+
+
+@pytest.mark.slow
+def test_the_api_runner_sends_the_level_and_the_track_record_keeps_it(tmp_path, monkeypatch):
+    """The real child, with a stand-in for LiteLLM that writes down what it was called with."""
+    pkg = tmp_path / "site" / "litellm"
+    pkg.mkdir(parents=True)
+    (pkg / "__init__.py").write_text(
+        "import json, os\nfrom types import SimpleNamespace as N\n"
+        "search = None\n"
+        "def supports_response_schema(model): return False\n"
+        "def completion_cost(completion_response): return 0.0\n"
+        "def completion(**kw):\n"
+        f"    open({str(tmp_path / 'sent.jsonl')!r}, 'a').write(json.dumps(kw.get('reasoning_effort')) + '\\n')\n"
+        "    return N(choices=[N(message=N(content=json.dumps({'status': 'completed', 'output': {}}), tool_calls=None))], usage=None)\n", encoding="utf-8")
+    monkeypatch.setattr("baton.runner_tools._catalog", lambda: CATALOG)
+    recipe = make_recipe(tmp_path / "toy", [{"id": "hard", "requires": {"capabilities": ["structured_output"], "reasoning": "max"}, "output_schema": "schemas/out.json"}],
+                         schemas={"out.json": {"type": "object"}})
+    root = make_git_project(tmp_path / "proj")
+    init(root)
+    home = make_home(tmp_path / "home", yaml.safe_dump({"deep": {
+        "adapter": "litellm_api", "creator": "acme", "model_id": "acme/deep", "model": "acme/deep", "capabilities": ["structured_output"],
+        "env_mode": "inherit", "auth": {"mode": "none"}}}))
+    monkeypatch.setenv("PYTHONPATH", str(tmp_path / "site"))
+    a = Api.open(root, director_id="alice@host1", home=home)
+    a.vendor(recipe)
+    git(root, "add", "-A")
+    git(root, "commit", "-qm", "vendor")
+    run = a.start("toy", {"title": "Think"})["run_id"]
+    out = a.dispatch(run, "hard", "deep", wait=True)
+    assert out["outcome"] == "passed", out
+    assert (tmp_path / "sent.jsonl").read_text().split() == ['"max"']
+    assert recorded(a, run, "hard") == {"asked": "max", "passed": "max"}
+    from baton import assessment
+
+    (rec,) = assessment.load_models(home).values()
+    assert [o["reasoning"] for o in rec["outcomes"]] == ["max"]
 
 
 @pytest.mark.parametrize("change,code", [
@@ -144,6 +274,8 @@ def test_every_route_of_a_controlled_harness_offers_all_levels_or_says_which(shi
     (lambda raw: raw["providers"]["openai"].update(reasoning=raw["providers"]["codex"]["reasoning"]), "reasoning_not_harness"),
     (lambda raw: next(r for r in raw["routes"] if r["provider"] == "openai").update(reasoning={"low": "low"}), "reasoning_no_control"),
     (lambda raw: raw["providers"]["codex"]["reasoning"]["levels"].update(ultra="ultra"), "invalid"),
+    (lambda raw: raw["providers"]["antigravity_cli"]["reasoning"].update(levels={"low": "x"}), "reasoning_by_model"),
+    (lambda raw: next(r for r in raw["routes"] if r.get("invocation") == "gemini-helium-high").update(reasoning={"low": "gemini-helium-low"}), "reasoning_model_names"),
 ])
 def test_the_validator_refuses_a_level_nothing_can_pass(change, code):
     raw = yaml.safe_load(known_workers.default_path().read_text(encoding="utf-8"))

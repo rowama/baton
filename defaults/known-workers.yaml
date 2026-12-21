@@ -1130,6 +1130,12 @@ providers:
         sources:
           - { url: "https://antigravity.google/docs/permissions?tab=cli", retrieved: 2026-12-21 }
         note: "Checked on 1.6.1: search_web runs without approval and no rule turns it off; this version offers no page-reading tool, so read_url matters only once one appears."
+    # One model name per level (`agy models`, 1.6.1, 2026-12-20). Each route names its own, and one that lists none
+    # runs under its own name: the account seen offers only Hydrogen and Helium, so the others' names are not known.
+    reasoning:
+      by: model
+      flag: "--model"
+      versions: "1.6.1"
     # GEMINI_API_KEY counts only when settings.json sets modelProvider: gemini.
     env_deny: [GEMINI_API_KEY, GOOGLE_API_KEY, AGY_ADC_AUTH]
     sources:
@@ -1167,6 +1173,13 @@ providers:
         sources:
           - { url: "https://docs.grok.com/build/cli/headless-scripting", retrieved: 2026-12-20 }
         note: "Checked on 1.0.116: --disable-web-search removes both web tools; a fetch without the rule is refused on stderr as `Fetch` and ends the run."
+    # From grok 1.0.116's help and its own model list on 2026-12-21. grok-4.7 and grok-4.6 add xhigh, grok-4.5 stops
+    # at high, so the levels here, for a model not listed below, stop there too.
+    reasoning:
+      args: ["--effort", "{level}"]
+      flag: "--effort"
+      levels: { low: low, medium: medium, high: high }
+      versions: "1.0.116"
     env_deny: [XAI_API_KEY, GROK_CODE_XAI_API_KEY]   # the second is still accepted (its shipped user guide, 11-custom-models)
     sources:
       - { url: "https://docs.grok.com/build/cli/reference", retrieved: 2026-12-20 }
@@ -1950,7 +1963,7 @@ routes:
     sources:
       - { url: "https://learn.chatgpt.com/docs/models", retrieved: 2026-12-20 }
 
-  # Antigravity CLI: one slug per model, at high effort (Decision 0240, item 3).
+  # Antigravity CLI: one route per model, named by its high slug; `reasoning` names the model for each level.
   - model_id: google/gemini-4-neon-20261118
     provider: antigravity_cli
     adapter: antigravity_cli
@@ -1974,6 +1987,7 @@ routes:
     adapter: antigravity_cli
     invocation: gemini-helium-high
     supported: true
+    reasoning: { low: gemini-helium-low, medium: gemini-helium-medium, high: gemini-helium-high, max: gemini-helium-xhigh }
     capabilities: [structured_output, tool_use, file_write, shell, code_exec, repo_workspace, workspace_read, long_form_writing, technical_reasoning]
     capability_basis: { structured_output: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, tool_use: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, code_exec: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, repo_workspace: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, workspace_read: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, long_form_writing: { kind: judgment, reason: "a coding agent on a current model" }, technical_reasoning: { kind: judgment, reason: "a coding agent on a current model" } }
     sources:
@@ -1983,6 +1997,7 @@ routes:
     adapter: antigravity_cli
     invocation: gemini-4-hydrogen-high
     supported: true
+    reasoning: { low: gemini-4-hydrogen-low, medium: gemini-4-hydrogen-medium, high: gemini-4-hydrogen-high, max: gemini-4-hydrogen-xhigh }
     capabilities: [structured_output, tool_use, file_write, shell, code_exec, repo_workspace, workspace_read, long_form_writing, technical_reasoning]
     capability_basis: { structured_output: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, tool_use: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, file_write: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, shell: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, code_exec: { kind: documented, source: { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 } }, repo_workspace: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, workspace_read: { kind: judgment, reason: "observed with agy 1.6.1 on 2026-12-21 (change 2026-12-harness-landscape)" }, long_form_writing: { kind: judgment, reason: "a coding agent on a current model" }, technical_reasoning: { kind: judgment, reason: "a coding agent on a current model" } }
     sources:
@@ -2012,6 +2027,7 @@ routes:
     adapter: grok_build
     invocation: grok-4.7
     supported: true
+    reasoning: { low: low, medium: medium, high: high, max: xhigh }
     capabilities: [structured_output, tool_use, file_write, shell, code_exec, repo_workspace, workspace_read, long_form_writing, technical_reasoning]
     capability_basis: { structured_output: { kind: judgment, reason: "observed with grok 1.0.116 on 2026-12-21 (change 2026-12-harness-landscape)" }, tool_use: { kind: judgment, reason: "observed with grok 1.0.116 on 2026-12-21 (change 2026-12-harness-landscape)" }, file_write: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } }, shell: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } }, code_exec: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } }, repo_workspace: { kind: judgment, reason: "observed with grok 1.0.116 on 2026-12-21 (change 2026-12-harness-landscape)" }, workspace_read: { kind: documented, source: { url: "https://docs.grok.com/build/cli/headless-scripting", retrieved: 2026-12-20 } }, long_form_writing: { kind: judgment, reason: "a coding agent on a current frontier model" }, technical_reasoning: { kind: judgment, reason: "a coding agent on a current frontier model" } }
     sources:

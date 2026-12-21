@@ -149,3 +149,16 @@ Starts after 2026-12-harness-landscape, which adds two of the four CLI adapters.
   - The research prompt covers the new data here, with the format, not in a later slice.
 - **Tests:** the key and its bad values; nearest level; the owner's profile and args; the data validator; both CLIs' real arguments; a dispatch, an expert turn, `eligible` and a refused flag through the fake CLIs.
 - **Review:** self-review, clean.
+
+### Every other worker receives it
+
+- **Commit:** 2026-12-reasoning-effort: Slice 2, every kind of worker receives the level
+- **Summary:** Grok Build takes `--effort`, with `xhigh` as `max` on `grok-4.7`. Antigravity's level picks the model name (`by: model`), and its profile and identity stay one. API models get LiteLLM's `reasoning_effort` for the levels its shipped model map marks. The track record's outcomes carry the level passed.
+- **Differences from the plan:**
+  - The levels are known only for the Antigravity models the owner's account lists (Hydrogen and Helium). The other four run under their `-high` name, and the record says no level was passed.
+  - Grok's default-model profile stops at `high`: which model it runs is Grok's choice, and `grok-4.5` has no `xhigh`.
+  - Many OpenRouter names are missing from LiteLLM's map, so a model is also looked up by its identity and without the intermediary's prefix. One still not found is sent nothing.
+  - A profile with a `base_url` of its own is sent nothing, because the map describes another service.
+  - In a tool loop, Anthropic's thinking blocks and DeepSeek's reasoning text now go back with the next call; the runner used to drop them.
+- **Tests:** each CLI's arguments; Antigravity's four names; the levels read from the map; what an unmarked model is sent; LiteLLM accepting every level Baton would send to every shipped API route; a dispatch through the real runner, with its track record.
+- **Review:** self-review, clean. No API model was called.

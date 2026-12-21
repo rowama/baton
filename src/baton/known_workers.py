@@ -135,8 +135,11 @@ class ToolArgs(_Strict):
 class ReasoningControl(_Strict):
     """How a harness is told how hard to think (0240, 0242): researched data, like its tool flags."""
 
+    #: ``args``: the level is passed by ``args``. ``model``: the CLI has one model name per level, and the level's
+    #: word is the name passed as the model; the profile, and the model's identity, stay one.
+    by: Literal["args", "model"] = "args"
     #: Args that set the level; ``{level}`` is replaced by the CLI's own word for it.
-    args: list[str] = Field(min_length=1)
+    args: list[str] = Field(default_factory=list)
     position: Literal["with_args", "before_subcommand"] = "with_args"
     #: The option in ``args``, as the CLI's help and error messages name it.
     flag: str
@@ -481,7 +484,9 @@ def validate(raw: object, vocab: Vocabulary, adapters: set[str], source: str = F
             where = f"providers.{pname}.reasoning"
             if prov.kind != "harness":
                 issues.append(issue("reasoning_not_harness", where, "only a harness provider says how its reasoning level is passed (an API model's is LiteLLM's)"))
-            if not any("{level}" in a for a in prov.reasoning.args):
+            if prov.reasoning.by == "model" and (prov.reasoning.args or prov.reasoning.levels):
+                issues.append(issue("reasoning_by_model", where, "by: model takes no args and no levels: each route lists its model names"))
+            if prov.reasoning.by == "args" and not any("{level}" in a for a in prov.reasoning.args):
                 issues.append(issue("reasoning_no_level", f"{where}.args", "one of the args must hold {level}, where the level goes"))
         for cap in prov.tools:
             where = f"providers.{pname}.tools.{cap}"
@@ -519,6 +524,8 @@ def validate(raw: object, vocab: Vocabulary, adapters: set[str], source: str = F
             issues.append(issue("no_invocation", where, "only a harness route may leave invocation empty (the harness's default model)"))
         if r.reasoning is not None and kw.providers.get(r.provider) and kw.providers[r.provider].reasoning is None:
             issues.append(issue("reasoning_no_control", f"{where}.reasoning", f"provider {r.provider} does not say how a level is passed (its reasoning block)"))
+        elif r.reasoning and kw.providers.get(r.provider) and kw.providers[r.provider].reasoning.by == "model" and r.invocation not in r.reasoning.values():
+            issues.append(issue("reasoning_model_names", f"{where}.reasoning", f"the route's own name {r.invocation!r} is not among its levels' names"))
         check_caps(r.capabilities, f"{where}.capabilities")
         check_basis(r.capabilities, r.capability_basis, where)
         check_tier(r.tier, f"{where}.tier", r.tier_basis)

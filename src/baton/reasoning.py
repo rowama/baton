@@ -3,7 +3,8 @@
 A step may require a level (``requires.reasoning``: ``low``, ``medium``, ``high``
 or ``max``); one that names none gets ``medium`` on every kind of worker. How a
 level is passed, and which levels a model offers, is researched data (the
-known-workers ``reasoning`` blocks, §6.4), so this module knows no CLI.
+known-workers ``reasoning`` blocks, §6.4), so this module knows no CLI. For an
+API model it is LiteLLM's shipped model map.
 
 A level never decides who may do a step: a model without the level asked for
 gets its nearest lower one (or its lowest), and one with no control runs as it
@@ -35,6 +36,8 @@ class ReasoningPlan:
     value: str | None = None
     args: list[str] = field(default_factory=list)
     position: str = "with_args"
+    #: The model name that carries the level, for a CLI with one name per level.
+    model: str | None = None
     why: str | None = None
 
     def describe(self) -> dict[str, Any]:
@@ -68,6 +71,46 @@ def set_by_args(control: "ReasoningControl", args: list[str]) -> bool:
     return False
 
 
+#: Profile ``options`` that set an API model's reasoning themselves.
+API_OPTIONS = ("reasoning_effort", "reasoning", "thinking")
+
+
+def api_levels(profile: WorkerProfile) -> dict[str, str]:
+    """Level -> LiteLLM's word for an API model, from its shipped model map; empty when it marks none.
+
+    A model reached through an intermediary is often not in the map under that name, so its identity, then the
+    name without the intermediary, are looked up too: it is the same model.
+    """
+    from .runner_tools import catalog_entry
+
+    if any(k in profile.options for k in ("base_url", "api_base")):
+        return {}  # some other service than the one the map describes
+    names = [profile.model, profile.model_id, (profile.model or "").partition("/")[2]]
+    entry = next((e for e in (catalog_entry(n) for n in names if n and "/" in n) if e), {})
+    if not entry.get("supports_reasoning"):
+        return {}
+    listed = entry.get("reasoning_effort_levels")
+    if listed is not None:
+        words = [w for w in listed if w in ("low", "medium", "high", "xhigh", "max")]
+    else:
+        words = [w for w in ("low", "medium", "high") if entry.get(f"supports_{w}_reasoning_effort") is not False]
+        words += [w for w in ("xhigh", "max") if entry.get(f"supports_{w}_reasoning_effort")]
+    out = {w: w for w in words if w in ("low", "medium", "high")}
+    top = next((w for w in ("max", "xhigh") if w in words), None)
+    return {**out, "max": top} if top else out
+
+
+def _plan(asked: str | None, own: str | None, levels: dict[str, str], how: Any) -> ReasoningPlan:
+    want = own or asked or DEFAULT
+    passed = nearest(want, list(levels))
+    why = []
+    if own is not None and own != (asked or DEFAULT):
+        why.append(f"the worker profile sets {own}")
+    if passed != want:
+        why.append(f"this model does not offer {want}")
+    return ReasoningPlan(asked, passed, levels[passed], why="; ".join(why) or None, **how(levels[passed]))
+
+
 def plan(profile: WorkerProfile, requires: Requires | None, mode: str, data: "KnownWorkers | None") -> ReasoningPlan | None:
     """The level ``profile`` runs a step at; ``None`` for a worker that is no model (a person, a command, a program)."""
     from .adapters import ADAPTERS
@@ -75,18 +118,19 @@ def plan(profile: WorkerProfile, requires: Requires | None, mode: str, data: "Kn
     if not getattr(ADAPTERS.get(profile.adapter), "takes_reasoning", False):
         return None
     asked = requires.reasoning if requires is not None else None
+    if profile.adapter == "litellm_api":
+        if any(k in profile.options for k in API_OPTIONS):
+            return ReasoningPlan(asked, why="the worker profile's own options set it")
+        levels = api_levels(profile)
+        if not levels:
+            return ReasoningPlan(asked, why="LiteLLM does not mark this model as one that reasons")
+        return _plan(asked, profile.reasoning, levels, lambda w: {"args": ["--reasoning", w]})
     control, levels = data.reasoning_of(profile.provider or profile.adapter, profile.model) if data is not None else (None, {})
     own = getattr(profile.args, mode, None) if profile.args else None
     if control is not None and own and set_by_args(control, own):
         return ReasoningPlan(asked, why=f"the worker profile's own args.{mode} set it")
     if control is None or not levels:
         return ReasoningPlan(asked, why="this worker has no known way to set it")
-    want = profile.reasoning or asked or DEFAULT
-    passed = nearest(want, list(levels))
-    why = []
-    if profile.reasoning is not None and profile.reasoning != (asked or DEFAULT):
-        why.append(f"the worker profile sets {profile.reasoning}")
-    if passed != want:
-        why.append(f"this model does not offer {want}")
-    value = levels[passed]
-    return ReasoningPlan(asked, passed, value, [a.replace("{level}", value) for a in control.args], control.position, "; ".join(why) or None)
+    if control.by == "model":
+        return _plan(asked, profile.reasoning, levels, lambda w: {"model": w})
+    return _plan(asked, profile.reasoning, levels, lambda w: {"args": [a.replace("{level}", w) for a in control.args], "position": control.position})

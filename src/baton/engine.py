@@ -2506,6 +2506,12 @@ def checks_failed(ctx: RunContext, step_path: str, n: int, failures: int, last: 
     return Outcome(step_path, n, "escalated", reasons)
 
 
+def _level_passed(dispatched: dict[str, Any]) -> dict[str, Any]:
+    """The reasoning level an attempt ran at, for the track record (§6.4; Decision 0242, item 4)."""
+    passed = (dispatched.get("reasoning") or {}).get("passed")
+    return {"reasoning": passed} if passed else {}
+
+
 def adapter_argv(adapter: Any, profile: WorkerProfile, built: Any, workspace: Path | None, mode: str, tools: Any, level: Any) -> list[str] | None:
     """The adapter's command for a built packet, with the tool and reasoning plans only where the adapter takes them."""
     plans = {k: v for k, v in (("tools", tools), ("reasoning", level)) if v is not None}
@@ -5775,7 +5781,8 @@ class Api:
 
         outcome = {"id": f"{ctx.run_id}:{path}:{n}:shadow", "kind": "shadow", "tier": "strong", "passed": passed, "counted": counted,
                    "capabilities": needed_capabilities(node.requires, node.workspace) if isinstance(node, Step) else [],
-                   "run": ctx.run_id, "step_path": path, "attempt": n, **({"cost_usd": res.data["cost_usd"]} if "cost_usd" in res.data else {})}
+                   "run": ctx.run_id, "step_path": path, "attempt": n, **({"cost_usd": res.data["cost_usd"]} if "cost_usd" in res.data else {}),
+                   **_level_passed(disp.data)}
         if not counted and res.data.get("passed") is False and res.data.get("counted", True):
             outcome["reasons"] = ["the primary failed the same gates"]
         try:
@@ -5847,7 +5854,7 @@ class Api:
             kind = "trial" if trial else "step"
             outcome = {"id": f"{ctx.run_id}:{path}:{n}:{kind}", "kind": kind, "tier": assessment.tier_of(node.requires), "passed": passed,
                        "counted": counted, "capabilities": needed_capabilities(node.requires, node.workspace),
-                       "run": ctx.run_id, "step_path": path, "attempt": n}
+                       "run": ctx.run_id, "step_path": path, "attempt": n, **_level_passed(disp)}
             cost = assessment.usage_cost(ctx.attempt_dir(path, n))
             if cost is not None:
                 outcome["cost_usd"] = cost

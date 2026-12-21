@@ -289,13 +289,22 @@ def call_model(complete: Completion, model: str, messages: list[dict[str, str]],
         raise WorkerFailure("unknown", "bad_response", f"unexpected response shape: {e}") from e
 
 
-def _message_dict(msg: Any) -> dict[str, Any]:
+def _message_dict(msg: Any, keep: tuple[str, ...] = ()) -> dict[str, Any]:
     """An assistant message as plain JSON, to send back and to keep in the transcript."""
     out: dict[str, Any] = {"role": "assistant", "content": getattr(msg, "content", None)}
     calls = getattr(msg, "tool_calls", None) or []
     if calls:
         out["tool_calls"] = [{"id": c.id, "type": "function", "function": {"name": c.function.name, "arguments": c.function.arguments or ""}} for c in calls]
+    for key in keep:
+        if getattr(msg, key, None):
+            out[key] = getattr(msg, key)
     return out
+
+
+def _reasoning_fields(model: str) -> tuple[str, ...]:
+    """What a reasoning model's reply holds that its provider wants back with the next call of a tool loop:
+    Anthropic its signed thinking blocks, DeepSeek its reasoning text ([VERIFY] litellm 1.108.3, both transformations)."""
+    return {"anthropic": ("thinking_blocks",), "deepseek": ("reasoning_content",)}.get(model.split("/", 1)[0], ())
 
 
 def tool_loop(
@@ -353,7 +362,7 @@ def tool_loop(
             raise WorkerFailure("unknown", "bad_response", f"unexpected response shape: {e}") from e
         except Exception as e:  # noqa: BLE001 - classified, never swallowed
             raise classify_exception(e) from e
-        entry = _message_dict(msg)
+        entry = _message_dict(msg, _reasoning_fields(model))
         results = rt.provider_search_results(msg) if native else []
         if found is not None:
             found.add(r["url"] for r in results)
@@ -595,6 +604,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--result", type=Path)
     ap.add_argument("--model", required=True)
     ap.add_argument("--options", default="{}")
+    ap.add_argument("--reasoning", default=None, help="how hard the model thinks, as LiteLLM's reasoning_effort")
     ap.add_argument("--context-tokens", type=int, default=None)
     ap.add_argument("--workspace", type=Path, default=None, help="the working tree a read step's tools may read")
     ap.add_argument("--transcript", type=Path, default=None, help="where a tool loop keeps its messages")
@@ -608,6 +618,8 @@ def main(argv: list[str] | None = None) -> int:
     except ImportError:
         return _report(WorkerFailure("platform", "litellm_missing", "litellm is not installed for this runtime (install baton[api])"))
     options = json.loads(args.options)
+    if args.reasoning:
+        options["reasoning_effort"] = args.reasoning
     try:
         if args.noop:
             noop(args.model, options, litellm.completion)

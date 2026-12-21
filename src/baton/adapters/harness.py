@@ -181,6 +181,8 @@ class SubprocessHarnessAdapter:
         before, with_args = (tools or ToolPlan()).split()
         if reasoning is not None:
             (before if reasoning.position == "before_subcommand" else with_args).extend(reasoning.args)
+            if reasoning.model:
+                profile = profile.model_copy(update={"model": reasoning.model})
         prompt = TASK_PROMPT.format(packet=packet_dir.as_posix(), result=result_dir.as_posix())
         if mode in self.mode_notes:
             prompt = f"{prompt} {self.mode_notes[mode]}"

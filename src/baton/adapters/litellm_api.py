@@ -17,6 +17,7 @@ from typing import Any
 
 from ..models import WorkerProfile
 from ..profiles import SetupError
+from ..reasoning import ReasoningPlan
 
 
 def _offers_tools(packet_dir: Path) -> bool:
@@ -33,6 +34,8 @@ class LitellmApiAdapter:
     #: Cannot change the working tree, so no before/after tree check.
     touches_files = False
     config_home_var: str | None = None
+    #: Told how hard to think, where LiteLLM's model map says the model can be (``reasoning.py``).
+    takes_reasoning = True
     failure_signals: list[dict[str, Any]] = [
         {"pattern": r"baton-worker: failure=(\w+) code=(\w+)", "class_from": 1},
     ]
@@ -49,9 +52,10 @@ class LitellmApiAdapter:
             argv += ["--context-tokens", str(profile.context_tokens)]
         return argv
 
-    def command(self, profile: WorkerProfile, packet_dir: Path, result_dir: Path, workspace: Path | None, mode: str) -> list[str] | None:
+    def command(self, profile: WorkerProfile, packet_dir: Path, result_dir: Path, workspace: Path | None, mode: str,
+                reasoning: ReasoningPlan | None = None) -> list[str] | None:
         self.check_profile(profile)
-        argv = self.base_argv(profile) + ["--packet", str(packet_dir), "--result", str(result_dir)]
+        argv = self.base_argv(profile) + (reasoning.args if reasoning is not None else []) + ["--packet", str(packet_dir), "--result", str(result_dir)]
         if mode == "read" and workspace is not None and _offers_tools(packet_dir):
             argv += ["--workspace", str(workspace)]  # what read_file may see on a read step, besides the inputs
         return argv

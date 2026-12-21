@@ -119,7 +119,7 @@ def record_outcome(home: Path, profile_name: str, profile: Any, outcome: dict[st
     """Add one outcome; return ``{tier, before, after}`` when its standing at the tier changed, else ``None``.
 
     ``outcome``: ``id``, ``kind`` (``trial``, ``shadow``, ``step``), ``tier``, ``passed``, and optionally ``counted``
-    (default true), ``capabilities``, ``cost_usd``, ``run``, ``step_path``, ``attempt``, ``reasons``. A repeated id is
+    (default true), ``capabilities``, ``reasoning`` (the level passed), ``cost_usd``, ``run``, ``step_path``, ``attempt``, ``reasons``. A repeated id is
     ignored. An alias records nothing.
     """
     key = route_key(profile)
