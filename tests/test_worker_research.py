@@ -264,3 +264,13 @@ def test_a_run_with_an_unrouted_model_is_refused(tmp_path):
     assert (repo / "defaults" / "known-workers.yaml").read_bytes() == before
     assert "anthropic/claude-haiku-5-5" in (reports / "2026-11-08.md").read_text(encoding="utf-8")
     assert (reports / "2026-11-08.refused-known-workers.yaml").is_file()
+
+
+@pytest.mark.not_slow("measured under 1 s")
+def test_a_proposal_with_a_second_spelling_of_a_creator_is_refused():
+    raw = {"format": "baton-known-workers/1", "providers": {"openrouter": {"kind": "intermediary"}},
+           "routes": [{"creator": "xai", "provider": "openrouter", "adapter": "litellm_api", "invocation": "openrouter/x-ai/grok-new",
+                       "alias": True, "supported": True}]}
+    text = yaml.safe_dump(raw)
+    (problem,) = _research().check(text, text, ROOT, None)
+    assert "another spelling of 'x-ai'" in problem

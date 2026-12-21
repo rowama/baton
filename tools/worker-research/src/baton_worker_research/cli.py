@@ -97,7 +97,10 @@ def check(proposal_text: str, current_text: str, repo: Path, output: dict[str, A
     except yaml.YAMLError as e:
         return [f"not YAML: {e}"]
     kw, issues = known_workers.validate(raw, vocab.load(vocab.DEFAULT), set(ADAPTERS), source="proposal", require_basis=True)
-    problems = [str(i) for i in issues] + coverage_problems(raw, output)
+    problems = [str(i) for i in issues]
+    if kw is not None:  # the file has the right shape
+        problems += known_workers.second_spellings(raw)
+    problems += coverage_problems(raw, output)
     old = verified_entries(yaml.safe_load(current_text))
     new = verified_entries(raw)
     for key, value in new.items():

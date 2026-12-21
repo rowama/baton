@@ -27,7 +27,8 @@ gaps. Never claim exhaustive coverage without evidence.
 - A `model_id` is `<creator>/<name>` in lower case and names the model, not the
   route: the same model reached directly and through an intermediary has one
   `model_id` and two routes. Variants (fine-tunes, quantizations) take their
-  base model's id.
+  base model's id. Name a creator as OpenRouter's listings do (`x-ai`, `z-ai`,
+  `mistralai`): one company under two names is refused.
 - A route's `invocation` is the exact identifier that route's adapter passes
   on. A mutable alias, or a route whose underlying model is unknown, has
   `alias: true`, no `model_id`, and its `creator`.

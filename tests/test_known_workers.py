@@ -152,3 +152,34 @@ def test_only_a_harness_names_creators():
     assert "known_workers.creators_not_harness" in codes(raw)
     kw = known_workers.load(VOCAB)
     assert kw.providers["claude_code"].creators == ["anthropic"] and kw.providers["codex"].creators == ["openai"]
+
+
+# --- One name per creator (0239, item 5) ---
+
+
+def test_the_shipped_data_uses_one_name_per_creator():
+    assert known_workers.second_spellings(shipped()) == []
+
+
+def test_creator_names_resolve_in_one_step():
+    from baton import creators
+
+    names = creators.names()
+    assert names["xai"] == "x-ai"
+    assert not set(names) & set(names.values())  # no chains: a name is either another spelling or the one name
+    assert creators.canonical(None) is None and creators.canonical("OpenAI") == "openai"
+    assert creators.canonical_model("xai/grok-4.7") == "x-ai/grok-4.7" and creators.canonical_model(None) is None
+
+
+def test_a_second_spelling_is_found_in_models_routes_and_harness_creators():
+    raw = {"models": {"zai/glm-5": {"creator": "zai"}}, "routes": [{"creator": "xai"}],
+           "providers": {"h": {"kind": "harness", "creators": ["mistral", "openai"]}}}
+    found = known_workers.second_spellings(raw)
+    assert len(found) == 3 and all("use " in f for f in found)
+    assert any("'xai'" in f and "'x-ai'" in f for f in found)
+
+
+def test_an_overlay_with_an_old_spelling_still_loads():
+    extra = {"format": known_workers.FORMAT, "models": {"xai/grok-old": {
+        "creator": "xai", "tier": "basic", "sources": [{"url": "https://example.com", "retrieved": "2026-11-06"}], "researched": "2026-11-06"}}}
+    assert "xai/grok-old" in known_workers.merge_overlay(VOCAB, extra).models

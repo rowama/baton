@@ -30,6 +30,7 @@ from typing import Any
 
 from pydantic import ValidationError
 
+from . import creators
 from .data import YamlError, load_yaml
 from .models import Independence, Preferences, Requires, Step, WorkerProfile, person_slug
 from .vocab import Vocabulary
@@ -244,8 +245,8 @@ def same_at(level: str, a: WorkerIdentity, b: WorkerIdentity) -> bool:
     Unknown is never proof of independence:
 
     * ``different_profile``: the same profile.
-    * ``different_vendor``: the same profile, the same creator
-      (case-insensitive), or either creator unknown.
+    * ``different_vendor``: the same profile, the same creator (by its one
+      name, ``creators.canonical``), or either creator unknown.
     * ``different_model``: the same profile; both ``model_id``s known and
       equal; or either unknown while the creators are not known to differ.
 
@@ -257,12 +258,12 @@ def same_at(level: str, a: WorkerIdentity, b: WorkerIdentity) -> bool:
         return False  # a program and a worker are never the same worker (§5.9)
     if level == "different_profile":
         return False
-    ca, cb = (a.creator or "").lower() or None, (b.creator or "").lower() or None
+    ca, cb = creators.canonical(a.creator), creators.canonical(b.creator)
     same_creator = ca is None or cb is None or ca == cb
     if level == "different_vendor":
         return same_creator
     if a.model_id is not None and b.model_id is not None:
-        return a.model_id == b.model_id
+        return creators.canonical_model(a.model_id) == creators.canonical_model(b.model_id)
     return same_creator
 
 

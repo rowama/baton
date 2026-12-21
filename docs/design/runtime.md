@@ -102,7 +102,7 @@ The worker of a result is read from the run's record, not from the current machi
 |---|---|
 | `different_profile` | the same profile |
 | `different_model` | the same profile; both `model_id`s known and equal; or either unknown while the creators are not known to differ |
-| `different_vendor` | the same profile; the same creator (case-insensitive); or either creator unknown |
+| `different_vendor` | the same profile; the same creator, by its one name (case-insensitive; `defaults/creator-names.yaml` maps other spellings, such as `xai` for `x-ai`; Decision: [0239](../decisions/0239-harness-landscape-choices.md), item 5); or either creator unknown |
 
 **A program step has no routing** (§5.9): its one eligible executor is its program, `program:<id>`, and no worker profile can do it; a program can do no other step. A program and a worker are never the same worker at any level, so a reviewer of a program step is always independent of it.
 

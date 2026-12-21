@@ -232,8 +232,8 @@ models:
     researched: 2026-11-06
 
   # --- Mistral ---------------------------------------------------------------
-  mistral/mistral-large-4:
-    creator: mistral
+  mistralai/mistral-large-4:
+    creator: mistralai
     category: llm
     # open-weight
     capabilities: [long_form_writing, technical_reasoning, vision]
@@ -245,8 +245,8 @@ models:
       - { url: "https://docs.mistral.ai/inference/model-selection-guide", retrieved: 2026-11-06 }
     researched: 2026-11-06
   # Document OCR (a supplied file in, text out).
-  mistral/mistral-ocr-4-1:
-    creator: mistral
+  mistralai/mistral-ocr-4-1:
+    creator: mistralai
     category: ocr
     capabilities: [vision]
     capability_basis: { vision: { kind: judgment, reason: "maintainer's reading of the cited sources (2026-11-06 seed)" } }
@@ -289,8 +289,8 @@ models:
   # --- xAI ---------------------------------------------------------------------
   # docs.x.ai: <name> and <name>-latest are moving aliases; <name>-<date>
   # is fixed. Only the dated id is recorded as a model.
-  xai/grok-4.20-0309-reasoning:
-    creator: xai
+  x-ai/grok-4.20-0309-reasoning:
+    creator: x-ai
     category: llm
     capabilities: [long_form_writing, technical_reasoning]
     capability_basis: { long_form_writing: { kind: judgment, reason: "maintainer's reading of the cited sources (2026-11-06 seed)" }, technical_reasoning: { kind: judgment, reason: "maintainer's reading of the cited sources (2026-11-06 seed)" } }
@@ -365,8 +365,8 @@ models:
     sources:
       - { url: "https://platform.kimi.ai/docs/pricing/chat", retrieved: 2026-11-06 }
     researched: 2026-11-06
-  zai/glm-5:
-    creator: zai
+  z-ai/glm-5:
+    creator: z-ai
     category: llm
     capabilities: [long_form_writing, technical_reasoning]
     capability_basis: { long_form_writing: { kind: judgment, reason: "maintainer's reading of the cited sources (2026-11-06 seed)" }, technical_reasoning: { kind: judgment, reason: "maintainer's reading of the cited sources (2026-11-06 seed)" } }
@@ -983,7 +983,7 @@ routes:
       - { url: "https://docs.litellm.ai/docs/providers/gemini", retrieved: 2026-11-06 }
 
   # Mistral direct.
-  - model_id: mistral/mistral-large-4
+  - model_id: mistralai/mistral-large-4
     provider: mistral
     adapter: litellm_api
     invocation: mistral/mistral-large-4
@@ -1032,7 +1032,7 @@ routes:
       - { url: "https://openrouter.ai/deepseek/deepseek-v4-pro", retrieved: 2026-11-06 }
 
   # xAI direct.
-  - model_id: xai/grok-4.20-0309-reasoning
+  - model_id: x-ai/grok-4.20-0309-reasoning
     provider: xai
     adapter: litellm_api
     invocation: xai/grok-4.20-0309-reasoning
@@ -1040,7 +1040,7 @@ routes:
     sources:
       - { url: "https://docs.x.ai/docs/models", retrieved: 2026-11-06 }
       - { url: "https://docs.litellm.ai/docs/providers/xai", retrieved: 2026-11-06 }
-  - creator: xai
+  - creator: x-ai
     provider: xai
     adapter: litellm_api
     invocation: xai/grok-4.7
@@ -1051,7 +1051,7 @@ routes:
     tier: strong
     sources:
       - { url: "https://docs.x.ai/docs/models", retrieved: 2026-11-06 }
-  - creator: xai
+  - creator: x-ai
     provider: openrouter
     adapter: litellm_api
     invocation: openrouter/x-ai/grok-4.7

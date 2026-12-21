@@ -31,7 +31,7 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
 
-from . import data
+from . import creators, data
 from .data import YamlError, load_yaml
 from .models import MODEL_ID, Issue
 from .vocab import Vocabulary
@@ -237,6 +237,22 @@ def load_evaluations(path: Path | None = None) -> EvaluationTiers:
         return EvaluationTiers.model_validate(load_yaml(p))
     except (YamlError, ValidationError) as e:
         raise KnownWorkersError([Issue(code="known_workers.evaluations", where=p.name, message=str(e))]) from e
+
+
+def second_spellings(raw: Any) -> list[str]:
+    """Creators named by another spelling than their one name (0239, item 5), each with the name to use.
+
+    For the shipped data and research proposals only: an owner's overlay with an old spelling still loads."""
+    raw = raw or {}
+    found: dict[str, str] = {}
+    named = [m.get("creator") for m in (raw.get("models") or {}).values()]
+    named += [mid.split("/", 1)[0] for mid in raw.get("models") or {}]
+    named += [r.get("creator") for r in raw.get("routes") or []]
+    named += [c for p in (raw.get("providers") or {}).values() for c in p.get("creators") or []]
+    for c in named:
+        if c and creators.canonical(c) != c.lower():
+            found[c] = str(creators.canonical(c))
+    return [f"creator {c!r} is another spelling of {one!r} (creator-names.yaml): use {one!r}" for c, one in sorted(found.items())]
 
 
 class KnownWorkersError(Exception):

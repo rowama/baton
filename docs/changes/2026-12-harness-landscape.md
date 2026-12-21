@@ -1,10 +1,10 @@
 ---
 id: 2026-12-harness-landscape
 title: "Research, list, discover and run every popular harness CLI, starting with Grok Build and Antigravity"
-status: accepted
+status: in-progress
 level: standard
 decisions: ["0074", "0075", "0083", "0084", "0085", "0089", "0090", "0091", "0114", "0239", "0240", "0241"]
-touches: [design/workers.md, design/runtime.md]
+touches: [design/workers.md, design/runtime.md, design/layouts.md]
 manual: [user/connect-a-subscription.md, reference/commands.md, admin/machine-settings.md]
 ---
 
@@ -210,4 +210,10 @@ Slices are ordered so each preset is built on researched, then live-checked, fac
 
 ## Log
 
-*Nothing built yet.*
+### One name per creator
+
+- **Commit:** 2026-12-harness-landscape: Slice 1, one name per creator
+- **Summary:** `defaults/creator-names.yaml` maps other spellings of a creator to its one name; `creators.py` reads it, and `routing.same_at` compares creators and model ids by it. Recorded identities are not rewritten. The known-workers data now says `x-ai`, `z-ai` and `mistralai`. `baton-worker-research` refuses a proposal with a second spelling; an owner's overlay with an old one still loads.
+- **Found while building:** xAI was not the only case. The data's `zai` and `mistral` did not match the listings' `z-ai` and `mistralai`, and listings themselves use both `meta` and `meta-llama`, and `bytedance` and `bytedance-seed`. All five pairs are mapped.
+- **Tests:** each pair at both independence levels, with an identity recorded before Decision 0075; the shipped data has no second spelling; the researcher's refusal; an old overlay loads.
+- **Review:** self-review, clean.

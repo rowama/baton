@@ -1,0 +1,10 @@
+# Other names a model creator goes by -> the one name Baton uses (§8.4; Decision 0239, item 5).
+# Independence compares creators by this one name, so two spellings of one company never count as
+# two vendors. The one name is the one OpenRouter's listings give. Add a row when sources disagree.
+format: baton-creator-names/1
+names:
+  xai: x-ai
+  zai: z-ai
+  mistral: mistralai
+  meta-llama: meta                # both appear in OpenRouter's listings
+  bytedance-seed: bytedance       # ByteDance's model team; both appear in OpenRouter's listings

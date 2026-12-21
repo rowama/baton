@@ -223,6 +223,23 @@ def test_unknown_identity_is_never_proof_of_independence():
     assert same_at("different_vendor", nobody, GPT) and same_at("different_model", nobody, GPT)
 
 
+@pytest.mark.parametrize("a,b", [("xai", "x-ai"), ("zai", "z-ai"), ("mistral", "mistralai"), ("meta-llama", "Meta"), ("bytedance-seed", "bytedance")])
+def test_two_spellings_of_one_creator_are_one_vendor(a, b):
+    # 0239, item 5: a Grok route recorded as xai and one listed as x-ai are the same vendor, old runs included.
+    from baton.routing import identity_from_record
+
+    one = WorkerIdentity("one", a, f"{a}/m-1", "p", "m-1", "litellm_api")
+    two = WorkerIdentity("two", b, f"{b.lower()}/m-1", "openrouter", "m-1", "litellm_api")
+    other = WorkerIdentity("other", b, f"{b.lower()}/m-2", "openrouter", "m-2", "litellm_api")
+    assert same_at("different_vendor", one, two) and same_at("different_vendor", two, one)
+    assert same_at("different_model", one, two)
+    assert same_at("different_vendor", one, other) and not same_at("different_model", one, other)
+    old = identity_from_record({"profile": "old", "vendor": a, "model": "m-1"})  # an event from before 0075
+    assert same_at("different_vendor", old, two) and same_at("different_model", old, two)
+    assert old.creator == a  # the record is read as it was written
+    assert not same_at("different_vendor", one, DIRECT)
+
+
 def test_people_are_different_models_but_one_creator():
     from baton.models import WorkerProfile
     from baton.routing import identity_of
