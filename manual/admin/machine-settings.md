@@ -52,7 +52,7 @@ owner:                                 # a person: the manual adapter
 
 | Field | Meaning |
 |---|---|
-| `adapter` | How it is run: `claude_code`, `codex`, `litellm_api`, `command` or `manual` |
+| `adapter` | How it is run: `claude_code`, `codex`, `grok_build`, `litellm_api`, `command` or `manual` |
 | `vendor` | Who made the model; used to require a reviewer from a different maker |
 | `capabilities` | What it can do, from Baton's capability vocabulary |
 | `tier` | A rough capability level |

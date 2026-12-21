@@ -29,6 +29,7 @@ Read them with `baton diag`. Each is something Baton worked around instead of fa
 | `frame.hints_unavailable` | The processes that could provide a part's documents could not be listed, so its choice gives no suggestions for them; nothing else changes. |
 | `frame.profiles_unreadable` | Profiles could not be read while checking whether the work will need web search, so no advice about it was given. |
 | `harness.login_check_failed` | Asking a coding assistant whether it is logged in failed or took too long, so its login is unknown. |
+| `harness.model_list_failed` | Asking a coding assistant which models the account has failed, so no model was left out for that reason. |
 | `harness.version_probe_failed` | Running a coding assistant to read its version failed, so its version is unknown. |
 | `harness.version_stat_failed` | A coding assistant's file could not be inspected, so its version is unknown. |
 | `hooks.config_invalid` | `~/.baton/hooks.yaml` could not be loaded, so it counts as no wake path. |

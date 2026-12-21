@@ -18,8 +18,9 @@ from pathlib import Path
 import pytest
 import yaml
 
+from baton import vocab
 from baton.adapters import ADAPTERS
-from baton.adapters.harness import TASK_PROMPT
+from baton.adapters.harness import TASK_PROMPT, plan_tools
 from baton.engine import classify_exit
 from baton.models import WorkerProfile
 from baton.supervisor import ChildResult
@@ -184,6 +185,53 @@ def test_failure_signals_classify_harness_exits(tmp_path):
     cls = classify_exit(ChildResult(1, 0.1, False, tmp_path / "x", tail), ADAPTERS["claude_code"].failure_signals)
     assert cls["class"] == "platform" and cls["code"] == "auth_failed" and "Please run /login" in cls["message"]
     assert classify_exit(ChildResult(1, 0.1, False, tmp_path / "x", b"boom\n"), ADAPTERS["codex"].failure_signals)["class"] == "unknown"
+
+
+@pytest.mark.not_slow("no process")
+@pytest.mark.parametrize("adapter, line, code", [
+    # The messages in the installed programs: claude 2.1.353, codex-cli 0.179.0, grok 1.0.116.
+    ("claude_code", "You've hit your session limit", "quota_exhausted"),
+    ("claude_code", '{"result":"You\\u2019ve hit your monthly spend limit"}', "quota_exhausted"),
+    ("claude_code", "You're out of usage credits", "quota_exhausted"),
+    ("codex", "You\u2019ve hit your usage limit. Try again later.", "quota_exhausted"),
+    ("codex", "Your workspace is out of credits. Add credits to continue.", "quota_exhausted"),
+    ("grok_build", "You've hit the rate limit for your plan. Upgrade your account or try again later.", "quota_exhausted"),
+    ("grok_build", "You\u2019ve reached your free Grok Build usage limit for now.", "quota_exhausted"),
+    ("grok_build", "Error: Not signed in. To authenticate without a browser, run:", "auth_failed"),
+    ("grok_build", "error: unexpected argument '--no-such-flag' found", "harness_flag_rejected"),
+    ("grok_build", "permission required: Write `/work/x` was not run, as a headless run cannot ask for approval", "tool_refused"),
+])
+def test_each_cli_s_own_messages_are_classified(tmp_path, adapter, line, code):
+    assert classify_exit(ChildResult(1, 0.1, False, tmp_path / "x", line.encode()), ADAPTERS[adapter].failure_signals)["code"] == code
+
+
+@pytest.mark.not_slow("no process")
+def test_a_worker_talking_about_limits_is_not_out_of_quota(tmp_path):
+    for adapter in ("claude_code", "codex", "grok_build"):
+        cls = classify_exit(ChildResult(0, 0.1, False, tmp_path / "x", b"the usage limit and the rate limit are described in the docs"), ADAPTERS[adapter].failure_signals)
+        assert cls["code"] != "quota_exhausted"
+
+
+@pytest.mark.not_slow("no process")
+def test_grok_build_commands(tmp_path):
+    from baton.known_workers import load
+
+    grok = ADAPTERS["grok_build"]
+    prof = WorkerProfile.model_validate({"adapter": "grok_build", "creator": "x-ai", "auth": {"mode": "cli_login"}, "model": "grok-4.7"})
+    tools = load(vocab.load(vocab.DEFAULT)).tool_map("grok_build")
+
+    def argv(mode, needed=()):
+        return grok.command(prof, tmp_path / "p", tmp_path / "r", None, mode, plan_tools(tools, list(needed), ["web_access"]))
+
+    for mode in ("none", "read", "write"):
+        a = argv(mode)
+        assert a[:2] == ["grok", "-p"] and "--no-memory" in a and a[-2:] == ["--model", "grok-4.7"] and "--disable-web-search" in a
+        assert a[a.index("--output-format") + 1] == "streaming-messages-json"
+        # Full approval only where the step may write; otherwise file edits, by rule.
+        assert ("bypassPermissions" in a) == (mode == "write") and ("Edit" in a) == (mode != "write")
+        assert ("run_terminal_cmd" in a) == (mode == "none")
+    web = argv("read", ["web_access"])
+    assert "WebSearch,WebFetch" in web and "--disable-web-search" not in web
 
 
 # ---------------------------------------------------------------------------

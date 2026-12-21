@@ -25,6 +25,13 @@ Presets (flags checked against ``claude`` 2.1.319 and ``codex-cli`` 0.166.0):
 * ``codex``: ``codex <tool args before exec> exec --sandbox <mode> <tool args>
   --json --skip-git-repo-check <prompt>``; config home ``CODEX_HOME``; auth
   from ``codex login status``.
+* ``grok_build`` (``grok`` 1.0.116): ``grok -p <prompt> --permission-mode <mode>
+  <tool args> --no-memory --output-format streaming-messages-json``; config
+  home ``GROK_HOME``; auth from the known-workers data's ``login_check``.
+
+Used-up plans (0114): the ``quota_exhausted`` patterns are the messages found
+in the installed programs: ``claude`` 2.1.353, ``codex-cli`` 0.179.0 and
+``grok`` 1.0.116.
 
 **Tools** (0085). The tool args come from the provider's tool map in the
 known-workers data (``ToolPlan``): a step gets the args for the tooling
@@ -42,6 +49,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from ..known_workers import HarnessDiscovery, harness_facts
 from ..models import WorkerProfile
 from ..profiles import SetupError, executable_for, split_command
 
@@ -189,6 +197,7 @@ class ClaudeCodeAdapter(SubprocessHarnessAdapter):
         {"pattern": r"(?i)not logged in|please run /login|invalid api key|authentication_error|oauth token has expired", "class": "platform", "code": "auth_failed"},
         {"pattern": r"(?i)ENOTFOUND|ECONNREFUSED|ETIMEDOUT|network error", "class": "platform", "code": "network"},
         {"pattern": r"(?i)error: unknown option|unknown option '--", "class": "platform", "code": "harness_flag_rejected"},
+        {"pattern": r"(?i)you(?:.|\\u2019)ve hit your (?:\w+ ){0,2}limit|you(?:.|\\u2019)re out of (?:extra usage|usage credits)", "class": "platform", "code": "quota_exhausted"},
     ]
     stream_args = ["--output-format", "stream-json", "--verbose"]
 
@@ -231,6 +240,8 @@ class CodexAdapter(SubprocessHarnessAdapter):
         {"pattern": r"(?i)not logged in|401 unauthorized|invalid api key|please log ?in", "class": "platform", "code": "auth_failed"},
         {"pattern": r"(?i)stream disconnected|error sending request|dns error", "class": "platform", "code": "network"},
         {"pattern": r"(?i)error: unexpected argument '--|unrecognized option", "class": "platform", "code": "harness_flag_rejected"},
+        {"pattern": r"(?i)you(?:.|\\u2019)ve (?:hit|reached) your usage limit|you hit your spend cap|workspace is out of credits|you(?:.|\\u2019)re out of credits",
+         "class": "platform", "code": "quota_exhausted"},
     ]
     stream_args = ["--json"]
 
@@ -255,6 +266,64 @@ class CodexAdapter(SubprocessHarnessAdapter):
         else:
             mode = "unknown"
         return {"mode": mode, "detail": line[:200]}
+
+
+class DataHarnessAdapter(SubprocessHarnessAdapter):
+    """A preset whose version and login checks are the known-workers ``discovery`` block's (§6.4)."""
+
+    def _facts(self) -> HarnessDiscovery:
+        facts = harness_facts(self.name)
+        if facts is None:
+            raise SetupError("configuration.no_discovery", f"the known-workers data has no discovery block for {self.name}", "configuration")
+        return facts[1]
+
+    def version_argv(self, exe: str) -> list[str]:
+        return [exe, *self._facts().version_args]
+
+    def auth_status_argv(self, exe: str) -> list[str] | None:
+        check = self._facts().login_check
+        return [exe, *check.args] if check else None
+
+    def parse_auth_status(self, exit_code: int | None, text: str) -> dict[str, Any]:
+        check = self._facts().login_check
+        mode = check.read(exit_code, text) if check else "unknown"
+        return {"mode": mode, "detail": f"as `{' '.join(check.args)}` reports" if check else "no login check"}  # never the text: it can name the account
+
+
+class GrokBuildAdapter(DataHarnessAdapter):
+    """Grok Build. Permissions match Claude Code's (0239), by other means, because of two differences seen in 1.0.116:
+
+    * ``acceptEdits`` alone refuses edits in a headless run; an ``--allow Edit`` rule approves them;
+    * a call that needs approval is not merely refused: it **ends the run** (``stop_reason: cancelled``, exit 0).
+      So a none step, which has no project to inspect, gets no shell at all, and a read step is told which commands run.
+
+    It loads the hooks and MCP servers set up for Claude Code and Cursor, and never its cross-session memory (0241).
+    """
+
+    name = "grok_build"
+    config_home_var = "GROK_HOME"
+    READ_RULE = ("Only read-only shell commands (such as ls, cat, git show, git log, git diff) are approved in this session. "
+                 "Any other shell command ends the session at once with your work lost: never run one. Write files with your file tools.")
+    default_args = {
+        "write": ["--permission-mode", "bypassPermissions"],
+        "read": ["--permission-mode", "acceptEdits", "--allow", "Edit", "--rules", READ_RULE],
+        "none": ["--permission-mode", "acceptEdits", "--allow", "Edit", "--disallowed-tools", "run_terminal_cmd"],
+    }
+    failure_signals = [
+        {"pattern": r"(?im)^Error: Not signed in|You are not authenticated|authentication problem", "class": "platform", "code": "auth_failed"},
+        {"pattern": r"(?i)you(?:.|\\u2019)ve hit the rate limit for your plan|your free grok build usage limit|hit your free usage limit|out of credits or over your spending limit",
+         "class": "platform", "code": "quota_exhausted"},
+        {"pattern": r"(?i)ENOTFOUND|ECONNREFUSED|ETIMEDOUT|dns error|error sending request", "class": "platform", "code": "network"},
+        {"pattern": r"(?i)error: unexpected argument '--", "class": "platform", "code": "harness_flag_rejected"},
+        {"pattern": r"(?m)^permission required: .* was not run", "class": "subject", "code": "tool_refused"},
+    ]
+    stream_args = ["--output-format", "streaming-messages-json"]
+
+    def argv(self, exe: str, prompt: str, args: list[str], profile: WorkerProfile, before: list[str] | None = None) -> list[str]:
+        out = [exe, *(before or []), "-p", prompt, *args, "--no-memory"]
+        if profile.model:
+            out += ["--model", profile.model]
+        return out
 
 
 class CommandAdapter:

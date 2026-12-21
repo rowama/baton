@@ -11,6 +11,7 @@ import yaml
 
 from baton import capability_states as cs
 from baton import resources
+from baton.adapters import ADAPTERS
 from baton.engine import Api, observe_capability
 from baton.packet import EngineError, profile_sha256
 from baton.project import init
@@ -248,5 +249,5 @@ def test_model_quality_capabilities_are_never_changed_automatically():
     raw = yaml.safe_load(known_workers.default_path().read_text(encoding="utf-8"))
     raw["providers"]["claude_code"]["tools"]["technical_reasoning"] = dict(raw["providers"]["claude_code"]["tools"]["web_access"])
     voc = vocab.load(vocab.DEFAULT)
-    _kw, issues = known_workers.validate(raw, voc, {"claude_code", "codex", "litellm_api", "manual", "command"})
+    _kw, issues = known_workers.validate(raw, voc, set(ADAPTERS))
     assert [i.code for i in issues] == ["known_workers.not_tooling"]

@@ -3,6 +3,9 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
+
+import pytest
 
 from baton.tool_evidence import scan
 
@@ -51,3 +54,19 @@ def test_codex_web_search_events_are_uses():
     assert scan(text, ["web_search"])[0] == "used"
     text = lines({"type": "item.started", "item": {"id": "i1", "type": "web_search"}})
     assert scan(text, ["web_search"]) == (None, "")  # begun, never completed
+
+
+# Streams recorded from grok 1.0.116 on 2026-12-21 (stderr first, as in an attempt's log).
+STREAMS = Path(__file__).parent / "fixtures" / "harness-streams"
+GROK_WEB = ["web_search", "web_fetch", "Fetch"]
+
+
+@pytest.mark.parametrize("name, verdict", [("grok-web-used", "used"), ("grok-fetch-refused", "denied"), ("grok-write-refused", None), ("grok-no-shell", None)])
+def test_grok_streams(name, verdict):
+    assert scan((STREAMS / f"{name}.log").read_text(encoding="utf-8"), GROK_WEB)[0] == verdict
+
+
+def test_a_failed_provider_search_is_not_a_denial():
+    blocks = [{"type": "server_tool_use", "id": "w", "name": "web_search", "input": {}},
+              {"type": "web_search_tool_result", "tool_use_id": "w", "content": {"type": "web_search_tool_result_error", "error_code": "unavailable"}}]
+    assert scan(json.dumps({"type": "assistant", "message": {"content": blocks}}), GROK_WEB) == (None, "")

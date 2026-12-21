@@ -20,6 +20,12 @@ be read). It understands:
 * Codex: events whose item or message ``type`` is one of ``names`` (e.g.
   ``web_search``), completed (``item.completed``, ``*_end``) or begun.
 
+* Grok Build ``streaming-messages-json``: Claude Code's blocks, plus web search
+  done by the provider (``server_tool_use`` followed by a
+  ``web_search_tool_result`` in the same message, whose content is an error
+  object when it failed). Its refusals are only on stderr, in the same log:
+  ``permission required: <Kind>: ... was not run``, where ``<Kind>`` is one of ``names``.
+
 Unparseable lines are skipped: the stream is evidence, never a protocol.
 """
 
@@ -30,6 +36,10 @@ import re
 from typing import Any, Iterable
 
 DENIAL = re.compile(r"(?i)permission|not allowed|haven't granted|has not been granted|denied|disabled|not available")
+
+
+#: Grok Build's refusal, on stderr: "permission required: Fetch: https://... was not run, as a headless run cannot ask for approval".
+REFUSED = re.compile(r"(?m)^permission required: (\w+)\b.* was not run")
 
 
 def _events(text: str) -> Iterable[dict[str, Any]]:
@@ -72,7 +82,7 @@ def scan(text: str, names: Iterable[str]) -> tuple[str | None, str]:
         etype = str(ev.get("type", ""))
         # Claude Code stream-json.
         for b in _blocks(ev):
-            if b.get("type") == "tool_use" and str(b.get("name", "")).lower() in wanted:
+            if b.get("type") in ("tool_use", "server_tool_use") and str(b.get("name", "")).lower() in wanted:
                 uses[str(b.get("id"))] = str(b.get("name"))
             elif b.get("type") == "tool_result" and str(b.get("tool_use_id")) in uses:
                 name = uses[str(b.get("tool_use_id"))]
@@ -81,6 +91,8 @@ def scan(text: str, names: Iterable[str]) -> tuple[str | None, str]:
                         denied.append(name)
                 else:
                     used.append(name)
+            elif b.get("type") == "web_search_tool_result" and str(b.get("tool_use_id")) in uses and isinstance(b.get("content"), list):
+                used.append(uses[str(b.get("tool_use_id"))])  # a failed search has an error object instead of a list, and says nothing about permission
         for d in ev.get("permission_denials") or []:
             name = str(d.get("tool_name", "")) if isinstance(d, dict) else str(d)
             if name.lower() in wanted:
@@ -97,6 +109,7 @@ def scan(text: str, names: Iterable[str]) -> tuple[str | None, str]:
                         used.append(base)
         if etype.lower() in wanted:
             used.append(etype)
+    denied += [m.group(1) for m in REFUSED.finditer(text) if m.group(1).lower() in wanted]
     if used:
         return "used", f"{used[0]} call succeeded"
     if denied:

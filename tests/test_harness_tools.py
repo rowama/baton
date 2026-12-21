@@ -191,38 +191,82 @@ def future(tmp_path, monkeypatch):
 
 
 @pytest.mark.not_slow("tiny fake CLIs")
-def test_a_cli_without_an_adapter_is_found_and_never_becomes_a_worker(future, monkeypatch):
+def test_a_cli_without_an_adapter_is_found_and_never_becomes_a_worker(future):
     home, bins = future
-    monkeypatch.setenv("XAI_API_KEY", "x")  # env_deny keeps it from the probe, so the login shown is the subscription's
-    _cli(bins, "grok", GROK % "You are logged in with grok.com.")
-    _cli(bins, "agy", AGY % 0)
+    _cli(bins, "kimi", 'print("0.9.2")')
     _cli(bins, "gemini", 'print("0.40.0")')
     out = resources.setup(home)
     rows = {d["provider"]: d for d in out["found_not_runnable"]}
-    assert {p: (d["version"], d["login"]) for p, d in rows.items()} == {
-        "grok_build": ("1.0.116", "logged in"), "antigravity_cli": ("1.6.1", "logged in"), "gemini_cli": ("0.40.0", "login not checked")}
-    assert rows["grok_build"]["name"] == "Grok Build" and rows["grok_build"]["executable"]
+    assert {p: (d["version"], d["login"]) for p, d in rows.items()} == {"kimi_code": ("0.9.2", "login not checked"), "gemini_cli": ("0.40.0", "login not checked")}
+    assert rows["gemini_cli"]["name"] == "Gemini CLI" and rows["gemini_cli"]["executable"]
     assert not {d["provider"] for d in out["detected"]} & set(rows)
     assert out["written"] == [] and resources.read_generated_dir(home) == {}
     assert resources.status(home)["found_not_runnable"] == out["found_not_runnable"]
-    assert "someone@example.com" not in json.dumps(out)
 
 
 @pytest.mark.not_slow("tiny fake CLIs")
-@pytest.mark.parametrize("name, body, login", [
-    ("grok", GROK % "You are not authenticated.", "not logged in"),   # it exits 0 all the same
-    ("grok", GROK % "You are using XAI_API_KEY.", "using an API key"),
-    ("grok", GROK % "Something new.", "login unknown"),
-    ("agy", AGY % 1, "not logged in"),
+@pytest.mark.parametrize("name, provider, body, login", [
+    ("grok", "grok_build", GROK % "You are logged in with grok.com.", "logged in"),
+    ("grok", "grok_build", GROK % "You are not authenticated.", "not logged in"),   # it exits 0 all the same
+    ("grok", "grok_build", GROK % "You are using XAI_API_KEY.", "using an API key"),
+    ("grok", "grok_build", GROK % "Something new.", "login unknown"),
+    ("agy", "antigravity_cli", AGY % 0, "logged in"),
+    ("agy", "antigravity_cli", AGY % 1, "not logged in"),
 ])
-def test_the_login_shown_is_what_the_cli_says(future, name, body, login):
+def test_the_login_shown_is_what_the_cli_says(future, monkeypatch, name, provider, body, login):
     home, bins = future
+    monkeypatch.setenv("XAI_API_KEY", "x")  # env_deny keeps it from the check, so what shows is the subscription's login
     _cli(bins, name, body)
-    (row,) = resources.status(home)["found_not_runnable"]
-    assert row["login"] == login
+    det = resources._discover_not_runnable(home, provider, resources._inputs(home)[0].providers[provider])
+    (row,) = resources.not_runnable({provider: det})
+    assert row["login"] == login and "KEY" not in str(det.models)
+    assert "someone@example.com" not in json.dumps(row)
 
 
 @pytest.mark.not_slow("nothing is started")
 def test_a_missing_cli_baton_cannot_run_is_not_mentioned(future):
     st = resources.status(future[0])
-    assert st["found_not_runnable"] == [] and {d["provider"] for d in st["detected"]} == {"claude_code", "codex"}
+    assert st["found_not_runnable"] == [] and {d["provider"] for d in st["detected"]} >= {"claude_code", "codex", "grok_build"}
+
+
+# --- Grok Build (criteria 7 to 11) ---
+
+LISTED = """You are logged in with grok.com.
+
+Available models:
+  * grok-4.7 (default)
+  - grok-4.6"""
+
+
+def _grok(bins, listing):
+    _cli(bins, "grok", f"""if args == ["version"]: print("grok 1.0.116 (abc) [stable]")
+elif args == ["models"]: print({listing!r})
+elif args == ["--help"]: print("  --allow <RULE>")""")
+
+
+@pytest.mark.not_slow("tiny fake CLIs")
+def test_a_logged_in_grok_becomes_workers_for_the_models_the_account_lists(future):
+    home, bins = future
+    _grok(bins, LISTED)
+    out = resources.setup(home)
+    assert set(out["written"]) == {"grok-build", "grok-build-grok-4-7-20260916"}
+    body = resources.read_generated_dir(home)["grok-build-grok-4-7-20260916"][1]
+    assert body["creator"] == "x-ai" and body["model"] == "grok-4.7" and body["auth"] == {"mode": "cli_login"}
+    assert {"XAI_API_KEY", "GROK_CODE_XAI_API_KEY"} <= set(body["env_deny"]) and "web_access" in body["capabilities"]
+
+
+@pytest.mark.not_slow("tiny fake CLIs")
+def test_a_model_the_account_does_not_list_is_left_out(future):
+    home, bins = future
+    _grok(bins, LISTED.replace("grok-4.7", "grok-4.5"))
+    out = resources.setup(home)
+    assert out["written"] == ["grok-build"]  # its default model stays
+    assert "your account's model list does not have it" in {s["reason"] for s in out["skipped"]}
+
+
+@pytest.mark.not_slow("tiny fake CLIs")
+def test_a_grok_using_an_api_key_never_becomes_a_subscription_worker(future):
+    home, bins = future
+    _grok(bins, LISTED.replace("logged in with grok.com", "using XAI_API_KEY"))
+    resources.setup(home)
+    assert all(b["auth"]["mode"] != "cli_login" for _p, b in resources.read_generated_dir(home).values())

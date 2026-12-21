@@ -252,3 +252,14 @@ Slices are ordered so each preset is built on researched, then live-checked, fac
   - `found_not_runnable` rows also carry the display `name`, and `login` has two more values: `using an API key` and `login unknown` (the check ran and showed no known sign).
 - **Tests:** fake `grok`, `agy` and `gemini`: version and login, a `grok` that exits 0 while not logged in, a denied key kept from the check, no profile written, no account name in the output.
 - **Review:** self-review, clean.
+
+### Grok Build runs steps
+
+- **Commit:** 2026-12-harness-landscape: Slice 5, Grok Build runs steps
+- **Summary:** New preset `grok_build`, checked against `grok` 1.0.116, with a `web_access` tool map, evidence read from its stream and stderr, and its two routes supported. Claude Code, Codex and Grok Build all report a used-up plan. Setup leaves out a model the account's own list does not have.
+- **Owner check (criterion 13):** on 2026-12-21, in throwaway projects on the owner's machine and Grok plan, a `read` step (`git log`), a `write` step (a file and a shell command) and a `web_access` step each passed, and `web_access` was recorded `verified`.
+- **Differences from the plan:**
+  - Two facts about headless Grok were not in the draft. `acceptEdits` alone refuses edits, so the preset adds `--allow Edit`. A call that needs approval ends the whole run, where Claude Code only refuses the call. So none steps get no shell, and read steps keep it for commands like `git show` (the `code_review` step needs that) and are told that any other command ends the run. If one is tried anyway, the attempt has no result and is classified `tool_refused`.
+  - The used-up-plan patterns are the message texts found in the installed programs (`claude` 2.1.353, `codex-cli` 0.179.0, `grok` 1.0.116). No real used-up plan was met, so none has been seen in use. A route is then left out until the next UTC midnight, as 0114 has it, whatever the plan's real reset time.
+- **Tests:** commands per mode, recorded streams (`tests/fixtures/harness-streams/`), each CLI's messages, account model lists, an API-key login never yielding a `cli_login` profile.
+- **Review:** self-review, clean.

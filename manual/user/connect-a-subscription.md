@@ -3,7 +3,7 @@ id: user.connect-a-subscription
 title: Use a subscription you already have
 audience: owner
 order: 20
-summary: Let Baton use a coding assistant you are already logged in to, such as Claude Code or Codex.
+summary: Let Baton use a coding assistant you are already logged in to, such as Claude Code, Codex or Grok Build.
 related: [user.connect-an-account, user.choose-models]
 ---
 
@@ -34,4 +34,4 @@ A subscription lets Baton hand a step to the assistant on your own plan instead 
 
 ## Found, not yet usable by Baton {#not-yet-usable}
 
-Baton knows of some coding assistants that it cannot run yet, such as Grok Build and Antigravity. When one is installed, its card shows its version and whether it is logged in (**login not checked** when there is no safe way to ask). Baton gives it no work, and there is nothing for you to do.
+Baton knows of some coding assistants that it cannot run yet, such as Antigravity. When one is installed, its card shows its version and whether it is logged in (**login not checked** when there is no safe way to ask). Baton gives it no work, and there is nothing for you to do.

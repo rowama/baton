@@ -1083,9 +1083,8 @@ providers:
         sources:
           - { url: "https://learn.chatgpt.com/docs/developer-commands?surface=cli", retrieved: 2026-11-08 }
         note: "Web search is off unless --search is given (docs: sets web_search = live instead of the default cached). [VERIFY] that exec honours the top-level flag; the first observed use records it."
-  # Harnesses this runtime has no adapter for (docs read 2026-12-20, no CLI
-  # run). Their routes are supported: false. No tools maps: the docs name no
-  # per-tool flag that switches a tooling capability on.
+  # Harnesses researched 2026-12-20 from their docs. One with no adapter in this
+  # runtime has supported: false routes and no tools map.
   # Machine-readable events: agy -p ... --output-format stream-json.
   antigravity_cli:
     kind: harness
@@ -1110,7 +1109,7 @@ providers:
     sources:
       - { url: "https://antigravity.google/docs/cli/headless", retrieved: 2026-12-20 }
       - { url: "https://antigravity.google/docs/models/", retrieved: 2026-12-20 }
-  # Machine-readable events: grok -p ... --output-format streaming-json.
+  # Machine-readable events: grok -p ... --output-format streaming-messages-json.
   # Cursor's CLI docs now redirect here.
   grok_build:
     kind: harness
@@ -1132,6 +1131,16 @@ providers:
         - { url: "https://docs.grok.com/build/overview", retrieved: 2026-12-20 }
         - { url: "https://docs.grok.com/build/cli/reference", retrieved: 2026-12-20 }
     creators: [x-ai]
+    tools:
+      web_access:
+        args: ["--allow", "WebSearch,WebFetch"]
+        flag: "--allow"
+        off_args: ["--disable-web-search"]
+        evidence: [web_search, web_fetch, Fetch]
+        versions: "1.0.116"
+        sources:
+          - { url: "https://docs.grok.com/build/cli/headless-scripting", retrieved: 2026-12-20 }
+        note: "Checked on 1.0.116: --disable-web-search removes both web tools; a fetch without the rule is refused on stderr as `Fetch` and ends the run."
     env_deny: [XAI_API_KEY, GROK_CODE_XAI_API_KEY]   # the second is still accepted (its shipped user guide, 11-custom-models)
     sources:
       - { url: "https://docs.grok.com/build/cli/reference", retrieved: 2026-12-20 }
@@ -1977,9 +1986,9 @@ routes:
     provider: grok_build
     adapter: grok_build
     invocation: grok-4.7
-    supported: false
-    capabilities: [tool_use, shell, file_write]
-    capability_basis: { tool_use: { kind: judgment, reason: "the CLI calls tools with the model" }, shell: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } }, file_write: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } } }
+    supported: true
+    capabilities: [structured_output, tool_use, file_write, shell, code_exec, repo_workspace, workspace_read, long_form_writing, technical_reasoning]
+    capability_basis: { structured_output: { kind: judgment, reason: "observed with grok 1.0.116 on 2026-12-21 (change 2026-12-harness-landscape)" }, tool_use: { kind: judgment, reason: "observed with grok 1.0.116 on 2026-12-21 (change 2026-12-harness-landscape)" }, file_write: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } }, shell: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } }, code_exec: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } }, repo_workspace: { kind: judgment, reason: "observed with grok 1.0.116 on 2026-12-21 (change 2026-12-harness-landscape)" }, workspace_read: { kind: documented, source: { url: "https://docs.grok.com/build/cli/headless-scripting", retrieved: 2026-12-20 } }, long_form_writing: { kind: judgment, reason: "a coding agent on a current frontier model" }, technical_reasoning: { kind: judgment, reason: "a coding agent on a current frontier model" } }
     sources:
       - { url: "https://docs.grok.com/build/cli/reference", retrieved: 2026-12-20 }
   # Gemini CLI on its own default model.
@@ -1994,9 +2003,9 @@ routes:
     provider: grok_build
     adapter: grok_build
     alias: true
-    supported: false
-    capabilities: [tool_use, shell, file_write]
-    capability_basis: { tool_use: { kind: judgment, reason: "the CLI calls tools with the model" }, shell: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } }, file_write: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } } }
+    supported: true
+    capabilities: [structured_output, tool_use, file_write, shell, code_exec, repo_workspace, workspace_read, long_form_writing, technical_reasoning]
+    capability_basis: { structured_output: { kind: judgment, reason: "observed with grok 1.0.116 on 2026-12-21 (change 2026-12-harness-landscape)" }, tool_use: { kind: judgment, reason: "observed with grok 1.0.116 on 2026-12-21 (change 2026-12-harness-landscape)" }, file_write: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } }, shell: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } }, code_exec: { kind: documented, source: { url: "https://docs.grok.com/build/settings/reference", retrieved: 2026-12-20 } }, repo_workspace: { kind: judgment, reason: "observed with grok 1.0.116 on 2026-12-21 (change 2026-12-harness-landscape)" }, workspace_read: { kind: documented, source: { url: "https://docs.grok.com/build/cli/headless-scripting", retrieved: 2026-12-20 } }, long_form_writing: { kind: judgment, reason: "a coding agent on a current frontier model" }, technical_reasoning: { kind: judgment, reason: "a coding agent on a current frontier model" } }
     tier: standard
     sources:
       - { url: "https://docs.grok.com/build/cli/reference", retrieved: 2026-12-20 }

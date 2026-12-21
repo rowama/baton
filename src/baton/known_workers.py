@@ -158,6 +158,13 @@ class LoginCheck(_Strict):
     args: list[str] = Field(min_length=1)
     signs: list[LoginSign] = Field(min_length=1)
 
+    def read(self, exit_code: int | None, text: str) -> str:
+        """The login the command's answer shows; ``unknown`` when no sign holds."""
+        for sign in self.signs:
+            if (sign.exit_code is None or sign.exit_code == exit_code) and (sign.pattern is None or re.search(sign.pattern, text)):
+                return sign.mode
+        return "unknown"
+
 
 class InstallStep(_Strict):
     command: str = Field(min_length=1)

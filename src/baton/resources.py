@@ -326,6 +326,8 @@ class Detection:
     version: str | None = None
     #: False: no adapter here runs this CLI. It is shown to the owner and never yields a profile.
     runnable: bool = True
+    #: What the CLI's own model list names (0239); ``None``: not asked or no answer.
+    models: set[str] | None = None
 
     @property
     def usable(self) -> bool:
@@ -369,8 +371,8 @@ DISCOVERY_SEARCH = ["nvm", "~/.local/bin"]
 LOGIN_TIMEOUT_S = 30
 
 
-def _probe_profile(adapter: str, creator: str) -> WorkerProfile:
-    return WorkerProfile.model_validate({"adapter": adapter, "creator": creator, "auth": {"mode": "cli_login"}, "path": {"search": DISCOVERY_SEARCH}})
+def _probe_profile(adapter: str, creator: str, env_deny: list[str]) -> WorkerProfile:
+    return WorkerProfile.model_validate({"adapter": adapter, "creator": creator, "auth": {"mode": "cli_login"}, "env_deny": env_deny, "path": {"search": DISCOVERY_SEARCH}})
 
 
 def discover(home: Path, data: kw_mod.KnownWorkers) -> dict[str, Detection]:
@@ -387,7 +389,7 @@ def discover(home: Path, data: kw_mod.KnownWorkers) -> dict[str, Detection]:
         adapter = adapters.ADAPTERS.get(route.adapter)
         if adapter is None:
             continue
-        profile = _probe_profile(route.adapter, data.route_creator(route) or "unknown")
+        profile = _probe_profile(route.adapter, data.route_creator(route) or "unknown", prov.env_deny)
         try:
             env = build_env(profile, home=home, config_home_var=getattr(adapter, "config_home_var", None), resolve=True)
         except SetupError as e:
@@ -405,6 +407,8 @@ def discover(home: Path, data: kw_mod.KnownWorkers) -> dict[str, Detection]:
             from .engine import harness_version
 
             det.version = harness_version(exe, adapter, env.env)
+            if det.usable and prov.discovery is not None:
+                det.models = account_models(exe, prov.discovery.models_command, env.env)
         out[route.provider] = det
     supported = {r.provider for r in data.routes if r.supported}
     for name, prov in data.providers.items():
@@ -456,11 +460,27 @@ def check_login(exe: str, check: kw_mod.LoginCheck | None, env: dict[str, str]) 
     except (OSError, subprocess.SubprocessError) as e:
         diag.note("harness.login_check_failed", "resources:check_login", error=type(e).__name__, exe=str(exe))
         return "unknown"
-    text = (r.stdout or "") + (r.stderr or "")
-    for sign in check.signs:
-        if (sign.exit_code is None or sign.exit_code == r.returncode) and (sign.pattern is None or re.search(sign.pattern, text)):
-            return sign.mode
-    return "unknown"
+    return check.read(r.returncode, (r.stdout or "") + (r.stderr or ""))
+
+
+def account_models(exe: str, args: list[str] | None, env: dict[str, str]) -> set[str] | None:
+    """The words in a CLI's own model list (no model call; 0239): a route whose model is not among them is left out.
+
+    ``None``: the CLI has no such command, or it did not answer, so nothing is left out."""
+    import subprocess
+
+    if not args:
+        return None
+    try:
+        r = subprocess.run([exe, *args], env=env, stdin=subprocess.DEVNULL, capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=LOGIN_TIMEOUT_S, check=False)
+    except (OSError, subprocess.SubprocessError) as e:
+        diag.note("harness.model_list_failed", "resources:account_models", error=type(e).__name__, exe=str(exe))
+        return None
+    if r.returncode != 0:
+        diag.note("harness.model_list_failed", "resources:account_models", error=f"exit {r.returncode}", exe=str(exe))
+        return None
+    return set(re.findall(r"[A-Za-z0-9][\w./:-]*", r.stdout or "")) or None
 
 
 def check_tool_flags(exe: str, tool_map: dict[str, Any], env: dict[str, str]) -> dict[str, bool]:
@@ -535,6 +555,9 @@ def plan_profiles(data: kw_mod.KnownWorkers, res: Resources, detected: dict[str,
             det = detected.get(route.provider)
             if det is None or not det.usable:
                 skipped.append({"route": label, "reason": det.problem if det else "not checked"})
+                continue
+            if det.models is not None and route.model_id and route.invocation not in det.models:
+                skipped.append({"route": label, "reason": "your account's model list does not have it"})
                 continue
             extra = [c for r in declared.values() if r.provider == route.provider for c in r.capabilities]
             tools = [c for c, ok in (det.tools or {}).items() if ok]  # the tool map's, when this CLI has the flag (0085)
