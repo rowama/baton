@@ -39,7 +39,9 @@ def test_the_shipped_seed_validates_and_spans_harness_direct_and_intermediary():
         if kw.providers[r.provider].kind == "harness" and r.invocation is None:
             assert r.alias and r.model_id is None and r.creator
         elif kw.providers[r.provider].kind == "harness":
-            assert not r.alias and r.model_id in kw.models and r.invocation == r.model_id.split("/", 1)[1]
+            assert not r.alias and r.model_id in kw.models
+            if r.provider in ("claude_code", "codex"):   # the model's own name, dated or not; other CLIs use their own slugs
+                assert r.model_id.split("/", 1)[1].replace(".", "-").startswith(r.invocation.replace(".", "-"))
     # Research and verification are separate: nothing in the seed claims a live check.
     assert all(r.verified is None for r in kw.routes)
     assert all(m.sources and m.researched for m in kw.models.values())
@@ -55,6 +57,11 @@ def test_packaging_ships_the_data_and_not_the_researcher():
     assert (data.path("defaults") / "known-workers.yaml").is_file()
 
 
+def _alias(raw: dict) -> dict:
+    """Codex on its own default model: a harness alias route."""
+    return next(r for r in raw["routes"] if r["provider"] == "codex" and r.get("alias"))
+
+
 def _bad(mutate) -> set[str]:
     raw = copy.deepcopy(shipped())
     mutate(raw)
@@ -66,7 +73,7 @@ def _bad(mutate) -> set[str]:
     [
         (lambda r: r["models"]["anthropic/claude-opus-5-5"]["capabilities"].append("telepathy"), "known_workers.unknown_capability"),
         (lambda r: r["models"]["anthropic/claude-opus-5-5"]["capabilities"].append("loopback_network"), "known_workers.machine_dependent"),
-        (lambda r: r["routes"][-1]["capabilities"].append("loopback_network"), "known_workers.machine_dependent"),
+        (lambda r: _alias(r)["capabilities"].append("loopback_network"), "known_workers.machine_dependent"),
         (lambda r: r["models"]["anthropic/claude-opus-5-5"].update(tier="mythic"), "known_workers.unknown_tier"),
         (lambda r: r["models"]["anthropic/claude-opus-5-5"].update(creator="openai"), "known_workers.model_id"),
         (lambda r: r["models"]["anthropic/claude-opus-5-5"].update(sources=[]), "known_workers.invalid"),
@@ -74,8 +81,8 @@ def _bad(mutate) -> set[str]:
         (lambda r: r["routes"][0].update(provider="nowhere"), "known_workers.unknown_provider"),
         (lambda r: r["routes"][0].update(adapter="vision_api"), "known_workers.unknown_adapter"),
         (lambda r: r["routes"][0].pop("invocation"), "known_workers.no_invocation"),
-        (lambda r: r["routes"][-1].pop("creator"), "known_workers.no_identity"),
-        (lambda r: r["routes"][-1].update(alias=False), "known_workers.no_identity"),
+        (lambda r: _alias(r).pop("creator"), "known_workers.no_identity"),
+        (lambda r: _alias(r).update(alias=False), "known_workers.no_identity"),
         (lambda r: r["routes"][0].update(creator="openai"), "known_workers.creator_mismatch"),
         (lambda r: r["routes"].append(dict(r["routes"][0])), "known_workers.duplicate_route"),
         (lambda r: r.update(format="baton-known-workers/9"), "known_workers.format"),

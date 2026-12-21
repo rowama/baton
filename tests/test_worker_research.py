@@ -59,7 +59,7 @@ def _seed() -> dict:
         for mid, m in raw["models"].items():
             if m["creator"] in prov["creators"] and mid not in have and not m.get("retired"):
                 raw["routes"].append({"model_id": mid, "provider": pname, "adapter": prov_adapter(raw, pname),
-                                      "invocation": mid.split("/", 1)[1], "supported": True})
+                                      "invocation": mid.split("/", 1)[1], "supported": pname in ("claude_code", "codex")})
     return raw
 
 
@@ -248,9 +248,9 @@ def test_the_alias_route_is_not_a_pinned_route_and_retired_models_need_none():
 @pytest.mark.not_slow("measured under 1 s")
 def test_any_harness_provider_is_covered_by_data_alone():
     raw = _seed()
-    raw["providers"]["gemini_cli"] = {"kind": "harness", "creators": ["google"]}
+    raw["providers"]["newcli"] = {"kind": "harness", "creators": ["google"]}
     problems = _coverage(raw)
-    assert problems and all("gemini_cli" in p for p in problems)
+    assert problems and all("newcli" in p for p in problems)
 
 
 @pytest.mark.slow
@@ -276,7 +276,8 @@ def test_a_proposal_with_a_second_spelling_of_a_creator_is_refused():
     assert "another spelling of 'x-ai'" in problem
 
 
-CONSIDERED = [{"provider": p, "included": True, "reason": "in the data"} for p in ("claude_code", "codex")]
+CONSIDERED = [{"provider": n, "included": True, "reason": "in the data"} for n, p in _seed()["providers"].items() if p["kind"] == "harness"]
+WITHOUT_CODEX = [e for e in CONSIDERED if e["provider"] != "codex"]
 
 
 def _harness(raw, considered, known=()):
@@ -286,12 +287,12 @@ def _harness(raw, considered, known=()):
 @pytest.mark.not_slow("measured under 1 s")
 def test_every_known_harness_must_be_accounted_for():
     assert _harness(_seed(), CONSIDERED) == []
-    (missing,) = _harness(_seed(), CONSIDERED[:1])
+    (missing,) = _harness(_seed(), WITHOUT_CODEX)
     assert "codex" in missing and "harnesses_considered" in missing
-    (listed,) = _harness(_seed(), CONSIDERED, known=["grok_build"])  # named only in harness-docs.yaml
-    assert "grok_build" in listed
-    left_out = [*CONSIDERED, {"provider": "grok_build", "included": False, "reason": "no headless mode"}]
-    assert _harness(_seed(), left_out, known=["grok_build"]) == []
+    (listed,) = _harness(_seed(), CONSIDERED, known=["newcli"])  # named only in harness-docs.yaml
+    assert "newcli" in listed
+    left_out = [*CONSIDERED, {"provider": "newcli", "included": False, "reason": "no headless mode"}]
+    assert _harness(_seed(), left_out, known=["newcli"]) == []
 
 
 @pytest.mark.not_slow("measured under 1 s")
@@ -301,10 +302,10 @@ def test_the_report_and_the_proposal_must_agree_on_harnesses():
     problems = _harness(dropped, CONSIDERED)
     assert any("missing from the proposal" in p for p in problems) and any("is not in the proposal" in p for p in problems)
     # Saying why does not make dropping a harness acceptable.
-    assert any("keep it" in p for p in _harness(dropped, [CONSIDERED[0], {"provider": "codex", "included": False, "reason": "old"}]))
+    assert any("keep it" in p for p in _harness(dropped, [*WITHOUT_CODEX, {"provider": "codex", "included": False, "reason": "old"}]))
     added = _seed()
-    added["providers"]["grok_build"] = {"kind": "harness", "creators": ["x-ai"]}
-    problems = _harness(added, [*CONSIDERED, {"provider": "grok_build", "included": True, "reason": "popular"}])
+    added["providers"]["newcli"] = {"kind": "harness", "creators": ["x-ai"]}
+    problems = _harness(added, [*CONSIDERED, {"provider": "newcli", "included": True, "reason": "popular"}])
     assert len(problems) == 1 and "no discovery block" in problems[0]
 
 

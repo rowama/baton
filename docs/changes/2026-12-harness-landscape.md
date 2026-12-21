@@ -228,3 +228,15 @@ Slices are ordered so each preset is built on researched, then live-checked, fac
   - Cursor's CLI pages now lead to Grok Build's, so it has no entry of its own.
 - **Tests:** the refusals, the block's shape and its malformed forms, the list covering the data, no start without LiteLLM.
 - **Review:** self-review, clean.
+
+### Research run adds Grok Build, Antigravity and Gemini CLI
+
+- **Commit:** 2026-12-harness-landscape: Slice 3, the research run of 2026-12-20
+- **Summary:** `baton-worker-research` ran with the `claude-code-research` profile and LiteLLM 1.108.4, and its proposal was accepted. The data gains the `antigravity_cli`, `grok_build`, `gemini_cli` and `kimi_code` harnesses, all `supported: false` until they have adapters, 21 models, and more routes. Claude Code's `env_deny` now names every variable its docs rank above the subscription login. The report is `tools/worker-research/reports/2026-12-20.md`.
+- **Differences from the plan:**
+  - The researcher left Gemini CLI out, against Decision 0239 item 1; it was added by hand, with the other corrections the report lists under *Maintainer corrections after the run*.
+  - Kimi Code was not asked for: the run found that it replaced `kimi-cli`.
+  - The worker could not run the validator (its profile allows no commands on such a step); the tool validated the proposal at the end.
+  - Artificial Analysis now publishes Index v5.1 and the tier mapping covers only v5.0.1, so the new models have judgment tiers.
+- **Tests:** the data tests no longer assume that Claude Code and Codex are the only harnesses, that a harness slug is the model's own name, or which route comes last.
+- **Review:** the owner reviewed and approved the data changes, Kimi Code included, on 2026-12-21.
