@@ -1,7 +1,7 @@
 ---
 id: 2026-12-harness-landscape
 title: "Research, list, discover and run every popular harness CLI, starting with Grok Build and Antigravity"
-status: in-progress
+status: user-testing
 level: standard
 decisions: ["0074", "0075", "0083", "0084", "0085", "0089", "0090", "0091", "0114", "0239", "0240", "0241"]
 touches: [design/workers.md, design/runtime.md, design/layouts.md]
