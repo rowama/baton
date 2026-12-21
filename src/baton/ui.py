@@ -513,7 +513,7 @@ def _context_item(home: Path, _body: dict[str, Any], args: dict[str, str]) -> An
 def _answer(home: Path, body: dict[str, Any], args: dict[str, str]) -> Any:
     """``baton answer <id> --via local_page``: the owner confirmed it on the page, with an optional note. ``files`` maps a
     file the step asks for to the handle its upload returned; the uploads are removed once the answer is recorded or refused."""
-    allowed = {"choice", "values", "words", "partial", "note", "files"}
+    allowed = {"choice", "values", "words", "partial", "harder", "note", "files"}
     extra = sorted(set(body) - allowed)
     if extra:
         raise UiError(HTTPStatus.BAD_REQUEST, "ui.body", f"unexpected fields: {', '.join(extra)}")
@@ -523,7 +523,7 @@ def _answer(home: Path, body: dict[str, Any], args: dict[str, str]) -> Any:
     files = body.get("files") or {}
     if not isinstance(files, dict) or not all(isinstance(v, str) for v in files.values()):
         raise UiError(HTTPStatus.BAD_REQUEST, "ui.body", "files maps a file's name to its upload's handle")
-    answer = {k: body[k] for k in ("choice", "values", "words", "partial") if body.get(k) is not None}
+    answer = {k: body[k] for k in ("choice", "values", "words", "partial", "harder") if body.get(k) is not None}
     try:
         if files:
             answer["artifacts"] = UPLOADS.paths(args["name"], args["id"], files)

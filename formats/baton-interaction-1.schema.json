@@ -59,6 +59,24 @@
           "effect": {
             "type": "string"
           },
+          "harder": {
+            "additionalProperties": false,
+            "description": "This choice may also ask for more thinking on the tries it allows (the answer's harder: true)",
+            "properties": {
+              "effect": {
+                "type": "string"
+              },
+              "label": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "label",
+              "effect"
+            ],
+            "type": "object"
+          },
           "label": {
             "minLength": 1,
             "type": "string"

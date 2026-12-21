@@ -28,6 +28,16 @@ related: [user.connect-an-account, user.connect-a-subscription]
 | Capabilities | What it can do, each marked **likely**, **verified** or **absent** |
 | Checked | When a real request last confirmed it works, or **not yet**, and when its abilities were last checked, with what that cost |
 
+## How hard a model thinks {#thinking-level}
+
+Most models can spend more or less time reasoning before they answer. Each part of a process that a model does names a level: **low**, **medium**, **high** or **max**. A part that names none gets **medium**. The process chooses the level, so you have nothing to set.
+
+- A higher level usually helps with hard work, such as a design or a careful review. It is slower and uses more of your plan or budget.
+- The level never decides which model does a part. A model without the level asked for uses its nearest lower one, and a model with no such control runs as it always does.
+- When a part has to be tried again, you may be offered [think harder this time](user.answer-questions-and-decide#think-harder).
+
+Ask your assistant which level a part used; the record of each part says. An administrator can fix one level for a model in its [profile](admin.machine-settings).
+
 ## Likely, verified, absent {#likely-verified-absent}
 
 A capability starts as **likely**: it should be there, and Baton uses it. When real work shows it, it becomes **verified**. If it fails to work, it becomes **absent** and Baton stops choosing that model for steps that need it. You never have to set these by hand; **Check it works** and **Check abilities** are only ways to confirm them early.

@@ -162,3 +162,15 @@ Starts after 2026-12-harness-landscape, which adds two of the four CLI adapters.
   - In a tool loop, Anthropic's thinking blocks and DeepSeek's reasoning text now go back with the next call; the runner used to drop them.
 - **Tests:** each CLI's arguments; Antigravity's four names; the levels read from the map; what an unmarked model is sent; LiteLLM accepting every level Baton would send to every shipped API route; a dispatch through the real runner, with its track record.
 - **Review:** self-review, clean. No API model was called.
+
+### The owner can ask for more thinking
+
+- **Commit:** 2026-12-reasoning-effort: Slice 3, the owner can ask for more thinking
+- **Summary:** A choice to try again (`retry`, `extend`) carries `harder` where it could help and an eligible worker can go higher. `--harder` records it with `decide` or `answer`, and the setup page shows it as a box to tick. The tries that decision allows run one level above the last one used, then the step's own level returns. `harder.py` works the level out from the run's events.
+- **Differences from the plan:**
+  - It is an extra on the existing choices, not a separate choice, so the owner can combine it with a number of rounds and with answers. It is not part of the request's id: a worker coming or going doesn't make an open question stale.
+  - At a correction limit, only the step or group the work goes back to rises. Steps between it and the check keep their level.
+  - A step that stopped because its check found the work wrong doesn't offer it: that step is the check.
+  - "One level above the last one used" is never below the step's own level, for the case where the last worker offered less.
+- **Tests:** an escalated step, a round limit and a correction limit, each rising and returning; the judge unchanged; the top level and the causes where it is not offered; an owner's profile; automatic and Director retries; the request and its answer.
+- **Review:** self-review, clean.

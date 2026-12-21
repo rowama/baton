@@ -417,12 +417,15 @@
     const note = h("textarea", { id: "req-note", rows: 3, placeholder: "Optional" });
     const confirm = h("button", { type: "button" }, "Confirm");
     const back = h("button", { type: "button", class: "quiet" }, "Change my answer");
+    const harder = choice && choice.harder ? h("input", { type: "checkbox", id: "req-harder" }) : null;
     fill(box, h("div", { class: "card confirm" },
       h("h2", {}, "Check before it is recorded"),
       choice ? h("p", {}, h("strong", {}, choice.label), choice.effect ? " — " + choice.effect : "") : null,
       rows.length ? h("dl", { class: "summary" }, rows.map((r) => [h("dt", {}, r.label), h("dd", {}, summaryValue(r))])) : null,
       !choice && req._chosen && Object.keys(req._chosen).length ? h("dl", { class: "summary" }, Object.entries(req._chosen).map(([n, file]) =>
         [h("dt", {}, humanize(n)), h("dd", {}, file.name)])) : null,
+      harder ? h("label", { class: "check option" }, harder, " ", h("span", { class: "choice-label" }, choice.harder.label),
+        h("span", { class: "choice-effect" }, choice.harder.effect)) : null,
       h("label", { for: "req-note", class: "label" }, "Anything to add? (recorded with your answer)"), note,
       h("div", { class: "actions" }, confirm, back)));
     back.addEventListener("click", () => { req._partial = false; showRequest(req, choice, values); });
@@ -431,6 +434,7 @@
       const body = { note: note.value.trim() };
       if (choice) body.choice = choice.decision;
       if (schema) body.values = clean(values);
+      if (harder && harder.checked) body.harder = true;
       if (req._partial) body.partial = true;  // a blocked step's questions, some left open by the owner's choice
       try {
         if (!choice && req._chosen && Object.keys(req._chosen).length) {

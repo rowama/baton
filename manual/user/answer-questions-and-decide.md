@@ -45,6 +45,7 @@ The wording changes with the situation. These are the choices, and what each doe
 | **Include these** / **That's not quite it** | Each piece you choose is started, or the breakdown of your goal is redone. |
 | **That's an accurate picture** | The summary of your existing work is accepted as the starting point. |
 | **Try again** / **Try again with your answers** | A part that stopped is tried again, with what you said. |
+| **Think harder this time** | Offered with a choice to try again: the model reasons one level more on the tries you allow. See [think harder this time](#think-harder). |
 | **Set this aside for now** | That part stops. The rest of the work may not be able to finish without it. |
 | **Give it one more round** / **Give it more rounds** / **Stop working on this piece** | For a repeated piece of work that has not settled: allow exactly one more round, allow the number of rounds you say, or stop it. See [another round](#another-round). You can answer any [choices made on a best guess](#best-guesses) at the same time. |
 | **Allow one more** / **Allow more** / **Stop here** | For work a check sent back as often as the process allows: allow exactly one more correction, allow the number the process offers, or stop at that check. See [another round](#another-round). |
@@ -73,6 +74,16 @@ Where the process allows it, there may be two more choices:
 Some approvals list several cases, for example examples for each of several programs. You answer each case: approve it or reject it. Each program with a rejected case goes back on its own, and its count follows the program, even when the examples change. A program that has used its allowance waits for you; the others go back straight away, and the approval waits until every program is settled. Your assistant checks the whole answer before recording it: every case shown must be answered once.
 
 What you say goes to the next round as guidance. More rounds don't excuse a check: the work still has to pass it. A grant is kept in the record with your words, how many rounds it allowed and how many had been used. If the question changes while you are deciding (another round ended, say), an answer to the old question is refused and your assistant shows you the new one.
+
+## Think harder this time {#think-harder}
+
+When you decide to try again, you may also be offered **Think harder this time**. The model then spends more time reasoning on the tries you allow: one level more than last time (see [how hard a model thinks](user.choose-models#thinking-level)). It takes longer and uses more of your plan or budget. Afterwards that part goes back to its usual level.
+
+- For a part that stopped, that part thinks harder. For another round or another correction, the parts that redo the work do. The checks don't change.
+- It is your choice alone. Your assistant can offer it, but never turns it on by itself, and Baton's own automatic retries don't either.
+- You won't see it when more thinking wouldn't help: the part ran out of time, no model was available, something on the computer needs fixing, or your models are already at their highest level.
+
+On the setup page it is a box to tick before you confirm.
 
 ## Items a check couldn't decide {#check-items}
 

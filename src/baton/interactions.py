@@ -366,7 +366,7 @@ def build(api: Any, ctx: Any, p: dict[str, Any]) -> dict[str, Any]:
     extra_context, hints = gate_context(ctx, p) if kind == "gate" else ([], {})
     choices = []
     for o in p.get("options") or []:
-        c = {k: o[k] for k in ("decision", "label", "effect", "next") if k in o}
+        c = {k: o[k] for k in ("decision", "label", "effect", "next", "harder") if k in o}
         ans = _choice_answer(api, ctx, p, kind, o["decision"])
         if ans is not None:
             hints = merge_hints(hints, ans.pop("hints", {}))  # field hints live on the request (Decision 0170, item 3)
@@ -557,11 +557,11 @@ def clear_drafts(run_dir: Any, ref: str, answered: Any = None) -> None:
         p.write_text(json.dumps(got, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-ANSWER_KEYS = {"choice", "values", "words", "partial", "via", "artifacts"}
+ANSWER_KEYS = {"choice", "values", "words", "partial", "via", "artifacts", "harder"}
 
 
 def parse_answer(answer: Any) -> dict[str, Any]:
-    """An answer: ``{choice?, values?, words?, partial?, via?}``."""
+    """An answer: ``{choice?, values?, words?, partial?, harder?, via?}``."""
     if not isinstance(answer, dict):
         raise EngineError("answer.invalid", "an answer is an object {choice, values, words, partial}")
     extra = sorted(set(answer) - ANSWER_KEYS)
@@ -570,6 +570,8 @@ def parse_answer(answer: Any) -> dict[str, Any]:
     if answer.get("artifacts") is not None and not (isinstance(answer["artifacts"], dict)
                                                     and all(v is None or (isinstance(v, str) and v) for v in answer["artifacts"].values())):
         raise EngineError("answer.invalid", "artifacts must map a file's name to its path")
+    if not isinstance(answer.get("harder", False), (bool, type(None))):
+        raise EngineError("answer.invalid", "harder must be true or false")
     if answer.get("values") is not None and not isinstance(answer["values"], dict):
         raise EngineError("answer.invalid", "values must be an object of field values")
     if isinstance(answer.get("values"), dict):  # a field left empty in an answer file is not given
@@ -642,6 +644,13 @@ def json_schema() -> dict[str, Any]:
                         "label": {"type": "string", "minLength": 1},
                         "effect": {"type": "string"},
                         "next": {},
+                        "harder": {
+                            "type": "object",
+                            "description": "This choice may also ask for more thinking on the tries it allows (the answer's harder: true)",
+                            "required": ["label", "effect"],
+                            "properties": {"label": {"type": "string", "minLength": 1}, "effect": {"type": "string"}},
+                            "additionalProperties": False,
+                        },
                         "answer": _ANSWER_SPEC,
                     },
                     "additionalProperties": False,
@@ -1032,6 +1041,10 @@ def answer_template(req: dict[str, Any]) -> str:
         for c in req["choices"]:
             lines += _comment(f"  {c['decision']}: {c['label']}. {c['effect']}")
         lines += [f"choice:   # one of: {', '.join(c['decision'] for c in req['choices'])}", ""]
+        more = [c for c in req["choices"] if c.get("harder")]
+        if more:
+            lines += _comment(f"{more[0]['harder']['label']} (with {' or '.join(c['decision'] for c in more)}): {more[0]['harder']['effect']}")
+            lines += ["harder: false", ""]
         with_fields = [c for c in req["choices"] if c.get("answer")]
         for c in with_fields:
             lines += _comment(f"values for {c['decision']}:")

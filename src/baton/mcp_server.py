@@ -280,14 +280,15 @@ def build_server(project: str | Path | None = None, director: str | None = None)
     @tool
     def decide(run: str, ref: str, decision: str, note: str = "", path: str | None = None,
                answers: list[dict[str, Any]] | str | None = None, partial: bool = False, items: list[str] | None = None,
-               rounds: int | None = None) -> dict[str, Any]:
+               rounds: int | None = None, harder: bool = False) -> dict[str, Any]:
         """Record the owner's decision verbatim (note = the owner's words). ref: a step awaiting the owner, an instance path,
         <step>#<finding>, skip:<seq>, publish:<step>.<artifact>, drift:<step>.<artifact> or lock:<step>#<gate>, or a step with open questions, a step not yet started or a loop
         instance (decision answer). answers: the owner's confirmed answers [{id, answer, owner_words}], or the path of a JSON file holding
         them: to a blocked step's questions (retry), a step's open questions or, each with ask (the question as the owner confirmed it), what no question
         asked, for a step not yet started (answer), or the open questions under ref with a
         retry or a reject; partial: a deliberately partial set of a blocked step's answers. items (select, a framing run's frame gate): the chosen part ids.
-        rounds (extend, at an instance's round limit): how many more rounds the owner allows; retry gives exactly one."""
+        rounds (extend, at an instance's round limit): how many more rounds the owner allows; retry gives exactly one.
+        harder (retry or extend, where the option offers it): the owner asked for more thinking on the tries this allows; never your own choice."""
 
         def body(api: Any) -> dict[str, Any]:
             parsed: Any = answers
@@ -296,7 +297,7 @@ def build_server(project: str | Path | None = None, director: str | None = None)
                     parsed = json.loads(Path(answers).read_text(encoding="utf-8-sig"))
                 except (OSError, ValueError) as e:
                     raise EngineError("answers.unreadable", f"cannot read answers file {answers}: {e}") from e
-            return api.decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=items, rounds=rounds)
+            return api.decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=items, rounds=rounds, harder=harder)
 
         return t.call(body)
 
@@ -314,15 +315,17 @@ def build_server(project: str | Path | None = None, director: str | None = None)
     @tool
     def answer(request: str, choice: str | None = None, note: str = "", values: dict[str, Any] | None = None,
                words: dict[str, str] | None = None, partial: bool = False, via: str | None = None,
-               artifacts: dict[str, str] | None = None, draft: bool = False, clear: list[str] | None = None) -> dict[str, Any]:
+               artifacts: dict[str, str] | None = None, draft: bool = False, clear: list[str] | None = None,
+               harder: bool = False) -> dict[str, Any]:
         """Answer an open request after the owner confirmed it (note = the owner's words): the choice (none for a
         person's step), the values its fields take, the owner's words per field (words), a person's step's files as
         {name: path} (artifacts), and the renderer used (via; default conversation). Recorded as decide or submit would
         record it; a stale request (answered, or changed since) is refused. With draft, the confirmed values are kept on the
-        request without deciding it (clear names fields to take out); interaction returns them as draft."""
+        request without deciding it (clear names fields to take out); interaction returns them as draft.
+        harder: the owner asked for more thinking, with a choice that offers it."""
         ans: dict[str, Any] = {**({"choice": choice} if choice is not None else {}), **({"values": values} if values else {}),
                                **({"words": words} if words else {}), **({"partial": True} if partial else {}),
-                               **({"artifacts": artifacts} if artifacts else {})}
+                               **({"artifacts": artifacts} if artifacts else {}), **({"harder": True} if harder else {})}
         if draft:  # keep the confirmed answers without deciding (Decision 0198, item 4)
             return t.call(lambda api: api.draft(request, ans, note, via=via, clear=clear))
         return t.call(lambda api: api.answer(request, ans, note, via=via))

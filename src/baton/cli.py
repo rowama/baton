@@ -169,7 +169,12 @@ def _read_answers(p: Path, as_json: bool) -> Any:
 
 
 def _names(opts: list) -> list[str]:
-    return [o.get("command") or o["decision"] if isinstance(o, dict) else str(o) for o in opts]
+    out = []
+    for o in opts:
+        out.append(o.get("command") or o["decision"] if isinstance(o, dict) else str(o))
+        if isinstance(o, dict) and o.get("harder"):
+            out.append(f"{o['decision']} --harder")
+    return out
 
 
 def _pending_lines(payload: dict) -> list[str]:
@@ -780,12 +785,13 @@ def decide(
     partial: Annotated[bool, typer.Option("--partial", help="With --answers to a blocked step: record a deliberately partial set (a needed question left open). Answers to open questions may always be partial.")] = False,
     items: Annotated[Optional[str], typer.Option("--items", help="select (a framing run's frame gate): the chosen part ids, comma-separated; empty for none.")] = None,
     rounds: Annotated[Optional[int], typer.Option("--rounds", help="extend (a repeated piece of work at its round limit): how many more rounds the owner allows, from 2 to its group's max_iterations. retry gives exactly one.")] = None,
+    harder: Annotated[bool, typer.Option("--harder", help="retry or extend, where the decision offers it: the owner asked for more thinking, so the tries this allows run one reasoning level higher.")] = False,
     as_json: JsonOpt = False,
 ) -> None:
     """Record the owner's decision, verbatim."""
     parsed = _read_answers(answers, as_json) if answers is not None else None
     chosen = [i.strip() for i in items.split(",") if i.strip()] if items is not None else None
-    out = _call(as_json, lambda: _api().decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=chosen, rounds=rounds))
+    out = _call(as_json, lambda: _api().decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=chosen, rounds=rounds, harder=harder))
     if out.get("outcome") == "selected":
         lines = [f"Framing {out['framing']}: selected {', '.join(out['selected']) or 'nothing'} ({out['decision_id']}); {out['state']}"]
         lines += [f"  vendored {r}" for r in out["vendored"]]
@@ -845,10 +851,11 @@ def _read_answer_file(p: Path, as_json: bool) -> Any:
 def answer(
     request: Annotated[str, typer.Argument(help="Request id (from interactions, status or board).")],
     choice: Annotated[Optional[str], typer.Option("--choice", help="The choice made, one of the request's choices.")] = None,
-    file: Annotated[Optional[Path], typer.Option("--file", help="An answer file (YAML or JSON): {choice, values, words, partial}.")] = None,
+    file: Annotated[Optional[Path], typer.Option("--file", help="An answer file (YAML or JSON): {choice, values, words, partial, harder}.")] = None,
     note: Annotated[str, typer.Option("--note", help="The owner's words, including their confirmation, recorded verbatim.")] = "",
     via: Annotated[Optional[str], typer.Option("--via", help="Where the owner answered: conversation (the default, which needs --note), or e.g. answer_file when the owner filled in the file themselves.")] = None,
     attach: Annotated[Optional[list[str]], typer.Option("--attach", help="A person's step: a file it asks for, as <name>=<path> (repeat).")] = None,
+    harder: Annotated[bool, typer.Option("--harder", help="With a choice that offers it: the owner asked for more thinking on the tries it allows.")] = False,
     template: Annotated[bool, typer.Option("--template", help="Write an answer file to fill in (answer-<id>.yaml, or --out) and record nothing.")] = False,
     out_path: Annotated[Optional[Path], typer.Option("--out", help="With --template: where to write the answer file.")] = None,
     draft: Annotated[bool, typer.Option("--draft", help="Keep the confirmed answers on the request without deciding it; interaction shows them.")] = False,
@@ -872,6 +879,8 @@ def answer(
         _fail(as_json, EXIT_USAGE, "answer.invalid", f"{file}: an answer file holds an object {{choice, values, words, partial, artifacts}}")
     if choice is not None:
         ans = {**ans, "choice": choice}
+    if harder:
+        ans = {**ans, "harder": True}
     for a in attach or []:
         name, sep, fpath = a.partition("=")
         if not sep or not name or not fpath:

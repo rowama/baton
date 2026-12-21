@@ -2802,9 +2802,11 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
 
 def decide(
     ctx: RunContext, ref: str, decision: str, note: str = "", *, actor: str = "human", recorded_by: str | None = None,
-    path: str | None = None, answers: Any = None, partial: bool = False, rounds: int | None = None,
+    path: str | None = None, answers: Any = None, partial: bool = False, rounds: int | None = None, harder: bool = False,
 ) -> Outcome:
     """Record the owner's decision, verbatim, then continue the step.
+
+    ``harder``: with ``retry`` or ``extend``, the tries it allows think one level harder (:mod:`baton.harder`).
 
     ``ref`` is the step path of a step awaiting a human gate or escalated.
     Gate: ``approve`` passes the gate and runs any later gates; ``reject``
@@ -2815,6 +2817,12 @@ def decide(
     """
     log = ctx.log
     extra = {"recorded_by": recorded_by} if recorded_by else {}
+    if harder:
+        from .harder import DECISIONS, HARDER
+
+        if decision not in DECISIONS:
+            raise EngineError("decide.bad_harder", f"--harder goes with retry or extend, got {decision!r}")
+        extra["reasoning"] = HARDER
     if ref.startswith("skip:"):
         return _decide_skip_notice(ctx, ref, decision, note, actor, extra)
     if ref.startswith("rating:"):
@@ -2854,7 +2862,7 @@ def decide(
     if answers is not None or partial:
         if _blocked_escalation(ctx, ref) is not None:
             return _decide_answers(ctx, ref, decision, note, actor, extra, answers, partial)
-        return _decide_with_open_answers(ctx, ref, decision, note, actor, recorded_by, path, answers, partial)
+        return _decide_with_open_answers(ctx, ref, decision, note, actor, recorded_by, path, answers, partial, harder)
     if "#" in ref:
         return _decide_finding(ctx, ref, decision, note, actor, extra)
     if log.state().step(ref).state == "escalated" and _held_correction(ctx, ref) is not None:
@@ -4142,7 +4150,7 @@ def _check_free_answers(free: list[Any], asked: set[str]) -> list[dict[str, Any]
 
 
 def _decide_with_open_answers(ctx: RunContext, ref: str, decision: str, note: str, actor: str, recorded_by: str | None,
-                              path: str | None, answers: Any, partial: bool) -> Outcome:
+                              path: str | None, answers: Any, partial: bool, harder: bool = False) -> Outcome:
     """A retry (an iteration limit, an escalation that is not blocked) or a gate's reject, with the owner's answers to
     the open questions of the steps at or under ``ref`` (Decision 0184): the decision, then one answers record per
     asking step. The answers are checked before anything is recorded."""
@@ -4151,7 +4159,7 @@ def _decide_with_open_answers(ctx: RunContext, ref: str, decision: str, note: st
     if decision not in ("retry", "reject"):
         raise EngineError("decide.bad_decision", f"answers go with retry or reject, got {decision!r}")
     checked = _check_open_answers(_open_in_scope(ctx, ref), answers, ref)
-    outcome = decide(ctx, ref, decision, note, actor=actor, recorded_by=recorded_by, path=path)
+    outcome = decide(ctx, ref, decision, note, actor=actor, recorded_by=recorded_by, path=path, harder=harder)
     extra = {"recorded_by": recorded_by} if recorded_by else {}
     ids = _record_open_answers(ctx, checked, note, actor, extra, decision)
     n = sum(len(a) for _o, a in checked)
@@ -4519,7 +4527,41 @@ class Api:
 
         from .interactions import stamp
 
-        return annotate_next(self, ctx, stamp(ctx, pending_decisions(ctx)))
+        return self._offer_harder(ctx, annotate_next(self, ctx, stamp(ctx, pending_decisions(ctx))))
+
+    def _offer_harder(self, ctx: RunContext, pending: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Mark each choice to try again that can also ask for more thinking (Decision 0242, item 7): only where that could
+        help and an eligible worker can go higher. Not part of a request's id: the choice itself is the same without it."""
+        from . import harder
+
+        for p in pending:
+            again = [o for o in p.get("options") or [] if o["decision"] in harder.DECISIONS]
+            if again and any(self._can_think_harder(ctx, path) for path in harder.targets(ctx, p)):
+                offer = labels.option("reasoning", harder.HARDER)
+                for o in again:
+                    o["harder"] = {k: offer[k] for k in ("label", "effect")}
+        return pending
+
+    def _can_think_harder(self, ctx: RunContext, path: str) -> bool:
+        from . import harder, reasoning
+
+        try:
+            node = node_for(ctx.recipe, path)
+            result, _w = self._routing(ctx, path)
+        except EngineError:  # expected: no route can be worked out now (a broken preferences file); routing itself says so
+            return False
+        requires = getattr(node, "requires", None)
+        last = harder.last_level(ctx.log.events(), path)
+        data, profiles = self._known_workers(), self.project.profiles()
+        for e in result.eligible:
+            if e["profile"] not in profiles:
+                continue
+            prof, mode = profiles[e["profile"]], getattr(node, "workspace", "none")
+            own = reasoning.plan(prof, requires, mode, data)
+            up = reasoning.plan(prof, requires, mode, data, reasoning.Raised("", last))
+            if own is not None and up is not None and own.passed and up.passed and reasoning.higher(up.passed, last or own.passed):
+                return True
+        return False
 
     def _ctx(self, run_id: str) -> RunContext:
         return self.project.context(run_id)
@@ -5650,7 +5692,7 @@ class Api:
             env = build_env(prof, home=self.project.home, packet_dir=built.dir, result_dir=built.result_dir, workspace=workspace,
                             config_home_var=adp.config_home_var, resolve=adp.needs_executable)
             tools = self._tool_plan(prof, node.requires, mode)
-            level = self._reasoning_plan(prof, node.requires, mode)
+            level = self._reasoning_plan(prof, node.requires, mode, ctx, step_path)
             argv = adapter_argv(adp, prof, built, workspace, mode, tools, level)
             if argv is None:
                 raise EngineError("assessment.shadow_manual", f"{name} has no process to run")
@@ -5887,7 +5929,7 @@ class Api:
         ctx = self._ctx(run_id)
         result, _w = self._routing(ctx, step_path)
         node = node_for(ctx.recipe, step_path)
-        self._show_reasoning(result.eligible, getattr(node, "requires", None), getattr(node, "workspace", "none"))
+        self._show_reasoning(result.eligible, getattr(node, "requires", None), getattr(node, "workspace", "none"), ctx, step_path)
         wake = self._step_wake(ctx, step_path, result.eligible)
         out: dict[str, Any] = {"run_id": run_id, **result.as_dict(), "wake": wake}
         if result.eligible or ctx.log.state().step(step_path).state != "ready":
@@ -6064,7 +6106,7 @@ class Api:
                 version = self._harness_version(prof, env)
                 if version:
                     extra["harness_version"] = version
-            level = self._reasoning_plan(prof, getattr(node, "requires", None), mode)
+            level = self._reasoning_plan(prof, getattr(node, "requires", None), mode, ctx, step_path)
             if level is not None:
                 extra["reasoning"] = level.describe()
             offered = runner_tools_for(prof, node)
@@ -7107,21 +7149,23 @@ class Api:
         needed = needed_capabilities(requires, mode) if requires is not None else []
         return plan_tools(tool_map, needed, list(profile.capabilities))
 
-    def _reasoning_plan(self, profile: WorkerProfile, requires: Any, mode: str) -> Any:
+    def _reasoning_plan(self, profile: WorkerProfile, requires: Any, mode: str, ctx: RunContext | None = None, path: str = "") -> Any:
         """How hard this worker thinks on this step, and the args that say so (§6.3; Decision 0242)."""
-        from . import reasoning
+        from . import harder, reasoning
 
-        return reasoning.plan(profile, requires, mode, self._known_workers())
+        raised = harder.raised(ctx.recipe, ctx.log.events(), path) if ctx is not None else None
+        return reasoning.plan(profile, requires, mode, self._known_workers(), raised)
 
-    def _show_reasoning(self, eligible: list[dict[str, Any]], requires: Any, mode: str) -> None:
+    def _show_reasoning(self, eligible: list[dict[str, Any]], requires: Any, mode: str, ctx: RunContext | None = None, path: str = "") -> None:
         """Add the level each eligible worker would get. It changes neither who is eligible nor their order."""
-        from . import reasoning
+        from . import harder, reasoning
 
         if not eligible:
             return
         data, profiles = self._known_workers(), self.project.profiles()
+        raised = harder.raised(ctx.recipe, ctx.log.events(), path) if ctx is not None else None
         for e in eligible:
-            level = reasoning.plan(profiles[e["profile"]], requires, mode, data) if e["profile"] in profiles else None
+            level = reasoning.plan(profiles[e["profile"]], requires, mode, data, raised) if e["profile"] in profiles else None
             if level is not None:
                 e["reasoning"] = level.describe()
 
@@ -7325,9 +7369,11 @@ class Api:
         return out
 
     def decide(self, run_id: str, ref: str, decision: str, note: str = "", *, path: str | None = None,
-               answers: Any = None, partial: bool = False, items: list[str] | None = None, rounds: int | None = None) -> dict[str, Any]:
+               answers: Any = None, partial: bool = False, items: list[str] | None = None, rounds: int | None = None,
+               harder: bool = False) -> dict[str, Any]:
         """Record the owner's decision verbatim (gates, escalations, findings, stale steps, notices, deliverables,
-        a blocked step's confirmed answers, a framing selection)."""
+        a blocked step's confirmed answers, a framing selection). ``harder``: the owner asked for more thinking on the
+        tries this allows; refused where the pending decision does not offer it."""
 
         extra: list[Path] = []
 
@@ -7336,8 +7382,12 @@ class Api:
                 from . import frame as framing
 
                 return {"run_id": ctx.run_id, **framing.select(self, ctx, ref, decision, note, items, extra)}
+            if harder and not any(p.get("ref") == ref and any(o["decision"] == decision and o.get("harder") for o in p.get("options") or [])
+                                  for p in self._pending(ctx)):
+                raise EngineError("decide.harder_not_offered", f"{ref} does not offer more thinking with {decision}: it is offered where the owner "
+                                  "decides to try again, more thinking could help, and an available worker can go higher")
             outcome = decide(ctx, ref, decision, note, actor="human", recorded_by=self.recorder, path=path,
-                             answers=answers, partial=partial, rounds=rounds)
+                             answers=answers, partial=partial, rounds=rounds, harder=harder)
             return {"run_id": ctx.run_id, **_outcome_dict(outcome)}
 
         return self._mutate(run_id, body, extra=extra)
@@ -7432,8 +7482,8 @@ class Api:
 
         ans = ia.parse_answer(answer)
         via = via or ans.get("via") or ia.DEFAULT_VIA
-        if ans.get("artifacts") or ans.get("partial"):
-            raise EngineError("answer.invalid", "a draft keeps values only: files and partial are for the answer itself")
+        if ans.get("artifacts") or ans.get("partial") or ans.get("harder"):
+            raise EngineError("answer.invalid", "a draft keeps values only: files, partial and harder are for the answer itself")
         rid, req, _ = self._find_request(request_id, run_id)
         ctx = self._ctx(rid)
         with self._run_lock(rid):
@@ -7466,6 +7516,9 @@ class Api:
 
         values = ans.get("values") or {}
         partial = bool(ans.get("partial"))
+        harder = bool(ans.get("harder"))
+        if harder and not next((c.get("harder") for c in req["choices"] if c["decision"] == ans.get("choice")), None):
+            raise EngineError("answer.invalid", "harder is only for a choice that offers it")
         if req["kind"] == "open_questions":  # answers to one step's open questions (Decision 0184)
             if ans.get("choice") not in (None, "answer"):
                 raise EngineError("answer.invalid", f"choice must be one of ['answer'], got {ans.get('choice')!r}")
@@ -7522,22 +7575,22 @@ class Api:
             elif kind == "blocked" and choice == "retry" and spec is not None:
                 per = ans.get("words") or {}
                 answers = [{"id": q, "answer": v, "owner_words": per.get(q) or words} for q, v in values.items()]
-                out = self.decide(rid, ref, "retry", words, answers=answers, partial=partial)
+                out = self.decide(rid, ref, "retry", words, answers=answers, partial=partial, harder=harder)
             elif kind == "frame" and choice == "select":
                 out = self.decide(rid, ref, "select", words, items=list(values.get("items") or []))
             elif kind == "gate" and spec is not None and "cases" in values:
                 out = self.decide(rid, ref, choice, words, answers=values["cases"])
             elif kind in ("iteration_limit", "correction_limit") and choice == "extend":
-                out = self.decide(rid, ref, "extend", words, rounds=values.get("rounds"))
+                out = self.decide(rid, ref, "extend", words, rounds=values.get("rounds"), harder=harder)
             elif kind == "verdict_items" and choice == "resolve":
                 items = [{"id": k, **v} for k, v in values.items() if isinstance(v, dict)]
                 out = self.decide(rid, ref, "resolve", words, answers={"verdict": p.get("verdict_seq"), "items": items})
             elif spec is not None and values and (kind, choice) in ia._WITH_OPEN_ANSWERS:  # with answers to open questions
                 per = ans.get("words") or {}
                 answers = [{"id": q, "answer": v, "owner_words": per.get(q) or words} for q, v in values.items()]
-                out = self.decide(rid, ref, choice, words, answers=answers)
+                out = self.decide(rid, ref, choice, words, answers=answers, harder=harder)
             else:
-                out = self.decide(rid, ref, choice, words, path=values.get("path"))
+                out = self.decide(rid, ref, choice, words, path=values.get("path"), harder=harder)
         return {**out, "request_id": request_id, "via": via}
 
     def waive(self, run_id: str, step_path: str, gate: str, reason: str, occurrence: int | None = None) -> dict[str, Any]:

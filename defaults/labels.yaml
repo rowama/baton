@@ -52,6 +52,8 @@ correction_rounds:         # a correction would reopen a group that has used its
   retry:   { label: "Give it one more round", effect: "{to} gets one more round, round {next}, starting again from its beginning with what was found and what you said. If it needs more after that, we'll ask again before round {after}." }
   extend:  { label: "Give it more rounds", effect: "{to} gets the number of extra rounds you choose (up to {max} at once), starting again from its beginning. If it needs more after the last of them, we'll ask again." }
   stop:    { label: "Stop here", effect: "The work stops at this check; the work as a whole can't finish until the plan changes." }
+reasoning:                 # offered with a choice to try again, where a worker can think harder (Decision 0242)
+  harder:  { label: "Think harder this time", effect: "The tries you allow here think one level harder. They take longer and use more of your plan or budget; after them the work goes back to its usual level." }
 baseline:                  # bringing an existing project under the process
   establish: { label: "That's an accurate picture", effect: "The summary of your existing work is accepted as the starting point." }
 verdict_items:             # a check left items it could not decide

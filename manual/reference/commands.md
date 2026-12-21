@@ -47,10 +47,11 @@ Explained in the manual: [Answer questions and decide](user.answer-questions-and
 |---|---|
 | `request <str>` | Request id (from interactions, status or board). |
 | `--choice <str>` | The choice made, one of the request's choices. |
-| `--file <path>` | An answer file (YAML or JSON): {choice, values, words, partial}. |
+| `--file <path>` | An answer file (YAML or JSON): {choice, values, words, partial, harder}. |
 | `--note <str>` | The owner's words, including their confirmation, recorded verbatim. |
 | `--via <str>` | Where the owner answered: conversation (the default, which needs --note), or e.g. answer_file when the owner filled in the file themselves. |
 | `--attach <str>` | A person's step: a file it asks for, as `<name>`=`<path>` (repeat). |
+| `--harder` | With a choice that offers it: the owner asked for more thinking on the tries it allows. |
 | `--template` | Write an answer file to fill in (answer-`<id>`.yaml, or --out) and record nothing. |
 | `--out <path>` | With --template: where to write the answer file. |
 | `--draft` | Keep the confirmed answers on the request without deciding it; interaction shows them. |
@@ -163,6 +164,7 @@ Explained in the manual: [Answer questions and decide](user.answer-questions-and
 | `--partial` | With --answers to a blocked step: record a deliberately partial set (a needed question left open). Answers to open questions may always be partial. |
 | `--items <str>` | select (a framing run's frame gate): the chosen part ids, comma-separated; empty for none. |
 | `--rounds <int>` | extend (a repeated piece of work at its round limit): how many more rounds the owner allows, from 2 to its group's max_iterations. retry gives exactly one. |
+| `--harder` | retry or extend, where the decision offers it: the owner asked for more thinking, so the tries this allows run one reasoning level higher. |
 | `--json` | Machine-readable output. |
 
 ## baton detect {#baton-detect}
