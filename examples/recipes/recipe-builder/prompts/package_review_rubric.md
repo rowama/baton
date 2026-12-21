@@ -13,6 +13,7 @@ did not write it. Report findings only.
 | The `scope` block does not match the chosen generality | medium |
 | A recipe that rates its work whose rating step's output schema does not say, in the owner's terms, what is rated and what each value means, or says something the steps and checks at that rating do not bear out | medium |
 | `parent` missing, or naming a recipe the package was not built from | medium |
+| A step an AI worker does whose `requires.reasoning` is missing or differs from the design's level, or a reviewer without one | medium |
 | A deferred discovery in the design (`in_generated_recipe`) that the package does not carry as research, decision and using steps, in that order, or whose using steps do not take the owner's choice as an input | high |
 | A fixed implementation target in a recipe whose agreed scope is not specific to it | high |
 | A step whose instructions cannot say anything specific to the work, so its check is empty | high |

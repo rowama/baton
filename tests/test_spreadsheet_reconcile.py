@@ -132,10 +132,10 @@ def test_choosing_its_part_in_framing_approves_its_program_after_describing_it(t
     assert "does not use the internet" in nxt
 
     sel = cli.run("decide", fr, "frame", "select", "--items", "compare", "--note", "Yes, compare them; the program may run.")
-    assert [r["recipe"] for r in sel["runs"]] == ["spreadsheet-reconcile@1"]
+    assert [r["recipe"] for r in sel["runs"]] == ["spreadsheet-reconcile@2"]
     lock = json.loads((project / ".baton" / "baton.lock").read_text(encoding="utf-8"))
-    assert set(lock["recipes"]["spreadsheet-reconcile@1"]["programs"]) == {"csv_diff"}
+    assert set(lock["recipes"]["spreadsheet-reconcile@2"]["programs"]) == {"csv_diff"}
     api = Api.open(project, director_id="alice@host1", home=cli.home)
     (dec,) = [e.data for e in api.project.store.project_log().events()
-              if e.type == "human_decision" and e.data.get("kind") == "vendor" and e.data.get("recipe") == "spreadsheet-reconcile@1"]
+              if e.type == "human_decision" and e.data.get("kind") == "vendor" and e.data.get("recipe") == "spreadsheet-reconcile@2"]
     assert dec["via"] == fr and dec["note"] == "Yes, compare them; the program may run." and dec["flags"][0]["program"] == "csv_diff"

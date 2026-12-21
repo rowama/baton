@@ -5,7 +5,7 @@ adoption run and the work-item runs, imports seeds and records the baseline;
 this module works out *what* to propose and checks what the owner approved.
 
 The flow (§11.1): ``adopt`` starts an adoption run of the built-in recipe
-``baton-adopt@1`` whose one step, ``research``, returns ``baton-research/1``.
+``baton-adopt@2`` whose one step, ``research``, returns ``baton-research/1``.
 When research passes, one work-item run per in-flight item is started; each is
 triaged; then the baseline proposal (``baton-baseline/1``) is written to
 ``.baton/adoption/<adoption run>/baseline.yaml``. ``establish_baseline``
@@ -32,7 +32,7 @@ from .packet import EngineError, RunContext, gate_included, output_schema_for
 from .recipe import LoadedRecipe, crosswalk_issues
 from .store import BATON_DIR, canonical_json
 
-ADOPT_RECIPE = "baton-adopt@1"
+ADOPT_RECIPE = "baton-adopt@2"  # new research runs; a run started on baton-adopt@1 keeps it
 RESEARCH_FORMAT = "baton-research/1"
 BASELINE_FORMAT = "baton-baseline/1"
 #: §18 #14 (decided): above either limit, ``adopt`` asks the owner to narrow the scope.
@@ -158,7 +158,7 @@ def detect(root: str | Path | None, *, home: str | Path | None = None, director:
     try:
         director = director or Director.current()
         runs = [s for rid in project.store.run_ids() if (s := run_situation(project, rid, director)) is not None]
-        adopting = [r["run_id"] for r in runs if (r.get("recipe") == ADOPT_RECIPE)]
+        adopting = [r["run_id"] for r in runs if str(r.get("recipe")).startswith("baton-adopt@")]
         problems: list[str] = []
         warnings: list[str] = []
         for r in runs:

@@ -48,7 +48,7 @@ KEEP = ("human_gate_opened", "human_decision", "gate_passed", "gate_failed", "fr
 
 
 @pytest.mark.slow
-@pytest.mark.parametrize("version", ["baton-frame@1", "baton-frame@2", "baton-frame@3"])
+@pytest.mark.parametrize("version", ["baton-frame@1", "baton-frame@2", "baton-frame@3", "baton-frame@4"])
 def test_framing_records_and_renders_as_before(tmp_path, monkeypatch, version):
     """@1 and @2 as open runs started before keep them; @2 without bindings, and @3 without workstreams, record and
     render the same."""
@@ -151,8 +151,8 @@ def test_a_proposing_step_gets_selection_starts_gaps_the_plan_and_start_from_pla
     manual(cli, project, run, "recommend", proposals())
     assert cli.run("decide", run, "look", "select", "--items", "permit", "--note", "x", expect=1)["error"] == "decide.bad_decision"
     sel = cli.run("decide", run, "recommend", "select", "--items", "permit,stand,app", "--note", "Permit and stand; try the app. Yes.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("permit", "fit-check@6"), ("stand", "backyard-project@1")]
-    assert [g["part"] for g in sel["gaps"]] == ["app"] and sel["vendored"] == ["backyard-project@1"]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("permit", "fit-check@7"), ("stand", "backyard-project@2")]
+    assert [g["part"] for g in sel["gaps"]] == ["app"] and sel["vendored"] == ["backyard-project@2"]
     assert sel["step_path"] == "recommend" and sel["plan"] == PLAN_PATH and sel["state"] == "completed"
     for r in sel["runs"]:
         assert _events(project, r["run"])[0]["data"]["framing"] == {"run": run, "part": r["part"]}
@@ -165,7 +165,7 @@ def test_a_proposing_step_gets_selection_starts_gaps_the_plan_and_start_from_pla
     assert [e["type"] for e in ev].index("framing_selected") < [e["type"] for e in ev].index("run_completed")
 
     later = cli.run("start", "--from-plan", "sign", expect=None)
-    assert later["from_plan"]["framing"] == run and later["from_plan"]["recipe"] == "backyard-project@1"
+    assert later["from_plan"]["framing"] == run and later["from_plan"]["recipe"] == "backyard-project@2"
     assert _events(project, later["run_id"])[0]["data"]["framing"] == {"run": run, "part": "sign"}
     assert f"started (backyard-project, run {later['run_id']})" in (project / PLAN_PATH).read_text(encoding="utf-8")
     assert all(p["kind"] != "publish_conflict" for p in later["pending_decisions"])
@@ -274,7 +274,7 @@ def _part(pid: str, bind: dict | None) -> dict:
 def test_framing_v2_lists_documents_and_roles_and_selection_binds_or_reports_a_gap(tmp_path):
     cli, project = _documents_project(tmp_path)
     fr = _frame(cli, project)
-    assert _events(project, fr)[0]["data"]["recipe"] == "baton-frame@3"
+    assert _events(project, fr)[0]["data"]["recipe"] == "baton-frame@4"
     d = cli.run("dispatch", fr, "frame", "--worker", "owner")
     pdir = Path(project / ".baton" / "runs" / fr / "steps" / "frame" / f"attempt-{d['attempt']}" / "packet")
     docs = json.loads((pdir / "inputs" / "documents.json").read_text(encoding="utf-8"))
@@ -344,7 +344,7 @@ def test_framing_v1_stays_loadable_and_v2_proposes_runs_with_bindings():
     from baton.project import builtin_recipe
 
     v1, v2, v3 = builtin_recipe("baton-frame@1"), builtin_recipe("baton-frame@2"), builtin_recipe("baton-frame@3")
-    assert FRAME_RECIPE == "baton-frame@3" and not v1.recipe.steps[0].proposes_runs and v2.recipe.steps[0].proposes_runs
+    assert FRAME_RECIPE == "baton-frame@4" and not v1.recipe.steps[0].proposes_runs and v2.recipe.steps[0].proposes_runs
     assert proposing_step(v1) == proposing_step(v2) == proposing_step(v3) == "frame"
     assert "bind" in v2.schemas["schemas/frame.json"]["properties"]["parts"]["items"]["properties"]
     assert "bind" not in v1.schemas["schemas/frame.json"]["properties"]["parts"]["items"]["properties"]
@@ -387,7 +387,7 @@ def test_project_summary_reports_the_projects_state_from_the_records_without_con
     assert set(s) == {"runs", "documents", "bindings", "upstream_changes", "process_plans", "policy"}
     runs = {r["run"]: r for r in s["runs"]}
     assert rv not in runs and set(runs) == {fr, good}
-    assert runs[fr]["recipe"] == "baton-frame@3" and runs[fr]["state"] == "completed" and "steps" not in runs[fr]
+    assert runs[fr]["recipe"] == "baton-frame@4" and runs[fr]["state"] == "completed" and "steps" not in runs[fr]
     g = runs[good]
     assert (g["recipe"], g["title"], g["state"]) == ("site-build@1", "Good", "active")
     assert g["proposed_by"] == {"run": fr, "part": "good"} and g["steps"] == {"build": "ready"} and g["waiting_on_owner"] == []
@@ -483,7 +483,7 @@ def test_a_review_after_framing_recommends_the_next_two_with_a_binding_and_an_or
     assert cli.run("vendor", "project-review", expect=1)["error"] == "vendor.note"
     words = "What should we do next? Yes, look it over."
     v = cli.run("vendor", "project-review", "--note", words)
-    assert v["recipe"] == "project-review@1" and v["changed"] and v["decision_id"]
+    assert v["recipe"] == "project-review@2" and v["changed"] and v["decision_id"]
     plog = [json.loads(x) for x in (project / ".baton" / "project" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     assert any(e["type"] == "human_decision" and e["data"].get("kind") == "vendor" and e["data"]["note"] == words for e in plog)
     assert git(project, "status", "--porcelain", "--", ".baton/recipes", ".baton/baton.lock").strip() == ""

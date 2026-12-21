@@ -201,12 +201,12 @@
         "runs": [
           {
             "part": "setup",
-            "recipe": "fit-check@6",
+            "recipe": "fit-check@7",
             "run": "<run1>"
           },
           {
             "part": "kiosk",
-            "recipe": "backyard-project@1",
+            "recipe": "backyard-project@2",
             "run": "<run2>"
           }
         ],
@@ -216,7 +216,7 @@
           "web"
         ],
         "vendored": [
-          "backyard-project@1"
+          "backyard-project@2"
         ]
       },
       "step_path": null,
@@ -250,7 +250,7 @@
           "path": "docs/pure-water-vending-business-self-serve-process-plan.md",
           "sha256": "<sha256>"
         },
-        "recipe": "backyard-project@1",
+        "recipe": "backyard-project@2",
         "run": "<run3>"
       },
       "step_path": null,
@@ -273,7 +273,7 @@
     "framing": "<run0>",
     "part": "signage",
     "plan": "docs/pure-water-vending-business-self-serve-process-plan.md",
-    "recipe": "backyard-project@1",
+    "recipe": "backyard-project@2",
     "vendored": []
   },
   "pending": [
@@ -344,12 +344,12 @@
     "runs": [
       {
         "part": "setup",
-        "recipe": "fit-check@6",
+        "recipe": "fit-check@7",
         "run": "<run1>"
       },
       {
         "part": "kiosk",
-        "recipe": "backyard-project@1",
+        "recipe": "backyard-project@2",
         "run": "<run2>"
       }
     ],
@@ -360,7 +360,7 @@
     ],
     "state": "completed",
     "vendored": [
-      "backyard-project@1"
+      "backyard-project@2"
     ]
   },
   "started_from": [

@@ -346,7 +346,7 @@ def test_a_rating_says_what_it_means_and_what_each_choice_brings_in(v19):
 
 @pytest.mark.slow
 def test_a_recipe_as_the_builder_writes_it_explains_its_one_scale(tmp_path):
-    """recipe-builder@22's ``generate`` puts the meaning on ``level``; its review checks it (Decision 0224)."""
+    """recipe-builder@23's ``generate`` puts the meaning on ``level``; its review checks it (Decision 0224)."""
     builder = CATALOG / "recipe-builder" / "prompts"
     said = " ".join((builder / "generate.md").read_text(encoding="utf-8").split())
     assert "a `description` on `level` that says what is rated, then one line for each value, `<value>: <what it means>`" in said

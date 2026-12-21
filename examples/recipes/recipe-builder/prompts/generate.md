@@ -99,7 +99,11 @@ You work in the project; commit your work.
    different_vendor }`) with `rubric: static/spec-by-example/review_rubric.md`, blocking on critical
    and high; and a `human` gate, "Do these examples say what you mean?". The step that builds to the
    examples is `independence`-bound to this one at `different_vendor`.
-7. For each worker step, declare what it may change, when that is clear from what it does: `effect:
+7. For each step an AI worker does, copy the design's `reasoning.level` for the stage to
+   `requires.reasoning`. A `review` gate's `reviewer_requires` says one too: `high` when the reviewer has
+   to weigh the work, `medium` when it compares it with a short list. Never pair tier `strong` with
+   `reasoning: low` (`baton recipe check` warns). A step a person or a program does has none.
+   For each worker step, declare what it may change, when that is clear from what it does: `effect:
    none` for a step that only reads and writes its result, `effect: reversible` for one that changes
    only files in the project (kept in git), `effect: irreversible` for one that spends money, sends
    something or changes something outside the project. Leave `effect` out when you cannot tell (for

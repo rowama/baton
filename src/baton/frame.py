@@ -27,7 +27,7 @@ from . import diag, tailoring
 from .packet import EngineError
 from .models import role_listing as _role_listing
 
-FRAME_RECIPE = "baton-frame@3"  # new framing runs; a run started on baton-frame@1 or @2 keeps it
+FRAME_RECIPE = "baton-frame@4"  # new framing runs; a run started on an earlier version keeps it
 FRAME_STEP = "frame"
 SELECT_GATE = "select"
 FRAME_DECISIONS = ("select", "reject")

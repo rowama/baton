@@ -4,7 +4,7 @@ title: "A recipe step says how hard its worker should think, and Baton asks ever
 status: in-progress
 level: major
 decisions: ["0009", "0085", "0090", "0110", "0178", "0227", "0239", "0240", "0242"]
-touches: [principles.md, design/recipes.md, design/workers.md, design/runtime.md, design/director-interface.md]
+touches: [principles.md, design/recipes.md, design/workers.md, design/runtime.md, design/director-interface.md, design/adoption-and-framing.md, design/layouts.md]
 manual: [user/choose-models.md, admin/accounts-and-costs.md, admin/machine-settings.md, admin/director-commands.md, user/answer-questions-and-decide.md, reference/commands.md]
 ---
 
@@ -173,4 +173,27 @@ Starts after 2026-12-harness-landscape, which adds two of the four CLI adapters.
   - A step that stopped because its check found the work wrong doesn't offer it: that step is the check.
   - "One level above the last one used" is never below the step's own level, for the case where the last worker offered less.
 - **Tests:** an escalated step, a round limit and a correction limit, each rising and returning; the judge unchanged; the top level and the causes where it is not offered; an owner's profile; automatic and Director retries; the request and its answer.
+- **Review:** self-review, clean.
+
+### Recipes use it
+
+- **Commit:** 2026-12-reasoning-effort: Slice 4, the shipped recipes name their levels
+- **Summary:** Every AI step of the shipped recipes names a level, in new versions. Recipe builder chooses one for each AI stage it designs, says why in the design the owner reviews, and copies it into the recipe. `recipe check` warns about tier `strong` with reasoning `low`.
+- **Levels, and why:**
+
+  | Recipe | `low` | `medium` | `high` |
+  |---|---|---|---|
+  | `software-feature@3` | triage: a rating by written criteria | plan and its review: they cut up an approved design. implement: tests and a review follow it, up to the round limit | requirements, design and its review, code review, the project expert: later work rests on them, or they must catch what others missed |
+  | `recipe-builder@23` | examples: places files the owner approved | guide, research, generate, implement: they follow an approved design or gather sources, and a review follows | profile, design, audit, guided examples, and every review: the whole process rests on them |
+  | `fit-check@7` | | describe, assess: a quick look against a fixed rubric | |
+  | `quick-run@3` | | produce: one document from a guide | |
+  | `backyard-project@2` | triage | materials: a list worked out from the design | design |
+  | `project-review@2` | | | recommend: weighs the whole project |
+  | `spreadsheet-reconcile@2` | explain: puts a computed result into words | | |
+  | `baton-frame@4` | | | frame: every piece of work follows from it |
+  | `baton-adopt@2` | | research: matches files to a list | |
+
+- **Differences from the plan:** The two recipes under `tools/worker-research/`, which Baton's maintainers and `workers assess` run, keep the default (`medium`). They are not among the recipes offered to an owner.
+- **Tests:** every AI step of every shipped recipe names a level; the design schema wants one for each AI stage and refuses it on others; the prompts and rubrics carry it; the warning; earlier versions still load. The owner check is `tests/test_live_reasoning.py` (`BATON_LIVE=1`).
+- **Owner check (criterion 9), 2026-12-21:** on the owner's machine and logins, one small step at `low` and one at `high` passed on Claude Code 2.1.353, Codex 0.179.0, Grok Build 1.0.116 and Antigravity 1.6.1, and each record shows the level given. Codex's first tries failed before any model call, because the test's profile did not look for `node` where nvm keeps it; the test now finds each CLI as setup does.
 - **Review:** self-review, clean.

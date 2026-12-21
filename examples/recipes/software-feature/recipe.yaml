@@ -1,5 +1,5 @@
 id: software-feature
-version: 2
+version: 3
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Take a feature request to an accepted, tested change.
@@ -15,13 +15,13 @@ complexity:                            # recipe-owned scale, lowest to highest (
   triage_step: triage
 
 sme:                                   # optional per-subject expert requirements (§12)
-  project: { capabilities: [long_form_writing, technical_reasoning, workspace_read], tier: strong }
+  project: { capabilities: [long_form_writing, technical_reasoning, workspace_read], tier: strong, reasoning: high }
 
 steps:
   - id: triage
     effect: none
     title: Assess complexity
-    requires: { capabilities: [structured_output, technical_reasoning], tier: standard }
+    requires: { capabilities: [structured_output, technical_reasoning], tier: standard, reasoning: low }
     prompt: prompts/triage.md
     inputs:
       - { name: feature_request, from: run.inputs.feature_request, required: true }
@@ -35,7 +35,7 @@ steps:
     title: Clarify requirements
     depends_on: [triage]
     applies_to: [standard, major]
-    requires: { capabilities: [structured_output, long_form_writing], tier: strong, min_context_tokens: 64000 }
+    requires: { capabilities: [structured_output, long_form_writing], tier: strong, min_context_tokens: 64000, reasoning: high }
     prompt: prompts/requirements.md
     inputs:
       - { name: feature_request, from: run.inputs.feature_request, required: true }
@@ -53,7 +53,7 @@ steps:
     title: Technical design
     depends_on: [requirements]
     applies_to: [major]
-    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong }
+    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong, reasoning: high }
     prompt: prompts/design.md
     inputs:
       - { name: requirements_doc, from: steps.requirements.artifacts.requirements_doc, required: true }
@@ -65,7 +65,7 @@ steps:
       - { type: schema }
       - type: review                       # §9.2: findings with severities and dispositions
         advisory: true                     # recorded, never blocks
-        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong }
+        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong, reasoning: high }
         independence: { from_step: design, level: different_vendor }
         rubric: prompts/design_review_rubric.md
 
@@ -75,7 +75,7 @@ steps:
     title: Plan vertical slices
     depends_on: [design]
     applies_to: [standard, major]
-    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning, workspace_read], tier: strong }
+    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning, workspace_read], tier: strong, reasoning: medium }
     workspace: read
     prompt: prompts/plan.md
     inputs:
@@ -86,7 +86,7 @@ steps:
       - { type: schema }
       - type: review
         block_on: [critical, high]
-        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong }
+        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong, reasoning: medium }
         independence: { from_step: plan, level: different_vendor }
         rubric: prompts/plan_review_rubric.md
       - { type: human, prompt: "Approve the plan and its slices?" }
@@ -104,7 +104,7 @@ steps:
       - id: implement
         effect: reversible   # changes the working tree, kept in git
         effort_from: item.effort           # S | M | L → timeout band (§8.7)
-        requires: { capabilities: [tool_use, file_write, shell, code_exec, repo_workspace], tier: strong }
+        requires: { capabilities: [tool_use, file_write, shell, code_exec, repo_workspace], tier: strong, reasoning: medium }
         workspace: write
         protect: ["tests/acceptance/specs/**"]       # §9.4
         prompt: prompts/implement.md
@@ -121,7 +121,7 @@ steps:
         effect: none
         repeatable: true          # safe to evaluate again: a shadow attempt may shadow it (Decision 0179, item 6)
         depends_on: [implement]
-        requires: { capabilities: [structured_output, technical_reasoning, workspace_read], tier: strong }
+        requires: { capabilities: [structured_output, technical_reasoning, workspace_read], tier: strong, reasoning: high }
         workspace: read
         independence: { from_step: implement, level: different_vendor }
         prompt: prompts/code_review.md

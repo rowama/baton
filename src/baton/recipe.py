@@ -567,6 +567,10 @@ class _Checker:
                 where,
                 f"tier {req.tier!r} is not one of {self.vocab.tiers}",
             )
+        if req.tier == "strong" and req.reasoning == "low":  # Decision 0242, item 4
+            self.warn("requires.strong_but_low", where,
+                      "asks for a strong model that thinks as little as it can: if the work needs a strong model it probably needs "
+                      "reasoning medium or higher, and if it does not, a lower tier is cheaper")
 
     def _check_independence(self, node: Step, place: _Place, from_step: str, where: str) -> None:
         named = place.scope.nodes.get(from_step) or self.top.nodes.get(from_step)

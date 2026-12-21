@@ -1,5 +1,5 @@
 id: quick-run
-version: 2
+version: 3
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Produce one document good enough to use, quickly, by following a guide (a lean business plan, a procedure, a charter), instead of running a full process.
@@ -30,7 +30,7 @@ project_inputs:
 steps:
   - id: produce
     title: Write the document
-    requires: { capabilities: [structured_output, long_form_writing], tier: standard }
+    requires: { capabilities: [structured_output, long_form_writing], tier: standard, reasoning: medium }
     workspace: none                        # what the run used is exactly what was bound (Decision 0163, item 6)
     prompt: prompts/produce.md
     inputs:

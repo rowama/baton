@@ -767,6 +767,31 @@
               "pattern": "^[a-z][a-z0-9_]*$"
             },
             "description": "Work done only for these optional records: the stage runs when any of them is kept (Decision 0205, item 5). Absent for shared work"
+          },
+          "reasoning": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "level",
+              "reason"
+            ],
+            "description": "How hard the model thinks on a stage an AI worker does (Decision 0242)",
+            "properties": {
+              "level": {
+                "enum": [
+                  "low",
+                  "medium",
+                  "high",
+                  "max"
+                ],
+                "description": "low: copying, sorting or filling in to clear rules; medium: most work; high: several things weighed together, or a mistake that is costly or hard to catch; max: the hardest work, where waiting and paying more beats doing it again"
+              },
+              "reason": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Why, in the owner's terms"
+              }
+            }
           }
         },
         "additionalProperties": false,
@@ -1112,6 +1137,30 @@
                 "done_by": {
                   "const": "ai"
                 }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "done_by": {
+                  "const": "ai"
+                }
+              },
+              "required": [
+                "done_by"
+              ]
+            },
+            "then": {
+              "required": [
+                "reasoning"
+              ]
+            },
+            "else": {
+              "not": {
+                "required": [
+                  "reasoning"
+                ]
               }
             }
           }

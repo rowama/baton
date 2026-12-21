@@ -18,13 +18,14 @@ deferred choice has its research, decision and using stages in the design, in th
 recommendation or inference stands in for the owner's choice. Judge whether the comparison is
 relevant and adequate for this owner's goal; the mechanical form is checked elsewhere.
 
-Check how the work is divided and who does it (checks 21 to 27, and 40 to 46): one kind of work per stage; the
+Check how the work is divided and who does it (checks 21 to 27, and 40 to 47): one kind of work per stage; the
 traits fit the work and the doer follows from them, software before an AI worker; every AI stage that
 software could do says why not, and the reason holds for this run's `software` rating; checks say what
 they establish; programs stay within the budget; every stage a person does says why it needs a person,
 and the reason fits the work; no check goes to a person only to be independent of an AI worker; and
 every owner decision, and every stage a person does for `authority` or `identity`, says whether
-delegating it is risky. A stage that only waits is a waiting stage whose signal, limit and
+delegating it is risky. Every AI stage says how hard the model thinks, and the
+level fits the work. A stage that only waits is a waiting stage whose signal, limit and
 choices at the limit fit what it waits for; check the design for waits disguised as a person's stage, for
 a fixed date or report path, and for a wait that would read a refusal as silence. A design that gives a stage to an AI worker because it is easier
 to write, when rules could do it, fails check 22.

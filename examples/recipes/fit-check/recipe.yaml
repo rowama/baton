@@ -1,5 +1,5 @@
 id: fit-check
-version: 6
+version: 7
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Decide in minutes whether the work an owner asks for suits Baton, before investing in it.
@@ -10,7 +10,7 @@ run_inputs:
 steps:
   - id: describe
     title: Profile the idea
-    requires: { capabilities: [structured_output, long_form_writing], tier: standard }
+    requires: { capabilities: [structured_output, long_form_writing], tier: standard, reasoning: medium }
     prompt: prompts/describe.md
     inputs:
       - { name: idea, from: run.inputs.idea, required: true }
@@ -21,7 +21,7 @@ steps:
   - id: assess
     title: Score against the fit rubric
     depends_on: [describe]
-    requires: { capabilities: [structured_output, technical_reasoning], tier: standard }
+    requires: { capabilities: [structured_output, technical_reasoning], tier: standard, reasoning: medium }
     prompt: prompts/assess.md
     inputs:
       - { name: profile, from: steps.describe.output, required: true }

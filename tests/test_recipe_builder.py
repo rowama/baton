@@ -36,7 +36,7 @@ def loaded():
 
 def test_it_loads_cleanly_and_is_a_root_recipe_with_a_scope(loaded):
     r = loaded.recipe
-    assert r.ref == "recipe-builder@22" and r.provenance == "scratch"
+    assert r.ref == "recipe-builder@23" and r.provenance == "scratch"
     assert r.scope is not None and r.scope.covers and r.scope.not_for
     assert not loaded.warnings
 
@@ -134,7 +134,7 @@ def test_an_example_ledger_is_valid_and_passes_the_check(tmp_path):
 def test_run_inputs_take_an_idea_and_an_optional_base_recipe():
     v = Draft202012Validator(json.loads((BUILDER / "schemas" / "run_inputs.json").read_text(encoding="utf-8")))
     assert v.is_valid({"title": "Flower bed", "idea": "plant a flower bed"})
-    assert v.is_valid({"title": "t", "idea": "i", "base_recipe": "backyard-project@1", "profile": {"a": 1}})
+    assert v.is_valid({"title": "t", "idea": "i", "base_recipe": "backyard-project@2", "profile": {"a": 1}})
     assert not v.is_valid({"title": "t", "idea": "i", "base_recipe": "backyard-project"})
     assert not v.is_valid({"title": "t"})
 
@@ -287,7 +287,7 @@ def test_the_published_v3_still_loads_with_its_levels():
 
 
 def test_v8_loads_and_plans_at_every_pair_of_ratings(loaded):
-    assert loaded.recipe.ref == "recipe-builder@22" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@23" and not loaded.warnings
     for a in APPROACHES:
         for sw in SOFTWARE:
             plan = at(loaded, a, sw)
@@ -396,15 +396,16 @@ OPEN = {"rules": "none", "input": "open", "repeatable": "not_required", "effect"
         "basis": "Writing a welcome letter."}
 RULES = {"rules": "complete", "input": "structured", "repeatable": "required", "effect": "none", "result": "certain", "check": "mechanical",
          "basis": "Totals are sums of the listed amounts."}
-AI_STAGE = {"id": "s", "title": "t", "done_by": "ai", "needs": [], "hands_on": [], "on_failure": "retry", "traits": OPEN,
-            "acceptance": {"kind": "judgment", "what": "The owner reads it."}}
+STAGE = {"id": "s", "title": "t", "needs": [], "hands_on": [], "on_failure": "retry", "traits": OPEN,
+         "acceptance": {"kind": "judgment", "what": "The owner reads it."}}
+AI_STAGE = {**STAGE, "done_by": "ai", "reasoning": {"level": "medium", "reason": "An ordinary letter."}}  # @23: how hard it thinks
 PROGRAM = {"id": "total_lines", "does": "Adds up the amounts.", "input": "a list of amounts", "output": "the total",
         "reach": {"workspace": "none", "network": False, "secrets": []},
         "examples": [{"name": "two-lines", "input": {"amounts": [1, 2]}, "expected": {"total": 3}, "says": "1 and 2 make 3."}]}
-PROGRAM_STAGE = {**AI_STAGE, "done_by": "program", "traits": RULES, "acceptance": {"kind": "rule", "what": "The total equals the sum."}, "program": PROGRAM}
+PROGRAM_STAGE = {**STAGE, "done_by": "program", "traits": RULES, "acceptance": {"kind": "rule", "what": "The total equals the sum."}, "program": PROGRAM}
 CHOICE = {"could_be": "a small program", "reason": "ceiling", "gives_up": "the same total every time, at no cost per run",
           "would_cost": "writing and checking a program"}
-PERSON = {**AI_STAGE, "done_by": "person", "person": {"needs": "authority", "reason": "Only the owner knows."},
+PERSON = {**STAGE, "done_by": "person", "person": {"needs": "authority", "reason": "Only the owner knows."},
           "delegation": {"risky": False, "reason": "Only notes are taken."}}
 
 

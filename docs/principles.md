@@ -79,7 +79,7 @@ These are all the concepts a recipe author, Director or owner may encounter. Add
 | **Project** | One repository using Baton. Holds runs, project configuration, platform facts. |
 | **Recipe** | A versioned, model-neutral process package: steps, inputs, gates, schemas, prompts, templates. |
 | **Run** | One **work item** (feature, increment, fix) following one recipe. Has its own event log and position. |
-| **Step** | One unit of work in a recipe, done by one worker or one program per attempt. |
+| **Step** | One unit of work in a recipe, done by one worker or one program per attempt. How hard its model thinks (`requires.reasoning`, §5.6) is one more thing it may ask for, not a concept of its own (Decision: [0242](decisions/0242-reasoning-level-choices.md)). |
 | **Group** | A step containing steps (a sub-process). Expands into **instances** (`foreach`) and/or repeats in **iterations** (`repeat_until`). |
 | **Attempt** | One try at a step. A failed gate may trigger another attempt. |
 | **Packet / Result** | The files a worker receives / returns. |

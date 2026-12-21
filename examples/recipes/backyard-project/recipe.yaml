@@ -1,5 +1,5 @@
 id: backyard-project
-version: 1
+version: 2
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Take a backyard project (a flower bed, a raised bed, a shed) from idea to finished, photographed work.
@@ -14,7 +14,7 @@ complexity:                            # recipe-owned scale (criteria in prompts
 steps:
   - id: triage
     title: Assess the project's size
-    requires: { capabilities: [structured_output, technical_reasoning], tier: standard }
+    requires: { capabilities: [structured_output, technical_reasoning], tier: standard, reasoning: low }
     prompt: prompts/triage.md
     inputs:
       - { name: description, from: run.inputs.description, required: true }
@@ -40,7 +40,7 @@ steps:
     title: Lay out the project
     depends_on: [site_survey]
     applies_to: [standard, major]
-    requires: { capabilities: [structured_output, long_form_writing, vision], tier: standard }
+    requires: { capabilities: [structured_output, long_form_writing, vision], tier: standard, reasoning: high }
     prompt: prompts/design.md
     inputs:
       - { name: description, from: run.inputs.description,               required: true }
@@ -70,7 +70,7 @@ steps:
   - id: materials
     title: List materials and tools
     depends_on: [triage, design, permits]          # skipped dependencies count as satisfied
-    requires: { capabilities: [structured_output, technical_reasoning], tier: standard }
+    requires: { capabilities: [structured_output, technical_reasoning], tier: standard, reasoning: medium }
     prompt: prompts/materials.md
     inputs:
       - { name: description, from: run.inputs.description,          required: true }

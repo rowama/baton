@@ -54,6 +54,9 @@ STAGES_V4 = [
 BE_THERE = {"needs": "physical", "reason": "Someone has to be at the bed."}
 STAGES = [{**{k: v for k, v in STAGES_V4[0].items() if k != "delegation"}, "person": BE_THERE}, {**STAGES_V4[1], "person": BE_THERE}]
 
+#: recipe-builder@23: a stage an AI worker does says how hard the model thinks, and why.
+THINKS = {"level": "medium", "reason": "Ordinary work, checked afterwards."}
+
 PACKAGE = {
     "recipe.yaml": (
         "id: flower-bed\nversion: 1\nformat: baton-recipe/1\ncapabilities_vocab: baton-capabilities/1\n"
@@ -251,10 +254,10 @@ def test_framing_can_propose_the_builder_and_starts_it_vendored_on_selection(tmp
     out = manual(cli, project, fr, "frame", {"goal": "Plant flower beds properly.", "parts": [part], "assumptions": []})
     assert out["outcome"] == "needs_human"
     sel = cli.run("decide", fr, "frame", "select", "--items", "process", "--note", "Yes, build that process.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@22")]
-    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@22"]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@23")]
+    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@23"]
     started = cli.run("status", sel["runs"][0]["run"])
-    assert started["recipe"] == "recipe-builder@22"
+    assert started["recipe"] == "recipe-builder@23"
 
 
 @pytest.mark.slow
@@ -262,7 +265,7 @@ def test_a_fit_check_profile_and_a_base_recipe_reach_the_first_step(project_with
     ledger = [GOAL]
     cli, project, script = project_with({"profile": {"output": {**profile("simple", ledger)["output"]}}})
     inputs = {**INPUTS, "profile": {"assumptions": [{"field": "occurrences", "value": "rare", "basis": "the owner said once a year"}]},
-              "base_recipe": "backyard-project@1"}
+              "base_recipe": "backyard-project@2"}
     run = cli.run("start", "recipe-builder", "--inputs", json.dumps(inputs))["run_id"]
     cli("dispatch", run, "profile", "--worker", "builder", "--wait", expect=None)  # exit 4: the owner is next
     from realkit import calls
@@ -440,7 +443,7 @@ def deferred_script(ledger):
     generate["artifacts"]["ledger"] = generate["commit_files"][f"recipes/drafts/{SLUG}.ledger.json"]
     open_work = {"rules": "none", "input": "open", "repeatable": "not_required", "effect": "none", "result": "uncertain", "check": "judgment"}
     stages = [*STAGES,
-              {"id": "research_options", "title": "Compare the ways", "done_by": "ai", "needs": ["the goal"], "hands_on": ["options"], "on_failure": "retry",
+              {"id": "research_options", "title": "Compare the ways", "done_by": "ai", "reasoning": THINKS, "needs": ["the goal"], "hands_on": ["options"], "on_failure": "retry",
                "traits": {**open_work, "check": "source", "basis": "Reading current sources about programs."},
                "acceptance": {"kind": "source", "what": "Each option cites a source read on a date."}},
               {"id": "decide", "title": "The owner chooses", "done_by": "person", "needs": ["options"], "hands_on": ["a choice"],
@@ -449,7 +452,7 @@ def deferred_script(ledger):
                "acceptance": {"kind": "judgment", "what": "The owner's words name one way."},
                "person": {"needs": "authority", "reason": "The way the work is done is the owner's to choose."},
                "delegation": {"risky": False, "reason": "The choice can be revisited before work starts."}},
-              {"id": "build_plan", "title": "Make the plan", "done_by": "ai", "needs": ["a choice"], "hands_on": ["a plan"], "on_failure": "retry",
+              {"id": "build_plan", "title": "Make the plan", "done_by": "ai", "reasoning": THINKS, "needs": ["a choice"], "hands_on": ["a plan"], "on_failure": "retry",
                "traits": {**open_work, "basis": "Writing a plan for the chosen way."},
                "acceptance": {"kind": "judgment", "what": "The plan uses the chosen way."}}]
     return {
@@ -610,9 +613,10 @@ def test_software_simple_waits_on_the_owner_and_adds_the_design_approval_and_the
 
 RULES = {"rules": "complete", "input": "structured", "repeatable": "required", "effect": "none", "result": "certain", "check": "mechanical",
          "basis": "Seed counts are the bed's area times the spacing rule."}
-COUNT_BY_AI = {"id": "count", "title": "Work out how many plants", "done_by": "ai", "needs": ["site notes"], "hands_on": ["a plant count"],
+COUNT = {"id": "count", "title": "Work out how many plants", "needs": ["site notes"], "hands_on": ["a plant count"],
                "owner_decision": None, "on_failure": "retry", "traits": RULES,
                "acceptance": {"kind": "rule", "what": "The count matches the area and spacing."}}
+COUNT_BY_AI = {**COUNT, "done_by": "ai", "reasoning": THINKS}
 CEILING = {"could_be": "a small program that multiplies the area by the spacing", "reason": "ceiling",
            "gives_up": "the same count every time, at no cost per run and with no AI service",
            "would_cost": "writing and checking a small program, and keeping it up to date"}
@@ -714,7 +718,7 @@ PROGRAM_PACKAGE = {
     "programs/count_plants/examples/three-by-one/input.json": json.dumps({"bed": {"length_m": 3, "width_m": 1, "spacing_m": 0.5}}),
     "programs/count_plants/examples/three-by-one/expected.json": json.dumps({"plants": 12}),
 }
-COUNT_PROGRAM_STAGE = {**COUNT_BY_AI, "done_by": "program",
+COUNT_PROGRAM_STAGE = {**COUNT, "done_by": "program",
                     "program": {"id": "count_plants", "does": "Works out how many plants fit in a bed from its size and the spacing.",
                              "input": "the bed's length, width and spacing", "output": "the number of plants",
                              "reach": {"workspace": "none", "network": False, "secrets": []},
@@ -910,7 +914,7 @@ def test_end_to_end_the_builders_quick_path_then_a_quick_run_whose_plan_a_later_
     assert Director(cli, project, builder, route=quick_route).drive()["state"] == "completed"
     guide_path = f"guides/{WATER_SLUG}.md"
 
-    assert cli.run("vendor", "quick-run", "--note", "Yes, do the quick run.")["recipe"] == "quick-run@2"
+    assert cli.run("vendor", "quick-run", "--note", "Yes, do the quick run.")["recipe"] == "quick-run@3"
     request = {"title": "Business plan", "request": "A business plan for the water stand, good enough to start"}
     run = cli.run("start", "quick-run", "--inputs", json.dumps(request), "--bind", f"guide={guide_path}",
                   "--note", "Use the guide we just made.", expect=None)["run_id"]
@@ -938,7 +942,7 @@ CONTRACT = {"kind": "engineered", "does": "Works out how many plants fit in a be
             "input_schema": {"type": "object"}, "output_schema": {"type": "object"},
             "reach": {"workspace": "none", "network": False, "secrets": []}, "packages": [],
             "budget_reason": "One command: the bed in, the count out, nothing kept running."}
-ENGINEERED_STAGE = {**COUNT_BY_AI, "done_by": "program",
+ENGINEERED_STAGE = {**COUNT, "done_by": "program",
                     "program": {"id": "count_plants", "kind": "engineered", "does": CONTRACT["does"],
                              "input": "the bed's length, width and spacing", "output": "the number of plants",
                              "reach": CONTRACT["reach"],
@@ -972,7 +976,7 @@ litres = round(bed["length_m"] * bed["width_m"] * 5, 2)
 (Path(sys.argv[2]) / "output.json").write_text(json.dumps({"litres": litres}), encoding="utf-8")
 """
 WATER_CONTRACT = {**CONTRACT, "does": "Works out how much water a bed needs each week."}
-WATER_STAGE = {**COUNT_BY_AI, "id": "water", "title": "Work out the water", "done_by": "program",
+WATER_STAGE = {**COUNT, "id": "water", "title": "Work out the water", "done_by": "program",
                "program": {**ENGINEERED_STAGE["program"], "id": "water_litres", "does": WATER_CONTRACT["does"], "output": "litres a week",
                         "examples_needed": [{"name": n, "what": f"The {n} bed and its litres", "awkward": n == "narrow"}
                                             for n in ("three-by-one", "two-by-two", "narrow")]}}
@@ -1268,7 +1272,7 @@ def test_the_owners_procedures_reach_the_profile_the_research_and_the_design(pro
                   "--note", "Yes, learn from our manual.", expect=None)["run_id"]
     d = Director(cli, project, run, route=route, decisions={"audit": [("approve", "That is it.")]})
     st = d.drive()
-    assert st["recipe"] == "recipe-builder@22" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
+    assert st["recipe"] == "recipe-builder@23" and st["state"] == "completed" and st["steps"]["research"]["state"] == "passed"
     from projectkit import packet_dir
 
     inst = st["groups"]["shape"]["instances"][0]["id"]
@@ -1679,7 +1683,7 @@ def _hoa_design() -> dict:
     say = {"person": {"needs": "authority", "reason": "Only you can say."}, "delegation": {"risky": False, "reason": "It can be changed."}}
     spend = {"person": say["person"], "delegation": {"risky": True, "reason": "Ordered materials are paid for."}}
     stages = [
-        _hoa_stage("plan", "Plan the work", "ai", "the plan and its materials", **work),
+        _hoa_stage("plan", "Plan the work", "ai", "the plan and its materials", reasoning=THINKS, **work),
         _hoa_stage("apply", "Send the plan to the HOA", "person", "when it was sent", **work, **say),
         _hoa_stage("hoa_answer", "The HOA's answer to the plan", "program", "the answer and its date", **looks,
                    program=_hoa_check("report_answer", "where this job's answer is written", "an answer"),
@@ -1691,7 +1695,7 @@ def _hoa_design() -> dict:
                    wait={"for": "The agreed start date", "signal": "date", "lives": "You agree it when the job starts", "until": "90d", "every": "1d",
                          "on_expire": "escalate", "date_from": "the run input start_date"}),
         _hoa_stage("approve_order", "Approve ordering the materials", "person", "whether to order", **work, **spend) | {"owner_decision": "Order them?"},
-        _hoa_stage("order_list", "Write the order list", "ai", "the order list", **work),
+        _hoa_stage("order_list", "Write the order list", "ai", "the order list", reasoning=THINKS, **work),
     ]
     return {"output": {"summary": "Plan, ask the HOA, wait for the answer and the start date, then order", "stages": stages, "excluded": [], **HOA_LEDGER},
             "artifacts": {"design_doc": "# A project the HOA must approve\n\nIt waits for the HOA's answer, either way, up to 30 days.\n"},
@@ -1741,7 +1745,7 @@ def test_the_builder_builds_a_process_that_waits_and_it_runs_through_both_waits(
     log = [json.loads(line) for line in (project / ".baton" / "project" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     (seen,) = [e["data"] for e in log if e["type"] == "process_feedback"]
     assert (seen["kind"], seen["text"], seen["run"], seen["source"]) == ("waste", SHARED_CHECK, build, "worker")
-    assert seen["qualified"].startswith("recipe-builder@22/") and seen["qualified"].endswith("/design")
+    assert seen["qualified"].startswith("recipe-builder@23/") and seen["qualified"].endswith("/design")
 
     cli.run("vendor", str(project / "recipes" / "drafts" / HOA_SLUG), "--approved", "--note", "Yes, use both checks.")
     git(project, "add", "-A")

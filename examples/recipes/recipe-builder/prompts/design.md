@@ -80,6 +80,12 @@ stage give:
   `repeatable: required`), `executor_choice`: what `could_be` doing it, the `reason` (`ceiling`,
   `owner_choice` with the owner's confirmed entry as `ledger_id`, or `over_budget`), what it
   `gives_up` and what the software `would_cost`, in plain words.
+- For each `ai` stage, and only for those, `reasoning`: how hard the model should think (`level`) and the
+  `reason`, in the owner's terms. `low` is for copying, sorting or filling in to clear rules; `medium` for
+  most work; `high` where several things must be weighed together, or a mistake is costly or hard for the
+  check to catch (a plan, a design, a review of someone's work); `max` only for the hardest work, where
+  waiting and paying more beats doing it again. A higher level is slower and uses more of the owner's plan
+  or budget: choose the lowest that should do the work well.
 - For each stage a person does, and only for those, `person`: why it needs a person. `needs` is one of
   `physical` (hands-on work in the physical world), `operation` (a person operates a machine, a device
   or outside software), `authority` (the owner's say, knowledge or choice, or speaking for them) or
@@ -222,7 +228,8 @@ Write the same design as a readable document in the `design_doc` artifact (markd
 owner: the stages in order, who does each, what the owner decides, what happens when something
 fails, and what is out of scope. For each stage a person does, say why it needs a person, in the
 owner's terms ("someone has to be there to plant", "only you can say whether it is right"), and for one
-where they operate something, what it is. For each small program: what it does, what it may touch, and its
+where they operate something, what it is. For each stage an AI worker does, say how hard it thinks and why, in a
+few plain words ("thinks hard here: the rest of the work follows this plan"). For each small program: what it does, what it may touch, and its
 worked examples in plain words. For each wait: what the process waits for, how it will learn it
 happened (and for a report, who writes what, and that each job has its own file), how long it waits,
 and what happens if time runs out: the owner is asked, and which choices they have. When a wait may

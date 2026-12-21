@@ -369,3 +369,65 @@ def test_a_refused_level_flag_does_not_blame_the_workers_tools(tmp_path):
     cls = [e.data for e in api._ctx(run).log.events() if e.type == "failure_classified"][-1]
     assert cls["code"] == "harness_flag_rejected", json.dumps(cls)
     assert cs.load(home) == {}
+
+
+# -- the shipped recipes and recipe builder (criterion 7) --------------------
+
+
+def _walk(nodes):
+    for n in nodes:
+        yield from _walk(n.steps) if hasattr(n, "steps") else [n]
+
+
+def test_every_ai_step_of_a_shipped_recipe_names_its_level():
+    from baton.manual_gen import shipped_recipes
+
+    for rid, root in shipped_recipes().items():
+        loaded = load_recipe(root)
+        assert not [w for w in loaded.warnings if "strong_but_low" in str(w)], rid
+        wanted = [(s.id, s.requires) for s in _walk(loaded.recipe.steps) if s.program is None and "human_judgment" not in s.requires.capabilities]
+        wanted += [(f"{s.id} review", g.reviewer_requires) for s in _walk(loaded.recipe.steps) for g in s.gates if g.type == "review"]
+        wanted += [(f"sme.{k}", r) for k, r in (dict(loaded.recipe.sme) if loaded.recipe.sme else {}).items() if r is not None]
+        assert [where for where, r in wanted if r.reasoning is None] == [], rid
+
+
+def test_a_strong_model_asked_to_think_little_is_warned_about(tmp_path):
+    def codes(**kw):
+        root = make_recipe(tmp_path / "-".join(kw.values()), [{"id": "a", "requires": {"capabilities": ["structured_output"], **kw}, "output_schema": "schemas/out.json"}],
+                           schemas={"out.json": {"type": "object"}})
+        return [w.code for w in load_recipe(root).warnings]
+
+    assert codes(tier="strong", reasoning="low") == ["requires.strong_but_low"]
+    assert codes(tier="strong", reasoning="medium") == codes(tier="standard", reasoning="low") == []
+
+
+BUILDER = Path(__file__).resolve().parents[1] / "examples" / "recipes" / "recipe-builder"
+
+
+def test_recipe_builder_chooses_a_level_for_each_ai_stage_and_says_why():
+    import jsonschema
+
+    stage = json.loads((BUILDER / "schemas" / "design_out.json").read_text(encoding="utf-8"))["properties"]["stages"]["items"]
+    base = {"id": "plan", "title": "Plan the bed", "needs": ["site notes"], "hands_on": ["a plan"], "on_failure": "revise", "done_by": "ai",
+            "traits": {"rules": "partial", "input": "open", "repeatable": "not_required", "result": "certain", "check": "judgment", "effect": "none", "basis": "It weighs light and soil."},
+            "acceptance": {"kind": "judgment", "what": "The plan fits the site."}}
+    level = {"level": "high", "reason": "The planting follows this plan."}
+
+    def valid(**kw):
+        return jsonschema.Draft202012Validator(stage).is_valid({**base, **kw})
+
+    assert valid(reasoning=level) and not valid()
+    assert not valid(reasoning={"level": "high"}) and not valid(reasoning={**level, "level": "xhigh"})
+    by_hand = {"done_by": "person", "person": {"needs": "physical", "reason": "Someone has to dig."}}
+    assert valid(**by_hand) and not valid(**by_hand, reasoning=level)
+
+
+def test_recipe_builders_prompts_and_rubrics_carry_the_level_through():
+    def read(*p):
+        return " ".join(BUILDER.joinpath(*p).read_text(encoding="utf-8").split())
+
+    design = read("prompts", "design.md")
+    assert "choose the lowest that should do the work well" in design and "say how hard it thinks and why" in design
+    assert "| 47 | Each AI stage says how hard the model should think" in read("static", "readiness.md") and "40 to 47" in read("prompts", "audit.md")
+    assert "copy the design's `reasoning.level` for the stage to `requires.reasoning`" in read("prompts", "generate.md")
+    assert "whose `requires.reasoning` is missing or differs from the design's level" in read("prompts", "package_review_rubric.md")

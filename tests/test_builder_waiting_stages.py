@@ -52,7 +52,7 @@ def read(*parts: str) -> str:
 
 def test_v20_loads_and_v19_is_kept_as_a_fixture_without_waits():
     loaded = load_recipe(BUILDER)
-    assert loaded.recipe.ref == "recipe-builder@22" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@23" and not loaded.warnings
     assert load_recipe(V19).recipe.ref == "recipe-builder@19"
     old = json.loads((V19 / "schemas" / "design_out.json").read_text(encoding="utf-8"))
     assert "wait" not in old["properties"]["stages"]["items"]["properties"]
@@ -146,7 +146,7 @@ def test_readiness_audits_waits_and_the_audit_looks_for_them():
                          44: "No date a wait depends on is written into the process", 45: "`skip` is used only where",
                          46: "an owner decision follows the wait"}.items():
         assert said in rows[number], number
-    assert "40 to 46" in read("prompts", "audit.md")
+    assert "40 to 47" in read("prompts", "audit.md")
 
 
 def test_a_check_others_could_share_is_reported_as_a_kind_of_feedback_a_worker_may_give():

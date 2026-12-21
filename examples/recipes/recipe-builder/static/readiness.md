@@ -53,6 +53,7 @@ names.
 | 44 | No date a wait depends on is written into the process: it is a run input or an earlier stage's output | high |
 | 45 | Each wait has a limit that fits what it waits for and says what happens then; `skip` is used only where every later stage can do without what the wait hands on, with a reason that holds; a wait that may pass 30 days says the project's limit has to be raised | high |
 | 46 | Nothing is switched on or off by what a wait found: where the work goes different ways, an owner decision follows the wait | high |
+| 47 | Each AI stage says how hard the model should think (`reasoning`), with a reason that fits the work: not `low` where things must be weighed, not `high` or `max` where rules or a form settle it | medium |
 
 Judge 32 to 39 against pattern 11. Whether a body of work keeps an optional record is not the
 design's to decide: do not report a record for being optional, only for a default or a reason that

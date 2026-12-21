@@ -1,5 +1,5 @@
 id: spreadsheet-reconcile
-version: 1
+version: 2
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Compare two versions of a spreadsheet row by row, list exactly what was added, removed and changed, and explain the differences in plain words.
@@ -37,7 +37,7 @@ steps:
   - id: explain
     title: Explain the differences
     depends_on: [compare]
-    requires: { capabilities: [structured_output, long_form_writing], tier: standard }
+    requires: { capabilities: [structured_output, long_form_writing], tier: standard, reasoning: low }
     prompt: prompts/explain.md
     inputs:
       - { name: counts,      from: steps.compare.output,                required: true }
