@@ -1,7 +1,7 @@
 ---
 id: 2026-12-grok-read-steps
 title: "Grok Build finishes reviews: read steps can run any command inside its sandbox, and a model at capacity is not the owner's problem"
-status: user-testing
+status: done
 level: standard
 decisions: ["0114", "0239", "0243"]
 touches: [design/workers.md, design/runtime.md, design/layouts.md]
@@ -69,7 +69,7 @@ The owner's first real step on Grok Build, a review in run `r_20261215_e9b8` (`g
 - **Not checked:** Windows and macOS (from Grok's documentation), and a machine that cannot apply the sandbox.
 - **Tests:** the args per mode; the new signal.
 - **Review:** clean
-- **Accepted:** not yet
+- **Accepted:** yes (owner, 2026-12-21), after two real reviews on Grok Build passed in run `r_20261215_e9b8` (`generate~review` attempts 8 and 9)
 
 ### A model at capacity re-routes
 
@@ -78,4 +78,4 @@ The owner's first real step on Grok Build, a review in run `r_20261215_e9b8` (`g
 - **Not covered:** the other CLIs' busy messages, since none has been seen.
 - **Tests:** the message classified; the record and its expiry beside a quota entry; a dispatch that re-routes with the attempt not counted and no incident.
 - **Review:** clean
-- **Accepted:** not yet; full suite green on aa5685e; status user-testing
+- **Accepted:** yes (owner, 2026-12-21), after two real reviews on Grok Build passed in run `r_20261215_e9b8` (`generate~review` attempts 8 and 9)
