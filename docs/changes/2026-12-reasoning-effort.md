@@ -1,7 +1,7 @@
 ---
 id: 2026-12-reasoning-effort
 title: "A recipe step says how hard its worker should think, and Baton asks every kind of worker for it"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0009", "0085", "0090", "0110", "0178", "0227", "0239", "0240", "0242"]
 touches: [principles.md, design/recipes.md, design/workers.md, design/runtime.md, design/director-interface.md, design/adoption-and-framing.md, design/layouts.md]
