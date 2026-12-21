@@ -378,3 +378,7 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0236 How a recipe allows one safe restart, and which interruptions qualify](decisions/0236-safe-restart-declaration.md) | accepted |
 | [0237 At most one full-suite run at a time; only the last slice of a change must have one](decisions/0237-one-full-run-at-a-time.md) | accepted |
 | [0238 How a recipe authorizes a checked draft and protects related records](decisions/0238-record-acceptance-details.md) | accepted |
+| [0239 Further harness CLIs: Gemini CLI is only listed, an account's own model list narrows its routes, permissions match Claude Code, and xAI is x-ai](decisions/0239-harness-landscape-choices.md) | accepted |
+| [0240 The recipe step chooses its model's reasoning effort, in a change of its own; until then Antigravity runs at high](decisions/0240-model-reasoning-effort.md) | accepted |
+| [0241 Grok Build steps load the hooks and MCP servers set up for Claude Code and Cursor](decisions/0241-grok-loads-claude-setup.md) | accepted |
+| [0242 A step's reasoning level is low, medium, high or max; a step that names none gets medium; an owner's retry may ask for more thinking](decisions/0242-reasoning-level-choices.md) | accepted |
