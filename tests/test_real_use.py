@@ -480,7 +480,11 @@ def test_the_manuals_profile_example_is_valid(tmp_path):
     block = re.search(r"```yaml\n(.*?)```", text, re.S).group(1)
     f = tmp_path / "workers.yaml"
     f.write_text(block, encoding="utf-8")
-    assert sorted(load_profiles(f)) == ["api-writer", "claude-code-sub", "codex-sub", "owner"]
+    profiles = load_profiles(f)
+    assert sorted(profiles) == ["api-writer", "claude-code-sub", "codex-sub"]
+    # Profiles for people are built in (0174): an example of one would be copied and replace Baton's own.
+    assert not any(p.adapter == "manual" for p in profiles.values())
+    assert "Do not write a profile for a person" in text
 
 
 @pytest.mark.not_slow("measured under 1 s")

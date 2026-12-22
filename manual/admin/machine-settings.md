@@ -43,11 +43,6 @@ api-writer:                            # a model API call
   tier: strong
   context_tokens: 200000
   auth: { mode: api_key, env: { PROVIDER_API_KEY: "secret:provider_main" } }
-
-owner:                                 # a person: the manual adapter
-  adapter: manual
-  vendor: human
-  capabilities: [human_judgment, long_form_writing, vision, file_write]
 ```
 
 | Field | Meaning |
@@ -59,6 +54,8 @@ owner:                                 # a person: the manual adapter
 | `auth.mode` | `api_key` (resolved secrets injected), `cli_login` (the program's own stored login) or `none` |
 | `env_deny` | Variables always removed, so a stray key cannot switch a login's billing |
 | `reasoning` | Optional: how hard its model thinks before it answers, `low`, `medium`, `high` or `max`. It replaces the level the process asks for, on every step this helper does. Leave it out to let each step choose |
+
+Do not write a profile for a person. Baton has one for you, named `owner`, on every machine, and makes one for anyone else you name to do the [parts of the work for a person](user.answer-questions-and-decide#person-steps). An `owner:` block in `workers.yaml`, perhaps copied from an earlier version of this page, replaces Baton's own entirely: without `person: owner` it is refused the steps for a person once the project says you do them, and it can also be offered steps meant for an AI helper. Remove the block to use Baton's own; `baton workers status` then shows `builtin: true` for `owner` under `people`.
 
 A claimed capability is **likely** until work shows it **verified** or **absent** on this machine; `baton workers status` shows each one.
 
