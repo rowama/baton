@@ -1,7 +1,7 @@
 ---
 id: 2026-12-harness-landscape
 title: "Research, list, discover and run every popular harness CLI, starting with Grok Build and Antigravity"
-status: user-testing
+status: done
 level: standard
 decisions: ["0074", "0075", "0083", "0084", "0085", "0089", "0090", "0091", "0114", "0239", "0240", "0241"]
 touches: [design/workers.md, design/runtime.md, design/layouts.md]
@@ -277,3 +277,7 @@ Slices are ordered so each preset is built on researched, then live-checked, fac
 - **Tests:** commands per mode, the owner's rules kept, recorded streams, its messages, account model list.
 - **Found on the way:** the manual's check of diagnostic codes read only the top-level modules; it now reads the subpackages too (`manual_gen.py`).
 - **Review:** self-review, clean.
+
+### Owner acceptance
+
+- **Accepted:** yes, 2026-12-22, all slices, the owner: "I have seen these in action and find them acceptable at this point". Status `done`.
