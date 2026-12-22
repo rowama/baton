@@ -25,6 +25,10 @@ it; reviewers are asked to reuse the id of a finding they still see.
 confirms (by not re-reporting the id) or refutes (by reporting it again).
 A previous finding the next review does not report is ``resolved``.
 
+**Rounds** (§9.2; Decision 0244). A line's evaluations are its rounds. The first
+finds everything; from the second on, a finding the line has not seen says where
+it came from (``origin``), checked at intake (``origin_problems``).
+
 **Waivers** (§9.3). One owner decision covers one gate occurrence: a failed
 occurrence the step still holds, or else the next occurrence (``scope:
 next``), consumed by the next evaluation of that gate (an event carrying
@@ -39,7 +43,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .models import ProgramVerdictGate, ReviewGate, SchemaGate, Step
+from .models import FindingsGate, ProgramVerdictGate, ReviewGate, SchemaGate, Step
 
 REVIEW_MARK = "~review"
 #: The runtime-made step where a reviewer settles the items a program verdict left open (§9.1).
@@ -52,6 +56,8 @@ WORKER_DISPOSITIONS = ("fixed", "rejected")
 DISPOSITIONS = ("fixed", "rejected", "accepted-risk")
 #: Declared gate types a waiver may cover; human gates are decided, schema failures are rejections.
 WAIVABLE_TYPES = ("script", "review", "findings")
+#: The field that carries each origin's evidence (§9.2; Decision 0244).
+_ORIGIN_EVIDENCE = {"revision": "caused_by", "new_information": "answer", "missed": "shown_by"}
 
 
 # ---------------------------------------------------------------------------
@@ -185,8 +191,80 @@ def line_of(loc: Any, gate: int) -> str:
     return f"{base}#{gate}"
 
 
+def reviewer_line(recipe: Any, node: Step, loc: Any) -> str | None:
+    """The line the reviewer ``node`` at ``loc`` evaluates: its step's review gate, or its own first findings gate."""
+    from . import groups
+
+    target = review_target(node)
+    if target is None:
+        gi = next((i for i, g in enumerate(node.gates) if isinstance(g, FindingsGate)), None)
+        return None if gi is None else line_of(loc, gi)
+    split = split_review(loc.path)
+    assert split is not None
+    ploc = groups.locate(recipe, split[0])
+    assert ploc is not None
+    return line_of(ploc, target[1])
+
+
 def evaluations(events: list[Any], line: str) -> list[Any]:
     return [e for e in events if e.type == "findings_recorded" and e.data.get("line") == line]
+
+
+def round_of(events: list[Any], line: str) -> int:
+    """The round the next evaluation of ``line`` will be, from 1 (§9.2; Decision 0244)."""
+    return len(evaluations(events, line)) + 1
+
+
+def reported(events: list[Any], line: str) -> dict[str, dict[str, Any]]:
+    """Every finding ``line`` has reported, by id, as last reported, with the round that did."""
+    out: dict[str, dict[str, Any]] = {}
+    for n, e in enumerate(evaluations(events, line), start=1):
+        for f in e.data.get("findings") or []:
+            out[f["id"]] = {**f, "round": n}
+    return out
+
+
+def new_information(events: list[Any], after_seq: int) -> list[dict[str, str]]:
+    """What the owner said after ``after_seq``: each answer by its question's id, any other decision with words by its
+    decision id. Decisions about a finding or a waiver say nothing new about the work."""
+    out = []
+    for e in events:
+        if e.type != "human_decision" or e.seq <= after_seq or e.data.get("kind") in ("finding", "waiver"):
+            continue
+        if e.data.get("kind") == "answers":
+            for a in e.data.get("answers") or []:
+                ans = a.get("answer")
+                out.append({"id": str(a.get("id")), "text": ", ".join(map(str, ans)) if isinstance(ans, list) else str(ans or "")})
+        elif e.data.get("decision_id") and str(e.data.get("note") or "").strip():
+            out.append({"id": str(e.data["decision_id"]), "text": str(e.data["note"])})
+    return out
+
+
+def origin_problems(events: list[Any], line: str, output: Any) -> list[str]:
+    """Why a review result's new findings are not accounted for (§9.2; Decision 0244); empty in the first round."""
+    prev = latest_evaluation(events, line)
+    if prev is None or not isinstance(output, dict):
+        return []
+    known = reported(events, line)
+    said = {x["id"] for x in new_information(events, prev.seq)}
+    out = []
+    for f in output.get("findings") or []:
+        if not isinstance(f, dict) or f.get("id") in known:
+            continue
+        who, origin = f"finding {f.get('id')!r} is new in round {round_of(events, line)}", f.get("origin")
+        if origin == "revision":
+            if f.get("caused_by") not in known:
+                out.append(f"{who}: origin revision needs caused_by, the id of an earlier finding of this review whose fix caused it; got {f.get('caused_by')!r}")
+        elif origin == "new_information":
+            if f.get("answer") not in said:
+                out.append(f"{who}: origin new_information needs answer, the id of something the owner said since the previous round "
+                           f"({', '.join(sorted(said)) or 'nothing was'}); got {f.get('answer')!r}")
+        elif origin == "missed":
+            if not str(f.get("shown_by") or "").strip():
+                out.append(f"{who}: origin missed needs shown_by, where the version reviewed last time already showed the problem")
+        else:
+            out.append(f"{who}: it needs an origin, one of revision, new_information, missed")
+    return out
 
 
 def latest_evaluation(events: list[Any], line: str) -> Any | None:
@@ -227,6 +305,7 @@ def evaluate(events: list[Any], line: str, output: dict[str, Any], block_on: lis
     coverage = output.get("coverage") or {}
     prev = latest_evaluation(events, line)
     prior = {f["id"]: f for f in effective(events, prev)} if prev is not None else {}
+    known = reported(events, line)
     block = set(block_on or [])
     rows: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
@@ -235,6 +314,8 @@ def evaluate(events: list[Any], line: str, output: dict[str, Any], block_on: lis
         counts[sev] = counts.get(sev, 0) + 1
         row = {k: f.get(k) for k in ("id", "severity", "title", "location") if f.get(k)}
         row["status"] = "open"
+        if prev is not None and f.get("id") not in known and f.get("origin"):
+            row.update({k: f[k] for k in ("origin", _ORIGIN_EVIDENCE[f["origin"]]) if f.get(k)})
         before = prior.get(f.get("id"))
         if before is not None:
             disp = before.get("disposition") or {}
@@ -261,6 +342,7 @@ def evaluate(events: list[Any], line: str, output: dict[str, Any], block_on: lis
     blocking = [r for r in open_ if r.get("severity") in block]
     data: dict[str, Any] = {
         "line": line,
+        "round": round_of(events, line),
         "findings": rows,
         "counts": counts,
         "open": [r["id"] for r in open_],
@@ -289,7 +371,13 @@ def prior_findings(events: list[Any], line: str) -> dict[str, Any] | None:
     prev = latest_evaluation(events, line)
     if prev is None:
         return None
-    return {"evaluated_at": prev.step_path, "attempt": prev.attempt, "findings": effective(events, prev)}
+    now = {f["id"] for f in prev.data.get("findings") or []}
+    earlier = [f for fid, f in reported(events, line).items() if fid not in now]
+    said = new_information(events, prev.seq)
+    return {"evaluated_at": prev.step_path, "attempt": prev.attempt, "round": round_of(events, line), "findings": effective(events, prev),
+            **({"earlier": [{k: f[k] for k in ("id", "severity", "title", "location", "round") if f.get(k)} for f in earlier]} if earlier else {}),
+            **({"new_information": said} if said else {}),
+            **({"reviewed_commit": prev.data["reviewed_commit"]} if prev.data.get("reviewed_commit") else {})}
 
 
 # ---------------------------------------------------------------------------

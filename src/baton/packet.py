@@ -653,6 +653,57 @@ def exit_criteria(step: Step, level: dict[str, str] | None, unbound: set[str] | 
     return out
 
 
+def _review_round_lines(prior: dict[str, Any] | None) -> list[str]:
+    """What a reviewer is told about its round (§7.1, §9.2; Decision 0244)."""
+    if prior is None:
+        return ["## Earlier findings", "", "This is the first review of this work.", "",
+                "Report every problem you can find now: later rounds check the fixes, and a problem found only then counts as",
+                "missed here. Report only real problems, though. Each finding's `detail` says what goes wrong if it is not fixed;",
+                "if you cannot say, leave it out. No findings is a good result. If you could not judge something, say so in",
+                "`coverage`. Leave `origin` out: it is for later rounds.", ""]
+    n = prior["round"]
+    lines = ["## Earlier findings", "",
+             f"This is round {n} of this review. An earlier review of this work ({prior['evaluated_at']}, attempt {prior['attempt']}) reported the findings below.",
+             "Reuse a finding's `id` when you still see the problem, even if it is marked fixed or rejected; leave out a",
+             "finding that is resolved. Check each disposition's evidence yourself. Give new findings new ids.", ""]
+    for f in prior["findings"]:
+        d = f.get("disposition") or {}
+        claim = f" — marked **{d['disposition']}**" + (f" by {d.get('by')}" if d.get("by") else "") + (f": {d['evidence']}" if d.get("evidence") else "") if d else ""
+        lines.append(f"- `{f['id']}` ({f.get('severity')}, {f.get('status')}): {f.get('title')}" + (f" at `{f['location']}`" if f.get("location") else "") + claim)
+    if not prior["findings"]:
+        lines.append("- None: the last round found nothing.")
+    lines.append("")
+    if prior.get("earlier"):
+        lines += ["Findings of the rounds before that, which a later round no longer saw. Check that they are still resolved, and",
+                  "reuse the `id` of one that is back:", ""]
+        lines += [f"- `{f['id']}` ({f.get('severity')}, last seen in round {f['round']}): {f.get('title')}" + (f" at `{f['location']}`" if f.get("location") else "")
+                  for f in prior["earlier"]]
+        lines.append("")
+    if prior.get("reviewed_before"):
+        lines += ["The version reviewed last time, to compare with:", ""]
+        lines += [f"- `{x['name']}`: `{x['path']}`" for x in prior["reviewed_before"]]
+        lines.append("")
+    if prior.get("reviewed_commit"):
+        lines += [f"The project was at commit `{prior['reviewed_commit']}` when it was reviewed last time.", ""]
+    if prior.get("new_information"):
+        lines += ["What the owner has said since the last round:", ""]
+        lines += [f"- `{x['id']}`: {x['text']}" for x in prior["new_information"]]
+        lines.append("")
+    lines += ["### New findings", ""]
+    if n == 2:
+        lines += ["Your job in this round is to check the fixes. Report a new problem only if it is real and matters, never to have",
+                  "something to report; no findings is a good result."]
+    else:
+        lines += ["Your job in this round is only to confirm that every earlier finding is resolved and that no fix broke something",
+                  "else. Do not look for new problems. If you come across a serious one anyway, report it: do not hide it."]
+    lines += ["Each finding with a new `id` must say where it came from, or the review is not accepted:", "",
+              "- `\"origin\": \"revision\"`: a fix caused it. `caused_by` is the `id` of the earlier finding that was fixed.",
+              "- `\"origin\": \"new_information\"`: something the owner said since the last round makes it a problem. `answer` is that item's `id` above.",
+              "- `\"origin\": \"missed\"`: it was already there last time. `shown_by` says where the version reviewed last time shows it.", "",
+              "Be exact: say `missed` when the problem was there before, whoever reviewed it.", ""]
+    return lines
+
+
 def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], inputs: list[_Resolved], schema: dict[str, Any]) -> str:
     title = step.title or step.id
     lines = [
@@ -829,23 +880,8 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
             "that someone without subject expertise can check it.",
             "",
         ]
-    prior = manifest.get("prior_findings")
     if "prior_findings" in manifest:
-        lines += ["## Earlier findings", ""]
-        if prior and prior.get("findings"):
-            lines += [
-                f"An earlier review of this work ({prior['evaluated_at']}, attempt {prior['attempt']}) reported the findings below.",
-                "Reuse a finding's `id` when you still see the problem, even if it is marked fixed or rejected; leave out a",
-                "finding that is resolved. Check each disposition's evidence yourself. Give new findings new ids.",
-                "",
-            ]
-            for f in prior["findings"]:
-                d = f.get("disposition") or {}
-                claim = f" — marked **{d['disposition']}**" + (f" by {d.get('by')}" if d.get("by") else "") + (f": {d['evidence']}" if d.get("evidence") else "") if d else ""
-                lines.append(f"- `{f['id']}` ({f.get('severity')}, {f.get('status')}): {f.get('title')}" + (f" at `{f['location']}`" if f.get("location") else "") + claim)
-            lines.append("")
-        else:
-            lines += ["This is the first review of this work.", ""]
+        lines += _review_round_lines(manifest["prior_findings"])
     lines += [
         "## Protocol",
         "",
@@ -1144,20 +1180,38 @@ def _open_items(record: RunRecord, settle_path: str) -> _Resolved:
 
 def _prior_findings(ctx: RunContext, record: RunRecord, node: Step, loc: groups.Located) -> dict[str, Any] | None:
     """The previous evaluation of the reviewer's line, with dispositions (what the reviewer re-checks)."""
-    target = reviews.review_target(node)
-    if target is not None:
-        parent, gi = target
-        split = reviews.split_review(loc.path)
-        assert split is not None
-        ploc = groups.locate(ctx.recipe, split[0])
-        assert ploc is not None
-        line = reviews.line_of(ploc, gi)
+    line = reviews.reviewer_line(ctx.recipe, node, loc)
+    return reviews.prior_findings(record.events, line) if line is not None else None
+
+
+def _reviewed_before(ctx: RunContext, record: RunRecord, node: Step, loc: groups.Located, entries: list[dict[str, Any]]) -> dict[str, tuple[str, bytes]]:
+    """The version this review judged in its previous round (§7.1; Decision 0244), as ``name -> (path, content)``, so the
+    reviewer can tell what was already there. A review gate's is the reviewed attempt's result; a findings step's is
+    each input that has changed since, unless the recipe already gives it."""
+    line = reviews.reviewer_line(ctx.recipe, node, loc)
+    prev = reviews.latest_evaluation(record.events, line) if line is not None else None
+    if prev is None:
+        return {}
+    found: dict[str, tuple[str, bytes]] = {}
+    if reviews.review_target(node) is not None:
+        sub = record.last("result_submitted", prev.step_path, prev.attempt)
+        data = sub.data if sub is not None else {}
+        if data.get("output_sha256"):
+            found["reviewed_output"] = (".json", _json_bytes(json.loads(ctx.log.cas.read(data["output_sha256"]))))
+        for name, a in sorted((data.get("artifacts") or {}).items()):
+            found[f"reviewed_{name}"] = (PurePosixPath(a.get("filename", "")).suffix, ctx.log.cas.read(a["sha256"]))
     else:
-        idx = [i for i, g in enumerate(node.gates) if isinstance(g, FindingsGate)]
-        if not idx:
-            return None
-        line = reviews.line_of(loc, idx[0])
-    return reviews.prior_findings(record.events, line)
+        packet = ctx.attempt_dir(prev.step_path, prev.attempt) / "packet"
+        try:
+            before = json.loads(read_text(packet / "manifest.json")).get("inputs") or []
+        except (OSError, ValueError):  # expected: the earlier packet is not on this machine; the reviewer goes without it
+            return {}
+        now = {e["name"]: e["sha256"] for e in entries}
+        for e in before:
+            f = packet / e["path"]
+            if e["kind"] != "dir" and e["name"] in now and e["sha256"] not in now.values() and f.is_file():
+                found[e["name"]] = (PurePosixPath(e["path"]).suffix, f.read_bytes())
+    return {name: (f"previous/reviewed/{name}{suffix}", content) for name, (suffix, content) in found.items()}
 
 
 def _iteration_free(path: str, depth: int) -> tuple[str, int | None]:
@@ -1483,6 +1537,11 @@ def build_packet(
             manifest["search"] = profile.search_via()  # "provider", or the declared search provider's name (Decision 0168)
     if reviews.is_reviewer(node):
         manifest["prior_findings"] = _prior_findings(ctx, record, node, loc)
+        if manifest["prior_findings"] is not None:
+            before = _reviewed_before(ctx, record, node, loc, entries)
+            files.update({rel: content for rel, content in before.values()})
+            if before:
+                manifest["prior_findings"]["reviewed_before"] = [{"name": k, "path": v[0]} for k, v in before.items()]
     if node.program is not None:
         # A program reads no instructions; its runner reads the manifest (§7.1, §5.9). Only program packets carry the key.
         program = loaded.programs[node.program]

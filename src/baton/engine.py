@@ -999,6 +999,8 @@ def submit(
                 sub.problems.append(why)
     if sub.status == "completed" and not sub.problems and reviews.is_settle(step):
         sub.problems += _settle_problems(ctx, step_path, sub.output)  # the whole set, or the hold stays (§9.1)
+    if sub.status == "completed" and not sub.problems and reviews.is_reviewer(step):
+        sub.problems += _origin_problems(ctx, step, step_path, adir / "packet", sub.output)
     if sub.status == "completed" and not sub.problems:
         loc = groups.locate(ctx.recipe, step_path)
         assert loc is not None
@@ -1382,6 +1384,17 @@ def _worker_dispositions(ctx: RunContext, loc: groups.Located, items: list[Any])
             "evidence": d.evidence, "by": "worker", "provisional": True,
         })
     return out, dropped
+
+
+def _origin_problems(ctx: RunContext, step: Step, step_path: str, packet_dir: Path, output: Any) -> list[str]:
+    """New findings of a later review round that do not say where they came from (§9.2; Decision 0244). A packet from
+    before rounds told the reviewer nothing about them, so its result is judged without."""
+    manifest = json.loads((packet_dir / "manifest.json").read_text(encoding="utf-8"))  # intake has just verified the packet
+    if "round" not in (manifest.get("prior_findings") or {}):
+        return []
+    loc = groups.locate(ctx.recipe, step_path)
+    line = reviews.reviewer_line(ctx.recipe, step, loc) if loc is not None else None
+    return reviews.origin_problems(ctx.log.events(), line, output) if line is not None else []
 
 
 def _visible_lines(loc: groups.Located) -> list[str]:

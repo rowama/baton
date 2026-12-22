@@ -38,6 +38,16 @@ Severities: `critical | high | medium | low`. `coverage.complete: false` (e.g. a
 
 **Lines and ids.** The repeated evaluations of one review form a *line*: `<step_path>#<gate>` at top level, `<instance path>/<step id>#<gate>` inside a group (the same across iterations). A finding is its line plus the id the reviewer gave it; each reviewer gets the previous evaluation with its dispositions (`prior_findings`, §7.1) and reuses the id of a finding it still sees.
 
+**Rounds** (Decision: [0244](../decisions/0244-review-rounds.md)). The evaluations of a line are its *rounds*, counted from 1 whatever a loop or a correction rule counts, and `findings_recorded.round` records each. A rejected reviewer result is no round. The first round reports every problem. From the second on, the reviewer checks the fixes, and a finding whose id the line has never reported must say where it came from (`origin`), with evidence intake checks:
+
+| `origin` | Evidence | Checked |
+|---|---|---|
+| `revision`: a fix caused it | `caused_by`: the earlier finding that was fixed | The line reported that id in an earlier round |
+| `new_information`: something the owner said makes it a problem | `answer`: the id of the answer, or of another decision the owner gave words for | It was recorded after the previous round |
+| `missed`: it was there before | `shown_by`: where the version reviewed last time shows it | It is not empty |
+
+A result that fails is rejected with the reason and retried as the review's own attempt. Whether a reviewer chose the origin honestly cannot be checked. A packet from before this rule carries no round, and its result is judged without it.
+
 **Statuses.** At each evaluation a reported finding is `open`, except one the owner accepted as a risk at the previous evaluation, which stays `accepted-risk` while it is reported again. A previous finding the new review does not report is `resolved` (a `fixed` or `rejected` claim on it is thereby *confirmed*). A disposition takes effect only at the next evaluation (Decision: [0035](../decisions/0035-dispositions-next-evaluation.md)): nothing waits for dispositions, a failed gate retries or ends the iteration at once, and accepting the current failure as is takes a waiver (§9.3). Only the latest evaluation of a line can be dispositioned.
 
 | Disposition | Requirement |

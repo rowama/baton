@@ -459,11 +459,12 @@ def test_the_explorer_shows_a_damaged_rule_with_its_problem(tmp_path):
 # Slice 3: return a reviewed draft to its writer (§8.5, §7.1; Decisions 0227, 0235)
 # =====================================================================================================
 
-BLOCKING = {"findings": [{"id": "F1", "severity": "high", "title": "the rule table is wrong"},
-                         {"id": "F2", "severity": "high", "title": "an example is missing"},
-                         {"id": "F3", "severity": "critical", "title": "a program reads the wrong field"}],
+MISSED = {"origin": "missed", "shown_by": "draft 1"}  # for a check that first reports them in a later round (Decision 0244)
+BLOCKING = {"findings": [{"id": "F1", "severity": "high", "title": "the rule table is wrong", **MISSED},
+                         {"id": "F2", "severity": "high", "title": "an example is missing", **MISSED},
+                         {"id": "F3", "severity": "critical", "title": "a program reads the wrong field", **MISSED}],
             "coverage": {"complete": True}}
-NOTE = {"findings": [{"id": "N1", "severity": "low", "title": "wording"}], "coverage": {"complete": True}}
+NOTE = {"findings": [{"id": "N1", "severity": "low", "title": "wording", **MISSED}], "coverage": {"complete": True}}
 
 
 def writer_steps() -> list[dict]:

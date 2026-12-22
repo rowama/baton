@@ -719,6 +719,11 @@ class Finding(_Strict):
     title: str = Field(min_length=1)
     detail: str = ""
     suggested_fix: str = ""
+    #: Where a finding new to this review came from, required from its second round on (§9.2; Decision 0244).
+    origin: Literal["revision", "new_information", "missed"] | None = None
+    caused_by: str = ""  # revision: the earlier finding whose fix caused it
+    answer: str = ""  # new_information: the owner's answer or decision, by its id
+    shown_by: str = ""  # missed: where the previous version already showed it
 
 
 class Coverage(_Strict):

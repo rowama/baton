@@ -1,7 +1,7 @@
 ---
 id: 2026-12-review-rounds
 title: "Each review round has its own job: find everything, then justify anything new, then only confirm the fixes"
-status: accepted
+status: in-progress
 level: major
 decisions: ["0012", "0018", "0035", "0188", "0192", "0227", "0228", "0244"]
 touches: [design/gates-and-reviews.md, design/packets.md, design/recipes.md, design/runtime.md, design/experts.md, design/director-interface.md, design/versioning.md]
@@ -124,6 +124,47 @@ The next evaluation is round 1. Starting over adds no rounds to a loop or correc
 
 ## Plan
 
-To be written next.
+### Slice 1: a reviewer knows its round and accounts for what is new
+
+- **Outcome:** each round's packet states its job and holds the version reviewed last time; from round 2 a new finding without a checkable origin is refused.
+- **Criteria:**
+  - The first round is told to report everything, and that a clean result is good (criterion 1).
+  - A result with a new finding that lacks an origin, or names a finding or answer that does not exist, is rejected as the review's own attempt (criterion 2).
+  - A reviewer in round 3 sees every earlier finding of the line (criterion 3, first half).
+  - Evaluations recorded before this change count as rounds, and a packet from before is judged without the rule (criterion 7).
+- **Effort:** M
+
+### Slice 2: a problem missed until round 3 does not send the work back, and is never hidden
+
+- **Outcome:** a late finding is recorded as late; the owner sees a serious one before accepting the work.
+- **Criteria:**
+  - From round 3 a `missed` finding does not block, whether the review stands alone, judges a loop or is named by a correction rule (criterion 3).
+  - `critical` stops and asks; `high` is shown with the next approval, or asked at once when none lies ahead (criterion 4).
+  - The owner can allow one more round for it, or accept the risk, in the CLI, MCP and interaction requests.
+- **Effort:** L
+
+### Slice 3: the owner can start a review over
+
+- **Outcome:** a review begins again at round 1 when the owner asks, with a reason.
+- **Criteria:**
+  - Revising the reviewed step at the owner's request, or the command, makes the next evaluation round 1; a declared correction or an extra round does not (criterion 6).
+  - Starting over leaves every limit as it was.
+- **Effort:** M
+
+### Slice 4: every miss is counted
+
+- **Outcome:** statistics show misses per review step and reviewer, and repeated ones open an improvement case.
+- **Criteria:**
+  - `stats` counts each origin; a miss is charged to the reviewer of the round before it (criterion 5).
+  - A `missed_in_review` case opens at three blocking misses in a run, at any in two runs of the same step, or at one `high` or `critical` miss from round 3 on, once each, with the coverage notes.
+  - Misses before a `process_fault` restart are left out (criterion 6).
+- **Effort:** M
 
 ## Log
+
+### Slice 1: a reviewer knows its round and accounts for what is new
+
+- **Commit:** `2026-12-review-rounds: Slice 1, a reviewer knows its round and accounts for what is new`
+- **Summary:** `Finding` gains `origin`, `caused_by`, `answer` and `shown_by`; `reviews.py` counts a line's rounds, lists every finding it has reported and checks a new one's origin at intake; the packet tells each round its job and adds the version reviewed last time (`previous/reviewed/`), earlier rounds' findings and what the owner said since. `findings_recorded` records `round` and each new finding's origin. "New information" covers the owner's answers and any other decision with words, since a rejection note changes the work as an answer does. Tests: `tests/test_review_rounds.py`.
+- **Review:** none yet
+- **Accepted:** not yet
