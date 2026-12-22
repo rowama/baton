@@ -944,6 +944,61 @@ def _reasked(ctx: RunContext, step_path: str, n: int, questions: list[Any]) -> N
                 "evidence": [str(answered[x["id"]]), str(asking.seq)]})
 
 
+#: Blocking misses by one review in one run that open a case (§12.4; Decision 0244).
+MISSES_IN_A_RUN = 3
+
+
+def _review_name(recipe: str, line: str) -> str:
+    """A review across runs: its line with instances and iterations dropped."""
+    from . import sme
+
+    base, gate = line.split("#")
+    return f"{sme.qualified(recipe, base)}#{gate}"
+
+
+def _missed_in_review(ctx: RunContext, step_path: str, n: int, line: str) -> None:
+    """The missed-in-review detector (§12.4; Decision 0244): the evaluation just recorded reports what an earlier round
+    missed. A case opens when that is a pattern (three blocking misses in the run, or any in two runs of the same review)
+    or serious and late; each trigger once per run and review, with what was missed and what the earlier round said it
+    could not judge. It changes nothing in the run."""
+    from .locks import project_lock
+
+    recipe = ctx.recipe.recipe.ref
+    review = _review_name(recipe, line)
+    here = reviews.misses(ctx.log.events())
+    latest = reviews.latest_evaluation(ctx.log.events(), line)
+    mine = [m for m in here if _review_name(recipe, m["line"]) == review and m.get("would_block")]
+    if latest is None or not any(m["seq"] == latest.seq for m in mine):
+        return
+    why = {}
+    if any(m["serious_late"] for m in mine):
+        why["late"] = "a serious problem was missed until round 3 or later"
+    if len(mine) >= MISSES_IN_A_RUN:
+        why["repeated"] = f"{len(mine)} blocking problems were missed in this run"
+    with project_lock(ctx.store.baton):
+        log = ctx.store.project_log()
+        cases = [e.data for e in log.events() if e.type == "process_feedback" and e.data.get("kind") == "missed_in_review" and e.data.get("review") == review]
+        if "two_runs" not in {t for c in cases if c.get("run") == ctx.run_id for t in c.get("triggers") or []}:
+            for rid in ctx.store.run_ids():
+                events = ctx.store.run(rid).events() if rid != ctx.run_id else []
+                if events and events[0].data.get("recipe") == recipe and any(
+                        m.get("would_block") and _review_name(recipe, m["line"]) == review for m in reviews.misses(events)):
+                    why["two_runs"] = f"the same review also missed a blocking problem in run {rid}"
+                    break
+        opened = {t for c in cases if c.get("run") == ctx.run_id for t in c.get("triggers") or []}
+        new = {t: text for t, text in why.items() if t not in opened}
+        if not new:
+            return
+        titles = "; ".join(f"{m['id']} ({m.get('severity')}, round {m['round']}): {m.get('title')}" for m in mine)
+        log.append("process_feedback", data={
+            "kind": "missed_in_review", "source": "detector:missed_in_review", "run": ctx.run_id, "step_path": step_path, "attempt": n,
+            "qualified": review.split("#")[0], "review": review, "triggers": sorted(new),
+            "text": redact_text(f"{'; '.join(new.values())}. Missed: {titles}")[:2000],
+            "missed": [{k: m[k] for k in ("id", "severity", "round", "shown_by", "missed_by", "partial") if k in m} for m in mine],
+            "coverage_notes": [redact_text(x)[:1000] for x in dict.fromkeys(m["notes"] for m in mine if m["notes"])],
+            "evidence": [str(m["seq"]) for m in mine]})
+
+
 def _step(ctx: RunContext, step_path: str) -> Step:
     node = node_for(ctx.recipe, step_path)
     if not isinstance(node, Step):
@@ -1544,6 +1599,7 @@ def _evaluate(
         data["reviewed_commit"] = reviewed_commit
     data.update(extra or {})
     log.append("findings_recorded", step_path=step_path, attempt=n, data=data)
+    _missed_in_review(ctx, step_path, n, line)
     reasons = reviews.blocking_reasons(data)
     ask = _late_to_ask(ctx, step_path, i, data) if not data["blocking"] and not gate.advisory else []
     if ask and reviews.pending_waiver(log.events(), step_path, i) is None:

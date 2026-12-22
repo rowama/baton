@@ -55,9 +55,10 @@ CONSULTATION_ID = re.compile(r"^c_[0-9a-f]{8}$")
 #: Capabilities a pasted prompt cannot carry: an expert relying on any of them
 #: answers by working on this machine (§18 #17).
 NO_HANDOFF = ("shell", "code_exec", "workspace_read", "repo_workspace", "file_write")
-FEEDBACK_KINDS = ("friction", "skipped_step", "waste", "confusing", "baton_problem", "repeated_failure", "off_baseline", "reasked")
+FEEDBACK_KINDS = ("friction", "skipped_step", "waste", "confusing", "baton_problem", "repeated_failure", "off_baseline", "reasked",
+                  "missed_in_review")
 #: Kinds only a detector records (change 2026-11-self-improvement, D3, D5): never accepted from ``feedback``.
-DETECTOR_KINDS = ("repeated_failure", "off_baseline", "reasked")
+DETECTOR_KINDS = ("repeated_failure", "off_baseline", "reasked", "missed_in_review")
 #: Kinds a worker may report in its result (§7.2); anything else is recorded as friction.
 WORKER_KINDS = ("friction", "waste", "confusing")
 #: Where a case's fix lives (D1); absent while nobody has classified it.
@@ -1147,12 +1148,15 @@ def stats(store: Any) -> dict[str, Any]:
                 reviewer = e.data.get("reviewer") or dispatched.get((e.step_path, e.attempt or 0), (None, "?"))[1]
                 key = f"{reviewer} @ {qualified(recipe, e.data.get('line', e.step_path).split('#')[0])}#{e.data.get('line', '#').split('#')[-1]}"
                 r = reviews.setdefault(key, {"reviewer": reviewer, "line": qualified(recipe, e.data.get("line", e.step_path).split("#")[0]),
-                                             "evaluations": 0, "by_severity": {}, "dispositions": {}, "iterations_to_clean": []})
+                                             "evaluations": 0, "by_severity": {}, "dispositions": {}, "iterations_to_clean": [],
+                                             "origins": {}, "missed": {"total": 0, "blocking": 0}})
                 r["evaluations"] += 1
                 for f in e.data.get("findings") or []:
                     if f.get("status") == "open" and not f.get("carried"):
                         sev = f.get("severity") or "?"
                         r["by_severity"][sev] = r["by_severity"].get(sev, 0) + 1
+                    if f.get("origin"):  # what was new after the first round, as this reviewer explained it (Decision 0244)
+                        r["origins"][f["origin"]] = r["origins"].get(f["origin"], 0) + 1
                 evals.setdefault(e.data.get("line") or e.step_path, []).append({"key": key, "blocking": bool(e.data.get("blocking"))})
             elif e.type == "finding_dispositioned":
                 line = e.data.get("line") or ""
@@ -1167,6 +1171,14 @@ def stats(store: Any) -> dict[str, Any]:
 
         for k, n in baselines.late_defects(events).items():  # Decision 0188, item 8
             step(f"{recipe}/{k}")["outcome"]["defects_late"] += n
+        from .reviews import misses
+
+        for m in misses(events):  # a hit on the reviewer of the round before, who had the problem in front of them (Decision 0244)
+            base, gate = m["line"].split("#")
+            hit = reviews.get(f"{m['missed_by']} @ {qualified(recipe, base)}#{gate}")
+            if hit is not None:
+                hit["missed"]["total"] += 1
+                hit["missed"]["blocking"] += int(bool(m.get("would_block")))
         rr["cost_usd"].append(run_cost)
         rr["owner_stops"].append(run_stops)
         rr["owner_wait_s"].append(run_wait)

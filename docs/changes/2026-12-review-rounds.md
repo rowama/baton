@@ -184,3 +184,10 @@ The next evaluation is round 1. Starting over adds no rounds to a loop or correc
 - **Summary:** `restart-review` (`restart_review` over MCP) and an owner-approved `revise` record `review_restarted`; the next evaluation is round 1, told to judge the work afresh, while earlier findings and accepted risks stay known. A `revise` also starts over the reviews of what depends on the revised step, since that work changes with it. The command is refused while the review runs. The extra round at a used-up limit stays its own decision, which the Director asks for together with starting over. Tests: `tests/test_review_rounds.py`.
 - **Review:** none yet
 - **Accepted:** not yet
+
+### Slice 4: every miss is counted
+
+- **Commit:** `2026-12-review-rounds: Slice 4, every miss is counted`
+- **Summary:** `reviews.misses` lists what each run's reviews missed and charges it to the reviewer of the round before; `stats.reviews` gains `origins` and `missed`; the `missed_in_review` detector opens a case on a pattern (three blocking misses in a run, or any in two runs) or on a serious late one, once per trigger, review and run, with the coverage notes. Read from the decision: "any in two runs" counts misses at a severity the gate blocks on, since a trivial one is no pattern worth a case; two runs are compared within one recipe version. A `process_fault` restart clears the counts from then on and does not remove a case already open. Tests: `tests/test_review_rounds.py`.
+- **Review:** none yet
+- **Accepted:** not yet

@@ -238,6 +238,31 @@ def to_fix(events: list[Any], line: str) -> set[str]:
             and e.data.get("decision") == "fix" for i in e.data.get("findings") or []}
 
 
+def misses(events: list[Any]) -> list[dict[str, Any]]:
+    """What the reviews of one run missed (§12.4; Decision 0244): each finding first reported as ``missed``, with its
+    ``line``, ``seq`` and ``round``, and the round before it that missed it: its reviewer and coverage notes. Those from
+    before a review started over because Baton or the recipe was at fault are left out."""
+    fault = {e.data["line"]: e.seq for e in events if e.type == "review_restarted" and e.data.get("cause") == "process_fault"}
+    worker = {(e.step_path, e.attempt): e.data.get("profile") for e in events if e.type == "dispatched"}
+    before: dict[str, Any] = {}
+    out = []
+    for e in events:
+        if e.type != "findings_recorded":
+            continue
+        line, prev = e.data.get("line"), before.get(e.data.get("line"))
+        before[line] = e
+        if prev is None or e.seq < fault.get(line, 0):
+            continue
+        for f in e.data.get("findings") or []:
+            if f.get("origin") == "missed":
+                out.append({**{k: f[k] for k in ("id", "severity", "title", "location", "shown_by", "would_block") if k in f},
+                            "line": line, "seq": e.seq, "round": e.data.get("round"), "step_path": e.step_path,
+                            "serious_late": f["id"] in (e.data.get("late") or []),
+                            "missed_by": prev.data.get("reviewer") or worker.get((prev.step_path, prev.attempt)) or "?",
+                            "notes": prev.data.get("coverage_notes") or "", "partial": bool(prev.data.get("partial"))})
+    return out
+
+
 def new_information(events: list[Any], after_seq: int) -> list[dict[str, str]]:
     """What the owner said after ``after_seq``: each answer by its question's id, any other decision with words by its
     decision id. Decisions about a finding or a waiver say nothing new about the work."""
@@ -331,6 +356,8 @@ def evaluate(events: list[Any], line: str, output: dict[str, Any], block_on: lis
         row["status"] = "open"
         if n > 1 and f.get("id") not in known and f.get("origin"):
             row.update({k: f[k] for k in ("origin", _ORIGIN_EVIDENCE[f["origin"]]) if f.get(k)})
+            if f["origin"] == "missed":
+                row["would_block"] = f.get("severity") in block  # a hit on the review's quality, whatever this round lets block
             if n >= LATE_FROM and f["origin"] == "missed":
                 row["status"] = "late"
         elif n > 1 and known.get(f.get("id"), {}).get("status") == "late" and f.get("id") not in wanted:

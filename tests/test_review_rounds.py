@@ -389,3 +389,71 @@ def test_revising_the_work_at_the_owners_request_starts_its_reviews_over(tmp_pat
     do(api, root, run, "design", "alice", {"v": 2})
     out = do(api, root, run, "design~review", "carol", found(finding("F1")))
     assert out["outcome"] == "retry" and events(api, run, "findings_recorded")[-1].data["round"] == 1
+
+
+# ---------------------------------------------------------------------------
+# Counting what was missed (§12.4)
+# ---------------------------------------------------------------------------
+
+
+def test_misses_are_charged_to_the_round_before_and_a_process_fault_clears_them():
+    evs = recorded(found(finding("F1")), found(missed("F2"), missed("F3", "low"), finding("F4", origin="revision", caused_by="F1")))
+    evs[0].data.update({"reviewer": "carol", "coverage_notes": "no brief", "partial": True})
+    evs[1].data["reviewer"] = "dave"
+    got = reviews.misses(evs)
+    assert [(m["id"], m["missed_by"], m["would_block"], m["notes"]) for m in got] == [("F2", "carol", True, "no brief"), ("F3", "carol", False, "no brief")]
+    changed = [*evs, ev(25, "review_restarted", line=LINE, cause="work_changed")]
+    assert len(reviews.misses(changed)) == 2
+    assert reviews.misses([*evs, ev(25, "review_restarted", line=LINE, cause="process_fault")]) == []
+
+
+def cases(api) -> list[dict[str, Any]]:
+    return [e.data for e in api.project.store.project_log().events() if e.type == "process_feedback" and e.data["kind"] == "missed_in_review"]
+
+
+@pytest.mark.slow
+def test_repeated_misses_are_counted_and_open_a_case_once(tmp_path):
+    from baton import sme
+
+    api, root, run = _project(tmp_path, [dict(REVIEWED_DESIGN)], defaults={"max_attempts": 6})
+    first = {**found(finding("F1")), "coverage": {"complete": False, "notes": "the brief was not in the packet"}}
+    for n, output in enumerate((first, found(missed("F2"), missed("F3"), missed("L1", "low"))), start=1):
+        do(api, root, run, "design", "alice", {"v": n})
+        do(api, root, run, "design~review", "carol", output)
+    assert cases(api) == []  # two blocking misses: counted, no pattern yet
+    [row] = [r for r in sme.stats(api.project.store)["reviews"].values() if r["evaluations"]]
+    assert row["origins"] == {"missed": 3} and row["missed"] == {"total": 3, "blocking": 2}
+
+    do(api, root, run, "design", "alice", {"v": 3})
+    do(api, root, run, "design~review", "carol", found(missed("F4")))  # the third, and serious in round 3
+    [c] = cases(api)
+    assert c["triggers"] == ["late", "repeated"] and c["qualified"] == "toy@1/design" and c["source"] == "detector:missed_in_review"
+    assert [m["id"] for m in c["missed"]] == ["F2", "F3", "F4"] and c["coverage_notes"] == ["the brief was not in the packet"]
+    api.decide(run, "design", "fix", "fix it")
+    do(api, root, run, "design", "alice", {"v": 4})
+    do(api, root, run, "design~review", "carol", found(missed("F5")))
+    assert len(cases(api)) == 1  # the same pattern in the same run is one case
+
+    # One blocking miss in a second run of the same review is a pattern too.
+    other = api.start("toy", {"title": "Another"})["run_id"]
+    for n, output in enumerate((found(finding("F1")), found(missed("F2"))), start=1):
+        do(api, root, other, "design", "alice", {"v": n})
+        do(api, root, other, "design~review", "carol", output)
+    assert cases(api)[-1]["run"] == other and cases(api)[-1]["triggers"] == ["two_runs"]
+
+
+@pytest.mark.slow
+def test_what_a_process_fault_caused_is_not_counted(tmp_path):
+    from baton import sme
+
+    api, root, run = _project(tmp_path, [dict(REVIEWED_DESIGN)], defaults={"max_attempts": 6})
+    for n, output in enumerate((found(finding("F1")), found(missed("F2"), missed("F3"))), start=1):
+        do(api, root, run, "design", "alice", {"v": n})
+        do(api, root, run, "design~review", "carol", output)
+    api.restart_review(run, "design", "process_fault", "the packet was wrong")
+    [row] = sme.stats(api.project.store)["reviews"].values()
+    assert row["missed"] == {"total": 0, "blocking": 0}
+    for n, output in enumerate((found(finding("F1")), found(missed("F6"))), start=3):
+        do(api, root, run, "design", "alice", {"v": n})
+        do(api, root, run, "design~review", "carol", output)
+    assert cases(api) == []  # one since it started over, not three
