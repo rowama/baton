@@ -1,7 +1,7 @@
 ---
 id: 2026-12-reasoning-effort
 title: "A recipe step says how hard its worker should think, and Baton asks every kind of worker for it"
-status: user-testing
+status: done
 level: major
 decisions: ["0009", "0085", "0090", "0110", "0178", "0227", "0239", "0240", "0242"]
 touches: [principles.md, design/recipes.md, design/workers.md, design/runtime.md, design/director-interface.md, design/adoption-and-framing.md, design/layouts.md]
@@ -198,3 +198,7 @@ Starts after 2026-12-harness-landscape, which adds two of the four CLI adapters.
 - **Owner check (criterion 9), 2026-12-21:** on the owner's machine and logins, one small step at `low` and one at `high` passed on Claude Code 2.1.353, Codex 0.179.0, Grok Build 1.0.116 and Antigravity 1.6.1, and each record shows the level given. Codex's first tries failed before any model call, because the test's profile did not look for `node` where nvm keeps it; the test now finds each CLI as setup does.
 - **Review:** self-review, clean.
 - **Repair:** the full run on slice 4's commit (`dc6734e4d4dd`) failed two slow tests that still expected `fit-check@6`'s text (`test_check.py`, and the golden output of `explain`). Only the tests changed.
+
+### Owner acceptance
+
+- **Accepted:** yes, 2026-12-22, all slices, the owner: "I have seen these in action and find them acceptable at this point". Status `done`.
