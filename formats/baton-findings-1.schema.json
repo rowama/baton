@@ -22,6 +22,16 @@
     "Finding": {
       "additionalProperties": false,
       "properties": {
+        "answer": {
+          "default": "",
+          "title": "Answer",
+          "type": "string"
+        },
+        "caused_by": {
+          "default": "",
+          "title": "Caused By",
+          "type": "string"
+        },
         "detail": {
           "default": "",
           "title": "Detail",
@@ -37,6 +47,23 @@
           "title": "Location",
           "type": "string"
         },
+        "origin": {
+          "anyOf": [
+            {
+              "enum": [
+                "revision",
+                "new_information",
+                "missed"
+              ],
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Origin"
+        },
         "severity": {
           "enum": [
             "critical",
@@ -45,6 +72,11 @@
             "low"
           ],
           "title": "Severity",
+          "type": "string"
+        },
+        "shown_by": {
+          "default": "",
+          "title": "Shown By",
           "type": "string"
         },
         "suggested_fix": {
