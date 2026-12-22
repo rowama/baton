@@ -116,7 +116,7 @@ def step_record(ctx: RunContext, step_path: str, events: list[Event] | None = No
                 lines.append(f"- `{name}`{mt}: CAS `{a['sha256']}`")
             lines.append("")
     lines += _deliverable_lines(step_path, mine, events)
-    reviews_ = [e for e in mine if e.type in ("finding_dispositioned", "gate_waived")]
+    reviews_ = [e for e in mine if e.type in ("finding_dispositioned", "gate_waived", "review_restarted")]
     if reviews_:
         lines += ["## Dispositions and waivers", ""]
         for e in reviews_:
@@ -126,6 +126,9 @@ def step_record(ctx: RunContext, step_path: str, events: list[Event] | None = No
                 dec = f" — owner decision {d['decision_id']}" if d.get("decision_id") else ""
                 prov = " (provisional until the next review)" if d.get("provisional") else ""
                 lines.append(f"- {e.ts} `{d.get('finding')}` **{d.get('disposition')}** by {d.get('by')}{prov}{ev_}{dec}")
+            elif e.type == "review_restarted":
+                why = "the work was changed" if d.get("cause") == "work_changed" else "Baton or the recipe was at fault"
+                lines.append(f"- {e.ts} Review started over after round {d.get('rounds')}: {why}")
             else:
                 lines.append(f"- {e.ts} gate {d.get('gate')} waived ({d.get('scope')}, {d.get('decision_id')}): \"{d.get('reason')}\"")
         lines.append("")

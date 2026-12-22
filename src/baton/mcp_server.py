@@ -342,6 +342,13 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         return t.call(lambda api: api.disposition(run, step, finding, value, evidence))
 
     @tool
+    def restart_review(run: str, step: str, cause: str, note: str) -> dict[str, Any]:
+        """Start the review of a step over, as a full first review, when the owner asks. cause: work_changed (the owner wants
+        the work itself changed) | process_fault (Baton or the recipe caused the trouble: what the review missed is not
+        counted). note is the owner's words. It adds no round to a limit."""
+        return t.call(lambda api: api.restart_review(run, step, cause, note))
+
+    @tool
     def revise(run: str, step: str, reason: str) -> dict[str, Any]:
         """Correct an earlier step of this run (only with the owner's approval): new attempt, dependents become stale."""
         return t.call(lambda api: api.revise(run, step, reason))

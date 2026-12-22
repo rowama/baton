@@ -55,6 +55,13 @@ A result that fails is rejected with the reason and retried as the review's own 
 - When the work goes back for another reason, the late findings go with it, so they can be fixed in the same round.
 - A pending waiver of the gate covers its late findings too. An advisory gate asks nothing.
 
+**Starting over.** The next evaluation is round 1 again after `review_restarted {line, cause, rounds, decision_id?, revised?}`. Only the owner's word causes one:
+
+- `restart_review(run, step_path, cause, note)` (`human_decision {kind: review_restart}`; the director skill requires the owner's approval), with cause `work_changed` or `process_fault`. `process_fault` says Baton or the recipe caused the trouble, so what the review missed until then is not counted (§12.4). Refused when no round has finished since the last start (`review.not_begun`) and while the review is running, since its packet named its round (`review.in_flight`).
+- `revise` (§8.9) of a step, for every review under it and its dependents that has begun its rounds (`work_changed`, with `revised`).
+
+A declared correction, a loop's next round and a round the owner grants are not a start over. The reviewer still gets the earlier findings, so an accepted risk stays accepted, but is told to judge the work afresh; no origin is asked for, and a finding that was late blocks if it is reported. Starting over changes no limit: when one is used up, the Director puts both to the owner together.
+
 **Statuses.** At each evaluation a reported finding is `open`, except a late one, and except one the owner accepted as a risk at the previous evaluation, which stays `accepted-risk` while it is reported again. A previous finding the new review does not report is `resolved` (a `fixed` or `rejected` claim on it is thereby *confirmed*). A disposition takes effect only at the next evaluation (Decision: [0035](../decisions/0035-dispositions-next-evaluation.md)): nothing waits for dispositions, a failed gate retries or ends the iteration at once, and accepting the current failure as is takes a waiver (§9.3). Only the latest evaluation of a line can be dispositioned.
 
 | Disposition | Requirement |

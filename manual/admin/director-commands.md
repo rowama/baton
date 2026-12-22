@@ -63,6 +63,7 @@ An owner talks to an assistant, and the assistant runs these commands (or the sa
 | `waive` | Waive one failed check, as an owner decision |
 | `disposition` | Record how a review finding was handled |
 | `revise` | Correct an earlier part of a run, with approval: a new attempt, and what depended on it becomes stale |
+| `restart-review <run> <step> --cause <cause> --note "<words>"` | Start a review over when the owner asks: its next round is a full first review. `work_changed`: the owner wants the work changed; `process_fault`: Baton or the recipe caused the trouble, so what the review missed so far is not counted |
 | `retriage` | Rerun the sizing; the new size applies, once approved, only to work not yet started (`--axis` names the ratings to look at again) |
 | `abandon` | Abandon a run |
 | `ingest-revision` | Accept an edited, published file as a human revision |

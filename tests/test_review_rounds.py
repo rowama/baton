@@ -325,3 +325,67 @@ def test_under_a_correction_rule_a_late_problem_is_no_return_until_the_owner_all
         assert out.outcome != "correction_limit" and engine.pending_decisions(ctx) == []
         assert ctx.log.state().step("write_package").state == "ready"
         assert [f["id"] for f in corrections_of(ctx, "correction_held")[-1].data["findings"]] == ["F9"]
+
+
+# ---------------------------------------------------------------------------
+# Starting over (§9.2)
+# ---------------------------------------------------------------------------
+
+
+def test_a_review_that_starts_over_is_in_round_one_and_forgets_nothing():
+    evs = recorded(found(finding("F1")), found(finding("F1")), found(missed("F2")))
+    evs.append(ev(35, "finding_dispositioned", line=LINE, finding="F2", disposition="accepted-risk", decision_id="d35"))
+    evs.append(ev(36, "review_restarted", line=LINE, cause="work_changed", rounds=3))
+    assert reviews.round_of(evs, LINE) == 1
+    prior = reviews.prior_findings(evs, LINE)
+    assert prior["round"] == 1 and [f["id"] for f in prior["findings"]] == ["F2"] and [f["id"] for f in prior["earlier"]] == ["F1"]
+    out = found(finding("F1"), finding("F2"), finding("F3"))
+    assert reviews.origin_problems(evs, LINE, out) == []  # a first round needs no origins
+    data = reviews.evaluate(evs, LINE, out, ["high"])
+    assert data["round"] == 1 and data["blocking"] == ["F1", "F3"]  # the risk the owner accepted stays accepted
+    evs.append(ev(40, "findings_recorded", **data))
+    assert reviews.round_of(evs, LINE) == 2 and reviews.origin_problems(evs, LINE, found(finding("F4")))
+
+
+@pytest.mark.slow
+def test_the_owner_starts_a_review_over_and_no_limit_changes(tmp_path):
+    api, root, run = _project(tmp_path, [], recipe=write_recipe(tmp_path / "toy", [LOOP], {"out.json": {"type": "object"}}))
+    inst = api.status(run)["ready"][0].split("/i1/")[0]
+    with pytest.raises(Exception, match="nothing to start over"):
+        api.restart_review(run, f"{inst}/i1/audit", "work_changed", "again")
+    for n in (1, 2):
+        do(api, root, run, f"{inst}/i{n}/draft", "alice", {"v": n})
+        d = api.dispatch(run, f"{inst}/i{n}/audit", "carol")
+        if n == 2:
+            with pytest.raises(Exception, match="is running"):
+                api.restart_review(run, f"{inst}/i2/audit", "work_changed", "again")
+        write_result(packet_dir(root, run, f"{inst}/i{n}/audit", d["attempt"]), found(finding("F1")))
+        api.submit(run, f"{inst}/i{n}/audit")
+    for cause, note, match in (("because", "x", "cause must be"), ("process_fault", " ", "owner's words")):
+        with pytest.raises(Exception, match=match):
+            api.restart_review(run, f"{inst}/i2/audit", cause, note)
+    api.restart_review(run, f"{inst}/i2/audit", "process_fault", "the audit was missing its inputs; start it again")
+    assert events(api, run, "review_restarted")[0].data["rounds"] == 2
+    do(api, root, run, f"{inst}/i3/draft", "alice", {"v": 3})
+    d = api.dispatch(run, f"{inst}/i3/audit", "carol")
+    text = instructions(root, run, f"{inst}/i3/audit", d["attempt"])
+    assert "This review starts over" in text and "Report every problem you can find now" in text and "must say where it came from" not in text
+    write_result(packet_dir(root, run, f"{inst}/i3/audit", d["attempt"]), found(finding("F7")))
+    out = api.submit(run, f"{inst}/i3/audit")
+    assert out["outcome"] == "iteration_limit"  # it blocks as in a first round, and the loop's three rounds are still three
+    assert "Review started over after round 2: Baton or the recipe was at fault" in api.record(run, f"{inst}/i2/audit")
+
+
+@pytest.mark.slow
+def test_revising_the_work_at_the_owners_request_starts_its_reviews_over(tmp_path):
+    build = {**REVIEWED_DESIGN, "id": "build", "depends_on": ["design"], "gates": [{"type": "schema"}, {**REVIEWED_DESIGN["gates"][1], "independence": {"from_step": "build", "level": "different_vendor"}}]}
+    api, root, run = _project(tmp_path, [dict(REVIEWED_DESIGN), build, {"id": "end", "depends_on": ["build"], "output_schema": "schemas/out.json"}])
+    for step in ("design", "build"):
+        do(api, root, run, step, "alice", {"v": 1})
+        do(api, root, run, f"{step}~review", "carol", CLEAN)
+    api.revise(run, "design", "I want it to cover payments too")
+    assert {e.data["line"]: (e.data["cause"], e.data["rounds"]) for e in events(api, run, "review_restarted")} == {
+        "design#1": ("work_changed", 1), "build#1": ("work_changed", 1)}
+    do(api, root, run, "design", "alice", {"v": 2})
+    out = do(api, root, run, "design~review", "carol", found(finding("F1")))
+    assert out["outcome"] == "retry" and events(api, run, "findings_recorded")[-1].data["round"] == 1

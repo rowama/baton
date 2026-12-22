@@ -944,6 +944,19 @@ def ingest_revision(
     _done(out, as_json, f"Ingested revision {out['revision']} of {artifact} ({step}) as {out['reference']}" + stale)
 
 
+@app.command("restart-review")
+def restart_review(
+    run: Annotated[str, typer.Argument(help="Run id.")],
+    step: Annotated[str, typer.Argument(help="Step path of the reviewed step, or of the step that does the review.")],
+    cause: Annotated[str, typer.Option("--cause", help="work_changed (the owner wants the work itself changed) | process_fault (Baton or the recipe caused the trouble: what the review missed so far is not counted).")],
+    note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Start a step's review over, when the owner asks: its next round is a full first review. Adds no round to a limit."""
+    out = _call(as_json, lambda: _api().restart_review(run, step, cause, note))
+    _done(out, as_json, _outcome_text({**out, "run_id": run}))
+
+
 @app.command()
 def revise(
     run: Annotated[str, typer.Argument(help="Run id.")],

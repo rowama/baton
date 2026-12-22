@@ -89,6 +89,8 @@ Now and then a later review still comes across something serious that was there 
 - If it's serious but not critical, you see it with the next thing you're asked to approve. To have it fixed, turn that down and say what to fix. If nothing is left for you to approve, you're asked at once.
 - Anything smaller is kept in the record of the work.
 
+You can ask for a review to start over at any time, so that its next round looks for everything again. Do that when you want the work itself changed, or when Baton or the process caused the trouble, for example because the reviewer wasn't given what it needed. Say which it is: in the second case, what the review missed isn't counted against it. Starting over doesn't add rounds. If they're used up, your assistant asks about another round at the same time.
+
 ## Approved work isn't handed on {#approved-not-handed-on}
 
 Work you approved is handed on as one set, all of it or none. If something stops that, the job stays open and `baton status` says why. Usually the work changed after it was checked, or another job handed on a newer version first: the work is checked and put to you again. If a file is where the approved version belongs, you're asked to put that file back as it was, or to replace it with the approved version (**Replace it with the approved version**); keeping both is not offered, because other work would then get something you didn't approve.

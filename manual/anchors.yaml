@@ -333,6 +333,7 @@ published:
 - reference.commands#baton-recovery
 - reference.commands#baton-release-lease
 - reference.commands#baton-report
+- reference.commands#baton-restart-review
 - reference.commands#baton-resume
 - reference.commands#baton-retriage
 - reference.commands#baton-retry

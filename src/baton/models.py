@@ -1195,7 +1195,7 @@ EVENT_TYPES_BY_AREA: dict[str, tuple[str, ...]] = {
     "waits": ("wait_started", "wait_met", "wait_expired"),
     "groups": ("group_expanded", "iteration_started", "iteration_limit_reached"),
     "corrections": ("step_revised", "step_stale", "correction_authorized", "correction_evidence", "correction_held", "correction_applied"),
-    "reviews": ("findings_recorded", "finding_dispositioned", "gate_waived", "protected_path_modified",
+    "reviews": ("findings_recorded", "finding_dispositioned", "review_restarted", "gate_waived", "protected_path_modified",
                 "files_locked", "locked_path_modified", "bundle_path_modified", "record_format_older",
                 "verdict_recorded", "verdict_resolved"),
     "human": ("human_decision", "human_revision_ingested"),

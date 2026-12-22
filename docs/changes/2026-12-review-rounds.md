@@ -177,3 +177,10 @@ The next evaluation is round 1. Starting over adds no rounds to a loop or correc
 - **Summary:** a `missed` finding from round 3 on has the status `late` and does not block. A serious one escalates the step (`late_finding`: `fix` or `accept`) or is shown once with the next approval (`late_findings`). `fix` fails the gate through its ordinary route and grants the round or attempt itself when a limit is used up, so the owner is not asked twice. An approval that may yet be skipped is not counted as ahead. Built beyond the design as approved: when something else sends the work back, its late findings go with it. Tests: `tests/test_review_rounds.py` (standalone review, loop at its limit, correction rule, both ways a `high` one reaches the owner, the request's table).
 - **Review:** none yet
 - **Accepted:** not yet
+
+### Slice 3: the owner can start a review over
+
+- **Commit:** `2026-12-review-rounds: Slice 3, the owner can start a review over`
+- **Summary:** `restart-review` (`restart_review` over MCP) and an owner-approved `revise` record `review_restarted`; the next evaluation is round 1, told to judge the work afresh, while earlier findings and accepted risks stay known. A `revise` also starts over the reviews of what depends on the revised step, since that work changes with it. The command is refused while the review runs. The extra round at a used-up limit stays its own decision, which the Director asks for together with starting over. Tests: `tests/test_review_rounds.py`.
+- **Review:** none yet
+- **Accepted:** not yet

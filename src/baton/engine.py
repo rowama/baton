@@ -63,7 +63,7 @@ __all__ = [
     "Api", "EngineError", "HandoffError", "IntegrityError", "Outcome", "RunContext",
     "abandon_run", "begin_attempt", "bind", "decide", "disposition", "escalate_no_worker", "waive", "finish_child", "open_run", "pending_decisions", "plan",
     "resolve_effort",
-    "refresh", "retriage", "revise", "start", "submit",
+    "refresh", "restart_review", "retriage", "revise", "start", "submit",
 ]
 
 
@@ -4005,7 +4005,58 @@ def revise(ctx: RunContext, step_path: str, reason: str, *, actor: str = "direct
     if held is not None:
         raise EngineError("revise.correction_limit", held)
     _reopen(ctx, step_path, reason, actor, dependents, {})
+    for line, ev in _reviewed_lines(ctx, {step_path, *dep_ids}).items():  # the owner changed the work (§9.2; Decision 0244)
+        log.append("review_restarted", actor=actor, step_path=ev.step_path,
+                   data={"line": line, "cause": "work_changed", "rounds": reviews.round_of(log.events(), line) - 1, "revised": step_path})
     return Outcome(step_path, st.attempt, "revised", [reason], [step_path], False)
+
+
+def _reviewed_lines(ctx: RunContext, tops: set[str]) -> dict[str, Any]:
+    """The review lines under the top-level nodes ``tops`` that have begun their rounds, each with its last evaluation."""
+    events = ctx.log.events()
+    latest = {e.data["line"]: e for e in events if e.type == "findings_recorded" and e.step_path and e.step_path.split("/", 1)[0] in tops}
+    return {line: e for line, e in latest.items() if reviews.round_of(events, line) > 1}
+
+
+#: Why a review starts over (§9.2; Decision 0244).
+RESTART_CAUSES = ("work_changed", "process_fault")
+
+
+def restart_review(ctx: RunContext, step_path: str, cause: str, note: str, *, actor: str = "director") -> Outcome:
+    """Start the review of a step over, at the owner's word: its next evaluation is a full first round (§9.2; Decision
+    0244). ``step_path`` is the reviewed step, or the step whose own output is the findings; in a loop, in any round.
+
+    ``process_fault`` says Baton or the recipe caused the trouble, so what the review missed so far is not counted.
+    No limit changes: a round it takes beyond a limit is the owner's to allow as usual.
+    """
+    if cause not in RESTART_CAUSES:
+        raise EngineError("review.bad_cause", f"cause must be one of {RESTART_CAUSES}, got {cause!r}")
+    if not note.strip():
+        raise EngineError("review.note_required", "starting a review over needs the owner's words")
+    split = reviews.split_review(step_path)
+    path = split[0] if split is not None else step_path
+    loc = groups.locate(ctx.recipe, path)
+    if loc is None or not isinstance(loc.node, Step):
+        raise EngineError("engine.unknown_step", f"{step_path} is not a step of {ctx.recipe.recipe.ref}")
+    log = ctx.log
+    events = log.events()
+    own = {reviews.line_of(loc, i) for i, g in enumerate(loc.node.gates) if isinstance(g, (FindingsGate, ReviewGate))}
+    begun = {line: ev for line in sorted(own) if (ev := reviews.latest_evaluation(events, line)) is not None and reviews.round_of(events, line) > 1}
+    if not begun:
+        raise EngineError("review.not_begun", f"no review of {path} has finished a round since it last started; there is nothing to start over")
+    rs = log.state()
+    busy = sorted(p for p, s in rs.steps.items() if s.state in groups.IN_FLIGHT - {"verifying", "awaiting_human"}
+                  and (at := groups.locate(ctx.recipe, (reviews.split_review(p) or (p,))[0])) is not None and _node_key(at) == _node_key(loc)
+                  and (reviews.split_review(p) is not None or reviews.is_reviewer(loc.node)))
+    if busy:
+        raise EngineError("review.in_flight", f"the review {', '.join(busy)} is running and was told its round; start over when it is done")
+    decision_id = f"d{rs.last_seq + 1}"
+    log.append("human_decision", actor=actor, step_path=path,
+               data={"ref": path, "kind": "review_restart", "decision": cause, "note": note, "decision_id": decision_id})
+    for line, ev in begun.items():
+        log.append("review_restarted", actor=actor, step_path=ev.step_path,
+                   data={"line": line, "cause": cause, "rounds": reviews.round_of(events, line) - 1, "decision_id": decision_id})
+    return Outcome(path, rs.step(path).attempt, "recorded", [f"the next review of {path} starts over as a first review ({decision_id})"])
 
 
 def _top_dependents(ctx: RunContext, step_id: str) -> list[Any]:
@@ -7766,6 +7817,14 @@ class Api:
         def body(ctx: RunContext) -> dict[str, Any]:
             outcome = disposition(ctx, step_path, finding, value, evidence, actor=self.director.actor)
             return {"run_id": ctx.run_id, **_outcome_dict(outcome)}
+
+        return self._mutate(run_id, body)
+
+    def restart_review(self, run_id: str, step_path: str, cause: str, note: str) -> dict[str, Any]:
+        """Start a step's review over as a first review (§9.2). Owner approval is the director skill's rule."""
+
+        def body(ctx: RunContext) -> dict[str, Any]:
+            return {"run_id": ctx.run_id, **_outcome_dict(restart_review(ctx, step_path, cause, note, actor=self.director.actor))}
 
         return self._mutate(run_id, body)
 

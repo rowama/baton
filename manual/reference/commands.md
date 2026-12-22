@@ -791,6 +791,20 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 | `--title <str>` | A short title for the report. |
 | `--json` | Machine-readable output. |
 
+## baton restart-review {#baton-restart-review}
+
+Start a step's review over, when the owner asks: its next round is a full first review. Adds no round to a limit.
+
+Explained in the manual: [The commands an assistant uses](admin.director-commands#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `run <str>` | Run id. |
+| `step <str>` | Step path of the reviewed step, or of the step that does the review. |
+| `--cause <str>` | work_changed (the owner wants the work itself changed) \| process_fault (Baton or the recipe caused the trouble: what the review missed so far is not counted). |
+| `--note <str>` | The owner's words, recorded verbatim. |
+| `--json` | Machine-readable output. |
+
 ## baton resume {#baton-resume}
 
 Verify a run, rebuild its cache, reconcile in-flight work and claim its lease.

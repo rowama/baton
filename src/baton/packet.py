@@ -655,15 +655,16 @@ def exit_criteria(step: Step, level: dict[str, str] | None, unbound: set[str] | 
 
 def _review_round_lines(prior: dict[str, Any] | None) -> list[str]:
     """What a reviewer is told about its round (§7.1, §9.2; Decision 0244)."""
+    first = ["Report every problem you can find now: later rounds check the fixes, and a problem found only then counts as",
+             "missed here. Report only real problems, though. Each finding's `detail` says what goes wrong if it is not fixed;",
+             "if you cannot say, leave it out. No findings is a good result. If you could not judge something, say so in",
+             "`coverage`. Leave `origin` out: it is for later rounds.", ""]
     if prior is None:
-        return ["## Earlier findings", "", "This is the first review of this work.", "",
-                "Report every problem you can find now: later rounds check the fixes, and a problem found only then counts as",
-                "missed here. Report only real problems, though. Each finding's `detail` says what goes wrong if it is not fixed;",
-                "if you cannot say, leave it out. No findings is a good result. If you could not judge something, say so in",
-                "`coverage`. Leave `origin` out: it is for later rounds.", ""]
+        return ["## Earlier findings", "", "This is the first review of this work.", "", *first]
     n = prior["round"]
+    which = "This review starts over: judge the work afresh, as a first review does." if n == 1 else f"This is round {n} of this review."
     lines = ["## Earlier findings", "",
-             f"This is round {n} of this review. An earlier review of this work ({prior['evaluated_at']}, attempt {prior['attempt']}) reported the findings below.",
+             f"{which} An earlier review of this work ({prior['evaluated_at']}, attempt {prior['attempt']}) reported the findings below.",
              "Reuse a finding's `id` when you still see the problem, even if it is marked fixed or rejected; leave out a",
              "finding that is resolved. Check each disposition's evidence yourself. Give new findings new ids.", ""]
     for f in prior["findings"]:
@@ -689,6 +690,8 @@ def _review_round_lines(prior: dict[str, Any] | None) -> list[str]:
         lines += ["What the owner has said since the last round:", ""]
         lines += [f"- `{x['id']}`: {x['text']}" for x in prior["new_information"]]
         lines.append("")
+    if n == 1:
+        return [*lines, "### This review", "", *first]
     lines += ["### New findings", ""]
     if n == 2:
         lines += ["Your job in this round is to check the fixes. Report a new problem only if it is real and matters, never to have",

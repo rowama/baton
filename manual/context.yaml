@@ -65,6 +65,7 @@ commands:
   release-lease: admin.director-commands
   retriage: admin.director-commands
   retry: admin.director-commands
+  restart-review: admin.director-commands
   revise: admin.director-commands
   sme: admin.director-commands
   sme-eligible: admin.director-commands

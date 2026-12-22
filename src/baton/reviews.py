@@ -29,7 +29,8 @@ A previous finding the next review does not report is ``resolved``.
 finds everything; from the second on, a finding the line has not seen says where
 it came from (``origin``), checked at intake (``origin_problems``). One missed
 until round ``LATE_FROM`` or later is ``late``: it stays on record and does not
-send the work back, unless the owner asks for the fix.
+send the work back, unless the owner asks for the fix. ``review_restarted``
+starts the rounds over; what was reported before stays known.
 
 **Waivers** (§9.3). One owner decision covers one gate occurrence: a failed
 occurrence the step still holds, or else the next occurrence (``scope:
@@ -217,8 +218,9 @@ def evaluations(events: list[Any], line: str) -> list[Any]:
 
 
 def round_of(events: list[Any], line: str) -> int:
-    """The round the next evaluation of ``line`` will be, from 1 (§9.2; Decision 0244)."""
-    return len(evaluations(events, line)) + 1
+    """The round the next evaluation of ``line`` will be, from 1 since the review last started over (§9.2; Decision 0244)."""
+    since = next((e.seq for e in reversed(events) if e.type == "review_restarted" and e.data.get("line") == line), 0)
+    return sum(1 for e in evaluations(events, line) if e.seq > since) + 1
 
 
 def reported(events: list[Any], line: str) -> dict[str, dict[str, Any]]:
@@ -226,7 +228,7 @@ def reported(events: list[Any], line: str) -> dict[str, dict[str, Any]]:
     out: dict[str, dict[str, Any]] = {}
     for n, e in enumerate(evaluations(events, line), start=1):
         for f in e.data.get("findings") or []:
-            out[f["id"]] = {**f, "round": n}
+            out[f["id"]] = {**f, "round": e.data.get("round", n)}
     return out
 
 
@@ -255,7 +257,7 @@ def new_information(events: list[Any], after_seq: int) -> list[dict[str, str]]:
 def origin_problems(events: list[Any], line: str, output: Any) -> list[str]:
     """Why a review result's new findings are not accounted for (§9.2; Decision 0244); empty in the first round."""
     prev = latest_evaluation(events, line)
-    if prev is None or not isinstance(output, dict):
+    if prev is None or round_of(events, line) == 1 or not isinstance(output, dict):
         return []
     known = reported(events, line)
     said = {x["id"] for x in new_information(events, prev.seq)}
@@ -327,11 +329,11 @@ def evaluate(events: list[Any], line: str, output: dict[str, Any], block_on: lis
         counts[sev] = counts.get(sev, 0) + 1
         row = {k: f.get(k) for k in ("id", "severity", "title", "location") if f.get(k)}
         row["status"] = "open"
-        if prev is not None and f.get("id") not in known and f.get("origin"):
+        if n > 1 and f.get("id") not in known and f.get("origin"):
             row.update({k: f[k] for k in ("origin", _ORIGIN_EVIDENCE[f["origin"]]) if f.get(k)})
             if n >= LATE_FROM and f["origin"] == "missed":
                 row["status"] = "late"
-        elif known.get(f.get("id"), {}).get("status") == "late" and f.get("id") not in wanted:
+        elif n > 1 and known.get(f.get("id"), {}).get("status") == "late" and f.get("id") not in wanted:
             row.update({"status": "late", "carried": True})
         before = prior.get(f.get("id"))
         if before is not None:
