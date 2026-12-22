@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0012", "0018", "0035", "0188", "0192", "0227", "0228", "0244"]
 touches: [design/gates-and-reviews.md, design/packets.md, design/recipes.md, design/runtime.md, design/experts.md, design/director-interface.md, design/versioning.md]
-manual: [user/when-something-is-wrong.md, user/check-on-your-work.md, admin/director-commands.md]
+manual: [user/when-something-is-wrong.md, user/answer-questions-and-decide.md, user/check-on-your-work.md, admin/director-commands.md]
 ---
 
 # Each review round has its own job: find everything, then justify anything new, then only confirm the fixes
@@ -83,6 +83,7 @@ A result that fails a check is rejected with the reason, and the review is retri
 
 "Blocks" always means at a severity the gate's `block_on` names. A late finding stays late in the rounds after it.
 
+- **When something else blocks,** the work goes back anyway, so its late findings go with it.
 - **Late and `critical`:** the step stops and asks the owner: allow one more round to fix it, or go on and accept the risk.
 - **Late and `high`:** shown with the owner's next approval in the run. If no approval lies ahead, it is asked at once, as a critical one is.
 - **Late and lower:** kept in the record and the run's summary.
@@ -115,6 +116,7 @@ The next evaluation is round 1. Starting over adds no rounds to a loop or correc
 ### Manual edits
 
 - `manual/user/when-something-is-wrong.md`: what happens to a problem found late, and asking for a review to start over.
+- `manual/user/answer-questions-and-decide.md`: the two choices for a problem found late.
 - `manual/user/check-on-your-work.md`: how a late problem is shown.
 - `manual/admin/director-commands.md`: the command to start a review over.
 
@@ -166,5 +168,12 @@ The next evaluation is round 1. Starting over adds no rounds to a loop or correc
 
 - **Commit:** `2026-12-review-rounds: Slice 1, a reviewer knows its round and accounts for what is new`
 - **Summary:** `Finding` gains `origin`, `caused_by`, `answer` and `shown_by`; `reviews.py` counts a line's rounds, lists every finding it has reported and checks a new one's origin at intake; the packet tells each round its job and adds the version reviewed last time (`previous/reviewed/`), earlier rounds' findings and what the owner said since. `findings_recorded` records `round` and each new finding's origin. "New information" covers the owner's answers and any other decision with words, since a rejection note changes the work as an answer does. Tests: `tests/test_review_rounds.py`. Repaired in a commit of its own: the published `formats/baton-findings-1.schema.json` had not been regenerated (found by the full run; the quick gate's selection had skipped its check).
+- **Review:** none yet
+- **Accepted:** not yet
+
+### Slice 2: a problem missed until round 3 does not send the work back, and is never hidden
+
+- **Commit:** `2026-12-review-rounds: Slice 2, a problem missed until round 3 is late and never hidden`
+- **Summary:** a `missed` finding from round 3 on has the status `late` and does not block. A serious one escalates the step (`late_finding`: `fix` or `accept`) or is shown once with the next approval (`late_findings`). `fix` fails the gate through its ordinary route and grants the round or attempt itself when a limit is used up, so the owner is not asked twice. An approval that may yet be skipped is not counted as ahead. Built beyond the design as approved: when something else sends the work back, its late findings go with it. Tests: `tests/test_review_rounds.py` (standalone review, loop at its limit, correction rule, both ways a `high` one reaches the owner, the request's table).
 - **Review:** none yet
 - **Accepted:** not yet

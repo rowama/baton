@@ -52,6 +52,7 @@ TITLES: dict[str, str] = {
     "escalation": "Some work stopped and needs you",
     "blocked": "Questions for you",
     "wait_expired": "Something being waited for did not happen in time",
+    "late_finding": "A serious problem was found late",
     "iteration_limit": "A repeated piece of work has not settled",
     "correction_limit": "Work sent back for correction has used its allowance",
     "baseline": "The starting picture of your project",
@@ -85,7 +86,7 @@ def kind_of(ctx: Any, p: dict[str, Any]) -> str:
         gate = opened.data.get("gate") if opened else None
         return {"triage": "triage", "protected": "protected", "locked": "locked", "select": "frame"}.get(gate, "gate") if isinstance(gate, str) else "gate"
     if k == "escalation":
-        return {"blocked": "blocked", "wait_expired": "wait_expired"}.get(p.get("reason") or "", "escalation")
+        return {"blocked": "blocked", "wait_expired": "wait_expired", "late_finding": "late_finding"}.get(p.get("reason") or "", "escalation")
     return str(k)
 
 
@@ -176,6 +177,9 @@ def _context(p: dict[str, Any]) -> list[dict[str, Any]]:
     if p.get("signals"):
         out.append({"id": "signals", "kind": "table", "label": "What was suggested", "columns": ["from", "suggests", "because"],
                     "rows": [[s.get("step_path"), s.get("suggested"), s.get("reason")] for s in p["signals"]]})
+    if p.get("late_findings"):  # what a review missed until a late round (§9.2; Decision 0244)
+        out.append({"id": "late_findings", "kind": "table", "label": "Found late, and not fixed", "columns": ["how serious", "problem", "where"],
+                    "rows": [[f.get("severity"), f.get("title"), f.get("location") or ""] for f in p["late_findings"]]})
     if p.get("path"):
         out.append(_text("path", "File", str(p["path"])))
     if p.get("handing_on"):  # what an approval hands on, and what other work uses meanwhile (§10.4; Decision 0238)

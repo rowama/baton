@@ -1545,10 +1545,140 @@ def _evaluate(
     data.update(extra or {})
     log.append("findings_recorded", step_path=step_path, attempt=n, data=data)
     reasons = reviews.blocking_reasons(data)
+    ask = _late_to_ask(ctx, step_path, i, data) if not data["blocking"] and not gate.advisory else []
+    if ask and reviews.pending_waiver(log.events(), step_path, i) is None:
+        # Missed until now and serious: nothing goes back by itself, and nothing goes on unseen (§9.2; Decision 0244).
+        why = reviews.late_reasons(ask)
+        log.append("step_escalated", step_path=step_path, attempt=n,
+                   data={"reason": "late_finding", "line": line, "gate": i, "findings": ask, "reasons": why})
+        return Outcome(step_path, n, "escalated", why)
     gdata = {"gate": i, "type": gate.type, "advisory": gate.advisory, "blocking": data["blocking"], "partial": data["partial"], "reasons": reasons}
     if _gate_result(ctx, step_path, n, i, not data["blocking"], gdata, gate.advisory) or gate.advisory:
         return None
     return _gate_failed(ctx, step_path, n, i, reasons)
+
+
+def _late_to_ask(ctx: RunContext, step_path: str, gate: int, data: dict[str, Any]) -> list[dict[str, Any]]:
+    """The late findings of an evaluation the owner is asked about at once: each critical one, and each high one when
+    no approval lies ahead that would show it (§9.2; Decision 0244)."""
+    late = [f for f in data["findings"] if f["id"] in (data.get("late") or [])]
+    if not late or (all(f["severity"] != "critical" for f in late) and _approvals_ahead(ctx, step_path, gate)):
+        return []
+    return late
+
+
+def _node_key(loc: groups.Located) -> str:
+    """A step's place in the recipe: its path without instances and iterations."""
+    return "/".join([*(f.group.id for f in loc.frames), loc.node.id])
+
+
+def _approvals_ahead(ctx: RunContext, step_path: str, gate: int) -> set[str]:
+    """Where the owner approves work that rests on ``step_path`` after its gate ``gate``, as places in the recipe: a
+    later gate of the step, or a step that depends on it. One that may yet be skipped is not counted on."""
+    from .packet import for_applies
+
+    loc = groups.locate(ctx.recipe, step_path)
+    assert loc is not None and isinstance(loc.node, Step)
+    record = ctx.record()
+    level, unbound, active = record.ratings(), record.unbound_roles(), record.records_active()
+
+    def asks(node: Step, start: int = 0) -> bool:
+        return any(isinstance(g, HumanGate) and not g.advisory and i >= start and gate_included(g, level, unbound, active)
+                   for i, g in enumerate(node.gates))
+
+    def sure(node: Any) -> bool:
+        return getattr(node, "only_if", None) is None and when_unbound_applies(node, unbound) and for_applies(node, active) \
+            and tailoring.applies(node.applies_to, level)
+
+    def collect(node: Any, prefix: str) -> set[str]:
+        if not sure(node):
+            return set()
+        key = f"{prefix}{node.id}"
+        if isinstance(node, Group):
+            return set().union(*(collect(c, key + "/") for c in node.steps)) if node.steps else set()
+        return {key} if asks(node) else set()
+
+    out = {_node_key(loc)} if asks(loc.node, gate + 1) else set()
+    ids = [*(f.group.id for f in loc.frames), loc.node.id]
+    chain = [(ctx.recipe.recipe.steps, ids[0], "")]  # each level of the recipe: its nodes, the one the step is in, its place
+    chain += [(f.group.steps, ids[j], "/".join(ids[:j]) + "/") for j, f in enumerate(loc.frames, start=1)]
+    for steps, start_id, prefix in chain:
+        reached = {start_id}
+        grew = True
+        while grew:
+            more = {n.id for n in steps if n.id not in reached and reached & set(n.depends_on)}
+            reached |= more
+            grew = bool(more)
+        for n in steps:
+            if n.id in reached - {start_id}:
+                out |= collect(n, prefix)
+    return out
+
+
+def _late_shown(ctx: RunContext, path: str, opened: Any) -> list[dict[str, Any]]:
+    """The late serious findings an approval at ``path`` shows: those of reviews it rests on, still open to the owner,
+    that no approval since has shown (§9.2; Decision 0244)."""
+    here = groups.locate(ctx.recipe, path)
+    events = ctx.log.events()
+    latest = {e.data.get("line"): e for e in events if e.type == "findings_recorded"}
+    out: list[dict[str, Any]] = []
+    for ev in latest.values():
+        late = [f for f in reviews.effective(events, ev) if f["id"] in (ev.data.get("late") or []) and f.get("status") == "late"]
+        loc = groups.locate(ctx.recipe, ev.step_path) if late else None
+        if loc is None or here is None or opened is None or ev.seq > opened.seq:
+            continue
+        if loc.frames and here.frames and here.frames[0].group.id == loc.frames[0].group.id and here.frames[0].instance_path != loc.frames[0].instance_path:
+            continue  # another item's work
+        ahead = _approvals_ahead(ctx, ev.step_path, int(ev.data.get("gate") or 0))
+        if _node_key(here) not in ahead:
+            continue
+        seen = any(e.type == "human_decision" and e.data.get("kind") == "gate" and e.data.get("decision") == "approve" and ev.seq < e.seq < opened.seq
+                   and (at := groups.locate(ctx.recipe, e.step_path)) is not None and _node_key(at) in ahead for e in events)
+        if not seen:
+            out += [{"step_path": ev.step_path, **{k: f[k] for k in ("id", "severity", "title", "location", "shown_by") if f.get(k)}} for f in late]
+    return out
+
+
+def _decide_late(ctx: RunContext, ref: str, decision: str, note: str, actor: str, extra: dict[str, Any]) -> Outcome:
+    """The owner's answer about problems a review missed until a late round (§9.2; Decision 0244).
+
+    ``fix``: the check fails with them, so the work goes back as for any blocking finding, with the one more round
+    that takes when a limit is used up. ``accept``: each is accepted as a risk and the work goes on.
+    """
+    log = ctx.log
+    n = log.state().step(ref).attempt
+    held = ctx.record().last("step_escalated", ref, n).data
+    line, gi, found = held["line"], int(held["gate"]), list(held["findings"])
+    decision_id = f"d{log.state().last_seq + 1}"
+    log.append("human_decision", actor=actor, step_path=ref, attempt=n,
+               data={"ref": ref, "kind": "late_finding", "decision": decision, "note": note, "decision_id": decision_id, "line": line,
+                     "findings": [f["id"] for f in found], **extra})
+    step = _step(ctx, ref)
+    base = {"gate": gi, "type": step.gates[gi].type, "advisory": False, "after_decision": decision_id}
+    if decision == "accept":
+        ev = reviews.latest_evaluation(log.events(), line)
+        for f in found:
+            log.append("finding_dispositioned", actor=actor, step_path=ref,
+                       data={"line": line, "finding": f["id"], "evaluation_seq": ev.seq, "disposition": "accepted-risk", "decision_id": decision_id, "by": "owner"})
+        log.append("verification_started", step_path=ref, attempt=n, data={"after_decision": decision_id})
+        log.append("gate_passed", step_path=ref, attempt=n, data={**base, "blocking": [], "accepted_risk": [f["id"] for f in found]})
+        return _run_gates(ctx, step, ref, n, gi + 1)
+    reasons = [*reviews.late_reasons(found), "the owner asked for " + ("it" if len(found) == 1 else "them") + " to be fixed" + (f": {note}" if note else "")]
+    log.append("verification_started", step_path=ref, attempt=n, data={"after_decision": decision_id})
+    log.append("gate_failed", step_path=ref, attempt=n, data={**base, "blocking": [f["id"] for f in found], "reasons": reasons})
+    out = _gate_failed(ctx, ref, n, gi, reasons)
+    # The owner has just allowed the round this takes, so a used-up limit does not ask for it again.
+    if out.outcome == "iteration_limit":
+        loc = groups.locate(ctx.recipe, ref)
+        assert loc is not None and loc.frame is not None
+        return _decide_iteration_limit(ctx, loc.frame.instance_path, "retry", note, actor, extra)
+    if out.outcome == "correction_limit":
+        rule_held = _held_correction(ctx, ref)
+        if rule_held is not None and 1 in _correction_offer(ctx, rule_held)[1]:
+            return _decide_correction_limit(ctx, ref, "retry", note, actor, extra, None)
+    if out.outcome == "escalated":
+        return _decide_escalation(ctx, ref, "retry", note, actor, extra)
+    return out
 
 
 def verdict_reasons(rec: dict[str, Any]) -> list[str]:
@@ -1839,7 +1969,7 @@ def _correct(ctx: RunContext, step_path: str, n: int, gate: int | str, reasons: 
     cause = next(e.seq for e in reversed(events) if e.type == "gate_failed" and e.step_path == step_path and e.attempt == n)
     found = next((e for e in reversed(events) if e.type == "findings_recorded" and e.step_path == step_path and e.attempt == n
                   and e.data.get("gate") == gate), None)
-    findings = [f for f in (found.data.get("findings") or []) if f.get("status") == "open" and f.get("id") in (found.data.get("blocking") or [])] \
+    findings = [f for f in (found.data.get("findings") or []) if f.get("status") == "late" or (f.get("status") == "open" and f.get("id") in (found.data.get("blocking") or []))] \
         if found is not None else []
     submission = cr.accepted_seq(events, subject)
     base = {"cause": cause, "source": step_path, "attempt": n, "gate": gate, "outcome": outcome, "reasons": reasons}
@@ -2654,6 +2784,8 @@ def escalate_no_worker(ctx: RunContext, step_path: str, excluded: list[dict[str,
 GATE_DECISIONS = ("approve", "reject")
 ESCALATION_DECISIONS = ("retry", "abandon")
 #: At a group's round limit: exactly one more round, the number of rounds the owner states, or stop (Decision 0228).
+#: A serious problem a review missed until a late round (§9.2; Decision 0244).
+LATE_FINDING_DECISIONS = ("fix", "accept")
 ITERATION_LIMIT_DECISIONS = ("retry", "extend", "abandon")
 
 
@@ -2687,6 +2819,8 @@ def _escalation_decisions(ctx: RunContext, path: str) -> tuple[str, ...]:
     esc = ctx.record().last("step_escalated", path)
     if esc is not None and esc.data.get("reason") == "wait_expired" and esc.data.get("on_expire") == "skip":
         return WAIT_EXPIRED_DECISIONS
+    if esc is not None and esc.data.get("reason") == "late_finding":
+        return LATE_FINDING_DECISIONS
     return ESCALATION_DECISIONS
 
 
@@ -2745,6 +2879,7 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
                     **({"handing_on": [v["text"] for v in acceptance.view(ctx) if v["at"] == path]}
                        if opened is not None and opened.data.get("accepts") else {}),
                     **_cases_shown(ctx, path, st.attempt),
+                    **({"late_findings": late} if (late := _late_shown(ctx, path, opened)) else {}),
                 }
             )
         elif st.state == "escalated":
@@ -2760,9 +2895,11 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
                 "ref": path, "step_path": path, "attempt": st.attempt, "kind": "escalation",
                 "reason": d.get("reason"), "reasons": d.get("reasons") or [],
                 "questions": recorded_questions(d.get("questions")),
-                "options": labels.options("blocked" if d.get("reason") == "blocked" else "wait_expired" if d.get("reason") == "wait_expired" else "escalation",
+                "options": labels.options("blocked" if d.get("reason") == "blocked" else d["reason"] if d.get("reason") in ("wait_expired", "late_finding") else "escalation",
                                           _escalation_decisions(ctx, path)),
             }
+            if d.get("reason") == "late_finding":
+                entry["late_findings"] = [{"step_path": path, **f} for f in d.get("findings") or []]
             if str(d.get("reason") or "").startswith("verdict_"):
                 found = [c for c in verdicts.checks(record.events, path) if c["gate"] == d.get("gate")]
                 if found:
@@ -4214,6 +4351,8 @@ def _decide_escalation(ctx: RunContext, ref: str, decision: str, note: str, acto
     allowed = _escalation_decisions(ctx, ref)
     if decision not in allowed:
         raise EngineError("decide.bad_decision", f"{ref} is escalated; decision must be one of {allowed}, got {decision!r}")
+    if decision in LATE_FINDING_DECISIONS:
+        return _decide_late(ctx, ref, decision, note, actor, extra)
     log = ctx.log
     n = log.state().step(ref).attempt
     log.append(
@@ -5374,7 +5513,10 @@ class Api:
             now_open = [f["id"] for f in reviews.effective(events, e) if f.get("status") == "open"]
             entry = {"line": ln, "step_path": e.step_path, "attempt": e.attempt, "open": now_open,
                      "blocking": [i for i in e.data.get("blocking") or [] if i in now_open], "partial": bool(e.data.get("partial"))}
-            if now_open or entry["partial"]:
+            late = [f["id"] for f in reviews.effective(events, e) if f.get("status") == "late"]
+            if late:
+                entry["late"] = late  # missed until a late round: on record, sending nothing back (§9.2)
+            if now_open or late or entry["partial"]:
                 findings.append(entry)
         def deps_now(p: str) -> bool:
             # A ready step whose dependencies are no longer met (a re-triage brought an

@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Any
 
 import pytest
+import yaml
 
 import test_groups as tg
 from baton import engine, reviews
@@ -56,8 +57,9 @@ WRITER = WorkerProfile(
 # ---------------------------------------------------------------------------
 
 
-def _project(tmp_path: Path, steps: list[dict], **top: Any) -> tuple[Api, Path, str]:
-    recipe = make_recipe(tmp_path / "toy", steps, schemas={"out.json": OBJ}, **top)
+def _project(tmp_path: Path, steps: list[dict], recipe: Path | None = None, **top: Any) -> tuple[Api, Path, str]:
+    """A project with a run of a recipe of ``steps``, or of the ``recipe`` package given."""
+    recipe = recipe or make_recipe(tmp_path / "toy", steps, schemas={"out.json": OBJ}, **top)
     (recipe / "prompts" / "rubric.md").write_text("Review the design for security problems.\n", encoding="utf-8")
     root = tmp_path / "proj"
     root.mkdir()
@@ -69,7 +71,7 @@ def _project(tmp_path: Path, steps: list[dict], **top: Any) -> tuple[Api, Path, 
     home = make_home(tmp_path / "home", PROFILES)
     api = Api.open(root, director_id="alice@host1", home=home, clock=Clock())
     api.vendor(recipe)
-    run = api.start("toy", {"title": "Reviews"})["run_id"]
+    run = api.start(yaml.safe_load((recipe / "recipe.yaml").read_text(encoding="utf-8"))["id"], {"title": "Reviews"})["run_id"]
     return api, root, run
 
 

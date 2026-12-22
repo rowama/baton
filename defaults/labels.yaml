@@ -32,6 +32,9 @@ escalation:                # work that stopped and needs the owner
 blocked:                   # work that stopped because it needs the owner's answers
   retry:   { label: "Try again with your answers", effect: "This part picks up again with the answers you confirmed." }
   abandon: { label: "Set this aside for now", effect: "This part stops here; the rest of the work may not be able to finish without it." }
+late_finding:              # a serious problem an earlier check of the work missed (Decision 0244)
+  fix:     { label: "Fix it first", effect: "The work gets one more round to fix this, with what you said as guidance, and is checked again." }
+  accept:  { label: "Go on as it is", effect: "The problem is recorded as a risk you accepted, and the work carries on without fixing it." }
 wait_expired:              # a step waited for something that did not happen in time
   retry:   { label: "Keep waiting", effect: "The condition is checked again now, and this part waits for another period." }
   skip:    { label: "Go on without it", effect: "This part is skipped and the work goes on without it." }

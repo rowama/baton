@@ -46,7 +46,7 @@ An exception you made shows beside the result. The result itself stays a failure
 
 ## What "waiting on you" means {#waiting-on-you}
 
-A piece of work waits on you when it reached a point that is yours to decide or answer. Nothing else moves it forward. See [answering questions and deciding](user.answer-questions-and-decide#here-now).
+A piece of work waits on you when it reached a point that is yours to decide or answer. Nothing else moves it forward. When you're asked to approve something, a serious problem that a review found late is listed with it, so you know before you decide ([a problem found late](user.when-something-is-wrong#found-late)). See [answering questions and deciding](user.answer-questions-and-decide#here-now).
 
 ## The record of what happened {#the-record}
 

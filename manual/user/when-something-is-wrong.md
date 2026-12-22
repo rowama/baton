@@ -79,6 +79,16 @@ Some processes say ahead of time where such work goes back and how often: for ex
 
 A check that found a problem can't be waved through unless the process allows it. Where it does, you can make an exception: tell your assistant to let the work go ahead as it is, and why. Your reason is recorded word for word. The exception covers only that one result and the problems it lists. If the work changes and the check finds a problem again, you're asked again. You can't make an exception before the check has run, or when its report is missing or unusable, because then nothing is known about the work. Items the check left for a decision still need your answer (see [items a check couldn't decide](user.answer-questions-and-decide#check-items)).
 
+## A problem was found late {#found-late}
+
+Work that is reviewed more than once isn't searched from scratch every time, or it would never be finished. The first review looks for everything. The second checks the fixes, and must justify anything new it raises. From the third on, a review only confirms that earlier problems are fixed and that no fix broke something else.
+
+Now and then a later review still comes across something serious that was there all along. It doesn't send the work round again by itself, and it isn't hidden from you:
+
+- If it's critical, the work stops and your assistant asks you: **Fix it first** gives the work one more round, and **Go on as it is** records the problem as a risk you accepted.
+- If it's serious but not critical, you see it with the next thing you're asked to approve. To have it fixed, turn that down and say what to fix. If nothing is left for you to approve, you're asked at once.
+- Anything smaller is kept in the record of the work.
+
 ## Approved work isn't handed on {#approved-not-handed-on}
 
 Work you approved is handed on as one set, all of it or none. If something stops that, the job stays open and `baton status` says why. Usually the work changed after it was checked, or another job handed on a newer version first: the work is checked and put to you again. If a file is where the approved version belongs, you're asked to put that file back as it was, or to replace it with the approved version (**Replace it with the approved version**); keeping both is not offered, because other work would then get something you didn't approve.

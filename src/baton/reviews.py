@@ -27,7 +27,9 @@ A previous finding the next review does not report is ``resolved``.
 
 **Rounds** (§9.2; Decision 0244). A line's evaluations are its rounds. The first
 finds everything; from the second on, a finding the line has not seen says where
-it came from (``origin``), checked at intake (``origin_problems``).
+it came from (``origin``), checked at intake (``origin_problems``). One missed
+until round ``LATE_FROM`` or later is ``late``: it stays on record and does not
+send the work back, unless the owner asks for the fix.
 
 **Waivers** (§9.3). One owner decision covers one gate occurrence: a failed
 occurrence the step still holds, or else the next occurrence (``scope:
@@ -56,6 +58,10 @@ WORKER_DISPOSITIONS = ("fixed", "rejected")
 DISPOSITIONS = ("fixed", "rejected", "accepted-risk")
 #: Declared gate types a waiver may cover; human gates are decided, schema failures are rejections.
 WAIVABLE_TYPES = ("script", "review", "findings")
+#: From this round on, a finding that was simply missed before is ``late`` (§9.2; Decision 0244).
+LATE_FROM = 3
+#: Severities of a late finding the owner must hear about before accepting the work, when the gate blocks on them.
+LATE_SERIOUS = ("critical", "high")
 #: The field that carries each origin's evidence (§9.2; Decision 0244).
 _ORIGIN_EVIDENCE = {"revision": "caused_by", "new_information": "answer", "missed": "shown_by"}
 
@@ -224,6 +230,12 @@ def reported(events: list[Any], line: str) -> dict[str, dict[str, Any]]:
     return out
 
 
+def to_fix(events: list[Any], line: str) -> set[str]:
+    """Late findings of ``line`` the owner asked to have fixed: they block again while they are reported."""
+    return {i for e in events if e.type == "human_decision" and e.data.get("kind") == "late_finding" and e.data.get("line") == line
+            and e.data.get("decision") == "fix" for i in e.data.get("findings") or []}
+
+
 def new_information(events: list[Any], after_seq: int) -> list[dict[str, str]]:
     """What the owner said after ``after_seq``: each answer by its question's id, any other decision with words by its
     decision id. Decisions about a finding or a waiver say nothing new about the work."""
@@ -306,6 +318,7 @@ def evaluate(events: list[Any], line: str, output: dict[str, Any], block_on: lis
     prev = latest_evaluation(events, line)
     prior = {f["id"]: f for f in effective(events, prev)} if prev is not None else {}
     known = reported(events, line)
+    n, wanted = round_of(events, line), to_fix(events, line)
     block = set(block_on or [])
     rows: list[dict[str, Any]] = []
     counts: dict[str, int] = {}
@@ -316,6 +329,10 @@ def evaluate(events: list[Any], line: str, output: dict[str, Any], block_on: lis
         row["status"] = "open"
         if prev is not None and f.get("id") not in known and f.get("origin"):
             row.update({k: f[k] for k in ("origin", _ORIGIN_EVIDENCE[f["origin"]]) if f.get(k)})
+            if n >= LATE_FROM and f["origin"] == "missed":
+                row["status"] = "late"
+        elif known.get(f.get("id"), {}).get("status") == "late" and f.get("id") not in wanted:
+            row.update({"status": "late", "carried": True})
         before = prior.get(f.get("id"))
         if before is not None:
             disp = before.get("disposition") or {}
@@ -342,19 +359,26 @@ def evaluate(events: list[Any], line: str, output: dict[str, Any], block_on: lis
     blocking = [r for r in open_ if r.get("severity") in block]
     data: dict[str, Any] = {
         "line": line,
-        "round": round_of(events, line),
+        "round": n,
         "findings": rows,
         "counts": counts,
         "open": [r["id"] for r in open_],
         "blocking": [r["id"] for r in blocking],
         "partial": coverage.get("complete") is False,
     }
+    late = [r["id"] for r in rows if r["status"] == "late" and r.get("severity") in block and r.get("severity") in LATE_SERIOUS]
+    if late:
+        data["late"] = late
     if prev is not None:
         data["previous_seq"] = prev.seq
         data["resolved"] = resolved
     if coverage.get("notes"):
         data["coverage_notes"] = coverage["notes"]
     return data
+
+
+def late_reasons(findings: list[dict[str, Any]]) -> list[str]:
+    return [f"late {f.get('severity')} finding {f['id']}: {f.get('title')}" + (f" ({f['location']})" if f.get("location") else "") for f in findings]
 
 
 def blocking_reasons(data: dict[str, Any]) -> list[str]:

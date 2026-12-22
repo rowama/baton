@@ -695,7 +695,8 @@ def _review_round_lines(prior: dict[str, Any] | None) -> list[str]:
                   "something to report; no findings is a good result."]
     else:
         lines += ["Your job in this round is only to confirm that every earlier finding is resolved and that no fix broke something",
-                  "else. Do not look for new problems. If you come across a serious one anyway, report it: do not hide it."]
+                  "else. Do not look for new problems. If you come across a serious one anyway, report it: do not hide it. One that",
+                  "was simply missed before is put to the owner, and does not by itself send the work back."]
     lines += ["Each finding with a new `id` must say where it came from, or the review is not accepted:", "",
               "- `\"origin\": \"revision\"`: a fix caused it. `caused_by` is the `id` of the earlier finding that was fixed.",
               "- `\"origin\": \"new_information\"`: something the owner said since the last round makes it a problem. `answer` is that item's `id` above.",
@@ -1075,9 +1076,12 @@ def prior_feedback(
     reasons: list[str] = []
     findings: list[dict[str, Any]] = []
     answers: list[dict[str, Any]] | None = None
-    for ev in record.attempt_events(step_path, attempt):
-        if ev.type == "findings_recorded" and ev.data.get("blocking"):
-            findings += [{"step": step_path, **f} for f in ev.data.get("findings") or [] if f.get("status") == "open"]
+    mine = record.attempt_events(step_path, attempt)
+    asked = any(ev.type == "human_decision" and ev.data.get("kind") == "late_finding" and ev.data.get("decision") == "fix" for ev in mine)
+    for ev in mine:
+        if ev.type == "findings_recorded" and (ev.data.get("blocking") or asked):
+            # The work goes back anyway, so what was found late goes with it (§9.2; Decision 0244).
+            findings += [{"step": step_path, **f} for f in ev.data.get("findings") or [] if f.get("status") in ("open", "late")]
         if ev.type == "result_rejected" or (ev.type == "gate_failed" and not ev.data.get("advisory")):
             reasons += ev.data.get("reasons") or []
         elif ev.type == "step_escalated" and ev.data.get("questions"):

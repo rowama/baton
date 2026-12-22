@@ -54,6 +54,7 @@ The wording changes with the situation. These are the choices, and what each doe
 | **Keep the change** | Files you approved earlier were changed outside the work (by hand, say): the change stays and becomes what you approved. Otherwise, put the files back as they were, and the work carries on. See [files you approved](#approved-files). |
 | **Replace the existing file** / **Keep the existing file** / **Save the new one alongside** | What to do when the work wants to write a file that already exists. |
 | **Leave it as it is** / **Use my edited version** | After you edited a file Baton delivered: keep your edit as it is, or let later work build on it. |
+| **Fix it first** / **Go on as it is** | A check found a serious problem that earlier checks of the same work missed. Give the work one more round to fix it, or accept it as a risk and carry on. See [a problem found late](user.when-something-is-wrong#found-late). |
 | **Settle each item** | A check found no problem but left items it couldn't decide. For each one, you say whether it's fine or a problem the work must fix, and why. See [items a check couldn't decide](#check-items). |
 
 ## Another round {#another-round}
