@@ -383,3 +383,4 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0241 Grok Build steps load the hooks and MCP servers set up for Claude Code and Cursor](decisions/0241-grok-loads-claude-setup.md) | accepted |
 | [0242 A step's reasoning level is low, medium, high or max; a step that names none gets medium; an owner's retry may ask for more thinking](decisions/0242-reasoning-level-choices.md) | accepted |
 | [0243 Grok Build read steps approve every call inside Grok's own sandbox; a model at capacity is left out for 15 minutes](decisions/0243-grok-read-steps-and-capacity.md) | accepted |
+| [0244 Review rounds: the first finds everything, the second justifies anything new, later ones only confirm; every miss is a quality hit](decisions/0244-review-rounds.md) | accepted |
