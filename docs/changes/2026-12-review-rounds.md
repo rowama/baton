@@ -1,7 +1,7 @@
 ---
 id: 2026-12-review-rounds
 title: "Each review round has its own job: find everything, then justify anything new, then only confirm the fixes"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0012", "0018", "0035", "0188", "0192", "0227", "0228", "0244"]
 touches: [design/gates-and-reviews.md, design/packets.md, design/recipes.md, design/runtime.md, design/experts.md, design/director-interface.md, design/versioning.md]
