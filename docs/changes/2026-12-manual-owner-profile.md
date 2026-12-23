@@ -1,7 +1,7 @@
 ---
 id: 2026-12-manual-owner-profile
 title: "The manual no longer shows a hand-written profile for the owner, which replaced Baton's own and was refused the owner's steps"
-status: in-progress
+status: done
 level: minor
 decisions: ["0174"]
 touches: []
@@ -43,7 +43,8 @@ One slice: remove the example.
 
 ### Remove the example
 
-- **Commit:** 2026-12-manual-owner-profile: Remove the hand-written owner profile from the manual
+- **Commit:** `a03ff04`, "Fixed owner profile issue"
 - **Summary:** The example and its explanation in `admin/machine-settings.md`; `test_the_manuals_profile_example_is_valid` now also fails if the example holds a `manual` profile.
-- **Review:** not yet reviewed
-- **Accepted:** not yet; the full suite has still to run on this commit
+- **Review:** the paragraph checked against the code (2026-12-23); one correction, in the finish commit: `baton workers status` shows `builtin: true` only with `--json`, and otherwise says "Baton's own profile for you"
+- **Full suite:** green on `797a980`, which contains this commit
+- **Accepted:** yes (owner, 2026-12-23), who asked for the change to be finished
