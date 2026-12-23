@@ -1,7 +1,7 @@
 ---
 id: 2026-12-builder-successor
 title: "The recipe builder made by its own run becomes Baton's recipe builder, brought up to date with what changed while it was being built"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0095", "0181", "0182", "0196", "0200", "0209", "0212", "0215", "0219", "0224", "0227", "0229", "0230", "0236", "0238", "0242", "0244", "0245", "0246", "0247", "0248"]
 touches: [design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/layouts.md]
@@ -208,3 +208,5 @@ One rule had been lost and is back: the owner's request for help with examples a
 2026-12-23. Slice 5, the skill, the design docs and the manual describe the new builder. The skill and §13.8: the builder is added with one confirmation (its programs, its body of work and the start), later builds start in the same body of work, and a second build waits its turn to write; the example steps have their new names, and the approvals, the examples and the end are each one conversation. The manual as listed under *Manual edits*. `test_builder_successor_runs.py` runs what the skill says and reaches the first question with nothing more asked of the owner. The prototype patch is deleted: all of it is in `@24`.
 
 For the owner's trial (criterion 8): build one real process with `@24`.
+
+2026-12-23. All five slices are built, and the full suite is green on `797a980` (3474 passed, 18 skipped). `user-testing`: criterion 8 is the owner's.
