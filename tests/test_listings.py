@@ -400,7 +400,7 @@ def test_the_run_of_2026_11_18_now_picks_the_subscription_for_the_builders_first
     from conftest import ROOT
     from baton.recipe import load_recipe
 
-    builder = load_recipe(ROOT / "examples" / "recipes" / "recipe-builder")
+    builder = load_recipe(ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23")
     step = next(s for s in builder.recipe.steps if s.id == "profile")
     caps = ["structured_output", "long_form_writing", "technical_reasoning", "workspace_read", "tool_use"]
     profiles = {

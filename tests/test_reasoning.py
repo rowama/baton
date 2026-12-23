@@ -429,5 +429,5 @@ def test_recipe_builders_prompts_and_rubrics_carry_the_level_through():
     design = read("prompts", "design.md")
     assert "choose the lowest that should do the work well" in design and "say how hard it thinks and why" in design
     assert "| 47 | Each AI stage says how hard the model should think" in read("static", "readiness.md") and "40 to 47" in read("prompts", "audit.md")
-    assert "copy the design's `reasoning.level` for the stage to `requires.reasoning`" in read("prompts", "generate.md")
-    assert "whose `requires.reasoning` is missing or differs from the design's level" in read("prompts", "package_review_rubric.md")
+    assert "copy the design's `reasoning.level` for the stage to `requires.reasoning`" in read("prompts", "package_generation.md")
+    assert "whose `requires.reasoning` is missing or differs from the design's level" in read("static", "package_review_rubric.md")

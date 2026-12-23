@@ -1,0 +1,179 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "programs",
+    "guide",
+    "draft",
+    "owner_words"
+  ],
+  "properties": {
+    "programs": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "program",
+          "slots"
+        ],
+        "properties": {
+          "program": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "slots": {
+            "type": "array",
+            "minItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "slot",
+                "source",
+                "awkward"
+              ],
+              "properties": {
+                "slot": {
+                  "type": "string",
+                  "pattern": "^[a-z0-9][a-z0-9_-]*$"
+                },
+                "source": {
+                  "enum": [
+                    "supplied",
+                    "guide",
+                    "draft"
+                  ]
+                },
+                "awkward": {
+                  "type": "boolean"
+                },
+                "case": {
+                  "type": "string",
+                  "description": "For a supplied slot: the supplied case it names"
+                },
+                "covers": {
+                  "type": "string",
+                  "description": "For a guide or draft slot: what the case should cover"
+                },
+                "keep": {
+                  "type": "boolean",
+                  "description": "Only when the examples were sent back: true for a case already placed that the owner did not reject. It stays exactly as it is and is not written or asked about again."
+                },
+                "note": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Only when the examples were sent back: the owner's note on the rejected case this slot replaces, with any earlier notes on it"
+                },
+                "files": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "description": "For a supplied slot whose files the owner corrected or added here: their project paths under examples/, bound again to this run"
+                }
+              },
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "source": {
+                        "const": "supplied"
+                      }
+                    }
+                  },
+                  "then": {
+                    "required": [
+                      "case"
+                    ]
+                  },
+                  "else": {
+                    "required": [
+                      "covers"
+                    ]
+                  }
+                }
+              ]
+            },
+            "contains": {
+              "type": "object",
+              "properties": {
+                "awkward": {
+                  "const": true
+                }
+              },
+              "required": [
+                "awkward"
+              ]
+            }
+          }
+        }
+      }
+    },
+    "guide": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "description": "Programs with at least one guide slot; empty switches guided authorship off"
+    },
+    "draft": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "description": "Programs with at least one draft slot; empty switches drafting off"
+    },
+    "draft_warning": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "warned",
+        "owner_words"
+      ],
+      "properties": {
+        "warned": {
+          "const": true
+        },
+        "owner_words": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "description": "Required when any draft slot is chosen"
+    },
+    "owner_words": {
+      "type": "string",
+      "minLength": 1
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "draft": {
+            "minItems": 1
+          }
+        },
+        "required": [
+          "draft"
+        ]
+      },
+      "then": {
+        "required": [
+          "draft_warning"
+        ]
+      }
+    }
+  ]
+}

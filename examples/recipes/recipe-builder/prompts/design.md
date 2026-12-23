@@ -140,6 +140,59 @@ Then:
   never a fixed target, unless the ledger shows the owner's rung is specific to one target.
 - A script a check runs must be a command the owner would expect; say what it runs and why.
 
+## Rules as fields, checked by a program
+
+Rules that are mechanical are carried in fields, never only in prose, because a later program compares
+the finished package with them, and a reviewer judges only meaning. For every stage give, where it
+applies:
+
+- `applies_to`: the ratings that switch the stage on, as a map from rating axis to the values that do
+  (`{"approach": ["standard", "complex"], "software": ["simple", "engineered"]}`). The stage runs when
+  any listed value on any listed axis holds. Leave it out for a stage that always runs. A stage switched
+  on or off by something else does so only through one owner-confirmed output (a person's stage or the
+  owner's approval), never through a worker's or a program's result; say which in its `failure_note`.
+- `loop`: for a stage whose check can send work back, the most rounds (`limit`), the other stages
+  counted in the same limit (`shared_with`, stage ids) and what the owner is offered at the limit
+  (`at_limit`: any of `retry_with_guidance`, `accept_risk`, `simplify`, `stop`). An owner's approval that
+  can send work back has its own loop, counted separately from review rounds.
+- `independent_of`: the stage ids whose worker this stage's worker must be from a different vendor
+  than (an audit of a design, a review of a package, a build of a program against examples another
+  worker placed or wrote).
+- `obligations`: each obligation the stage carries from the owner's words or documents: its ledger
+  entry (`ledger_id`), the input it comes from (`source`) and the exact words there (`quote`, word for
+  word: only line breaks, runs of spaces and the style of quote marks are forgiven). The stage that holds
+  the obligation is the one that must carry it into the process.
+- `package_step`: the step's path in the package (`group/step` for a step in a group) only when it
+  will differ from the stage id. An automatic check is written as checks on the step whose output it
+  checks, so give that step's path; a person's approval written as an approval on another step likewise.
+
+Where a process you design has mechanical rules of its own (counts, limits, matching, a format to
+follow), offer the same pattern to it: carry the rules as structured fields and check them with a
+program, leaving judgment of meaning to a reviewer.
+
+## The owner's documents and the obligation trace
+
+When `context` is given, carry every obligation it holds (a rule, an exception, a check the owner
+relies on) in the design: a ledger entry quoting it, and an `obligations` entry on the stage that
+carries it. The documents themselves also go to the worker who writes the package and the one who
+reviews it, so a missed obligation can still be found; but a conflict between a document and the
+design is the owner's to settle, never the writer's. List each such conflict in the document. When the
+owner approves the design they see the obligation trace and settle each conflict there. When the
+ratings are approach `simple` and software `none`, there is no design approval: ask each conflict as a
+blocked question here, and the trace is shown with the walkthrough at the end.
+
+## The previous version and the programs to build
+
+When `recipe_draft` is given, it is the whole accepted drafts area, pinned: one folder per earlier
+build, possibly of other processes too. The previous version of this process is the folder whose
+`recipe.yaml` has this process's `id` (the base recipe's id when `base_recipe` is given, else the id
+the profile names) with the highest `version`; ignore every other folder. When no folder has this id,
+treat it as a first build of this process, as when `recipe_draft` is absent. Against that folder, mark
+each engineered program `unchanged`, `changed` or `new` against it (`program.base`); when only a base
+recipe is given (`base_recipe`), mark against that. The owner confirms at the design approval which
+programs are built (the new and changed ones), so mark them carefully: an unchanged program and its
+approved examples are copied as they are and never rebuilt.
+
 ## The records the process offers
 
 Pattern 11 explains this. A process does not decide once and for all whether it is used once, feeds
@@ -224,7 +277,8 @@ which changed format, and why. Then say in plain words how each kept
 record stays true and what happens when two jobs run at once. Say that whoever uses the process
 chooses which optional records to keep, and can start keeping one later.
 
-Write the same design as a readable document in the `design_doc` artifact (markdown), for the
+Write the same design as a readable document in the `design_doc` artifact (markdown), and put the
+same text in your result as `document` (later stages that cannot open the artifact read it there), for the
 owner: the stages in order, who does each, what the owner decides, what happens when something
 fails, and what is out of scope. For each stage a person does, say why it needs a person, in the
 owner's terms ("someone has to be there to plant", "only you can say whether it is right"), and for one
@@ -282,3 +336,9 @@ Ask; do not guess. A choice that is the owner's (a `decision` entry) is never yo
   shape; they hold nothing up, and the owner answers when they can.
 - Something for the owner to confirm is a question, not a section of the document. The document
   may say which answers the design rests on, but never asks for them.
+
+Return `failed` only when you cannot do this work at all: an explicit failure goes to the owner at once
+and is not retried. Your design is checked by Baton's design checks and an independent audit, at most
+three rounds in all; then the owner chooses another attempt with their guidance, accepting the remaining
+findings in their words, or stopping. When the owner sends the approved design back, a fresh count of
+three rounds starts, with their note and every earlier note.

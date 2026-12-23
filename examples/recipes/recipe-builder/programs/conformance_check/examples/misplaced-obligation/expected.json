@@ -1,0 +1,41 @@
+{
+  "passed": false,
+  "complete": false,
+  "checked": {
+    "bindings": 6,
+    "loop_limits": 1,
+    "rating_conditions": 6,
+    "independence": 1,
+    "quotes": 11,
+    "obligations": 6
+  },
+  "not_checked": [],
+  "mismatches": [
+    {
+      "rule": "obligation",
+      "stage": "write_package",
+      "ledger_id": "R4",
+      "expected": "R4 named in the instructions of write_package",
+      "found": "R4 is not in the file",
+      "where": "prompts/write_package.md"
+    },
+    {
+      "rule": "obligation",
+      "stage": "owner_acceptance",
+      "ledger_id": "R3",
+      "expected": "R3 named in the instructions of owner_acceptance",
+      "found": "R3 is not in the file",
+      "where": "prompts/owner_acceptance.md"
+    }
+  ],
+  "defects": [
+    {
+      "id": "M-1",
+      "description": "obligation, write_package: expected R4 named in the instructions of write_package; found R4 is not in the file (prompts/write_package.md)"
+    },
+    {
+      "id": "M-2",
+      "description": "obligation, owner_acceptance: expected R3 named in the instructions of owner_acceptance; found R3 is not in the file (prompts/owner_acceptance.md)"
+    }
+  ]
+}

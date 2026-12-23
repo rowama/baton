@@ -1,4 +1,7 @@
-"""The shipped recipe-builder recipe (changes 2026-11-recipe-builder, 2026-11-builder-step-design, 2026-11-quick-runs): it loads, plans at every rating and is wired as designed."""
+"""The shipped recipe-builder recipe: it loads, plans at every rating and is wired as designed.
+
+Each rule came with the version its section names; since change 2026-12-builder-successor they are held on
+recipe-builder@24, whose steps have new names. The frozen earlier versions are checked beside them."""
 from __future__ import annotations
 
 import json
@@ -29,6 +32,20 @@ def at(loaded, approach, software="none"):
     return steps(lv)
 
 
+def step(loaded, sid):
+    return next(s for s in loaded.recipe.steps if s.id == sid)
+
+
+def scripts(s):
+    return [g.run for g in s.gates if g.type == "script"]
+
+
+CHECKS = "python3 .baton/recipes/recipe-builder@24/static/package_checks.py"
+RECIPE_CHECK = ("baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/ledgers/{{ run.slug }}.ledger.json "
+                "--require-discovery --require-handoff")
+REVIEWED = {"approach": ["complex"], "software": ["simple", "engineered"]}
+
+
 @pytest.fixture(scope="module")
 def loaded():
     return load_recipe(BUILDER)
@@ -36,7 +53,7 @@ def loaded():
 
 def test_it_loads_cleanly_and_is_a_root_recipe_with_a_scope(loaded):
     r = loaded.recipe
-    assert r.ref == "recipe-builder@23" and r.provenance == "scratch"
+    assert r.ref == "recipe-builder@24" and r.provenance == "parent"
     assert r.scope is not None and r.scope.covers and r.scope.not_for
     assert not loaded.warnings
 
@@ -48,20 +65,10 @@ def test_it_ships_in_the_catalog():
 
 
 def test_the_plan_at_each_approach_with_no_software_is_v3s_plan_at_that_level(loaded):
-
     by_level = {a: at(loaded, a) for a in APPROACHES}
-    assert not by_level["simple"]["research"].included
-    assert by_level["standard"]["research"].included and by_level["complex"]["research"].included
-
-    def gate(level, path, type_):
-        return [g for g in by_level[level][path].gates if g.type == type_]
-
-    assert not gate("simple", "shape/audit", "human")[0].included  # the design is approved only above simple
-    assert gate("standard", "shape/audit", "human")[0].included
-    assert not gate("standard", "generate", "review")[0].included  # a package review only at complex
-    assert gate("complex", "generate", "review")[0].included
-    for lv in by_level.values():
-        assert [g.type for g in lv["generate"].gates if g.type == "script"] == ["script", "script", "script"]
+    for path, wanted in (("research", {"standard", "complex"}), ("design_approval", {"standard", "complex"}), ("package_review", {"complex"}),
+                         ("package_generation", set(APPROACHES)), ("shape/audit", set(APPROACHES)), ("final_checks", set(APPROACHES))):
+        assert {a for a in APPROACHES if by_level[a][path].included} == wanted, path
 
 
 def test_the_loop_is_bounded_and_audited_by_another_vendor(loaded):
@@ -75,25 +82,32 @@ def test_the_loop_is_bounded_and_audited_by_another_vendor(loaded):
 
 
 def test_generate_runs_the_deterministic_checks_on_its_own_draft(loaded):
-    gen = next(s for s in loaded.recipe.steps if s.id == "generate")
-    cmds = [g.run for g in gen.gates if g.type == "script"]
-    assert cmds[0] == "baton plan recipes/drafts/{{ run.slug }}"
-    assert cmds[1].startswith("baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/drafts/{{ run.slug }}.ledger.json")
-    assert {a.name for a in gen.artifacts} == {"walkthrough", "ledger"}
+    gen = step(loaded, "package_generation")
+    draft = "recipes/drafts/{{ run.slug }}"
+    assert scripts(gen) == [f"{CHECKS} plans {draft}", RECIPE_CHECK, f"baton programs test {draft} --require-examples --allow-unbuilt", f"{CHECKS} record {draft}"]
+    assert {a.name for a in gen.artifacts} == {"ledger", "change_list"} and {a.name for a in step(loaded, "walkthrough").artifacts} == {"walkthrough"}
+    # The finished draft is checked again, by another vendor's worker and by Baton, before the owner sees it.
+    final = step(loaded, "final_checks")
+    assert scripts(final) == [f"{CHECKS} report {draft}", RECIPE_CHECK, f"{CHECKS} built {draft}",
+                              f"baton programs test {draft} --require-examples --repeat 2", f"{CHECKS} record {draft}"]
+    assert final.independence.steps == ["package_generation"]
 
 
 def test_profile_reads_the_catalog_the_plan_directory_and_publishes_the_process_plan(loaded):
-    profile = next(s for s in loaded.recipe.steps if s.id == "profile")
-    assert {i.name: i.from_ for i in profile.inputs}["recipes"] == "catalog.summaries"
-    assert {i.name: (i.from_, i.required) for i in profile.inputs}["guides"] == ("catalog.guides", False)
-    assert [g.type for g in profile.gates] == ["schema"]  # the ratings' approval is its one owner question (Decision 0163)
-    assert profile.workspace == "read"
-    plan = next(a for a in profile.artifacts if a.name == "process_plan")
-    assert plan.publish.to == "recipes/plans/{{ run.slug }}.md" and not plan.required
+    intake = step(loaded, "intake")
+    assert {i.name: i.from_ for i in intake.inputs}["recipes"] == "catalog.summaries"
+    assert {i.name: (i.from_, i.required) for i in intake.inputs}["guides"] == ("catalog.guides", False)
+    assert [g.type for g in intake.gates] == ["schema"]  # the owner is asked at the next step, once (Decision 0163)
+    assert intake.workspace == "read"
+    # A program writes the plan of the parts, exactly as the owner confirmed them.
+    write = step(loaded, "write_plan")
+    (plan,) = write.artifacts
+    assert write.program == "write_plan" and write.only_if == "steps.initial_approval.output.several_parts"
+    assert plan.publish.to == "recipes/plans/{{ run.slug }}.md"
 
 
 def test_the_profile_prompt_holds_the_generality_rules():
-    text = (BUILDER / "prompts" / "profile.md").read_text(encoding="utf-8")
+    text = (BUILDER / "prompts" / "intake.md").read_text(encoding="utf-8")
     assert "narrowest rung" in text and "next wider rung" in text  # Decision 0099
     assert "recipes/plans/" in text  # Decision 0102
     assert "existing_recipe" in text and "base_recipe" in text
@@ -102,7 +116,7 @@ def test_the_profile_prompt_holds_the_generality_rules():
 
 def test_every_ledger_in_the_schemas_is_the_ledger_schema():
     entry = json.loads((BUILDER / "schemas" / "ledger.json").read_text(encoding="utf-8"))["items"]
-    for name, path in (("profile_out", ("ledger",)), ("research_out", ("ledger",)), ("design_out", ("ledger",))):
+    for name, path in (("intake_out", ("ledger",)), ("research_out", ("ledger",)), ("design_out", ("ledger",))):
         schema = json.loads((BUILDER / "schemas" / f"{name}.json").read_text(encoding="utf-8"))
         assert schema["properties"][path[0]]["items"] == entry, name
 
@@ -140,7 +154,7 @@ def test_run_inputs_take_an_idea_and_an_optional_base_recipe():
 
 
 def test_the_triage_schema_rates_both_axes_with_reasons_and_carries_more():
-    schema = json.loads((BUILDER / "schemas" / "profile_out.json").read_text(encoding="utf-8"))
+    schema = json.loads((BUILDER / "schemas" / "intake_out.json").read_text(encoding="utf-8"))
     axes = schema["properties"]["ratings"]["properties"]
     assert axes["approach"]["properties"]["value"]["enum"] == SCALE
     assert axes["software"]["properties"]["value"]["enum"] == SOFTWARE
@@ -174,6 +188,7 @@ DEFERRED = {"id": "D2", "question": "Which program does a job use?", "target_sta
             "timing_reason": "One shape serves every program", "status": "deferred",
             "generated": {"research_step": "research_options", "decision_step": "decide", "consumers": ["build"]}}
 GOAL = {"id": "G1", "statement": "s", "kind": "goal", "scope": "class", "status": "confirmed", "basis": "b", "owner_words": "w"}
+DOCUMENT = "What the process does, in the owner's words. " * 6  # the plain account, which the owner approves (@24)
 TERMINAL = {"handoff": None}  # a design that offers no records (recipe-builder@16)
 
 
@@ -186,7 +201,7 @@ PROFILE = {"ratings": rated("standard"), "reasons": ["r"], "goal": {"statement":
 
 
 def test_the_profile_must_record_discovery_and_a_shaping_choice_makes_the_work_at_least_standard():
-    v = schema_of("profile_out")
+    v = schema_of("intake_out")
     assert v.is_valid(PROFILE)
     assert not v.is_valid({k: x for k, x in PROFILE.items() if k != "discovery"})  # never silently dropped
     assert not v.is_valid({**PROFILE, "discovery": []})
@@ -214,7 +229,7 @@ def test_research_returns_a_shaping_choice_only_once_the_owner_decided_it():
 
 def test_design_carries_decided_and_deferred_choices_with_their_handoff():
     v = schema_of("design_out")
-    base = {"summary": "s", "stages": [AI_STAGE], "ledger": [GOAL], **TERMINAL}
+    base = {"summary": "s", "stages": [AI_STAGE], "ledger": [GOAL], "document": DOCUMENT, **TERMINAL}
     assert v.is_valid({**base, "discovery": [DECIDED, DEFERRED]})
     assert not v.is_valid({**base, "discovery": [BEFORE]})
     assert not v.is_valid({**base, "discovery": [{k: x for k, x in DEFERRED.items() if k != "generated"}]})
@@ -241,8 +256,8 @@ def test_the_discovery_vocabulary_matches_the_checker():
 
 
 def test_generate_requires_discovery_and_research_is_reachable_when_it_is_needed(loaded):
-    gen = next(s for s in loaded.recipe.steps if s.id == "generate")
-    assert [g.run for g in gen.gates if g.type == "script"][1].endswith("--require-discovery --require-handoff")  # @15
+    gen = step(loaded, "package_generation")
+    assert RECIPE_CHECK in scripts(gen)  # @15
     research = next(s for s in loaded.recipe.steps if s.id == "research")
     assert "web_access" in research.requires.capabilities  # current external claims need a research-capable worker
     assert research.applies_to == {"approach": ["standard", "complex"]}  # the profile schema keeps a shaping choice out of a `simple` approach
@@ -250,7 +265,7 @@ def test_generate_requires_discovery_and_research_is_reachable_when_it_is_needed
 
 def test_the_prompts_patterns_and_rubric_carry_the_discovery_rules():
     read = lambda *p: (BUILDER.joinpath(*p)).read_text(encoding="utf-8")  # noqa: E731
-    profile, research, design, audit = (read("prompts", f"{n}.md") for n in ("profile", "research", "design", "audit"))
+    profile, research, design, audit = (read("prompts", f"{n}.md") for n in ("intake", "research", "design", "audit"))
     assert "before_design" in profile and "in_generated_recipe" in profile and "firm_constraint" in profile
     assert "never\npick an answer" in profile or "never pick an answer" in profile.replace("\n", " ")
     assert "read_on" in research and "A recommendation is not a decision" in research and "blocked" in research
@@ -260,8 +275,8 @@ def test_the_prompts_patterns_and_rubric_carry_the_discovery_rules():
     rubric = read("static", "readiness.md")
     for n in range(16, 21):
         assert f"| {n} |" in rubric
-    assert "fixed implementation target" in read("prompts", "package_review_rubric.md")
-    gen = read("prompts", "generate.md")
+    assert "fixed implementation target" in read("static", "package_review_rubric.md")
+    gen = read("prompts", "package_generation.md")
     assert "legitimate target" in gen and "never a fixed value" in gen
 
 
@@ -287,31 +302,34 @@ def test_the_published_v3_still_loads_with_its_levels():
 
 
 def test_v8_loads_and_plans_at_every_pair_of_ratings(loaded):
-    assert loaded.recipe.ref == "recipe-builder@23" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@24" and not loaded.warnings
     for a in APPROACHES:
         for sw in SOFTWARE:
             plan = at(loaded, a, sw)
-            assert plan["generate"].included and plan["accept"].included and not plan["guide"].included
+            assert plan["package_generation"].included and plan["owner_acceptance"].included and not plan["guide_write"].included
 
 
 def test_the_quick_path_runs_only_the_profile_and_the_guide(loaded):
     plan = at(loaded, "quick")
-    assert {p for p, st in plan.items() if st.included} == {"profile", "guide"}
-    guide = next(s for s in loaded.recipe.steps if s.id == "guide")
-    assert guide.depends_on == ["profile"] and guide.workspace == "none"
-    assert {i.name: (i.from_, i.required) for i in guide.inputs} == {
-        "idea": ("run.inputs.idea", True), "profile": ("steps.profile.output", True), "guides": ("catalog.guides", True)}
-    (art,) = guide.artifacts
-    assert (art.name, art.required, art.media_type, art.publish.to) == ("guide", True, "text/markdown", "guides/{{ run.slug }}.md")
-    assert [g.type for g in guide.gates] == ["schema", "script", "human"]
-    assert guide.gates[1].run == "baton guides check --artifact guide" and guide.gates[2].prompt == "Use this guide?"
+    assert {p for p, st in plan.items() if st.included} == {"intake", "initial_approval", "write_plan", "guide_write", "guide_approval"}
+    write, approve = step(loaded, "guide_write"), step(loaded, "guide_approval")
+    assert write.depends_on == ["initial_approval"] and write.workspace == "none"
+    given = {i.name: (i.from_, i.required) for i in write.inputs}
+    assert {k: given[k] for k in ("idea", "profile", "guides")} == {
+        "idea": ("run.inputs.idea", True), "profile": ("steps.intake.output", True), "guides": ("catalog.guides", True)}
+    (draft,), (art,) = write.artifacts, approve.artifacts
+    assert (draft.name, draft.required, draft.media_type, draft.publish) == ("guide", True, "text/markdown", None)  # published only once approved
+    assert (art.name, art.required, art.media_type, art.publish.to) == ("quick_guide", True, "text/markdown", "guides/{{ run.slug }}.md")
+    assert scripts(write) == ["baton guides check --artifact guide"] and scripts(approve) == ["baton guides check --artifact quick_guide"]
+    assert [g.type for g in approve.gates] == ["schema", "script", "review", "human"]
+    assert approve.gates[2].advisory and approve.gates[3].prompt == "Use this guide?"
 
 
 QUICK = {"action": "adapt", "base": "lean-business-plan", "why": "a plan to start on, for a water stand"}
 
 
 def test_a_quick_rating_names_its_guide_and_never_allows_software():
-    v = schema_of("profile_out")
+    v = schema_of("intake_out")
     q = {**PROFILE, "ratings": rated("quick"), "guide_choice": QUICK}
     assert v.is_valid(q)
     assert not v.is_valid({k: x for k, x in q.items() if k != "guide_choice"})  # quick names its guide
@@ -340,11 +358,12 @@ def test_the_profile_and_guide_prompts_carry_the_quick_path_rules():
     def read(*p):
         return BUILDER.joinpath(*p).read_text(encoding="utf-8")
 
-    profile = read("prompts", "profile.md")
+    profile = read("prompts", "intake.md")
     assert "## 1a. A full process, or a quick guided run" in profile and "`guide_choice`" in profile
     assert "| `quick` |" in profile and "A quick run is always `none`." in profile
-    assert "The owner is asked once, here," in profile
-    guide = read("prompts", "guide.md")
+    approval = " ".join(read("prompts", "initial_approval.md").split())
+    assert "Ask the owner once, as one conversation: the same words are their answer to both." in approval
+    guide = read("prompts", "guide_write.md")
     for section in ("## Purpose", "## What to produce", "## What good looks like", "## What to ask the owner"):
         assert section in guide
     assert "format: baton-guide/1" in guide and "Never put this owner's own facts in the guide" in guide
@@ -353,8 +372,7 @@ def test_the_profile_and_guide_prompts_carry_the_quick_path_rules():
 def test_software_shows_the_owner_the_design_and_reviews_the_package_at_every_approach(loaded):
     for a in APPROACHES:
         plan = at(loaded, a, "simple")
-        assert [g.included for g in plan["shape/audit"].gates if g.type == "human"] == [True]
-        assert [g.included for g in plan["generate"].gates if g.type == "review"] == [True]
+        assert plan["design_approval"].included and plan["package_review"].included
         assert plan["research"].included == (a != "simple")  # software adds no research
 
 
@@ -384,10 +402,10 @@ def test_the_published_v4_still_loads_with_two_axes_and_its_own_profile_question
 
 
 def test_existing_recipes_match_only_when_their_process_does_the_discovery_and_the_walkthrough_says_when_the_owner_chooses():
-    profile = " ".join((BUILDER / "prompts" / "profile.md").read_text(encoding="utf-8").split())
+    profile = " ".join((BUILDER / "prompts" / "intake.md").read_text(encoding="utf-8").split())
     assert "its own steps would do any discovery this job needs (a matching subject is not enough)" in profile
-    gen = " ".join((BUILDER / "prompts" / "generate.md").read_text(encoding="utf-8").split())
-    assert "when and how the owner will choose how the work is done" in gen
+    told = " ".join((BUILDER / "prompts" / "walkthrough.md").read_text(encoding="utf-8").split())
+    assert "when and how the owner will choose how the work is done" in told
 
 
 # -- step design (change 2026-11-builder-step-design, Slice 3; Decisions 0155, 0161, 0162) ----------------
@@ -410,7 +428,7 @@ PERSON = {**STAGE, "done_by": "person", "person": {"needs": "authority", "reason
 
 
 def design_valid(*stages):
-    return schema_of("design_out").is_valid({"summary": "s", "stages": list(stages), "ledger": [GOAL], "discovery": [NOT_NEEDED], **TERMINAL})
+    return schema_of("design_out").is_valid({"summary": "s", "stages": list(stages), "ledger": [GOAL], "discovery": [NOT_NEEDED], "document": DOCUMENT, **TERMINAL})
 
 
 def test_every_stage_says_what_its_work_is_like_and_what_its_check_establishes():
@@ -476,13 +494,14 @@ def test_the_patterns_rubric_and_prompts_carry_the_step_design_rules():
 
 
 def test_generate_is_gated_on_every_program_passing_its_examples_and_writes_the_walkthrough_lists(loaded):
-    gen = next(s for s in loaded.recipe.steps if s.id == "generate")
-    assert [g.run for g in gen.gates if g.type == "script"][2] == "baton programs test recipes/drafts/{{ run.slug }} --require-examples --allow-unbuilt"
-    prompt = " ".join((BUILDER / "prompts" / "generate.md").read_text(encoding="utf-8").split())
+    gen = step(loaded, "package_generation")
+    assert "baton programs test recipes/drafts/{{ run.slug }} --require-examples --allow-unbuilt" in scripts(gen)
+    prompt = " ".join((BUILDER / "prompts" / "package_generation.md").read_text(encoding="utf-8").split())
     assert "the Python standard library only, no network, no secrets" in prompt
-    assert "Small programs in this process:" in prompt and "Parts an AI helper does that a program could do:" in prompt
+    told = (BUILDER / "prompts" / "walkthrough.md").read_text(encoding="utf-8")
+    assert "Small programs in this process:" in told and "Parts an AI helper does that a program could do:" in told
     assert "An example the owner approved is never changed to fit the code." in prompt
-    rubric = (BUILDER / "prompts" / "package_review_rubric.md").read_text(encoding="utf-8")
+    rubric = (BUILDER / "static" / "package_review_rubric.md").read_text(encoding="utf-8")
     assert "imports anything outside the Python standard library" in rubric and "were changed to fit the code" in rubric
 
 
@@ -500,27 +519,28 @@ def test_the_published_v5_still_loads_with_two_software_settings():
 
 
 def test_engineered_adds_the_example_steps_the_design_approval_and_the_package_review_at_every_approach(loaded):
+    examples = {"examples_supply", "examples_routes", "check_routes", "guided_examples", "examples_draft", "examples_place", "examples_check",
+                "supplied_approval", "guided_approval", "drafted_approval", "examples_approval"}
     for a in APPROACHES:
         for sw in SOFTWARE:
             plan = at(loaded, a, sw)
-            assert plan["example_plan"].included == plan["examples"].included == (sw == "engineered")
+            assert {p for p in examples if plan[p].included} == (examples if sw == "engineered" else set())
         plan = at(loaded, a, "engineered")
-        assert [g.included for g in plan["shape/audit"].gates if g.type == "human"] == [True]
-        assert [g.included for g in plan["generate"].gates if g.type == "review"] == [True]
-    assert not at(loaded, "quick")["example_plan"].included
+        assert plan["design_approval"].included and plan["package_review"].included
+    assert not any(at(loaded, "quick")[p].included for p in examples)
 
 
 def test_the_owners_examples_are_a_role_and_the_examples_step_is_gated_by_the_check_and_the_owner(loaded):
     role = next(r for r in loaded.recipe.project_inputs if r.role == "examples")
-    assert (role.role, role.many, role.required) == ("examples", True, False)
-    by_id = {s.id: s for s in loaded.recipe.steps}
-    plan, ex, acc = by_id["example_plan"], by_id["examples"], by_id["accept"]
-    assert plan.depends_on == ["generate"] and plan.requires.capabilities == ["human_judgment"]
-    assert ex.depends_on == ["example_plan", "guided_examples"] and ex.workspace == "write"  # a skipped guided step counts as met
-    assert {i.name: (i.from_, i.required) for i in ex.inputs}["owner_examples"] == ("project.examples", False)
-    assert [g.type for g in ex.gates] == ["schema", "script", "human"]
-    assert ex.gates[1].run == "baton programs examples recipes/drafts/{{ run.slug }} --run {{ run.id }}"
-    assert acc.depends_on == ["generate", "examples", "build_programs"]
+    # Never an optional record: the owner chooses to supply examples during a build, when its records are settled.
+    assert (role.role, role.many, role.required, role.optional) == ("examples", True, False, False)
+    supply, place, check, approval = (step(loaded, s) for s in ("examples_supply", "examples_place", "examples_check", "examples_approval"))
+    assert supply.requires.capabilities == ["human_judgment"] and supply.only_if == "steps.design_approval.output.build_list.supply"
+    assert place.workspace == "write" and {"check_routes", "guided_examples", "examples_draft"} <= set(place.depends_on)
+    assert {i.name: (i.from_, i.required) for i in place.inputs}["owner_examples"] == ("project.examples", False)
+    assert scripts(check) == [f"{CHECKS} examples recipes/drafts/{{{{ run.slug }}}}"]
+    assert [g.type for g in approval.gates] == ["schema", "human"] and "examples_check" in approval.depends_on
+    assert "examples_approval" in step(loaded, "build_programs").depends_on
 
 
 ENGINEERED_PROGRAM = {"id": "match_payments", "kind": "engineered", "does": "Matches the bank's payments to the invoices.",
@@ -550,87 +570,100 @@ def test_an_engineered_program_gives_a_contract_and_the_examples_the_owner_shoul
 
 
 def test_a_choice_to_have_examples_drafted_records_the_warning_and_the_owners_words():
-    v = schema_of("example_plan_out")
-    def plan(**p):
-        return {"programs": [{"program": "match_payments", "guided": 0, **p}], "guided": []}
-    assert v.is_valid(plan(supplied=3, drafted=0))
-    assert not v.is_valid(plan(supplied=1, drafted=2))
-    assert not v.is_valid(plan(supplied=1, drafted=2, warned=False, owner_words="Draft them."))
-    assert v.is_valid(plan(supplied=0, drafted=3, warned=True, owner_words="I understand; draft them and I'll check each one."))
-    # The guided path (Decision 0200): no warning, and the programs it covers are listed for only_if (Decision 0201).
-    assert v.is_valid({"programs": [{"program": "match_payments", "supplied": 2, "guided": 1, "drafted": 0}], "guided": ["match_payments"]})
-    assert not v.is_valid({"programs": [{"program": "match_payments", "supplied": 3, "drafted": 0}], "guided": []})  # guided is always said
-    assert not v.is_valid({"programs": [{"program": "match_payments", "supplied": 3, "guided": 0, "drafted": 0}]})
+    v = schema_of("examples_routes_out")
+    warned = {"draft_warning": {"warned": True, "owner_words": "I understand; draft them and I'll check each one."}}
+
+    def plan(*sources, **over):
+        slots = [{"slot": f"s{i}", "source": s, "awkward": i == 0, **({"case": f"c{i}"} if s == "supplied" else {"covers": "a case"})} for i, s in enumerate(sources)]
+        return {"programs": [{"program": "match_payments", "slots": slots}], "guide": ["match_payments"] if "guide" in sources else [],
+                "draft": ["match_payments"] if "draft" in sources else [], "owner_words": "Yes.", **over}
+
+    assert v.is_valid(plan("supplied", "supplied", "supplied")) and v.is_valid(plan("supplied", "supplied", "guide"))
+    assert not v.is_valid(plan("supplied", "supplied"))  # three is the minimum
+    assert not v.is_valid(plan("supplied", "draft", "draft"))
+    assert not v.is_valid(plan("supplied", "draft", "draft", draft_warning={"warned": False, "owner_words": "Draft them."}))
+    assert v.is_valid(plan("draft", "draft", "draft", **warned))
+    unlisted = plan("supplied", "supplied", "guide")
+    del unlisted["guide"]
+    assert not v.is_valid(unlisted)  # which programs are guided is always said
 
 
 def test_the_placed_examples_are_at_least_three_one_awkward_with_their_source():
-    v = schema_of("examples_out")
-    ex = [{"name": n, "source": "owner", "awkward": n == "split", "says": "s"} for n in ("march", "april", "split")]
-    assert v.is_valid({"commit_sha": "abc1234", "programs": [{"program": "match_payments", "examples": ex}], "summary": "s"})
-    assert not v.is_valid({"commit_sha": "abc1234", "programs": [{"program": "match_payments", "examples": ex[:2]}], "summary": "s"})
-    assert not v.is_valid({"commit_sha": "abc1234", "programs": [{"program": "match_payments", "examples": [{**e, "awkward": False} for e in ex]}],
-                           "summary": "s"})
+    v = schema_of("examples_place_out")
+    ex = [{"name": n, "source": "supplied", "awkward": n == "split", "says": "s", "slot": n, "approval_ref": "d4"} for n in ("march", "april", "split")]
+
+    def placed(examples):
+        return {"commit_sha": "abc1234", "programs": [{"program": "match_payments", "examples": examples}], "summary": "s",
+                "cases": [{"program": "match_payments", "case": e["name"], "source": "supplied", "slot": e["name"]} for e in ex]}
+
+    assert v.is_valid(placed(ex))
+    assert not v.is_valid(placed(ex[:2]))
+    assert not v.is_valid(placed([{**e, "awkward": False} for e in ex]))
+    assert not v.is_valid(placed([{k: x for k, x in e.items() if k != "source"} for e in ex]))
 
 
 def test_the_prompts_patterns_and_rubric_carry_the_engineered_program_rules():
     read = lambda rel: " ".join((BUILDER / rel).read_text(encoding="utf-8").split())  # noqa: E731
-    assert "| `engineered` |" in read("prompts/profile.md") and "what it will ask of the owner" in read("prompts/profile.md")
+    assert "| `engineered` |" in read("prompts/intake.md") and "what it will ask of the owner" in read("prompts/intake.md")
     design = read("prompts/design.md")
     assert "`kind: engineered`" in design and "`examples_needed`" in design and "A program is `engineered` only at `software: engineered`" in design
-    generate = read("prompts/generate.md")
+    generate = read("prompts/package_generation.md")
     assert "`programs/<id>/contract.json`" in generate and "which you do not write" in generate
-    plan = read("prompts/example_plan.md")
-    assert "three good examples are the minimum, and with fewer the program is more likely to differ from what they expect" in plan
-    assert "`bind <run> examples <paths…>`" in plan
-    examples = read("prompts/examples.md")
+    assert "three good examples are the minimum and that drafted cases are more likely to differ from what they expect" in read("prompts/examples_routes.md")
+    assert "`bind <run> examples <paths…>`" in read("prompts/examples_supply.md")
+    examples = read("prompts/examples_place.md")
     assert "byte for byte" in examples and "You write no code" in examples
     assert "**Contract, examples, then code**" in read("static/patterns.md")
     readiness = read("static/readiness.md")
     assert "| 28 | An engineered program appears only at the `software` rating `engineered`" in readiness and "| 29 |" in readiness
-    assert "`contract.json` differs from the design's contract" in read("prompts/package_review_rubric.md")
+    assert "`contract.json` differs from the design's contract" in read("static/package_review_rubric.md")
 
 
 # -- the build loop (change 2026-11-builder-engineered-tools, Slice 3) ---------------------------------------
 
 
 def test_each_engineered_program_is_built_in_a_bounded_loop_reviewed_by_another_vendor(loaded):
-    group = next(s for s in loaded.recipe.steps if s.id == "build_programs")
-    assert group.depends_on == ["examples"] and group.foreach == "steps.generate.output.engineered_programs"
-    assert (group.concurrency, group.max_iterations, group.repeat_from) == (1, 3, "implement")
-    assert group.repeat_until == "group.steps.review.gates.passed" and group.foreach_if_source_skipped == "skip"
-    implement, review = group.steps
-    assert implement.independence.steps == ["examples", "guided_examples"] and implement.independence.level == "different_vendor"
-    assert implement.protect.paths == ["recipes/drafts/**/programs/*/examples/**"] and implement.protect.on_violation == "fail"
-    assert [g.run for g in implement.gates if g.type == "script"] == [
+    outer = step(loaded, "build_programs")
+    group, check = outer.steps
+    assert (outer.max_iterations, outer.repeat_from, outer.repeat_until) == (3, "each_program", "group.steps.built_programs_check.gates.passed")
+    assert group.foreach == "steps.design_approval.output.build_list.programs"  # exactly what the owner confirmed
+    assert (group.concurrency, group.max_iterations, group.repeat_from) == (1, 3, "program_build")
+    assert group.repeat_until == "group.steps.program_review.gates.passed" and group.foreach_if_source_skipped == "skip"
+    build, review = group.steps
+    assert build.independence.steps == ["examples_place", "guided_examples", "examples_draft"] and build.independence.level == "different_vendor"
+    assert build.protect.on_violation == "fail" and build.protect.paths == [
+        f"recipes/drafts/**/programs/*/{x}" for x in ("examples/**", "contract.json", "program.yaml")]
+    assert scripts(build) == [
         "baton programs test recipes/drafts/{{ run.slug }} --program {{ item.program }} --repeat 2 --require-examples",
-        "baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/drafts/{{ run.slug }}.ledger.json"]
-    assert review.independence.from_step == "implement" and review.workspace == "read"
+        f"{CHECKS} budget recipes/drafts/{{{{ run.slug }}}} {{{{ item.program }}}}"]
+    assert review.independence.from_step == "program_build" and review.workspace == "read"
     assert {i.name: i.from_ for i in review.inputs}["rubric"] == "static.program_review_rubric.md"
+    assert scripts(check) == [f"{CHECKS} built recipes/drafts/{{{{ run.slug }}}}"]
     for a in APPROACHES:
         for sw in SOFTWARE:
             plan = at(loaded, a, sw)
-            assert plan["build_programs/implement"].included == plan["build_programs/review"].included == (sw == "engineered")
-    accept = next(s for s in loaded.recipe.steps if s.id == "accept")
-    assert accept.depends_on == ["generate", "examples", "build_programs"]
-    assert {i.name: (i.from_, i.required) for i in accept.inputs}["programs"] == ("steps.build_programs.outputs", False)
+            assert {plan[f"build_programs/{p}"].included for p in ("each_program/program_build", "each_program/program_review", "built_programs_check")} == {sw == "engineered"}
+    assert {i.name: (i.from_, i.required) for i in step(loaded, "walkthrough").inputs}["programs"] == ("steps.build_programs.outputs", False)
+    assert {i.name: (i.from_, i.required) for i in step(loaded, "owner_acceptance").inputs}["programs"] == ("steps.build_programs.outputs", False)
 
 
 def test_generate_lists_the_programs_to_build_and_the_prompts_carry_the_loop_rules():
-    gen = schema_of("generate_out")
-    base = {"commit_sha": "abc1234", "package_path": "p", "ledger_path": "l", "summary": "s"}
+    gen = schema_of("package_generation_out")
+    base = {"commit_sha": "abc1234", "package_path": "p", "ledger_path": "l", "summary": "s", "changes": [], "kept": [], "conflicts": [],
+            "previous_folder": None, "started_from": "nothing"}
     assert gen.is_valid({**base, "engineered_programs": [{"program": "count_plants", "title": "Count"}]})
     assert not gen.is_valid({**base, "engineered_programs": [{"program": "Count Plants", "title": "Count"}]})
     read = lambda rel: " ".join((BUILDER / rel).read_text(encoding="utf-8").split())  # noqa: E731
-    generate = read("prompts/generate.md")
+    generate = read("prompts/package_generation.md")
     assert "`engineered_programs`" in generate and "copy each program the design marks `unchanged` exactly" in generate
     assert "remove that program's folder and step" in generate
     assert "give `base`: `unchanged`" in read("prompts/design.md")
-    implement = read("prompts/implement.md")
+    implement = read("prompts/program_build.md")
     assert "You may not change them" in implement and "`uv pip compile --generate-hashes`" in implement
     assert "never by recognising the example" in implement and "return `blocked`" in implement
     rubric = read("static/program_review_rubric.md")
     assert "by recognising that example" in rubric and "a package the contract does not name" in rubric
-    assert "`programs`" in read("prompts/accept.md")
+    assert "`programs`" in read("prompts/owner_acceptance.md")
 
 
 # -- the owner's documents of how they work now (change 2026-11-builder-context-and-locks, Slice 1; Decision 0173) --
@@ -640,19 +673,18 @@ V6 = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v6"
 
 def test_v7_takes_the_owners_documents_as_context_in_the_profile_research_and_design(loaded):
     roles = {r.role: r for r in loaded.recipe.project_inputs}
-    assert set(roles) == {"examples", "context"}
+    assert set(roles) == {"examples", "context", "earlier_plan", "recipe_draft"}
     assert (roles["context"].many, roles["context"].required) == (True, False)
-    steps = {s.id: s for s in loaded.recipe.steps}
-    design_step = next(s for s in steps["shape"].steps if s.id == "design")
-    for step in (steps["profile"], steps["research"], design_step):
-        assert {i.name: (i.from_, i.required) for i in step.inputs}["context"] == ("project.context", False), step.id
-    others = [s for s in loaded.recipe.steps if s.id not in ("profile", "research", "shape")]
-    assert not any(i.from_ == "project.context" for s in others for i in getattr(s, "inputs", []))
+    design, audit = step(loaded, "shape").steps
+    # @24 also gives them to the owner's design approval, the writer and the reviews, so a rule in them is not lost on the way.
+    for s in (step(loaded, "intake"), step(loaded, "research"), design, audit, step(loaded, "design_approval"), step(loaded, "package_generation"),
+              step(loaded, "package_review")):
+        assert {i.name: (i.from_, i.required) for i in s.inputs}["context"] == ("project.context", False), s.id
 
 
 def test_the_prompts_read_the_owners_documents_as_evidence_not_a_specification():
     text = lambda name: " ".join((BUILDER / "prompts" / name).read_text(encoding="utf-8").split())
-    profile = text("profile.md")
+    profile = text("intake.md")
     assert "Read them as **evidence of how the owner works**, not as a specification" in profile
     assert "Treat a document as the specification only when the owner says so" in profile
     assert "the idea is the owner's current word" in profile
@@ -684,11 +716,14 @@ def test_v8_asks_for_strong_only_where_judgment_is_needed(loaded):
                 out[f"{prefix}{s.id}"] = s.requires.tier
         return out
 
-    assert tiers(loaded.recipe.steps) == {
-        "profile": "strong", "guide": "standard", "research": "strong", "shape/design": "strong", "shape/audit": "strong",
-        "generate": "standard", "guided_examples": "strong", "examples": "standard", "build_programs/implement": "standard", "build_programs/review": "strong"}
-    generate = next(s for s in loaded.recipe.steps if s.id == "generate")
-    assert all(g.reviewer_requires.tier == "strong" for g in generate.gates if getattr(g, "reviewer_requires", None))
+    got = tiers(loaded.recipe.steps)
+    assert {p for p, t in got.items() if t == "strong"} == {
+        "intake", "research", "shape/design", "shape/audit", "guided_examples", "examples_draft", "build_programs/each_program/program_review",
+        "rule_gap_review", "package_review"}
+    assert {p for p, t in got.items() if t == "standard"} == {
+        "guide_write", "package_generation", "examples_place", "build_programs/each_program/program_build", "walkthrough"}
+    # Steps that run one of Baton's checks and report it; Baton runs the check itself afterwards.
+    assert {p for p, t in got.items() if t == "basic"} == {"examples_check", "build_programs/built_programs_check", "final_checks"}
 
 
 def test_the_published_v7_is_a_frozen_copy_with_strong_everywhere():
@@ -713,10 +748,12 @@ def test_v9_declares_what_each_step_may_change(loaded):
                 out[f"{prefix}{s.id}"] = (s.effect, s.repeatable)
         return out
 
-    assert effects(loaded.recipe.steps) == {
-        "profile": ("none", True), "guide": ("none", False), "research": (None, False), "shape/design": ("none", True),
-        "shape/audit": ("none", True), "generate": ("reversible", False), "example_plan": (None, False), "guided_examples": ("none", False), "examples": ("reversible", False),
-        "build_programs/implement": ("reversible", False), "build_programs/review": ("none", True), "accept": (None, False)}
+    got = effects(loaded.recipe.steps)
+    assert {p for p, (e, _) in got.items() if e == "reversible"} == {"package_generation", "examples_place", "build_programs/each_program/program_build"}
+    assert {p for p, (e, _) in got.items() if e is None} == {"research", "initial_approval", "guide_approval", "design_approval", "owner_acceptance"}
+    assert {p for p, (e, again) in got.items() if again} == {
+        "intake", "shape/design", "shape/audit", "examples_check", "build_programs/each_program/program_review", "build_programs/built_programs_check",
+        "final_checks", "rule_gap_review", "package_review"}
 
 
 def test_the_published_v8_is_a_frozen_copy_without_effects():
@@ -758,16 +795,15 @@ CONTRACT_ROW = "A step whose prompt and output schema contradict each other"
 
 
 def test_v11_package_review_checks_each_prompt_against_its_schema(loaded):
-    rubric = (BUILDER / "prompts" / "package_review_rubric.md").read_text(encoding="utf-8")
+    rubric = (BUILDER / "static" / "package_review_rubric.md").read_text(encoding="utf-8")
     [row] = [line for line in rubric.splitlines() if line.startswith("| " + CONTRACT_ROW)]
     assert row.endswith("| high |")
     assert "requires what the schema forbids or forbids what the schema requires" in row
     assert "returning `blocked` with questions while a choice is still open" in row
     assert "name both files in the `location`" in rubric and "inventing an owner's answer" in rubric
-    generate = next(s for s in loaded.recipe.steps if s.id == "generate")
-    review = next(g for g in generate.gates if g.type == "review")
-    assert review.rubric == "prompts/package_review_rubric.md"
-    assert review.applies_to == {"approach": ["complex"], "software": ["simple", "engineered"]}  # as scoped (0190, item 1)
+    review = step(loaded, "package_review")
+    assert {i.name: i.from_ for i in review.inputs}["rubric"] == "static.package_review_rubric.md"
+    assert review.applies_to == REVIEWED and review.independence.steps == ["package_generation"]  # as scoped (0190, item 1)
 
 
 def test_the_recipe_builder_7_contradiction_is_the_case_the_row_names():
@@ -804,7 +840,7 @@ def test_v12_audit_gets_the_owners_brief_and_the_previous_design(loaded):
     inputs = {i.name: (i.from_, i.required) for i in _audit(loaded.recipe).inputs}
     assert inputs["previous_design"] == ("group.previous_iteration.steps.design.output", False)
     assert inputs["previous_document"] == ("group.previous_iteration.steps.design.artifacts.design_doc", False)
-    assert inputs["profile"] == ("steps.profile.output", True)
+    assert inputs["profile"] == ("steps.intake.output", True)
     assert inputs["research"] == ("steps.research.output", False) and inputs["context"] == ("project.context", False)
 
 
@@ -818,7 +854,7 @@ def test_v12_prompts_amend_the_previous_round_and_check_stated_quotes():
     assert "A settled part that went backwards is a\nfinding" in audit
 
 
-@pytest.mark.parametrize("name", ["design_out.json", "ledger.json", "ledger_file.json", "profile_out.json", "research_out.json"])
+@pytest.mark.parametrize("name", ["design_out.json", "ledger.json", "ledger_file.json", "intake_out.json", "research_out.json"])
 def test_v12_ledger_schemas_take_stated_only_with_source_and_quote(name):
     import jsonschema
 

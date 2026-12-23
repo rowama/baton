@@ -88,8 +88,8 @@ def test_absent_continuity_is_terminal_and_old_recipes_load_and_hash_as_before(t
 
     r = load_recipe(make_recipe(tmp_path / "r", [{"id": "a", "output_schema": "schemas/out.json"}], schemas={"out.json": OBJ})).recipe
     assert r.continuity is None and r.continuity_kind == "terminal" and r.project_outputs == []
-    for loaded in catalog().values():  # no shipped recipe declares the contract yet
-        assert loaded.recipe.continuity is None and loaded.recipe.project_outputs == []
+    for rid, loaded in catalog().items():  # of the shipped recipes only the recipe builder hands on records (@24)
+        assert loaded.recipe.continuity is None and bool(loaded.recipe.project_outputs) == (rid == "recipe-builder"), rid
 
 
 @pytest.mark.parametrize("outputs, top, code", [

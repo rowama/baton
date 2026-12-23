@@ -1,0 +1,140 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "additionalProperties": false,
+  "properties": {
+    "checked": {
+      "additionalProperties": false,
+      "properties": {
+        "bindings": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "independence": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "loop_limits": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "obligations": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "quotes": {
+          "minimum": 0,
+          "type": "integer"
+        },
+        "rating_conditions": {
+          "minimum": 0,
+          "type": "integer"
+        }
+      },
+      "required": [
+        "bindings",
+        "loop_limits",
+        "rating_conditions",
+        "independence",
+        "quotes",
+        "obligations"
+      ],
+      "type": "object"
+    },
+    "complete": {
+      "description": "true only when passed is true and not_checked is empty; when false because of not_checked, rule_gap_review must clear every item before the walkthrough",
+      "type": "boolean"
+    },
+    "mismatches": {
+      "items": {
+        "additionalProperties": false,
+        "properties": {
+          "expected": {
+            "type": "string"
+          },
+          "found": {
+            "type": "string"
+          },
+          "ledger_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "rule": {
+            "enum": [
+              "binding",
+              "loop_limit",
+              "rating_condition",
+              "independence",
+              "quote",
+              "obligation"
+            ]
+          },
+          "stage": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "where": {
+            "description": "The package file (and key) or source document where the mismatch was found",
+            "type": "string"
+          }
+        },
+        "required": [
+          "rule",
+          "expected",
+          "found",
+          "where"
+        ],
+        "type": "object"
+      },
+      "type": "array"
+    },
+    "not_checked": {
+      "description": "Each design rule the package format cannot express (for example the options offered at a loop's limit), named by stage and rule; never counted as a pass, and each is checked by rule_gap_review on every full build where any is listed",
+      "items": {
+        "minLength": 1,
+        "type": "string"
+      },
+      "type": "array"
+    },
+    "passed": {
+      "description": "true only when mismatches is empty",
+      "type": "boolean"
+    },
+    "defects": {
+      "description": "Added for Baton's binding verdict, which reads problems only in this form: one line for each entry of `mismatches`, in the same order; empty when there are none",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "description"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "M-1 for the first mismatch, M-2 for the second, and so on"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The mismatch in one plain line: the rule, the stage, what was expected and what was found, and where"
+          }
+        }
+      }
+    }
+  },
+  "required": [
+    "passed",
+    "complete",
+    "checked",
+    "not_checked",
+    "mismatches",
+    "defects"
+  ],
+  "type": "object"
+}

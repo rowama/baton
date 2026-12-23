@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": ["published"],
+  "additionalProperties": false,
+  "properties": {
+    "published": {"const": true, "description": "The guide was published unchanged as quick_guide, ready for the owner's one decision at the gate"},
+    "notes": {"type": "string"}
+  }
+}

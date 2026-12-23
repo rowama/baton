@@ -351,6 +351,7 @@ def _plan_part(api: Any, part: dict[str, Any], active: int) -> tuple[dict[str, A
     standing: list[Any] = []
     try:
         api._check_start_paths(wid, entry, loaded)  # separate histories (criterion 7), as `start` checks them
+        api._check_start_bundles(wid, entry, loaded)  # a kept set of files needs its body of work (0212 B2), here as at `start`
         if entry is not None:
             for role, b in (entry.get("bind") or {}).items():
                 if "documents" in b and role not in (part.get("bind") or {}):

@@ -66,7 +66,8 @@ if "commit_files" in resp:
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(text.encode("utf-8"))
         git("add", rel)
-    git("commit", "-q", "-m", f"{title or step}: {len(resp['commit_files'])} files")
+    if git("diff", "--cached", "--name-only"):  # a revision may change nothing in the package
+        git("commit", "-q", "-m", f"{title or step}: {len(resp['commit_files'])} files")
     sha = git("rev-parse", "HEAD")
     output["commit_sha"] = sha
 

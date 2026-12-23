@@ -53,3 +53,9 @@ category.
 Leave these records as they are. The generated process will do this research for each job; you
 only check that it is reasonable for one process shape to serve the alternatives you see, and say
 if it is not (change the timing as above).
+
+`profile_answers` holds the owner's confirmed answers and approval from the first stage, in their words:
+research their choices, not the recommendation they turned down. Every researched entry cites its source
+with the date it was read, and says whether the body was read or only a summary seen; claim no more than
+what was read. Return `failed` only when you cannot do this work at all: it goes to the owner at once and
+is not retried.

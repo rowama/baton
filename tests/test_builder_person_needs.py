@@ -13,7 +13,7 @@ from test_recipe_builder import AI_STAGE, OPEN, PERSON, PROGRAM_STAGE, design_va
 from baton.recipe import load_recipe
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
+BUILDER = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
 V18 = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v18"
 
 SAFE = {"risky": False, "reason": "It can be changed later."}

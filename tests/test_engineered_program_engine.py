@@ -19,7 +19,7 @@ from baton.recipe import validate_recipe
 
 from conftest import ROOT
 
-BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
+BUILDER = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
 
 
 def _copy(tmp_path: Path, old: str, new: str) -> Path:

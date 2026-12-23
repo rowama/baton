@@ -18,7 +18,7 @@ from baton.recipe_check import check as package_check
 from baton.recipe_check import handoff_problems
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
+BUILDER = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
 FIXTURES = ROOT / "tests" / "fixtures" / "recipes"
 
 

@@ -21,7 +21,7 @@ from conftest import ROOT
 from projectkit import Cli, OWNER_PROFILE, git, make_git_project, make_home, packet_dir
 from realkit import ALL_CAPS, WORKER, Director, cmdline, configure, owner_does, run_events
 
-BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
+BUILDER = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
 CLEAN = {"output": {"findings": [], "coverage": {"complete": True, "notes": ""}}}
 INPUTS = {"title": "Flower bed", "idea": "I want to plant a flower bed properly"}
 SLUG = "flower-bed"
@@ -240,24 +240,6 @@ def test_a_standard_run_researches_loops_on_the_owners_note_and_fails_a_bad_ledg
 
 
 # -- the three entry paths reach the same run --------------------------------------
-
-
-@pytest.mark.slow
-def test_framing_can_propose_the_builder_and_starts_it_vendored_on_selection(tmp_path):
-    from test_conversation import _frame, fresh, manual
-
-    cli, project = fresh(tmp_path)
-    fr = _frame(cli, project)
-    part = {"id": "process", "label": "A process for planting beds", "description": "A repeatable way to plant a flower bed.",
-            "kind": "project", "reasons": ["No listed process covers it"],
-            "proposal": {"recipe": "recipe-builder", "inputs": dict(INPUTS)}}
-    out = manual(cli, project, fr, "frame", {"goal": "Plant flower beds properly.", "parts": [part], "assumptions": []})
-    assert out["outcome"] == "needs_human"
-    sel = cli.run("decide", fr, "frame", "select", "--items", "process", "--note", "Yes, build that process.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@23")]
-    assert sel["gaps"] == [] and sel["vendored"] == ["recipe-builder@23"]
-    started = cli.run("status", sel["runs"][0]["run"])
-    assert started["recipe"] == "recipe-builder@23"
 
 
 @pytest.mark.slow

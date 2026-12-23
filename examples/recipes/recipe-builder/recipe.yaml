@@ -1,15 +1,29 @@
 id: recipe-builder
-version: 23
+version: 24
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
-description: Turn a described process into a validated recipe the owner approves (a flower bed, a client onboarding, a product launch), or, when a full process is not worth it, into a guide for a quick run.
+description: Turn a described process into a validated recipe the owner approves (a flower bed, a client onboarding, a product launch), or, when a full process is not worth it, into a guide for a quick run; the rules the design sets (loop limits, which ratings add a step, which reviewer is independent of which worker, the owner's quoted words) are carried as fields and checked against the finished package by a program.
 scope:
-  covers: ["a process described in a sentence", "specializing an existing recipe for a narrower or wider set of jobs"]
+  covers:
+    - "direct requests to turn a described process into a process the owner approves"
+    - "requests referred from a fit check, including work on an existing project"
+    - "specializing an existing process, named as id@version"
+    - "a quick guided document instead of a full process, ending with an approved guide"
+    - "one part of a larger plan, resumed from an earlier plan with its named handoffs"
+    - "full processes at every approach and software level, including programs built from examples, waits for milestones and records that carry from job to job"
   not_for:
     - { job: "changing a recipe during a live run" }
     - { job: "publishing a recipe to a public catalog" }
-  varies_by: ["whether it has a choice of implementation to settle first", "how many kinds of worker the process needs", "whether it touches money, law or things that cannot be undone"]
-parent: null
+    - { job: "installing, publishing or making a new version of a process available, or changing Baton" }
+    - { job: "doing the work a designed process is for" }
+    - { job: "trials comparing a builder with its predecessor" }
+  varies_by:
+    - "whether it has a choice of implementation to settle first"
+    - "how many kinds of worker the process needs"
+    - "whether it touches money, law or things that cannot be undone"
+    - "whether the project already keeps an accepted draft of the same process"
+    - "how each program's examples come: the owner's own, worked out with an expert, or drafted, mixed as the owner likes"
+parent: { id: recipe-builder, version: 22 }
 
 run_inputs:
   schema: schemas/run_inputs.json        # title, idea, profile?, base_recipe?
@@ -18,196 +32,382 @@ project_inputs:
   - role: examples
     description: "The owner's examples for the programs to be built: for each one, the files it is given and the result expected, one folder per example under examples/ in the project"
     required: false
-    many: true
+    many: true                           # not an optional record: the owner decides to supply examples during a build, when a body of work's records can no longer change
   - role: context
     description: "Documents of how the owner works now, such as a procedures manual, a checklist or an earlier process, for the builder to learn from"
     required: false
     many: true
+    optional: true
+    default: active
+    default_reason: "So the designer, writer and reviewer all work from your own procedures and can catch an exception buried in them."
+  - role: earlier_plan
+    description: "An earlier plan that split the same work into parts, with what each part hands to the next by name"
+    required: false
+    optional: true
+    default: active
+    default_reason: "So a build of another part resumes from the agreed plan and matches hand-ons by name."
+  - role: recipe_draft
+    description: "The accepted drafts of processes built in this project, one folder per build, the latest accepted one being the previous version of the process being built"
+    required: false
+    bundle: true
+    formats: [1]
+
+project_outputs:
+  - role: recipe_draft
+    description: "The complete draft process, one folder accepted as a whole: manifest, instructions, schemas, checklists, static resources and programs"
+    from: steps.package_generation.workspace
+    path: "recipes/drafts"
+    standing: true
+    bundle: true
+    concurrency: serialize
+    format: 1
+    amend_by: [examples_place, program_build]   # placed examples and built programs go into the same draft folder
+    accept:                              # held back until its checks pass and the owner accepts this exact version
+      at: owner_acceptance
+      checks:
+        - { step: final_checks, gate: 1 }            # loads and plans at every rating combination
+        - { step: final_checks, gate: 2 }            # well-formed ledger, discovery and handoff
+        - { step: final_checks, gate: 4 }            # every program's examples, twice
+        - { step: final_checks, gate: 5 }            # ledger equal to the design's; nothing changed outside the change list
+        - { step: conformance_check, gate: program_verdict }
+        - { step: rule_gap_review, gate: findings }
+      owner_gate: 4
+      together: draft
+  - role: recipe_ledger
+    description: "The approved record of the owner's words, decisions and guesses, the discoveries and the records offered, with what was kept, changed and simplified from the process it was based on"
+    from: steps.package_generation.artifacts.ledger
+    format: 1
+    accept:                              # handed on with the draft it describes, never before
+      at: owner_acceptance
+      checks:
+        - { step: final_checks, gate: 5 }            # equal to the approved design's ledger, discovery and handoff
+      owner_gate: 4
+      together: draft
+  - role: quick_guide
+    description: "The approved guide for a quick request"
+    from: steps.guide_approval.artifacts.quick_guide
+    format: 1
+  - role: build_plan
+    description: "The parts of a larger piece of work, which is built now, what each hands to the next by name, the alternatives offered and what remains"
+    from: steps.write_plan.artifacts.plan
+    format: 1
+    optional: true
+    default: active
+    default_reason: "So the next part of the same work starts from what was agreed instead of asking you again."
 
 defaults:
-  max_attempts: 3
+  max_attempts: 3          # every loop of a step and its checks: three rounds, then the owner chooses
 
 complexity:
   axes:
-    approach: { scale: [quick, simple, standard, complex], confirm_lowest: true }   # how much process the builder adds; quick: a guide, not a process (Decision 0163)
-    software: { scale: [none, simple, engineered] }    # the most software the builder may write (Decisions 0155, 0164)
-  triage_step: profile
+    approach: { scale: [quick, simple, standard, complex], confirm_lowest: true }   # how much process the builder adds; quick: a guide, not a process
+    software: { scale: [none, simple, engineered] }                                 # the most software the builder may write for the process
+  triage_step: initial_approval        # the owner confirms goal, scope, success measure and both ratings together, in one approval
 
 steps:
-  - id: profile
-    effect: none   # reads the project; writes nothing but its result (Decision 0182, item 5)
-    repeatable: true          # safe to evaluate again: a shadow attempt may shadow it (Decision 0179, item 6)
-    title: Understand the process
-    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning, workspace_read], tier: strong, reasoning: high }
-    workspace: read                       # reads recipes/plans/ for an earlier process plan (Decision 0102)
-    prompt: prompts/profile.md
-    inputs:
-      - { name: idea,        from: run.inputs.idea,        required: true }
-      - { name: profile,     from: run.inputs.profile,     required: false }
-      - { name: base_recipe, from: run.inputs.base_recipe, required: false }
-      - { name: context,     from: project.context,        required: false }   # how the owner works now (Decision 0173)
-      - { name: recipes,     from: catalog.summaries,      required: false }
-      - { name: guides,      from: catalog.guides,         required: false }   # for a quick run instead (Decision 0145)
-    output_schema: schemas/profile_out.json
-    artifacts:
-      - { name: process_plan, required: false, media_type: text/markdown,
-          publish: { to: "recipes/plans/{{ run.slug }}.md" } }
-    gates: [ { type: schema } ]          # every rating waits on the owner (confirm_lowest), so the ratings' approval is the one question here (Decision 0163)
-
-  - id: guide
+  - id: intake
+    restart: once                        # an interrupted worker is restarted once from the same packet
     effect: none
-    title: Choose or write the guide for a quick run
-    depends_on: [profile]
-    applies_to: { approach: [quick] }
-    requires: { capabilities: [structured_output, long_form_writing], tier: standard, reasoning: medium }   # adopt, adapt or write a short guide (0181)
-    prompt: prompts/guide.md
+    repeatable: true
+    title: "Understand the request: fit, scope, parts, ratings and what to research"
+    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning, workspace_read], tier: strong, reasoning: high }
+    workspace: read                       # reads recipes/plans/ and the project's recipes
+    prompt: prompts/intake.md
     inputs:
-      - { name: idea,    from: run.inputs.idea,      required: true }
-      - { name: profile, from: steps.profile.output, required: true }
-      - { name: guides,  from: catalog.guides,       required: true }
+      - { name: idea,         from: run.inputs.idea,        required: true }
+      - { name: profile,      from: run.inputs.profile,     required: false }
+      - { name: base_recipe,  from: run.inputs.base_recipe, required: false }
+      - { name: context,      from: project.context,        required: false }
+      - { name: earlier_plan, from: project.earlier_plan,   required: false }
+      - { name: recipes,      from: catalog.summaries,      required: false }
+      - { name: guides,       from: catalog.guides,         required: false }
+    output_schema: schemas/intake_out.json
+    gates: [ { type: schema } ]
+
+  - id: initial_approval
+    title: Owner confirms goal, scope, success measure and both ratings together
+    depends_on: [intake]
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/initial_approval.md
+    inputs:
+      - { name: profile,         from: steps.intake.output,  required: true }
+      - { name: profile_answers, from: steps.intake.answers, required: false }   # questions the understanding asked
+    output_schema: schemas/initial_approval_out.json
+    gates:                               # one conversation with the owner: their yes is recorded at both questions
+      - { type: schema }
+      - { type: human, prompt: "Is this what you want built? Saying no sends it back with your note.",   # a no returns to intake (rule initial_send_back)
+          labels: { approve: "Yes, go on", reject: "Change something first" } }
+      # then Baton's own approval of the two ratings, on this triage step, at every rating (confirm_lowest)
+
+  - id: write_plan
+    title: Write the plan of the work's parts
+    depends_on: [initial_approval]
+    for: [build_plan]
+    only_if: steps.initial_approval.output.several_parts     # the owner confirmed several parts
+    program: write_plan
+    workspace: none
+    effect: none
+    inputs:
+      - { name: title,        from: run.inputs.title,                         required: true }
+      - { name: owner_words,  from: steps.initial_approval.output.owner_words,  required: true }
+      - { name: parts,        from: steps.initial_approval.output.parts,        required: true }
+      - { name: alternatives, from: steps.initial_approval.output.alternatives, required: true }
+    output_schema: schemas/write_plan_out.json
+    artifacts:
+      - { name: plan, required: true, media_type: text/markdown,
+          publish: { to: "recipes/plans/{{ run.slug }}.md" } }
+    gates: [ { type: schema } ]
+
+  - id: guide_write
+
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    effect: none
+    title: Adopt, adapt or write the quick guide
+    depends_on: [initial_approval]
+    applies_to: { approach: [quick] }
+    requires: { capabilities: [structured_output, long_form_writing], tier: standard, reasoning: medium }
+    prompt: prompts/guide_write.md
+    inputs:
+      - { name: idea,            from: run.inputs.idea,           required: true }
+      - { name: profile,         from: steps.intake.output,       required: true }
+      - { name: profile_answers, from: steps.initial_approval.output, required: true }
+      - { name: approval_answers, from: steps.initial_approval.answers, required: false }   # what the owner said when changing the approach
+      - { name: guides,          from: catalog.guides,            required: true }
     output_schema: schemas/guide_out.json
     artifacts:
-      - { name: guide, required: true, media_type: text/markdown,
+      - { name: guide, required: true, media_type: text/markdown }
+    gates:
+      - { type: schema }
+      - { type: script, run: "baton guides check --artifact guide", timeout_s: 60 }   # guide_check: header and four sections
+
+  - id: guide_approval
+    title: Use this guide?
+    depends_on: [guide_write]
+    applies_to: { approach: [quick] }
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/guide_approval.md
+    inputs:
+      - { name: guide,           from: steps.guide_write.artifacts.guide, required: true }
+      - { name: guide_result,    from: steps.guide_write.output,          required: true }
+      - { name: idea,            from: run.inputs.idea,                   required: true }
+      - { name: profile,         from: steps.intake.output,               required: true }
+      - { name: profile_answers, from: steps.initial_approval.output,     required: true }
+    output_schema: schemas/guide_approval_out.json
+    artifacts:
+      - { name: quick_guide, required: true, media_type: text/markdown,
           publish: { to: "guides/{{ run.slug }}.md" } }
     gates:
       - { type: schema }
-      - { type: script, run: "baton guides check --artifact guide", timeout_s: 60 }
+      - { type: script, run: "baton guides check --artifact quick_guide", timeout_s: 60 }
+      - type: review                       # required: the approved record gives quick_guide's truth level as `review`, and Baton's package check holds the recipe to it; advice only, shown beside the guide at the one question
+        advisory: true
+        block_on: [critical, high]
+        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: standard, reasoning: medium }
+        independence: { from_step: guide_write, level: different_vendor }
+        rubric: static/guide_review_rubric.md
       - { type: human, prompt: "Use this guide?",
           labels: { approve: "Yes, use it", reject: "Change something first" } }
 
   - id: research
-    title: Learn how this work is usually done and the ways to do it
-    depends_on: [profile]
-    applies_to: { approach: [standard, complex] }   # a choice that shapes the process makes the approach at least standard (the profile schema enforces it)
+
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    title: Research usual practice and the options for choices that change the process
+    depends_on: [initial_approval]
+    applies_to: { approach: [standard, complex] }
     requires: { capabilities: [structured_output, long_form_writing, web_access], tier: strong, reasoning: medium }
     prompt: prompts/research.md
     inputs:
-      - { name: profile, from: steps.profile.output, required: true }
-      - { name: context, from: project.context,      required: false }
+      - { name: profile,         from: steps.intake.output,           required: true }
+      - { name: profile_answers, from: steps.initial_approval.output, required: true }
+      - { name: context,         from: project.context,               required: false }
     output_schema: schemas/research_out.json
     gates: [ { type: schema } ]
 
   - id: shape
     title: Design and audit the process
-    depends_on: [profile, research]       # a skipped research counts as satisfied
-    applies_to: { approach: [simple, standard, complex] }   # the full process; quick requires software: none (the profile schema)
+    depends_on: [initial_approval, research]       # a skipped research counts as satisfied
+    applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)
     repeat_until: group.steps.audit.gates.passed
     repeat_from: design
-    max_iterations: 3
+    max_iterations: 3                    # design, its checks and the audit: three rounds, then the owner chooses
     steps:
       - id: design
+        restart: once                        # an interrupted worker is restarted once from the same packet
         effect: none
-        repeatable: true          # safe to evaluate again: a shadow attempt may shadow it (Decision 0179, item 6)
-        title: Design the process
+        repeatable: true
+        title: Design the stages, records and plain account, with rules as fields
         requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong, reasoning: high }
         prompt: prompts/design.md
         inputs:
-          - { name: profile,       from: steps.profile.output,              required: true }
-          - { name: profile_answers, from: steps.profile.answers,           required: false }   # the owner's answers to questions profile asked beside the ratings (Decision 0203)
-          - { name: research,      from: steps.research.output,             required: false }
-          - { name: context,       from: project.context,                   required: false }
-          - { name: open_findings, from: group.previous_iteration.findings, required: false }
-          - { name: patterns,      from: static.patterns.md,                required: true }
-          - { name: recipes,       from: catalog.summaries,                 required: false }   # a revised process's records, their formats and earlier names (change 2026-12-upgrade-obligations)
+          - { name: profile,         from: steps.intake.output,               required: true }
+          - { name: profile_answers, from: steps.initial_approval.output,     required: true }
+          - { name: intake_answers,  from: steps.intake.answers,              required: false }
+          - { name: research,        from: steps.research.output,             required: false }
+          - { name: context,         from: project.context,                   required: false }
+          - { name: recipe_draft,    from: project.recipe_draft,              required: false }   # the previous accepted version, pinned
+          - { name: base_recipe,     from: run.inputs.base_recipe,            required: false }
+          - { name: open_findings,   from: group.previous_iteration.findings, required: false }
+          - { name: patterns,        from: static.patterns.md,                required: true }
+          - { name: recipes,         from: catalog.summaries,                 required: false }
         output_schema: schemas/design_out.json
         artifacts:
           - { name: design_doc, required: true, media_type: text/markdown }
-        gates:
+        gates:                           # design_gates: Baton's design checks
           - { type: schema }
-          - { type: script, run: "baton recipe check-guesses --result", timeout_s: 60 }   # a choice that is the owner's is asked, never guessed (Decision 0186)
-          - { type: script, run: "baton recipe check-handoff --result", timeout_s: 60 }   # records name real stages and entries, optional records hang together, within the software limit (Decisions 0203, 0209)
+          - { type: script, run: "baton recipe check-guesses --result", timeout_s: 60 }
+          - { type: script, run: "baton recipe check-handoff --result", timeout_s: 60 }
       - id: audit
+        restart: once                        # an interrupted worker is restarted once from the same packet
         effect: none
-        repeatable: true          # safe to evaluate again: a shadow attempt may shadow it (Decision 0179, item 6)
-        title: Audit the design
+        repeatable: true
+        title: Independent design audit
         depends_on: [design]
-        requires: { capabilities: [structured_output, technical_reasoning], tier: strong, reasoning: high }
+        requires: { capabilities: [structured_output, technical_reasoning, shell], tier: strong, reasoning: high }   # shell: re-runs Baton's guess check on the design's ledger
         independence: { from_step: design, level: different_vendor }
         prompt: prompts/audit.md
         inputs:
-          - { name: design,   from: group.steps.design.output,            required: true }
-          - { name: document, from: group.steps.design.artifacts.design_doc, required: true }
-          - { name: previous_design,   from: group.previous_iteration.steps.design.output,               required: false }   # what this round amended (Decision 0193)
+          - { name: idea,              from: run.inputs.idea,                                            required: true }    # quotes citing idea are checked against the original
+          - { name: intake_answers,    from: steps.intake.answers,                                       required: false }
+          - { name: approval_answers,  from: steps.initial_approval.answers,                             required: false }
+          - { name: design,            from: group.steps.design.output,                                  required: true }
+          - { name: document,          from: group.steps.design.artifacts.design_doc,                    required: true }
+          - { name: previous_design,   from: group.previous_iteration.steps.design.output,               required: false }
           - { name: previous_document, from: group.previous_iteration.steps.design.artifacts.design_doc, required: false }
-          - { name: profile,  from: steps.profile.output,                 required: true }    # the owner's brief, to check `stated` entries against
-          - { name: profile_answers, from: steps.profile.answers,         required: false }   # the owner's answers there, to check `confirmed` entries against (Decision 0203)
-          - { name: research, from: steps.research.output,                required: false }
-          - { name: context,  from: project.context,                      required: false }
-          - { name: rubric,   from: static.readiness.md,                  required: true }
-          - { name: patterns, from: static.patterns.md,                   required: true }
+          - { name: profile,           from: steps.intake.output,                                        required: true }
+          - { name: profile_answers,   from: steps.initial_approval.output,                              required: true }
+          - { name: research,          from: steps.research.output,                                      required: false }
+          - { name: context,           from: project.context,                                            required: false }
+          - { name: rubric,            from: static.readiness.md,                                        required: true }
+          - { name: patterns,          from: static.patterns.md,                                         required: true }
         output_schema: baton:findings
         gates:
           - { type: findings, block_on: [critical, high] }
-          - { type: human, applies_to: { approach: [standard, complex], software: [simple, engineered] },   # the owner sees any software before it is built
-              prompt: "Is this the process you want? Saying no sends it back with your note." }
 
-  - id: generate
-    effect: reversible   # writes the draft recipe under recipes/drafts/, kept in git
-    title: Build the recipe package
+  - id: design_approval
+    title: Owner approves the design, the obligation trace and how examples are provided
     depends_on: [shape]
-    applies_to: { approach: [simple, standard, complex] }
-    requires: { capabilities: [structured_output, file_write, shell, repo_workspace], tier: standard, reasoning: medium }   # translates the approved design; its package review stays strong (0181)
-    workspace: write
-    prompt: prompts/generate.md
+    applies_to: { approach: [standard, complex], software: [simple, engineered] }   # either software allowance adds it at every full approach
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/design_approval.md
     inputs:
-      - { name: shaped,  from: steps.shape.outputs, required: true }
-      - { name: profile, from: steps.profile.output, required: true }
-      # the spec-by-example kit, to copy whole into a recipe whose design uses it (Decision 0200)
-      - { name: kit_manifest, from: static.spec-by-example/kit.json,           required: true }
-      - { name: kit_prompt,   from: static.spec-by-example/prompt.md,          required: true }
-      - { name: kit_guide,    from: static.spec-by-example/guide.md,           required: true }
-      - { name: kit_owner,    from: static.spec-by-example/examples_guide.md,  required: true }
-      - { name: kit_schema,   from: static.spec-by-example/result.schema.json, required: true }
-      - { name: kit_rubric,   from: static.spec-by-example/review_rubric.md,   required: true }
-    output_schema: schemas/generate_out.json
-    artifacts:
-      - { name: walkthrough, required: true, media_type: text/markdown }
-      - { name: ledger,      required: true, media_type: application/json }
+      - { name: shaped,  from: steps.shape.outputs,  required: true }    # the design, its document and the audit's final findings
+      - { name: profile, from: steps.intake.output,  required: true }
+      - { name: initial_approvals, from: steps.initial_approval.approvals, required: false }   # the owner's words then: they may have asked for help with examples
+      - { name: context, from: project.context,      required: false }
+    output_schema: schemas/design_approval_out.json
     gates:
       - { type: schema }
-      - { type: script, run: "baton plan recipes/drafts/{{ run.slug }}", timeout_s: 120 }
-      - { type: script, run: "baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/drafts/{{ run.slug }}.ledger.json --require-discovery --require-handoff", timeout_s: 60 }   # the handoff built as designed (@15, Decision 0203)
-      - { type: script, run: "baton programs test recipes/drafts/{{ run.slug }} --require-examples --allow-unbuilt", timeout_s: 600 }   # every simple program passes its worked examples (Decision 0162); engineered ones are built later
-      - type: review
-        applies_to: { approach: [complex], software: [simple, engineered] }   # software written for the process is always reviewed
-        block_on: [critical, high]
-        reviewer_requires: { capabilities: [structured_output, technical_reasoning, workspace_read], tier: strong, reasoning: high }
-        independence: { from_step: generate, level: different_vendor }
-        rubric: prompts/package_review_rubric.md
+      - { type: human, prompt: "Is this the process you want? Saying no sends it back with your note.",
+          labels: { approve: "Yes, build this", reject: "Change something first" } }
 
-  - id: example_plan
-    title: Choose how each program's examples will come
-    depends_on: [generate]
-    applies_to: { software: [engineered] }
-    requires: { capabilities: [human_judgment] }
-    prompt: prompts/example_plan.md
+  - id: package_generation
+
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    effect: reversible                   # writes the draft under recipes/drafts/, kept in git
+    title: Write the draft package
+    depends_on: [shape, design_approval]   # a skipped design approval (approach simple, software none) counts as satisfied
+    applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)
+    requires: { capabilities: [structured_output, file_write, shell, repo_workspace], tier: standard, reasoning: medium }
+    workspace: write
+    prompt: prompts/package_generation.md
     inputs:
-      - { name: shaped,    from: steps.shape.outputs,    required: true }
-      - { name: generated, from: steps.generate.output, required: true }
-      - { name: guide,     from: static.spec-by-example/examples_guide.md, required: true }   # what examples are for, read out before asking (Decision 0200)
-      - { name: profile_approvals, from: steps.profile.approvals, required: false }   # the owner's words when approving: a request for help with the examples
-      - { name: design_approvals,  from: steps.shape.approvals,   required: false }
-    output_schema: schemas/example_plan_out.json
+      - { name: shaped,          from: steps.shape.outputs,             required: true }
+      - { name: idea,            from: run.inputs.idea,                 required: true }    # a source quotes cite
+      - { name: profile,         from: steps.intake.output,             required: true }
+      - { name: profile_answers, from: steps.initial_approval.output,   required: true }
+      - { name: design_approval, from: steps.design_approval.output,    required: false }   # absent on the simple/none path
+      - { name: context,         from: project.context,                 required: false }   # the owner's documents, so a missed obligation can be found
+      - { name: recipe_draft,    from: project.recipe_draft,            required: false }   # the previous accepted version, pinned, read only
+      - { name: base_recipe,     from: run.inputs.base_recipe,          required: false }
+      - { name: package_format,  from: static.package_format.md,        required: true }
+      - { name: patterns,        from: static.patterns.md,              required: true }
+      - { name: kit_manifest,    from: static.spec-by-example/kit.json,           required: true }
+      - { name: kit_prompt,      from: static.spec-by-example/prompt.md,          required: true }
+      - { name: kit_guide,       from: static.spec-by-example/guide.md,           required: true }
+      - { name: kit_owner,       from: static.spec-by-example/examples_guide.md,  required: true }
+      - { name: kit_schema,      from: static.spec-by-example/result.schema.json, required: true }
+      - { name: kit_rubric,      from: static.spec-by-example/review_rubric.md,   required: true }
+    output_schema: schemas/package_generation_out.json
+    artifacts:
+      - { name: ledger, required: true, media_type: application/json,
+          publish: { to: "recipes/ledgers/{{ run.slug }}.ledger.json" } }
+      - { name: change_list, required: true, media_type: text/markdown }
+    gates:                               # package_check_initial: load and plan at every rating combination, the exact ledger and the handoff, simple programs' examples
+      - { type: schema }
+      # The checks file ships with this recipe; the version in its path is this recipe's own (change both together).
+      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py plans recipes/drafts/{{ run.slug }}", timeout_s: 900 }
+      - { type: script, run: "baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/ledgers/{{ run.slug }}.ledger.json --require-discovery --require-handoff", timeout_s: 60 }
+      - { type: script, run: "baton programs test recipes/drafts/{{ run.slug }} --require-examples --allow-unbuilt", timeout_s: 600 }
+      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py record recipes/drafts/{{ run.slug }}", timeout_s: 120 }   # ledger equal to the design's; every change listed
+
+  - id: examples_supply
+    effect: none
+    title: Owner supplies examples (programs with cases planned from supply)
+    depends_on: [package_generation, design_approval]
+    applies_to: { software: [engineered] }
+    only_if: steps.design_approval.output.build_list.supply     # programs with at least one case planned from the owner's own
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/examples_supply.md
+    inputs:
+      - { name: build_list, from: steps.design_approval.output.build_list,  required: true }
+      - { name: generated,  from: steps.package_generation.output,          required: true }   # the program contracts
+      - { name: guide,      from: static.spec-by-example/examples_guide.md, required: true }
+    output_schema: schemas/examples_supply_out.json
     gates: [ { type: schema } ]
 
-  - id: guided_examples
-    effect: none   # asks the owner and writes examples into its result; it writes no files
-    title: Work out examples with the owner
-    depends_on: [example_plan]
+  - id: examples_routes
+    effect: none
+    title: Owner settles where each program's examples come from
+    depends_on: [examples_supply, package_generation, design_approval]   # a skipped supply counts as satisfied
     applies_to: { software: [engineered] }
-    only_if: steps.example_plan.output.guided   # only when the owner chose to be guided for a program (Decision 0201)
-    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong, reasoning: high }   # the spec-by-example expert (Decision 0200)
-    prompt: static/spec-by-example/prompt.md   # the shipped kit, copied whole; recipe check refuses an edited copy
+    only_if: steps.design_approval.output.build_list.programs
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/examples_routes.md
+    inputs:
+      - { name: build_list, from: steps.design_approval.output.build_list,  required: true }
+      - { name: supplied,   from: steps.examples_supply.output,             required: false }
+      - { name: generated,  from: steps.package_generation.output,          required: true }
+      - { name: guide,      from: static.spec-by-example/examples_guide.md, required: true }
+    output_schema: schemas/examples_routes_out.json
+    gates: [ { type: schema } ]
+
+  - id: check_routes
+    title: "Check the routing: every program on the build list, three slots or more, one awkward, one source each"
+    depends_on: [examples_routes, design_approval]
+    applies_to: { software: [engineered] }
+    only_if: steps.design_approval.output.build_list.programs
+    program: check_routes
+    workspace: none
+    effect: none
+    inputs:
+      - { name: routes,     from: steps.examples_routes.output,            required: true }
+      - { name: build_list, from: steps.design_approval.output.build_list, required: true }
+    output_schema: schemas/check_routes_out.json
+    gates: [ { type: schema } ]          # the program exits 1, a failed step, on any contradiction; the owner's routing is asked again
+
+  - id: guided_examples
+    effect: none
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    title: Guide the owner through examples (case slots given to guide)
+    depends_on: [check_routes, examples_routes, examples_supply, package_generation, shape]
+    applies_to: { software: [engineered] }
+    only_if: steps.examples_routes.output.guide
+    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong, reasoning: high }
+    prompt: static/spec-by-example/prompt.md
     inputs:
       - { name: guide,          from: static.spec-by-example/guide.md, required: true }
-      - { name: plan,           from: steps.example_plan.output,   required: true }   # which programs, and how many examples each
-      - { name: shaped,         from: steps.shape.outputs,         required: true }   # each program's in_out, contract and examples_needed
-      - { name: owner_examples, from: project.examples,            required: false }  # real files the owner gave, where a format matters
+      - { name: assignment,     from: static.examples_assignment.md,   required: true }   # write only this source's slots; the awkward case only when that slot is here
+      - { name: review_scope,   from: static.examples_review_scope.md, required: true }   # for the reviewer: which slots this set owes; the awkward case only when it is one of them
+      - { name: routes,         from: steps.examples_routes.output,    required: true }   # the guide slots only
+      - { name: supplied,       from: steps.examples_supply.output,    required: false }  # so guided cases do not repeat them
+      - { name: generated,      from: steps.package_generation.output, required: true }   # the program contracts
+      - { name: shaped,         from: steps.shape.outputs,             required: true }   # each program's in_out, contract and examples_needed
+      - { name: owner_examples, from: project.examples,                required: false }
     output_schema: static/spec-by-example/result.schema.json
     gates:
       - { type: schema }
-      - { type: script, run: "baton programs check-answers --result", timeout_s: 60 }   # every expected result rests on the owner's answers
-      - type: review
+      - { type: script, run: "baton programs check-answers --result", timeout_s: 60 }
+      - type: review                       # Baton gives this reviewer every input above: `review_scope` tells it to apply the kit's rubric to this stage's slots only (`routes`)
         block_on: [critical, high]
         reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong, reasoning: high }
         independence: { from_step: guided_examples, level: different_vendor }
@@ -215,84 +415,467 @@ steps:
       - { type: human, prompt: "Do these examples say what you mean?",
           labels: { approve: "Yes, these say what I mean", reject: "Change something first" } }
 
-  - id: examples
+  - id: examples_draft
+    effect: none
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    title: Draft examples for the owner to approve (case slots given to draft)
+    depends_on: [check_routes, examples_routes, examples_supply, package_generation, shape, intake, initial_approval]
+    applies_to: { software: [engineered] }
+    only_if: steps.examples_routes.output.draft
+    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong, reasoning: high }
+    prompt: static/spec-by-example/prompt.md
+    inputs:
+      - { name: guide,            from: static.spec-by-example/guide.md, required: true }
+      - { name: assignment,       from: static.examples_assignment.md,   required: true }   # write only this source's slots; earlier answers count
+      - { name: review_scope,     from: static.examples_review_scope.md, required: true }   # for the reviewer: which slots this set owes; the awkward case only when it is one of them
+      - { name: routes,           from: steps.examples_routes.output,    required: true }   # the draft slots and the owner's choice of drafts
+      - { name: supplied,         from: steps.examples_supply.output,    required: false }
+      - { name: generated,        from: steps.package_generation.output, required: true }
+      - { name: shaped,           from: steps.shape.outputs,             required: true }   # the design ledger: the owner's recorded words and decisions
+      - { name: intake_answers,   from: steps.intake.answers,            required: false }  # answers already on record, so nothing is asked twice
+      - { name: approval_answers, from: steps.initial_approval.answers,  required: false }
+      - { name: design_answers,   from: steps.shape.answers,             required: false }
+      - { name: profile_answers,  from: steps.initial_approval.output,   required: true }
+      - { name: context,          from: project.context,                 required: false }
+    output_schema: static/spec-by-example/result.schema.json
+    gates:
+      - { type: schema }
+      - { type: script, run: "baton programs check-answers --result", timeout_s: 60 }
+      - type: review                       # Baton gives this reviewer every input above: `review_scope` tells it to apply the kit's rubric to this stage's slots only (`routes`)
+        block_on: [critical, high]
+        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong, reasoning: high }
+        independence: { from_step: examples_draft, level: different_vendor }
+        rubric: static/spec-by-example/review_rubric.md
+      - { type: human, prompt: "Do these examples say what you mean?",
+          labels: { approve: "Yes, these say what I mean", reject: "Change something first" } }
+
+  - id: examples_place
     effect: reversible
-    title: Place the examples each program will be built to
-    depends_on: [example_plan, guided_examples]   # a skipped guided step counts as satisfied
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    title: Place every example into its program's folders
+    depends_on: [check_routes, examples_routes, examples_supply, guided_examples, examples_draft, package_generation, design_approval]   # skipped sources count as satisfied
     applies_to: { software: [engineered] }
-    requires: { capabilities: [structured_output, file_write, repo_workspace], tier: standard, reasoning: low }   # places the examples the design names (0181)
+    only_if: steps.design_approval.output.build_list.programs
+    requires: { capabilities: [structured_output, file_write, repo_workspace], tier: standard, reasoning: low }
     workspace: write
-    prompt: prompts/examples.md
+    prompt: prompts/examples_place.md
     inputs:
-      - { name: plan,      from: steps.example_plan.output, required: true }
-      - { name: shaped,    from: steps.shape.outputs,       required: true }
-      - { name: generated, from: steps.generate.output,     required: true }
-      - { name: owner_examples, from: project.examples,     required: false }   # the owner's files, bound by role (Decision 0164, item 1)
-      - { name: guided,           from: steps.guided_examples.output,    required: false }   # written from the owner's answers (Decision 0200)
-      - { name: guided_approvals, from: steps.guided_examples.approvals, required: false }   # the owner's words confirming them
-    output_schema: schemas/examples_out.json
-    gates:
-      - { type: schema }
-      - { type: script, run: "baton programs examples recipes/drafts/{{ run.slug }} --run {{ run.id }}", timeout_s: 60 }   # enough examples, the owner's copied exactly
-      - { type: human, prompt: "Build the programs to these examples?",
-          labels: { approve: "Yes, build to these", reject: "Change an example first" } }
+      - { name: build_list,       from: steps.design_approval.output.build_list, required: true }
+      - { name: routes,           from: steps.examples_routes.output,            required: true }
+      - { name: supplied,         from: steps.examples_supply.output,            required: false }
+      - { name: owner_examples,   from: project.examples,                        required: false }
+      - { name: guided,           from: steps.guided_examples.output,            required: false }
+      - { name: guided_approvals, from: steps.guided_examples.approvals,         required: false }
+      - { name: drafted,          from: steps.examples_draft.output,             required: false }
+      - { name: drafted_approvals, from: steps.examples_draft.approvals,         required: false }
+      - { name: generated,        from: steps.package_generation.output,         required: true }
+    output_schema: schemas/examples_place_out.json
+    gates: [ { type: schema } ]          # the examples check runs per build-list program, next
 
-  - id: build_programs
-    title: Build each program to its examples
-    depends_on: [examples]
+  - id: examples_check
+    effect: none
+    repeatable: true
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    title: Check the placed examples of each program on the build list
+    depends_on: [examples_place, design_approval, package_generation]
     applies_to: { software: [engineered] }
-    foreach: steps.generate.output.engineered_programs   # one instance per engineered program, built one at a time
-    foreach_if_source_skipped: skip
-    concurrency: 1
-    repeat_until: group.steps.review.gates.passed
-    repeat_from: implement
-    max_iterations: 3                    # at the limit the owner chooses: retry with a note, simplify (revise generate) or stop
-    steps:
-      - id: implement
-        effect: reversible
-        title: Build the program to its examples
-        requires: { capabilities: [structured_output, file_write, shell, repo_workspace], tier: standard, reasoning: medium }   # built to fixed examples and reviewed independently (0181)
-        workspace: write
-        independence: { from_step: [examples, guided_examples], level: different_vendor }   # not the workers that wrote or placed the examples (Decisions 0164, 0200)
-        protect: { paths: ["recipes/drafts/**/programs/*/examples/**"], on_violation: fail }   # the examples are never changed to fit the code
-        prompt: prompts/implement.md
-        inputs:
-          - { name: program,          from: item,                              required: true }
-          - { name: shaped,        from: steps.shape.outputs,               required: true }
-          - { name: generated,     from: steps.generate.output,             required: true }
-          - { name: open_findings, from: group.previous_iteration.findings, required: false }
-        output_schema: schemas/implement_out.json
-        gates:
-          - { type: schema }
-          - { type: script, run: "baton programs test recipes/drafts/{{ run.slug }} --program {{ item.program }} --repeat 2 --require-examples", timeout_s: 1200 }
-          - { type: script, run: "baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/drafts/{{ run.slug }}.ledger.json", timeout_s: 60 }   # the program budget
-      - id: review
-        effect: none
-        repeatable: true          # safe to evaluate again: a shadow attempt may shadow it (Decision 0179, item 6)
-        title: Review the program against its contract
-        depends_on: [implement]
-        requires: { capabilities: [structured_output, technical_reasoning, workspace_read], tier: strong, reasoning: high }
-        workspace: read
-        independence: { from_step: implement, level: different_vendor }
-        prompt: prompts/program_review.md
-        inputs:
-          - { name: program,   from: item,                          required: true }
-          - { name: built,  from: group.steps.implement.output,  required: true }
-          - { name: rubric, from: static.program_review_rubric.md,  required: true }
-        output_schema: baton:findings
-        gates: [ { type: findings, block_on: [critical, high] } ]
-
-  - id: accept
-    title: Owner approves the finished process
-    depends_on: [generate, examples, build_programs]   # a skipped step or group counts as satisfied
-    applies_to: { approach: [simple, standard, complex] }
-    requires: { capabilities: [human_judgment] }
-    prompt: prompts/accept.md
+    only_if: steps.design_approval.output.build_list.programs
+    requires: { capabilities: [structured_output, shell, workspace_read], tier: basic, reasoning: low }
+    workspace: read
+    prompt: prompts/examples_check.md
     inputs:
-      - { name: walkthrough, from: steps.generate.artifacts.walkthrough, required: true }
-      - { name: programs,       from: steps.build_programs.outputs,             required: false }   # each engineered program's result
-    output_schema: schemas/accept_out.json
+      - { name: build_list, from: steps.design_approval.output.build_list, required: true }   # only the programs built in this run; kept programs keep their earlier approval
+      - { name: generated,  from: steps.package_generation.output,         required: true }
+    output_schema: schemas/examples_check_out.json
+    gates:                               # three or more, one awkward, over each program's combined set; the owner's files exact
+      - { type: schema }
+      # `baton programs examples` for each program on the approved build list. A failure goes back to examples_place (rule examples_check_failures).
+      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py examples recipes/drafts/{{ run.slug }}", timeout_s: 300 }
+
+  # The owner's approval of the examples is one conversation, recorded at up to four questions. Baton sends work
+  # back only from a question with one destination, so each source has its own: a no goes to the stage that wrote the
+  # case. The last question is the approval itself; its no goes to the routing. Each source question has the same
+  # only_if as the stage it returns to, and they run one after another, so one return is under way at a time.
+  - id: supplied_approval
+    effect: none
+    title: "Owner approves the examples, part 1: their own (supplied) cases"
+    depends_on: [examples_check, examples_place, examples_supply, design_approval]
+    applies_to: { software: [engineered] }
+    only_if: steps.design_approval.output.build_list.supply
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/examples_source_approval.md
+    inputs:
+      - { name: placed, from: steps.examples_place.output,       required: true }
+      - { name: cases,  from: steps.examples_place.output.cases, required: true }   # this part's rows are those with source `supplied`
+      - { name: checks, from: steps.examples_check.output,       required: true }
+    output_schema: schemas/examples_source_approval_out.json
     gates:
       - { type: schema }
-      - { type: human, prompt: "Use this process?",
-          labels: { approve: "Yes, use it", reject: "Change something first" } }
+      - { type: human, prompt: "Your own cases: do they stand? Say no only to correct one of your own files.",
+          labels: { approve: "Nothing of mine to correct", reject: "Correct one of my own" } }
+
+  - id: guided_approval
+    effect: none
+    title: "Owner approves the examples, part 2: the guided cases"
+    depends_on: [supplied_approval, examples_check, examples_place, guided_examples, examples_routes]   # a skipped part counts as satisfied
+    applies_to: { software: [engineered] }
+    only_if: steps.examples_routes.output.guide
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/examples_source_approval.md
+    inputs:
+      - { name: placed, from: steps.examples_place.output,       required: true }
+      - { name: cases,  from: steps.examples_place.output.cases, required: true }   # this part's rows are those with source `guided`
+      - { name: checks, from: steps.examples_check.output,       required: true }
+    output_schema: schemas/examples_source_approval_out.json
+    gates:
+      - { type: schema }
+      - { type: human, prompt: "The guided cases: do they stand? Say no only to have the same expert correct one.",
+          labels: { approve: "Nothing here to correct", reject: "Have the expert correct one" } }
+
+  - id: drafted_approval
+    effect: none
+    title: "Owner approves the examples, part 3: the drafted cases"
+    depends_on: [guided_approval, supplied_approval, examples_check, examples_place, examples_draft, examples_routes]
+    applies_to: { software: [engineered] }
+    only_if: steps.examples_routes.output.draft
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/examples_source_approval.md
+    inputs:
+      - { name: placed, from: steps.examples_place.output,       required: true }
+      - { name: cases,  from: steps.examples_place.output.cases, required: true }   # this part's rows are those with source `drafted`
+      - { name: checks, from: steps.examples_check.output,       required: true }
+    output_schema: schemas/examples_source_approval_out.json
+    gates:
+      - { type: schema }
+      - { type: human, prompt: "The drafted cases: do they stand? Say no only to have one drafted again.",
+          labels: { approve: "Nothing here to correct", reject: "Draft one again" } }
+
+  - id: examples_approval
+    effect: none
+    title: Owner approves each program's example set
+    depends_on: [drafted_approval, guided_approval, supplied_approval, examples_check, examples_place, examples_routes, design_approval]
+    applies_to: { software: [engineered] }
+    only_if: steps.design_approval.output.build_list.programs
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/examples_approval.md
+    inputs:
+      - { name: placed,     from: steps.examples_place.output,             required: true }
+      - { name: cases,      from: steps.examples_place.output.cases,       required: true }   # one row per case: program, case, source, slot
+      - { name: checks,     from: steps.examples_check.output,             required: true }   # the examples check's report per program
+      - { name: build_list, from: steps.design_approval.output.build_list, required: true }
+    output_schema: schemas/examples_approval_out.json
+    gates:
+      - { type: schema }
+      - { type: human, prompt: "Build the programs to these examples? Say no to take a case from another source.",
+          labels: { approve: "Yes, build to these", reject: "Change where a case comes from" } }
+
+  - id: build_programs                   # one group around the per-program loop: Baton can reopen it, and cannot reopen a loop over items
+    title: Build the programs on the build list, then test them together
+    depends_on: [examples_approval, design_approval, package_generation, shape, examples_place, guided_examples, examples_draft]
+    applies_to: { software: [engineered] }
+    repeat_until: group.steps.built_programs_check.gates.passed
+    repeat_from: each_program
+    max_iterations: 3                    # the first pass and at most two returns (from the check below or from final_checks); then the owner chooses
+    steps:
+      - id: each_program
+        title: Build each program to its examples
+        only_if: steps.design_approval.output.build_list.programs
+        foreach: steps.design_approval.output.build_list.programs   # exactly the approved build list, in its order
+        foreach_if_source_skipped: skip
+        concurrency: 1
+        repeat_until: group.steps.program_review.gates.passed
+        repeat_from: program_build
+        max_iterations: 3                # then the owner chooses: another attempt with guidance, simplification (the writer revises the package), or stopping
+        steps:
+          - id: program_build
+            effect: reversible
+            restart: once                    # an interrupted worker is restarted once from the same packet
+            title: Build one engineered program to its approved examples
+            requires: { capabilities: [structured_output, file_write, shell, repo_workspace], tier: standard, reasoning: medium }
+            workspace: write
+            independence: { from_step: [examples_place, guided_examples, examples_draft], level: different_vendor }
+            protect: { paths: ["recipes/drafts/**/programs/*/examples/**", "recipes/drafts/**/programs/*/contract.json", "recipes/drafts/**/programs/*/program.yaml"], on_violation: fail }   # so what it may touch stays as approved
+            prompt: prompts/program_build.md
+            inputs:
+              - { name: program,       from: item,                              required: true }
+              - { name: shaped,        from: steps.shape.outputs,               required: true }
+              - { name: generated,     from: steps.package_generation.output,   required: true }
+              - { name: approvals,     from: steps.examples_approval.output,    required: true }
+              - { name: open_findings, from: group.previous_iteration.findings, required: false }
+            output_schema: schemas/program_build_out.json
+            gates:                           # program_test: every approved example twice, and the program budget
+              - { type: schema }
+              - { type: script, run: "baton programs test recipes/drafts/{{ run.slug }} --program {{ item.program }} --repeat 2 --require-examples", timeout_s: 1200 }
+              - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py budget recipes/drafts/{{ run.slug }} {{ item.program }}", timeout_s: 60 }   # this program only: its packages pinned, its size within the limit
+          - id: program_review
+            effect: none
+            repeatable: true
+            restart: once                    # an interrupted worker is restarted once from the same packet
+            title: Independent program review
+            depends_on: [program_build]
+            requires: { capabilities: [structured_output, technical_reasoning, workspace_read, shell], tier: strong, reasoning: high }   # shell: re-runs the program's tests to see the report
+            workspace: read
+            independence: { from_step: program_build, level: different_vendor }
+            prompt: prompts/program_review.md
+            inputs:
+              - { name: program, from: item,                             required: true }
+              - { name: built,   from: group.steps.program_build.output, required: true }
+              - { name: shaped,  from: steps.shape.outputs,              required: true }   # the program's contract, reach and size limit
+              - { name: rubric,  from: static.program_review_rubric.md,  required: true }
+            output_schema: baton:findings
+            gates: [ { type: findings, block_on: [critical, high] } ]
+      - id: built_programs_check
+        effect: none
+        repeatable: true
+        restart: once                    # an interrupted worker is restarted once from the same packet
+        title: Test every built program together and report it
+        depends_on: [each_program]
+        only_if: steps.design_approval.output.build_list.programs
+        requires: { capabilities: [structured_output, shell, workspace_read], tier: basic, reasoning: low }
+        workspace: read
+        prompt: prompts/built_programs_check.md
+        inputs:
+          - { name: build_list, from: steps.design_approval.output.build_list, required: true }
+          - { name: generated,  from: steps.package_generation.output,         required: true }
+        output_schema: schemas/built_programs_check_out.json
+        gates:                           # ends the group: a later program's build may not have broken an earlier one
+          - { type: schema }
+          - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py built recipes/drafts/{{ run.slug }}", timeout_s: 1200 }
+
+  - id: final_checks
+    effect: none
+    repeatable: true
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    title: "Final package checks: plan every rating combination, the exact ledger, every program's examples twice"
+    depends_on: [package_generation, build_programs]   # a skipped build loop counts as satisfied
+    applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)
+    requires: { capabilities: [structured_output, shell, workspace_read], tier: basic, reasoning: low }
+    workspace: read
+    independence: { from_step: package_generation, level: different_vendor }
+    prompt: prompts/final_checks.md
+    inputs:
+      - { name: package,     from: candidate.recipe_draft,          required: true }   # the saved draft after every writer
+      - { name: ledger_file, from: candidate.recipe_ledger,         required: true }   # the ledger handed on with it
+      - { name: generated,   from: steps.package_generation.output, required: true }
+    output_schema: schemas/final_checks_out.json
+    gates:                               # package_check_final: the complete package, no unbuilt program, every example twice
+      - { type: schema }
+      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py report recipes/drafts/{{ run.slug }}", timeout_s: 900 }   # plans every combination itself; this report must list exactly that set
+      - { type: script, run: "baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/ledgers/{{ run.slug }}.ledger.json --require-discovery --require-handoff", timeout_s: 60 }
+      - { type: script, applies_to: { software: [engineered] }, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py built recipes/drafts/{{ run.slug }}", timeout_s: 1200 }   # the programs on the build list; a failure goes back to the build loop
+      - { type: script, run: "baton programs test recipes/drafts/{{ run.slug }} --require-examples --repeat 2", timeout_s: 1200 }   # every program; the built ones have just passed, so a failure here is in a copied or simple one: back to the writer
+      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py record recipes/drafts/{{ run.slug }}", timeout_s: 120 }
+
+  - id: conformance_check
+    title: "Rule check: the package against the approved design"
+    depends_on: [final_checks, package_generation, shape, intake, initial_approval, research]   # skipped research counts as satisfied
+    applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)
+    program: conformance_check
+    workspace: none                      # the design says read; Baton refuses a binding verdict on any step that can read the project
+    effect: none
+    inputs:
+      # The approved design's four inputs, by its names:
+      - { name: design,           from: steps.shape.outputs,                         required: true }   # the rounds of design and audit; the last round's design is the approved one (the owner's decision)
+      - { name: package,          from: steps.package_generation.output.package_path, required: true }   # the draft package's project-relative path
+      - { name: sources,          from: static.quote_sources.json,                   required: true }   # each source name a quote cites, to where its document is
+      - { name: combinations,     from: steps.final_checks.output.combinations,      required: true }   # every valid rating combination, as the final checks planned it
+      # How the package and the documents arrive: a binding verdict may read only pinned inputs, never the project.
+      - { name: generated,        from: steps.package_generation.output,             required: true }   # the work the verdict is about
+      - { name: package_files,    from: candidate.recipe_draft,                      required: true }   # the saved drafts area after every writer, holding the folder `package` names
+      - { name: idea,             from: run.inputs.idea,                             required: true }
+      - { name: context,          from: project.context,                             required: false }
+      - { name: research,         from: steps.research.output,                       required: false }
+      - { name: profile_answers,  from: steps.initial_approval.output,               required: true }
+      - { name: intake_answers,   from: steps.intake.answers,                        required: false }
+      - { name: approval_answers, from: steps.initial_approval.answers,              required: false }
+      - { name: design_answers,   from: steps.shape.answers,                         required: false }
+    output_schema: schemas/conformance_out.json
+    gates:
+      - { type: schema }
+      - type: program_verdict            # binding on every full build: a mismatch holds the draft and goes back to the writer
+        subject: generated
+        passed: passed
+        defects: defects                 # one line per mismatch, in the form Baton's verdict needs; `mismatches` is the design's own list
+
+  - id: rule_gap_review
+    effect: none
+    repeatable: true
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    title: Independent check of every rule the rule check could not read
+    depends_on: [conformance_check, package_generation, shape]
+    applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)   # every full build, with no other condition
+    requires: { capabilities: [structured_output, technical_reasoning, workspace_read], tier: strong, reasoning: high }
+    workspace: read
+    independence: { from_step: package_generation, level: different_vendor }
+    prompt: prompts/rule_gap_review.md
+    inputs:
+      - { name: package,     from: candidate.recipe_draft,          required: true }
+      - { name: conformance, from: steps.conformance_check.output,  required: true }
+      - { name: shaped,      from: steps.shape.outputs,             required: true }
+      - { name: generated,   from: steps.package_generation.output, required: true }
+    output_schema: baton:findings
+    gates: [ { type: findings, block_on: [critical, high] } ]
+
+  - id: package_review
+    effect: none
+    repeatable: true
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    title: Independent package review, including the owner's documents
+    depends_on: [rule_gap_review, conformance_check, final_checks, package_generation, shape]
+    applies_to: { approach: [complex], software: [simple, engineered] }   # software written for the process is always reviewed
+    requires: { capabilities: [structured_output, technical_reasoning, workspace_read], tier: strong, reasoning: high }
+    workspace: read
+    independence: { from_step: package_generation, level: different_vendor }
+    prompt: prompts/package_review.md
+    inputs:
+      - { name: generated,   from: steps.package_generation.output,              required: true }
+      - { name: ledger,      from: steps.package_generation.artifacts.ledger,      required: true }
+      - { name: change_list, from: steps.package_generation.artifacts.change_list, required: true }
+      - { name: shaped,      from: steps.shape.outputs,                          required: true }   # the design with its plain document, and the audit
+      - { name: conformance, from: steps.conformance_check.output,               required: true }
+      - { name: final_report, from: steps.final_checks.output,                   required: true }
+      - { name: rule_gaps,   from: steps.rule_gap_review.output,                 required: true }
+      - { name: context,     from: project.context,                              required: false }
+      - { name: rubric,      from: static.package_review_rubric.md,              required: true }
+    output_schema: baton:findings
+    gates: [ { type: findings, block_on: [critical, high] } ]
+
+  - id: walkthrough
+    effect: none
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    title: Write the plain walkthrough of the finished package
+    depends_on: [package_review, rule_gap_review, conformance_check, final_checks, package_generation, shape]   # a skipped package review counts as satisfied
+    applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)
+    requires: { capabilities: [structured_output, long_form_writing, workspace_read], tier: standard, reasoning: medium }
+    workspace: read
+    prompt: prompts/walkthrough.md
+    inputs:
+      - { name: generated,   from: steps.package_generation.output,              required: true }
+      - { name: change_list, from: steps.package_generation.artifacts.change_list, required: true }
+      - { name: shaped,      from: steps.shape.outputs,                          required: true }
+      - { name: conformance, from: steps.conformance_check.output,               required: true }
+      - { name: final_report, from: steps.final_checks.output,                   required: true }   # what runs at each rating combination, as planned
+      - { name: rule_gaps,   from: steps.rule_gap_review.output,                 required: true }
+      - { name: review,      from: steps.package_review.output,                  required: false }
+      - { name: design_approval, from: steps.design_approval.output,            required: false }
+      - { name: programs,    from: steps.build_programs.outputs,                 required: false }
+    output_schema: schemas/walkthrough_out.json
+    artifacts:
+      - { name: walkthrough, required: true, media_type: text/markdown }
+    gates: [ { type: schema } ]
+
+  - id: owner_acceptance
+    title: Owner accepts the draft package
+    depends_on: [walkthrough, package_generation, conformance_check, rule_gap_review, final_checks]
+    applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/owner_acceptance.md
+    inputs:
+      - { name: walkthrough, from: steps.walkthrough.artifacts.walkthrough, required: true }
+      - { name: generated,   from: steps.package_generation.output,       required: true }
+      - { name: ledger,      from: steps.package_generation.artifacts.ledger, required: true }
+      - { name: programs,    from: steps.build_programs.outputs,          required: false }
+    output_schema: schemas/owner_acceptance_out.json
+    gates:
+      - { type: schema }
+      - { type: human, when_unbound: [recipe_draft],     # the first kept draft of processes in this project: the owner checks it as the first version
+          prompt: "This is the first draft this project keeps. Keep this build's folder as its first version?",
+          labels: { approve: "Yes, keep it", reject: "Not yet" } }
+      # Three questions, one conversation: a yes is recorded at each; a no is recorded at the one whose part is wrong.
+      - { type: human, prompt: "Is the process itself right? Saying no sends the design back with your note.",
+          labels: { approve: "Yes, the process is right", reject: "Change the process first" } }
+      - { type: human, prompt: "Is it written the way you want? Saying no sends the draft back with your note.",
+          labels: { approve: "Yes, it is written right", reject: "Change how it is written first" } }
+      - { type: human, prompt: "Use this process? If only its explanation needs changing, say no and it is rewritten with your note.",
+          labels: { approve: "Yes, accept it", reject: "Change the explanation first" } }
+
+# Bounded corrections: Baton counts each limit and sends the work back; at a limit the owner chooses.
+corrections:
+  - id: late_checks                      # the writer, the rule check, the rule-gap review and the package review share three rounds
+    subject: { step: package_generation }
+    count: review_round
+    limit: 3
+    routes:
+      - when: { step: conformance_check, gate: program_verdict, outcome: defect }
+        to: [ { step: package_generation } ]
+      - when: { step: rule_gap_review, gate: findings, outcome: blocking }
+        to: [ { step: package_generation } ]
+      - when: { step: package_review, gate: findings, outcome: blocking }
+        to: [ { step: package_generation } ]
+    at_limit: [ stop, { extend: [1, 3] }, { fresh_guidance: 3 } ]
+  - id: examples_check_failures          # a failed examples check reopens the placing of the examples; they share three rounds
+    subject: { step: examples_place }
+    count: gate_failure
+    limit: 3
+    routes:
+      - when: { step: examples_check, gate: 1, outcome: failed }
+        to: [ { step: examples_place } ]
+    at_limit: [ stop, { extend: [1, 3] } ]
+  - id: final_check_failures             # a failed final check goes to whoever owns the failing part; one count of three for them all
+    subject: { step: package_generation }
+    count: gate_failure
+    limit: 3
+    routes:
+      - when: { step: final_checks, gate: 1, outcome: failed }
+        to: [ { step: package_generation } ]
+      - when: { step: final_checks, gate: 2, outcome: failed }
+        to: [ { step: package_generation } ]
+      - when: { step: final_checks, gate: 3, outcome: failed }     # a program built in this run: back to the build loop
+        to: [ { group_entry: build_programs } ]
+      - when: { step: final_checks, gate: 4, outcome: failed }     # a copied program: the writer stops and asks the owner; a simple one: the writer fixes it
+        to: [ { step: package_generation } ]
+      - when: { step: final_checks, gate: 5, outcome: failed }
+        to: [ { step: package_generation } ]
+    at_limit: [ stop, { extend: [1, 3] } ]
+  - id: initial_send_back                # OB1: the first approval goes back to the understanding stage
+    subject: { step: initial_approval }
+    count: owner_send_back
+    limit: 3
+    routes:
+      - when: { step: initial_approval, gate: human, outcome: rejected }
+        to: [ { step: intake } ]
+    at_limit: [ stop, { extend: [3] } ]
+  - id: guide_send_back                  # OB1: three send-backs of the guide, then the owner chooses
+    subject: { step: guide_write }
+    count: owner_send_back
+    limit: 3
+    routes:
+      - when: { step: guide_approval, gate: human, outcome: rejected }
+        to: [ { step: guide_write } ]
+    at_limit: [ stop, { extend: [3] } ]
+  - id: design_send_back                 # OB1: a rejected design starts a fresh design and audit round with the note
+    subject: { step: design_approval }
+    count: owner_send_back
+    limit: 3
+    routes:
+      - when: { step: design_approval, gate: human, outcome: rejected }
+        to: [ { group_entry: shape } ]
+    at_limit: [ stop, { extend: [3] } ]
+  - id: examples_send_back               # OB1: a rejected case returns to the stage that wrote it, or to the routing when another source is to fill it
+    subject: { step: examples_approval }
+    # The design counts three for each program. Baton counts per program only for work inside one loop per program,
+    # where these stages cannot sit, so this is one count for the whole set: a limit of Baton, not the design's rule.
+    count: owner_send_back
+    limit: 3
+    routes:
+      - when: { step: supplied_approval, gate: human, outcome: rejected }
+        to: [ { step: examples_supply } ]
+      - when: { step: guided_approval, gate: human, outcome: rejected }
+        to: [ { step: guided_examples } ]
+      - when: { step: drafted_approval, gate: human, outcome: rejected }
+        to: [ { step: examples_draft } ]
+      - when: { step: examples_approval, gate: human, outcome: rejected }
+        to: [ { step: examples_routes } ]
+    at_limit: [ stop, { extend: [3] } ]
+  - id: acceptance_send_back             # OB1: each question at acceptance goes back to the one stage that can fix it; the three share one count
+    subject: { step: owner_acceptance }
+    count: owner_send_back
+    limit: 3
+    routes:
+      - when: { step: owner_acceptance, gate: 2, outcome: rejected }
+        to: [ { group_entry: shape } ]
+      - when: { step: owner_acceptance, gate: 3, outcome: rejected }
+        to: [ { step: package_generation } ]
+      - when: { step: owner_acceptance, gate: 4, outcome: rejected }
+        to: [ { step: walkthrough } ]
+    at_limit: [ stop, { extend: [3] } ]

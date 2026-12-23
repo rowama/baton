@@ -1,0 +1,29 @@
+{
+  "passed": false,
+  "complete": false,
+  "checked": {
+    "bindings": 6,
+    "loop_limits": 1,
+    "rating_conditions": 6,
+    "independence": 1,
+    "quotes": 11,
+    "obligations": 6
+  },
+  "not_checked": [],
+  "mismatches": [
+    {
+      "rule": "independence",
+      "stage": "review_package",
+      "ledger_id": null,
+      "expected": "independent of write_package",
+      "found": "not declared",
+      "where": "recipe.yaml: steps.review_package.independence"
+    }
+  ],
+  "defects": [
+    {
+      "id": "M-1",
+      "description": "independence, review_package: expected independent of write_package; found not declared (recipe.yaml: steps.review_package.independence)"
+    }
+  ]
+}

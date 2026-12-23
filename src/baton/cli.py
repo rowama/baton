@@ -662,6 +662,8 @@ def _dispatched(out: dict, as_json: bool) -> None:
         behind = f"behind {h['step_path']} of {h['run_id']}" if h else "behind earlier requests"
         _done(out, as_json, f"Queued {out['step_path']} for the working tree ({behind}; position {out['position']}) [{out['queue_id']}]\n"
                             f"It starts by itself when the tree is free. Withdraw: baton cancel {out['run_id']} {out['step_path']}")
+    if out.get("waiting_on_lease"):  # another run keeps the record this step would write (§8.9); the warning says who
+        _done(out, as_json, f"Not started: {out['step_path']} waits for {', '.join(sorted({b['run'] for b in out['waiting_on_lease']}))}")
     head = f"Dispatched {out['step_path']} attempt {out['attempt']} to {out['worker']} ({out['adapter']}) [{out['dispatch_id']}]"
     if "outcome" not in out and out["adapter"] == "manual":  # a person does the work
         _done(out, as_json, f"{head}\n{out['handoff']}\nThen: baton submit {out['run_id']} {out['step_path']}")

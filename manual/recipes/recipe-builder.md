@@ -171,20 +171,39 @@ It never adds the process to your project's set on its own. After you approve it
 
 | Part | When | You are asked |
 |---|---|---|
-| Understand the process | always | Are the ratings right? |
-| Choose or write the guide for a quick run | when approach is quick | Use this guide? |
-| Learn how this work is usually done and the ways to do it | when approach is standard or complex | nothing |
-| Design and audit the process | when approach is simple or standard or complex | nothing |
-| ↳ Design the process | when approach is simple or standard or complex | nothing |
-| ↳ Audit the design | when approach is simple or standard or complex | Is this the process you want? Saying no sends it back with your note. (when approach is standard or complex, or software is simple or engineered) |
-| Build the recipe package | when approach is simple or standard or complex | nothing |
-| Choose how each program's examples will come | when software is engineered | nothing |
-| Work out examples with the owner | when software is engineered, and only if your answer at “choose how each program's examples will come” calls for it | Do these examples say what you mean? |
-| Place the examples each program will be built to | when software is engineered | Build the programs to these examples? |
-| Build each program to its examples | when software is engineered | nothing |
-| ↳ Build the program to its examples | when software is engineered | nothing |
-| ↳ Review the program against its contract | when software is engineered | nothing |
-| Owner approves the finished process | when approach is simple or standard or complex | Use this process? |
+| Understand the request: fit, scope, parts, ratings and what to research | always | nothing |
+| Owner confirms goal, scope, success measure and both ratings together | always | Are the ratings right?; Is this what you want built? Saying no sends it back with your note. |
+| Write the plan of the work's parts | always, and only if your answer at “owner confirms goal, scope, success measure and both ratings together” calls for it | nothing |
+| Adopt, adapt or write the quick guide | when approach is quick | nothing |
+| Use this guide? | when approach is quick | Use this guide? |
+| Research usual practice and the options for choices that change the process | when approach is standard or complex | nothing |
+| Design and audit the process | when approach is simple or standard or complex, or software is simple or engineered | nothing |
+| ↳ Design the stages, records and plain account, with rules as fields | when approach is simple or standard or complex, or software is simple or engineered | nothing |
+| ↳ Independent design audit | when approach is simple or standard or complex, or software is simple or engineered | nothing |
+| Owner approves the design, the obligation trace and how examples are provided | when approach is standard or complex, or software is simple or engineered | Is this the process you want? Saying no sends it back with your note. |
+| Write the draft package | when approach is simple or standard or complex, or software is simple or engineered | nothing |
+| Owner supplies examples (programs with cases planned from supply) | when software is engineered, and only if your answer at “owner approves the design, the obligation trace and how examples are provided” calls for it | nothing |
+| Owner settles where each program's examples come from | when software is engineered, and only if your answer at “owner approves the design, the obligation trace and how examples are provided” calls for it | nothing |
+| Check the routing: every program on the build list, three slots or more, one awkward, one source each | when software is engineered, and only if your answer at “owner approves the design, the obligation trace and how examples are provided” calls for it | nothing |
+| Guide the owner through examples (case slots given to guide) | when software is engineered, and only if your answer at “owner settles where each program's examples come from” calls for it | Do these examples say what you mean? |
+| Draft examples for the owner to approve (case slots given to draft) | when software is engineered, and only if your answer at “owner settles where each program's examples come from” calls for it | Do these examples say what you mean? |
+| Place every example into its program's folders | when software is engineered, and only if your answer at “owner approves the design, the obligation trace and how examples are provided” calls for it | nothing |
+| Check the placed examples of each program on the build list | when software is engineered, and only if your answer at “owner approves the design, the obligation trace and how examples are provided” calls for it | nothing |
+| Owner approves the examples, part 1: their own (supplied) cases | when software is engineered, and only if your answer at “owner approves the design, the obligation trace and how examples are provided” calls for it | Your own cases: do they stand? Say no only to correct one of your own files. |
+| Owner approves the examples, part 2: the guided cases | when software is engineered, and only if your answer at “owner settles where each program's examples come from” calls for it | The guided cases: do they stand? Say no only to have the same expert correct one. |
+| Owner approves the examples, part 3: the drafted cases | when software is engineered, and only if your answer at “owner settles where each program's examples come from” calls for it | The drafted cases: do they stand? Say no only to have one drafted again. |
+| Owner approves each program's example set | when software is engineered, and only if your answer at “owner approves the design, the obligation trace and how examples are provided” calls for it | Build the programs to these examples? Say no to take a case from another source. |
+| Build the programs on the build list, then test them together | when software is engineered | nothing |
+| ↳ Build each program to its examples | when software is engineered, and only if your answer at “owner approves the design, the obligation trace and how examples are provided” calls for it | nothing |
+| ↳ Build one engineered program to its approved examples | when software is engineered | nothing |
+| ↳ Independent program review | when software is engineered | nothing |
+| ↳ Test every built program together and report it | when software is engineered, and only if your answer at “owner approves the design, the obligation trace and how examples are provided” calls for it | nothing |
+| Final package checks: plan every rating combination, the exact ledger, every program's examples twice | when approach is simple or standard or complex, or software is simple or engineered | nothing |
+| Rule check: the package against the approved design | when approach is simple or standard or complex, or software is simple or engineered | nothing |
+| Independent check of every rule the rule check could not read | when approach is simple or standard or complex, or software is simple or engineered | nothing |
+| Independent package review, including the owner's documents | when approach is complex, or software is simple or engineered | nothing |
+| Write the plain walkthrough of the finished package | when approach is simple or standard or complex, or software is simple or engineered | nothing |
+| Owner accepts the draft package | when approach is simple or standard or complex, or software is simple or engineered | This is the first draft this project keeps. Keep this build's folder as its first version?; Is the process itself right? Saying no sends the design back with your note.; Is it written the way you want? Saying no sends the draft back with your note.; Use this process? If only its explanation needs changing, say no and it is rewritten with your note. |
 
 The work is rated on **approach** (quick, simple, standard, complex), **software** (none, simple, engineered). The first part rates each, with its reason, and you confirm the ratings unless every one is at its lowest (for approach, its lowest too).
 
@@ -194,6 +213,8 @@ It can build on documents your project already has. Before the work that needs o
 |---|---|---|
 | The owner's examples for the programs to be built: for each one, the files it is given and the result expected, one folder per example under examples/ in the project | if you have one | one or more |
 | Documents of how the owner works now, such as a procedures manual, a checklist or an earlier process, for the builder to learn from | if you have one | one or more |
+| An earlier plan that split the same work into parts, with what each part hands to the next by name | if you have one | one |
+| The accepted drafts of processes built in this project, one folder per build, the latest accepted one being the previous version of the process being built | if you have one | one |
 
 ## Example {#example}
 

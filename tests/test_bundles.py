@@ -641,7 +641,7 @@ def test_recovered_edits_are_discarded_or_put_back_for_the_next_grant(tmp_path):
 # Slice 6: recipe-builder@17 designs bundle records
 # ---------------------------------------------------------------------------
 
-BUILDER = Path(__file__).resolve().parents[1] / "examples" / "recipes" / "recipe-builder"
+BUILDER = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
 MS = {"role": "manuscript", "holds": "The book's outline and chapters", "standing": True, "produced_by": "write", "optional": False,
       "bundle": True, "update": "Each draft revises chapters", "truth": {"level": "shape", "reason": "The owner reads it"},
       "concurrency": {"strategy": "serialize", "reason": "Two drafts cannot be merged", "decided_by": "builder"},

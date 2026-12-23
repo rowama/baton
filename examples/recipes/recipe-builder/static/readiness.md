@@ -54,12 +54,20 @@ names.
 | 45 | Each wait has a limit that fits what it waits for and says what happens then; `skip` is used only where every later stage can do without what the wait hands on, with a reason that holds; a wait that may pass 30 days says the project's limit has to be raised | high |
 | 46 | Nothing is switched on or off by what a wait found: where the work goes different ways, an owner decision follows the wait | high |
 | 47 | Each AI stage says how hard the model should think (`reasoning`), with a reason that fits the work: not `low` where things must be weighed, not `high` or `max` where rules or a form settle it | medium |
+| 48 | Every stage switched on by ratings carries them in `applies_to` (any listed value on any listed axis), and nothing else switches a stage except one owner-confirmed output named in its `failure_note`; a rule about which ratings add a stage left only in prose is a defect | high |
+| 49 | Every stage whose check can send work back carries `loop` with its limit, the stages sharing it and what the owner is offered at the limit; every owner approval that can send work back has its own bounded loop, counted separately from review rounds, with every earlier note carried | high |
+| 50 | Every review or build that must be independent of another worker names that stage in `independent_of` (an audit of its design, a review of its package, a build against examples another worker wrote or placed, a review of the build) | high |
+| 51 | Every obligation taken from the owner's words or documents is carried in `obligations` on the stage that must carry it, with its ledger id, source and exact quote; an obligation in a document that no stage carries, or a conflict between a document and the design settled by the designer instead of the owner, is a defect | high |
+| 52 | Where the stage and its step in the package will differ (an automatic check written as checks on another step, an approval written on another step, a step inside a group), `package_step` names the step | medium |
+| 53 | When a previous accepted version or a base recipe is given, every engineered program is marked `unchanged`, `changed` or `new` against it, and only changed and new programs are planned to be built | high |
 
 Judge 32 to 39 against pattern 11. Whether a body of work keeps an optional record is not the
 design's to decide: do not report a record for being optional, only for a default or a reason that
 does not hold.
 
 Judge 40 against patterns 2 and 10, and 41 to 46 against pattern 12.
+
+Judge 48 to 52 against the design's own fields: a later program compares them with the finished package, so a rule missing from a field is a rule no program will check.
 
 Judge 23, 24, 26, 28 and 41 against the run's `software` rating (the packet carries the run's ratings).
 

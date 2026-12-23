@@ -1,0 +1,6 @@
+id: write_plan
+description: "Turns the parts agreed at the first approval into the plan document: each part, which is built now, what each hands to the next and by what name, the alternatives offered and what remains."
+runtime: { kind: python, version: ">=3.10" }
+entry: ["python", "{program}/write_plan.py", "{input}", "{output}"]
+dependencies: { lock: requirements.lock }
+reach: { workspace: none, network: false, secrets: [] }

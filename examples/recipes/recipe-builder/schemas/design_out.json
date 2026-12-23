@@ -6,7 +6,8 @@
     "stages",
     "ledger",
     "discovery",
-    "handoff"
+    "handoff",
+    "document"
   ],
   "properties": {
     "summary": {
@@ -767,6 +768,100 @@
               "pattern": "^[a-z][a-z0-9_]*$"
             },
             "description": "Work done only for these optional records: the stage runs when any of them is kept (Decision 0205, item 5). Absent for shared work"
+          },
+          "applies_to": {
+            "type": "object",
+            "description": "Rating axis to the values that switch the stage on. The stage runs when any listed value on any listed axis holds. Absent or empty: the stage always runs.",
+            "additionalProperties": {
+              "type": "array",
+              "minItems": 1,
+              "uniqueItems": true,
+              "items": {
+                "type": "string",
+                "minLength": 1
+              }
+            }
+          },
+          "loop": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "limit",
+              "shared_with",
+              "at_limit"
+            ],
+            "properties": {
+              "limit": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Most rounds the check may send work back"
+              },
+              "shared_with": {
+                "type": "array",
+                "uniqueItems": true,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "description": "Other stages counted in the same limit"
+              },
+              "at_limit": {
+                "type": "array",
+                "minItems": 1,
+                "uniqueItems": true,
+                "items": {
+                  "enum": [
+                    "retry_with_guidance",
+                    "accept_risk",
+                    "simplify",
+                    "stop"
+                  ]
+                },
+                "description": "What the owner is offered at the limit"
+              }
+            }
+          },
+          "independent_of": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "description": "Stage ids whose worker must be from a different vendor than this stage's"
+          },
+          "obligations": {
+            "type": "array",
+            "description": "Each obligation this stage carries: its ledger entry, the input it comes from and the exact words there",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "ledger_id",
+                "source",
+                "quote"
+              ],
+              "properties": {
+                "ledger_id": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "source": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "package_step": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*(/[a-z][a-z0-9_]*)*$",
+            "description": "The step's path in the package (group/step for a step in a group), when it differs from the stage id"
           },
           "reasoning": {
             "type": "object",
@@ -2247,6 +2342,11 @@
         ]
       },
       "description": "Implementation choices that matter to the goal, their timing and, where discovered, the comparison and the owner's decision (Decision 0141)"
+    },
+    "document": {
+      "type": "string",
+      "minLength": 200,
+      "description": "The plain account of the design, the same text as the design_doc artifact, carried in the result so the audit, the owner's design approval, the package review and the walkthrough all receive it"
     }
   },
   "additionalProperties": false,

@@ -20,7 +20,7 @@ from projectkit import make_home, packet_dir, write_result
 from runkit import Clock, make_recipe
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
+BUILDER = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
 FIXTURES = ROOT / "tests" / "fixtures" / "recipes"
 OBJ = {"type": "object"}
 

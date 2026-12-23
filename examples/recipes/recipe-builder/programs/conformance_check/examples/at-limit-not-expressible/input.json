@@ -1,0 +1,245 @@
+{
+  "design": [
+    {
+      "id": "i1",
+      "item": null,
+      "outputs": {
+        "design": {
+          "summary": "Prepare, check and approve a welcome package for each new client.",
+          "stages": [
+            {
+              "id": "intake",
+              "title": "Understand the client and rate the job"
+            },
+            {
+              "id": "plan_approval",
+              "title": "Owner approves the plan",
+              "applies_to": {
+                "approach": [
+                  "standard",
+                  "complex"
+                ],
+                "software": [
+                  "simple",
+                  "engineered"
+                ]
+              },
+              "obligations": [
+                {
+                  "ledger_id": "A1",
+                  "source": "design",
+                  "quote": "whenever there is software"
+                }
+              ]
+            },
+            {
+              "id": "quick_note",
+              "title": "Write a short welcome note instead of a package",
+              "applies_to": {
+                "approach": [
+                  "quick"
+                ]
+              }
+            },
+            {
+              "id": "write_package",
+              "title": "Write the welcome package",
+              "applies_to": {
+                "approach": [
+                  "simple",
+                  "standard",
+                  "complex"
+                ]
+              },
+              "obligations": [
+                {
+                  "ledger_id": "G1",
+                  "source": "idea",
+                  "quote": "I want a process that prepares it the same way every time."
+                },
+                {
+                  "ledger_id": "R4",
+                  "source": "context",
+                  "quote": "The schedule lists every meeting of the first month with its date and the person who runs it."
+                }
+              ]
+            },
+            {
+              "id": "review_package",
+              "title": "Check the welcome package",
+              "applies_to": {
+                "approach": [
+                  "simple",
+                  "standard",
+                  "complex"
+                ]
+              },
+              "independent_of": [
+                "write_package"
+              ],
+              "loop": {
+                "limit": 3,
+                "shared_with": [
+                  "write_package"
+                ],
+                "at_limit": [
+                  "retry_with_guidance",
+                  "stop"
+                ]
+              },
+              "obligations": [
+                {
+                  "ledger_id": "R1",
+                  "source": "context",
+                  "quote": "A package goes back to the writer at most three times."
+                },
+                {
+                  "ledger_id": "R2",
+                  "source": "idea",
+                  "quote": "The package must be checked by a different vendor's model than the one that wrote it."
+                }
+              ]
+            },
+            {
+              "id": "owner_acceptance",
+              "title": "Owner accepts what is sent",
+              "obligations": [
+                {
+                  "ledger_id": "R3",
+                  "source": "idea",
+                  "quote": "Nobody should send a package I have not said yes to."
+                }
+              ]
+            }
+          ],
+          "ledger": [
+            {
+              "id": "G1",
+              "kind": "goal",
+              "status": "stated",
+              "source": "idea",
+              "quote": "I want a process that prepares it the same way every time.",
+              "statement": "Every welcome package is prepared the same way."
+            },
+            {
+              "id": "R1",
+              "kind": "requirement",
+              "status": "stated",
+              "source": "context",
+              "quote": "A package goes back to the writer at most three times.",
+              "statement": "At most three rounds of writing and checking."
+            },
+            {
+              "id": "R2",
+              "kind": "requirement",
+              "status": "stated",
+              "source": "idea",
+              "quote": "The package must be checked by a different vendor's model than the one that wrote it.",
+              "statement": "The reviewer is from a different vendor than the writer."
+            },
+            {
+              "id": "R3",
+              "kind": "requirement",
+              "status": "stated",
+              "source": "idea",
+              "quote": "Nobody should send a package I have not said yes to.",
+              "statement": "The owner accepts every package before it is sent."
+            },
+            {
+              "id": "R4",
+              "kind": "requirement",
+              "status": "stated",
+              "source": "context",
+              "quote": "The schedule lists every meeting of the first month with its date and the person who runs it.",
+              "statement": "The schedule is complete."
+            },
+            {
+              "id": "A1",
+              "kind": "assumption",
+              "status": "confirmed",
+              "source": "design",
+              "owner_words": "Ask me for anything bigger than a simple job, and whenever there is software.",
+              "statement": "The owner approves the plan for standard and complex jobs, and whenever software is built."
+            },
+            {
+              "id": "RS1",
+              "kind": "requirement",
+              "status": "researched",
+              "source": "research",
+              "statement": "Welcome packages usually name one main contact."
+            }
+          ]
+        },
+        "audit": {
+          "findings": [],
+          "coverage": {
+            "complete": true
+          }
+        }
+      }
+    }
+  ],
+  "package": "recipes/drafts/client-welcome-package",
+  "sources": {
+    "idea": "idea",
+    "context": "context",
+    "research": "research",
+    "profile_answers": "profile_answers",
+    "intake_answers": "intake_answers",
+    "approval_answers": "approval_answers",
+    "design": "design_answers"
+  },
+  "combinations": [
+    {
+      "approach": "quick",
+      "software": "none"
+    },
+    {
+      "approach": "simple",
+      "software": "none"
+    },
+    {
+      "approach": "simple",
+      "software": "simple"
+    },
+    {
+      "approach": "simple",
+      "software": "engineered"
+    },
+    {
+      "approach": "standard",
+      "software": "none"
+    },
+    {
+      "approach": "standard",
+      "software": "simple"
+    },
+    {
+      "approach": "standard",
+      "software": "engineered"
+    },
+    {
+      "approach": "complex",
+      "software": "none"
+    },
+    {
+      "approach": "complex",
+      "software": "simple"
+    },
+    {
+      "approach": "complex",
+      "software": "engineered"
+    }
+  ],
+  "idea": "When we sign a new client I put together a welcome package: a letter, a schedule of their first month and the contacts they will need. I want a process that prepares it the same way every time.\n\nThe package must be checked by a different vendor's model than the one that wrote it. Nobody should send a package I have not said yes to.",
+  "design_answers": [
+    {
+      "id": "q_plan_approval",
+      "ask": "When should you approve the plan before the package is written?",
+      "answer": "bigger_or_software",
+      "owner_words": "Ask me for anything bigger than a simple job, and whenever there is software.",
+      "step": "design",
+      "attempt": 1
+    }
+  ]
+}

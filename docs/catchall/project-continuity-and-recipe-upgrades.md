@@ -37,7 +37,7 @@ The three questions also avoid asking an owner to choose among eight labels. A u
 
 [Decision 0195](../decisions/0195-continuity-and-handoff.md) separates Baton's checks on the form and presence of a handoff from the recipe's checks on its accuracy. [Decision 0196](../decisions/0196-handoff-contract-details.md) gives continuing work automatic access to its own accepted records and protects concurrent updates. Those guarantees are valuable once the project has established which records matter.
 
-The rigidity enters earlier. [Recipe-builder's profile](../../examples/recipes/recipe-builder/prompts/profile.md) asks the owner to characterize the process while building the recipe. It allows continuing and feeder together, yet asks for three options. The [generator](../../examples/recipes/recipe-builder/prompts/generate.md) turns the answer into a fixed recipe declaration. A combined design becomes `continuing` with declared outputs. The [package check](../../src/baton/recipe_check.py) enforces that choice.
+The rigidity enters earlier. [Recipe-builder's profile](../../tests/fixtures/recipes/recipe-builder-v23/prompts/profile.md) asks the owner to characterize the process while building the recipe. It allows continuing and feeder together, yet asks for three options. The [generator](../../tests/fixtures/recipes/recipe-builder-v23/prompts/generate.md) turns the answer into a fixed recipe declaration. A combined design becomes `continuing` with declared outputs. The [package check](../../src/baton/recipe_check.py) enforces that choice.
 
 | Current mechanism | What can vary today | What stays fixed |
 |---|---|---|

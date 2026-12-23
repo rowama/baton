@@ -20,3 +20,5 @@ Decisions [0176](0176-model-assessment-details.md) and [0179](0179-trial-and-sha
 3. **Proven.** Proven at a tier (5 passes, no failure in the last 5) never changes eligibility: the model stays eligible wherever its rating allows and is no longer tried as a candidate at that tier.
 4. **Budget.** The daily limit is in US dollars and limits reservations (0179, item 4). Its default is $0: turned on, trials and shadows try free models only (subscription routes count as $0) until the owner sets a higher limit.
 5. **Shipped recipes.** This change declares `effect`, and where safe the repeated-evaluation declaration that shadows need, on shipped recipe steps whose effect is clear from what they do. Steps that may touch outside services stay undeclared, so they are never tried.
+
+Amended 2026-12-23 by change 2026-12-builder-successor: recipe-builder@24 declares effects under item 5 on its own steps. `package_generation`, `examples_place` and `program_build` are `reversible`; every other AI step and program is `none`, except `research`, which searches the web and declares none; of the owner's steps, only those about examples declare one (`none`).

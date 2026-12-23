@@ -115,6 +115,6 @@ def test_other_guidance_does_not_turn_execution_into_development():
     frame = " ".join(frame.split())
     assert "operations engine" not in frame and "without saying so" in frame
     assert load_recipe(BUILDER).recipe.version >= 3  # the guidance of version 2 carries forward
-    prof = (BUILDER / "prompts" / "profile.md").read_text(encoding="utf-8")
+    prof = (BUILDER / "prompts" / "intake.md").read_text(encoding="utf-8")
     assert "turned into building something else" in " ".join(prof.split())
     assert "Baton does not run day-to-day" not in prof

@@ -1,0 +1,29 @@
+{
+  "passed": false,
+  "complete": false,
+  "checked": {
+    "bindings": 6,
+    "loop_limits": 1,
+    "rating_conditions": 6,
+    "independence": 1,
+    "quotes": 11,
+    "obligations": 6
+  },
+  "not_checked": [],
+  "mismatches": [
+    {
+      "rule": "rating_condition",
+      "stage": "plan_approval",
+      "ledger_id": null,
+      "expected": "switched on by the design and not by the package: approach=simple, software=simple; approach=simple, software=engineered",
+      "found": "switched on by the package and not by the design: none",
+      "where": "recipe.yaml: steps.plan_approval.applies_to"
+    }
+  ],
+  "defects": [
+    {
+      "id": "M-1",
+      "description": "rating_condition, plan_approval: expected switched on by the design and not by the package: approach=simple, software=simple; approach=simple, software=engineered; found switched on by the package and not by the design: none (recipe.yaml: steps.plan_approval.applies_to)"
+    }
+  ]
+}

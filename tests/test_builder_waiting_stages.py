@@ -14,7 +14,7 @@ from test_recipe_builder import AI_STAGE, PERSON, PROGRAM_STAGE, RULES, design_v
 from baton.recipe import load_recipe
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
+BUILDER = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
 V19 = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v19"
 
 
