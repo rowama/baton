@@ -627,7 +627,12 @@ def unresolved(ctx: Any) -> list[str]:
     handed on unchanged. They hold the run's completion (§8.7)."""
     events = ctx.log.events()
     done = accepted_roles(events)
-    unchanged = {e.data.get("role") for e in events if e.type == "output_unchanged"}
+    unchanged: set[Any] = set()
+    for e in events:
+        if e.type == "record_candidate" and e.data.get("changed"):  # work a re-triage or a revision brought back changed it since
+            unchanged.discard(e.data["role"])
+        elif e.type == "output_unchanged":
+            unchanged.add(e.data.get("role"))
     return [o.role for o in ctx.recipe.recipe.deferred_outputs() if o.role not in done and o.role not in unchanged]
 
 
@@ -697,8 +702,30 @@ def _last(events: list[Any], etype: str, step_path: str, attempt: int | None = N
                  and (attempt is None or e.attempt == attempt)), None)
 
 
+def _job_skipped(ctx: Any, events: list[Any], members: list[ProjectOutput]) -> Any | None:
+    """The accepting step's ``step_skipped`` when it and every producer of the set are skipped now, else ``None``."""
+    acc = members[0].accept
+    assert acc is not None
+    states = ctx.log.state()
+    if any(states.step(s).state != "skipped" for s in {acc.at, *(producer_of(m) for m in members)}):
+        return None
+    return _last(events, "step_skipped", acc.at)
+
+
+def _unchanged_as_skipped(ctx: Any, events: list[Any], key: str, members: list[ProjectOutput], skipped: Any) -> int:
+    """Record each member unchanged, once per skip, as for any skipped producer (Decisions 0196 Q9, 0238 item 3, 0247)."""
+    if any(e.type == "output_unchanged" and e.data.get("set") == key and e.data.get("skipped_seq") == skipped.seq for e in events):
+        return 0
+    for m in members:
+        ctx.log.append("output_unchanged", step_path=producer_of(m), data={
+            "role": m.role, "reason": "skipped", "step": producer_of(m), "set": key, "skipped_seq": skipped.seq,
+            **({"path": t} if (t := _target(ctx, m)) else {})})
+    return len(members)
+
+
 def accept_due(ctx: Any) -> int:
-    """Accept each set whose authorizing step has passed on evidence covering its current drafts; the events appended."""
+    """Accept each set whose authorizing step has passed on evidence covering its current drafts, and record a set whose
+    whole job was skipped as unchanged; the events appended."""
     recipe = ctx.recipe.recipe
     groups_ = _active_sets(recipe)
     if not groups_:
@@ -708,6 +735,9 @@ def accept_due(ctx: Any) -> int:
         events = ctx.log.events()
         acc = members[0].accept
         assert acc is not None
+        if (skipped := _job_skipped(ctx, events, members)) is not None:
+            n += _unchanged_as_skipped(ctx, events, key, members, skipped)
+            continue
         at_pass = _last(events, "step_passed", acc.at)
         if at_pass is None or any(e.type in ("records_accepted", "output_unchanged") and e.data.get("set") == key
                                   and e.data.get("at_passed_seq") == at_pass.seq for e in events):

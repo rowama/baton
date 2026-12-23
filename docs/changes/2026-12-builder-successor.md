@@ -1,7 +1,7 @@
 ---
 id: 2026-12-builder-successor
 title: "The recipe builder made by its own run becomes Baton's recipe builder, brought up to date with what changed while it was being built"
-status: accepted
+status: in-progress
 level: major
 decisions: ["0095", "0181", "0182", "0196", "0200", "0209", "0212", "0215", "0219", "0224", "0227", "0229", "0230", "0236", "0238", "0242", "0244", "0245", "0246", "0247", "0248"]
 touches: [design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/layouts.md]
@@ -158,3 +158,5 @@ Then `user-testing`: the owner builds one real process (criterion 8).
 2026-12-22. Proposed after comparing the accepted draft (`eb32d58`) with Baton at `a03ff04` and running a reconciled copy in scratch projects. No code or shipped recipe changed.
 
 2026-12-22. The owner answered questions 1 to 3 (0245 to 0247) and directed the build. Later the same day the owner accepted the suggested answers to questions 4 to 6 (0248).
+
+2026-12-23. Slice 1, a run that skips a deferred record's work completes. `acceptance.accept_due` first asks whether a set's accepting step and every producer are skipped now; if so it records `output_unchanged {reason: skipped, set, skipped_seq}` for each member, once per skip, so a second skip after a re-triage is recorded again. `unresolved` now forgets an earlier "unchanged" once a later draft changes the record: without that, work a re-triage brought back could have completed the run while its draft was still held. Tests in `test_record_acceptance.py`: skipped by the rating; brought back by a re-triage, accepted, and not completed while held; and skipped by a re-triage before it started. As 0247 says, a set whose producer ran is untouched: if a re-triage then skips the accepting step, the draft still holds the run, and the way on is to re-triage back or abandon.

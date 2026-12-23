@@ -683,6 +683,91 @@ def test_an_unchanged_member_is_carried_and_an_unchanged_set_makes_no_version(tm
     assert {d["path"]: d["version"] for d in api.documents()["documents"]} == {"book-notes.md": 2}
 
 
+def _rated(tmp_path: Path):
+    """book@3 rates its work first: at ``minor`` everything that writes, checks and accepts the draft is skipped."""
+    from runkit import OBJ, make_recipe
+
+    api, root, _ = _accepted_v1(tmp_path)
+    base = yaml.safe_load((tmp_path / "book2" / "recipe.yaml").read_text(encoding="utf-8"))
+    steps = [{"id": "triage", "output_schema": "schemas/triage.json", "gates": [{"type": "schema"}]},
+             *({**s, "applies_to": ["major"], "depends_on": s.get("depends_on", ["triage"])} for s in base["steps"]),
+             {"id": "wrap", "depends_on": ["approve"], "output_schema": "schemas/out.json", "gates": [{"type": "schema"}]}]
+    make_recipe(tmp_path / "book3", steps, schemas={"out.json": OBJ, "triage.json": _SCHEMAS["triage.json"]}, id="book", version=3,
+                complexity={"levels": _LEVELS, "triage_step": "triage"}, project_inputs=base["project_inputs"],
+                project_outputs=base["project_outputs"], run_inputs={"type": "object", "properties": {"title": {"type": "string"}}})
+    api.vendor(str(tmp_path / "book3"), approved=True, note=NOTE)
+    api.workstream_set("writing", NOTE, recipe="book@3", approved=True)
+    return api, root
+
+
+def _rate(api, root: Path, run: str, level: str) -> None:
+    """Pass triage at ``level``, with the owner's agreement where it is asked for."""
+    from projectkit import packet_dir, write_result
+
+    n = api.dispatch(run, "triage", "owner")["attempt"]
+    write_result(packet_dir(root, run, "triage", n), {"level": level})
+    if api.submit(run, "triage")["outcome"] == "needs_human":
+        api.decide(run, "triage", "approve", NOTE)
+
+
+def _skips(root: Path, run: str) -> list[tuple[str, str]]:
+    return [(e["data"]["role"], e["data"]["reason"]) for e in _events(root, run, "output_unchanged")]
+
+
+BOTH_SKIPPED = [("manuscript", "skipped"), ("notes", "skipped")]
+
+
+@pytest.mark.slow
+def test_a_run_whose_ratings_skip_the_records_work_completes_with_them_unchanged(tmp_path):
+    """Decision 0247: nothing was produced, so nothing waits for acceptance and no version is made."""
+    from baton import bundles
+
+    api, root = _rated(tmp_path)
+    run = api.start(None, {"title": "Small"}, workstream="writing")["run_id"]
+    _rate(api, root, run, "minor")
+    assert _skips(root, run) == BOTH_SKIPPED
+    assert _do(api, root, run, "wrap")["outcome"] == "passed"
+    assert api.status(run)["state"] == "completed"
+    assert _skips(root, run) == BOTH_SKIPPED  # once per skip, not once per refresh
+    assert _events(root, run, "records_accepted") == []
+    assert [b["versions"] for b in bundles.listing(api.project.store)] == [1]
+
+
+@pytest.mark.slow
+def test_work_a_retriage_brings_back_is_still_accepted_and_holds_the_run_until_then(tmp_path):
+    """Decision 0247: the earlier "unchanged" settles nothing about a draft written after it."""
+    api, root = _rated(tmp_path)
+    run = api.start(None, {"title": "Grows"}, workstream="writing")["run_id"]
+    _rate(api, root, run, "minor")
+    assert _skips(root, run) == BOTH_SKIPPED
+    api.retriage(run, "It grew.")
+    _rate(api, root, run, "major")
+    _through_approval(api, root, run, V2)
+    (root / "book-notes.md").write_text("Someone else's notes\n", encoding="utf-8")  # in the way of the accepted file
+    api.decide(run, "approve", "approve", NOTE)
+    assert _do(api, root, run, "wrap")["outcome"] == "passed"
+    assert _events(root, run, "records_accepted") == [] and _events(root, run, "acceptance_held")
+    assert api.status(run)["state"] == "active"
+    (root / "book-notes.md").write_text(V2["book-notes.md"], encoding="utf-8")
+    _next_call(api, run)
+    (acc,) = _events(root, run, "records_accepted")
+    assert {m["role"]: m["version"] for m in acc["data"]["members"]} == {"manuscript": 2, "notes": 2}
+    assert api.status(run)["state"] == "completed"
+
+
+@pytest.mark.slow
+def test_work_a_retriage_skips_before_it_starts_leaves_the_records_unchanged(tmp_path):
+    api, root = _rated(tmp_path)
+    run = api.start(None, {"title": "Shrinks"}, workstream="writing")["run_id"]
+    _rate(api, root, run, "major")
+    assert _skips(root, run) == []
+    api.retriage(run, "It is only a small change.")
+    _rate(api, root, run, "minor")
+    assert _skips(root, run) == BOTH_SKIPPED
+    assert _do(api, root, run, "wrap")["outcome"] == "passed"
+    assert api.status(run)["state"] == "completed"
+
+
 # ---------------------------------------------------------------------------
 # Slice 4: protect draft paths and one consistent view (criteria 3 and 5)
 # ---------------------------------------------------------------------------
