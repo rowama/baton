@@ -18,7 +18,7 @@ from baton.recipe_check import check as package_check
 from baton.recipe_check import handoff_problems
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILDER = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
+BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
 FIXTURES = ROOT / "tests" / "fixtures" / "recipes"
 
 
@@ -43,7 +43,7 @@ def loaded():
 
 
 def test_v16_loads_and_v15_is_kept_as_a_fixture(loaded):
-    assert loaded.recipe.ref == "recipe-builder@23" and not loaded.warnings  # @20: change 2026-12-builder-waiting-stages
+    assert loaded.recipe.ref == "recipe-builder@24" and not loaded.warnings  # @20: change 2026-12-builder-waiting-stages
     assert load_recipe(FIXTURES / "recipe-builder-v16").recipe.ref == "recipe-builder@16"
     assert load_recipe(FIXTURES / "recipe-builder-v17").recipe.ref == "recipe-builder@17"
     v15 = load_recipe(FIXTURES / "recipe-builder-v15")
@@ -69,13 +69,13 @@ def _profile(**extra) -> dict:
 
 
 def test_the_profile_classifies_nothing():
-    schema = _schema("profile_out")
+    schema = _schema("intake_out")
     assert _valid(_profile(), schema)
     cont = {"kinds": ["continuing"], "ledger_id": "L-CONT-1", "reason": "r"}
     assert not _valid(_profile(continuity=cont), schema)  # @15's classification is gone
     part = {"name": "Plan the beds", "hands_to": "Planting", "roles": [{"role": "bed_plan", "holds": "Which bed gets what"}]}
     assert _valid(_profile(related_parts=[part]), schema)  # producer and consumer still meet by name (0203 Q4)
-    prompt = _text("prompts/profile.md")
+    prompt = _text("prompts/intake.md")
     assert "## 6a. Work that carries forward or is exchanged" in prompt
     for phrase in ("Do not ask the owner to classify the process", "say so in a line of `reasons`",
                    "recommend the full process over a\nquick run", "the producer and the consumer meet"):
@@ -324,7 +324,7 @@ def test_the_ledger_file_schema_follows_the_design():
     lf, design = _schema("ledger_file"), _schema("design_out")
     assert "continuity" not in lf["properties"]
     assert lf["properties"]["handoff"] == design["properties"]["handoff"]
-    gen = _text("prompts/generate.md")
+    gen = _text("prompts/package_generation.md")
     assert '"handoff": <the design\'s handoff>' in gen and "Write no `continuity`" in gen and "continuity\":" not in gen
     for phrase in ("8. Write the records the process offers", "`optional: true`", "`default`, `default_reason` and\n     `requires`",
                    "on both its `project_outputs` and its `project_inputs` entry", "`for: [<role>]`",

@@ -176,3 +176,29 @@ Faults found by running it, both fixed here with a test: `dispatch --wait` crash
 A fault in the runtime, fixed here: when the owner's new answer no longer called for work that had already run, the work was offered again instead of being left out, so dropping a program at a reopened `design_approval` led to examples for a program that no longer existed. Decision 0201 item 1 already said a node runs only when its `only_if` holds; item 4 said nothing about a node that had run, and is amended. `engine._switched_off` and `state.py`: a stale, ready or escalated step is skipped for the cause `only_if`, and only for that cause. Tests in `test_state.py` and `test_example_guidance.py`.
 
 A routing that contradicts itself stops at `check_routes`; the way on is to revise `examples_routes`, settle it, and then retry `check_routes`. The skill says so (slice 5).
+
+2026-12-23. Slice 4, no rule is lost. Tests of what the package says now read `@24`: `test_builder_waiting_stages`, `test_builder_person_needs`, `test_builder_workstreams`, `test_example_guidance`, `test_engineered_program_engine`, and the builder parts of `test_bundles` and `test_upgrade_obligations`. The rules about the walkthrough are tested on `prompts/walkthrough.md`, where `@24` writes it. `test_listings` keeps `@23`: it replays a choice of worker made for that version's first step.
+
+The run scenarios of `test_recipe_builder_runs.py` stay on the `@23` fixture, since projects may pin it. Each of their rules on `@24` (`successor` is `test_builder_successor_runs.py`, `examples` is `test_builder_examples_runs.py`, `rules` is the new `test_builder_rules_runs.py`):
+
+| Rule | Tested on `@24` in |
+|---|---|
+| A simple run; a standard run with research and a design sent back; a ledger that differs refused | `successor`: simple, standard |
+| The fit-check profile, a base recipe, the catalog and the owner's documents reach the steps; round 2 has the last design and its findings; research on an API model | `rules`: the owner's procedures |
+| A shaping choice is researched and the owner's before design; a recommendation can't stand in for it; research can't end with it unanswered | `rules`: a shaping choice |
+| A choice left to each job passes at `simple`; reaches the work that depends on it; is refused when nothing uses it | `rules`: a choice left to each job |
+| Software `simple` adds the design approval and the package review | `rules`: a process that waits |
+| An AI stage software could do says so; a format-only check is refused; the owner is told once at a ceiling of `none` | `rules`: a stage software could do |
+| A stage to split goes back from the audit | `rules`: the owner's procedures (the finding), `test_recipe_builder.py` (the rubric) |
+| A simple program must pass its examples; the owner is asked about it when the draft is added | `successor`: complex; `examples`: supplied |
+| A guide written, a bad one redone; a shipped one adopted; no software on the quick path; a quick run then uses it | `successor`: quick; `rules`: the quick path |
+| Programs built to the owner's examples, copied exactly, by another vendor than their writer's; reviewed; drafted ones approved; a special-cased one rebuilt; three rounds, then the owner; guided ones rest on their answers; nothing guided, nothing asked | `examples`, all four |
+| A guessed choice, and a record nobody makes, sent back; a smaller guess holds nothing up | `rules`: a guessed choice |
+| The kit carried whole | `rules`: a stage built on the kit |
+| One recipe for a one-off or a series | `rules`: one recipe |
+| A process that waits, built and run | `rules`: a process that waits (its first wait and a refusal; the rest is the engine's, on `@23` and in `test_waiting_steps.py`) |
+| Versions 2, 3, 4 and 6 still run when pinned | unchanged |
+
+Dropped, with the decision: the ledger beside the package (0246). Changed by the draft the owner accepted: all examples settled in one step became three (`examples_supply`, `examples_routes`, `examples_place`), and `accept` became `owner_acceptance` with a question for each part a no goes back to. Two programs built one after the other is not run on `@24`; the loop's `concurrency: 1` is tested on the package and the loop itself in `test_groups.py`.
+
+One rule had been lost and is back: the owner's request for help with examples at the first approval (slice 2's Log).

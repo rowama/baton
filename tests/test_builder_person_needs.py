@@ -13,7 +13,7 @@ from test_recipe_builder import AI_STAGE, OPEN, PERSON, PROGRAM_STAGE, design_va
 from baton.recipe import load_recipe
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILDER = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
+BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
 V18 = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v18"
 
 SAFE = {"risky": False, "reason": "It can be changed later."}
@@ -33,7 +33,7 @@ def read(*parts: str) -> str:
 
 def test_it_loads_and_v18_is_kept_as_a_fixture_without_the_field():
     loaded = load_recipe(BUILDER)
-    assert loaded.recipe.ref == "recipe-builder@23" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@24" and not loaded.warnings
     assert load_recipe(V18).recipe.ref == "recipe-builder@18"
     old = json.loads((V18 / "schemas" / "design_out.json").read_text(encoding="utf-8"))
     assert "person" not in old["properties"]["stages"]["items"]["properties"]
@@ -95,5 +95,5 @@ def test_the_patterns_prompts_and_rubrics_carry_the_reason_to_the_owner():
     assert "say why it needs a person, in the owner's terms" in design
     assert re.search(r"\| 40 \| [^|]*`person`[^|]*only to make a check independent of an AI worker \| high \|", read("static", "readiness.md"))
     assert "checks 21 to 27, and 40" in read("prompts", "audit.md")
-    assert "why each stage a person does needs a person" in read("prompts", "generate.md")
-    assert "The walkthrough does not say why a stage a person does needs a person" in read("prompts", "package_review_rubric.md")
+    assert "why each stage a person does needs a person" in read("prompts", "walkthrough.md")
+    assert "The walkthrough does not say why a stage a person does needs a person" in read("static", "package_review_rubric.md")

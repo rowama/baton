@@ -641,7 +641,7 @@ def test_recovered_edits_are_discarded_or_put_back_for_the_next_grant(tmp_path):
 # Slice 6: recipe-builder@17 designs bundle records
 # ---------------------------------------------------------------------------
 
-BUILDER = Path(__file__).resolve().parents[1] / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
+BUILDER = Path(__file__).resolve().parents[1] / "examples" / "recipes" / "recipe-builder"
 MS = {"role": "manuscript", "holds": "The book's outline and chapters", "standing": True, "produced_by": "write", "optional": False,
       "bundle": True, "update": "Each draft revises chapters", "truth": {"level": "shape", "reason": "The owner reads it"},
       "concurrency": {"strategy": "serialize", "reason": "Two drafts cannot be merged", "decided_by": "builder"},
@@ -672,7 +672,7 @@ def test_the_builder_designs_a_bundle_record_and_reads_one_file_of_another():
     ledger = json.loads((BUILDER / "schemas" / "ledger_file.json").read_text(encoding="utf-8"))
     design = json.loads((BUILDER / "schemas" / "design_out.json").read_text(encoding="utf-8"))
     assert ledger["properties"]["handoff"] == design["properties"]["handoff"]  # generate copies it exactly
-    for rel, phrase in (("prompts/design.md", "`bundle: true`"), ("prompts/generate.md", "`bundle: true`"),
+    for rel, phrase in (("prompts/design.md", "`bundle: true`"), ("prompts/package_generation.md", "`bundle: true`"),
                         ("static/patterns.md", "A set of files kept together"), ("static/readiness.md", "| 38 |")):
         assert phrase in (BUILDER / rel).read_text(encoding="utf-8"), rel
 

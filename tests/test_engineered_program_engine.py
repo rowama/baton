@@ -19,7 +19,7 @@ from baton.recipe import validate_recipe
 
 from conftest import ROOT
 
-BUILDER = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
+BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
 
 
 def _copy(tmp_path: Path, old: str, new: str) -> Path:
@@ -36,13 +36,13 @@ def _copy(tmp_path: Path, old: str, new: str) -> Path:
 def test_a_group_step_may_be_independent_of_a_top_level_step_its_group_depends_on(tmp_path):
     loaded, issues = validate_recipe(BUILDER)
     assert loaded is not None and not [i for i in issues if i.severity == "error"]
-    implement = next(s for s in next(g for g in loaded.recipe.steps if g.id == "build_programs").steps if s.id == "implement")
-    assert implement.independence.steps == ["examples", "guided_examples"]
-    # `guide` is a top-level step, but not one the group depends on.
-    root = _copy(tmp_path, "independence: { from_step: [examples, guided_examples], level: different_vendor }",
-                 "independence: { from_step: guide, level: different_vendor }")
+    implement = next(s for s in next(g for g in next(g for g in loaded.recipe.steps if g.id == "build_programs").steps if g.id == "each_program").steps if s.id == "program_build")
+    assert implement.independence.steps == ["examples_place", "guided_examples", "examples_draft"]
+    # `guide_write` is a top-level step, but not one the group depends on.
+    root = _copy(tmp_path, "independence: { from_step: [examples_place, guided_examples, examples_draft], level: different_vendor }",
+                 "independence: { from_step: guide_write, level: different_vendor }")
     _loaded, issues = validate_recipe(root)
-    assert [(i.code, i.where) for i in issues if i.severity == "error"] == [("independence.bad_from_step", "build_programs/implement.independence")]
+    assert [(i.code, i.where) for i in issues if i.severity == "error"] == [("independence.bad_from_step", "build_programs/each_program/program_build.independence")]
     assert "or a top-level ancestor of its group" in next(i.message for i in issues if i.code == "independence.bad_from_step")
 
 

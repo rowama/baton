@@ -549,7 +549,7 @@ def test_the_builder_designs_a_rename_and_a_raised_format_with_its_reason():
     ledger = json.loads((BUILDER / "schemas" / "ledger_file.json").read_text(encoding="utf-8"))
     design = json.loads((BUILDER / "schemas" / "design_out.json").read_text(encoding="utf-8"))
     assert ledger["properties"]["handoff"] == design["properties"]["handoff"]
-    for rel, phrase in (("prompts/design.md", "`renamed_from`"), ("prompts/generate.md", "`renamed_from`"),
+    for rel, phrase in (("prompts/design.md", "`renamed_from`"), ("prompts/package_generation.md", "`renamed_from`"),
                         ("static/patterns.md", "Changing a record in a new version"), ("static/readiness.md", "| 39 |")):
         assert phrase in (BUILDER / rel).read_text(encoding="utf-8"), rel
     from baton.recipe import load_recipe

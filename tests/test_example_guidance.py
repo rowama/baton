@@ -20,7 +20,7 @@ from projectkit import make_home, packet_dir, write_result
 from runkit import Clock, make_recipe
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILDER = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
+BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
 FIXTURES = ROOT / "tests" / "fixtures" / "recipes"
 OBJ = {"type": "object"}
 
@@ -204,20 +204,22 @@ def test_a_malformed_guided_about_is_refused(tmp_path, about, says):
 @pytest.mark.slow
 def test_recipe_builder_14_frames_examples_and_keeps_13_as_a_fixture():
     loaded = load_recipe(BUILDER)
-    assert loaded.recipe.ref == "recipe-builder@23" and not loaded.warnings  # @20: change 2026-12-builder-waiting-stages
+    assert loaded.recipe.ref == "recipe-builder@24" and not loaded.warnings
     assert load_recipe(FIXTURES / "recipe-builder-v13").recipe.ref == "recipe-builder@13"
-    plan = next(s for s in loaded.recipe.steps if s.id == "example_plan")
+    plan = next(s for s in loaded.recipe.steps if s.id == "design_approval")
     froms = {i.name: i.from_ for i in plan.inputs}
-    assert froms["guide"] == "static.spec-by-example/examples_guide.md"
-    assert froms["profile_approvals"] == "steps.profile.approvals" and froms["design_approvals"] == "steps.shape.approvals"
+    assert froms["initial_approvals"] == "steps.initial_approval.approvals"  # the owner's request for help is not lost
+    for step in ("examples_supply", "examples_routes"):
+        inputs = {i.name: i.from_ for i in next(s for s in loaded.recipe.steps if s.id == step).inputs}
+        assert inputs["guide"] == "static.spec-by-example/examples_guide.md", step
     guide = (BUILDER / "static" / "spec-by-example" / "examples_guide.md").read_text(encoding="utf-8")
     for point in ("one step of the process", "not a sample of the whole process's work", "One example shows one rule",
                   "What \"awkward\" means", "own past work"):
         assert point in guide, point
-    profile = (BUILDER / "prompts" / "profile.md").read_text(encoding="utf-8")
+    profile = (BUILDER / "prompts" / "intake.md").read_text(encoding="utf-8")
     assert "a program is one step of the process being built, run every time the process runs" in profile
-    prompt = (BUILDER / "prompts" / "example_plan.md").read_text(encoding="utf-8")
-    assert "profile_approvals" in prompt and "lead with the help" in prompt
+    prompt = (BUILDER / "prompts" / "design_approval.md").read_text(encoding="utf-8")
+    assert "initial_approvals" in prompt and "lead with the help" in " ".join(prompt.split())
 
 
 def test_an_engineered_program_in_the_design_says_what_goes_in_and_out():
@@ -460,15 +462,15 @@ def test_recipe_builder_runs_the_guided_step_only_if_the_owner_chose_it():
     loaded = load_recipe(BUILDER)
     by_id = {s.id: s for s in loaded.recipe.steps}
     guided = by_id["guided_examples"]
-    assert guided.only_if == "steps.example_plan.output.guided"
+    assert guided.only_if == "steps.examples_routes.output.guide"
     assert guided.prompt == "static/spec-by-example/prompt.md" and guided.output_schema == "static/spec-by-example/result.schema.json"
     gates = [g.type for g in guided.gates]
     assert gates == ["schema", "script", "review", "human"]
     assert guided.gates[1].run == "baton programs check-answers --result"
     assert guided.gates[3].prompt == "Do these examples say what you mean?"
-    implement = next(s for s in by_id["build_programs"].steps if s.id == "implement")
-    assert implement.independence.steps == ["examples", "guided_examples"]
-    assert "guided_examples" in by_id["examples"].depends_on
+    implement = next(s for s in next(g for g in by_id["build_programs"].steps if g.id == "each_program").steps if s.id == "program_build")
+    assert implement.independence.steps == ["examples_place", "guided_examples", "examples_draft"]
+    assert "guided_examples" in by_id["examples_place"].depends_on
 
 
 # -- Slice 4: recipe builder places the kit in recipes it designs ----------------------------
@@ -485,7 +487,7 @@ def test_a_design_stage_may_be_built_on_the_kit_only_as_an_ai_stage():
     assert "| 31 | A stage that turns what the owner means into examples or tests" in (BUILDER / "static" / "readiness.md").read_text(encoding="utf-8")
     design = (BUILDER / "prompts" / "design.md").read_text(encoding="utf-8")
     assert "`kit: spec-by-example`" in design
-    generate = (BUILDER / "prompts" / "generate.md").read_text(encoding="utf-8")
+    generate = (BUILDER / "prompts" / "package_generation.md").read_text(encoding="utf-8")
     assert "byte for byte, never retyped or edited" in generate and "baton programs\n   check-answers --result" in generate
 
 

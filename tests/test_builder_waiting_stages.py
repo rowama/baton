@@ -14,7 +14,7 @@ from test_recipe_builder import AI_STAGE, PERSON, PROGRAM_STAGE, RULES, design_v
 from baton.recipe import load_recipe
 
 ROOT = Path(__file__).resolve().parents[1]
-BUILDER = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v23"  # frozen by 2026-12-builder-successor
+BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
 V19 = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v19"
 
 
@@ -52,7 +52,7 @@ def read(*parts: str) -> str:
 
 def test_v20_loads_and_v19_is_kept_as_a_fixture_without_waits():
     loaded = load_recipe(BUILDER)
-    assert loaded.recipe.ref == "recipe-builder@23" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@24" and not loaded.warnings
     assert load_recipe(V19).recipe.ref == "recipe-builder@19"
     old = json.loads((V19 / "schemas" / "design_out.json").read_text(encoding="utf-8"))
     assert "wait" not in old["properties"]["stages"]["items"]["properties"]
@@ -133,7 +133,7 @@ def test_the_patterns_and_the_design_prompt_teach_waits():
 
 def test_the_profile_recommends_small_programs_for_a_process_that_mostly_waits():
     """Decision 0221: a wait needs a check, so a ceiling of ``none`` would make every wait a person's to notice."""
-    profile = read("prompts", "profile.md")
+    profile = read("prompts", "intake.md")
     assert "or when the process mostly waits for things outside it (an approval, a delivery, a signature, a date)" in profile
     assert "Say that in the reason, and what the process waits for." in profile
     assert "Waiting alone is never a reason for `engineered`." in profile
@@ -161,11 +161,13 @@ HOA = ROOT / "tests" / "fixtures" / "recipes" / "hoa-project"  # a generated rec
 
 
 def test_generate_the_review_and_the_walkthrough_carry_each_wait():
-    generate, rubric = read("prompts", "generate.md"), read("prompts", "package_review_rubric.md")
+    generate, rubric = read("prompts", "package_generation.md"), read("static", "package_review_rubric.md")
+    walkthrough = read("prompts", "walkthrough.md")  # written from the finished package since @24
     for said in ("`wait: { until, every, on_expire }`, copied from the design", "leaves out `met`", "use a new place for each job",
-                 "refuses a place outside the project", "never the wait's", "**What this process waits for:**",
-                 "this computer can also look regularly if they want it to", "longer than 30 days"):
+                 "refuses a place outside the project", "never the wait's"):
         assert said in generate, said
+    for said in ("**What this process waits for:**", "this computer can also look regularly if they want it to", "longer than 30 days"):
+        assert said in walkthrough, said
     assert "A wait in the design that the package lacks" in rubric and "A waiting step whose check can end the wait wrongly" in rubric
     assert "The walkthrough leaves out a wait" in rubric
 

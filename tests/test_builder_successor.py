@@ -85,3 +85,9 @@ def test_only_the_steps_that_wait_on_the_owner_belong_to_a_person(loaded):
     assert people == set(k.OWNERS)
     assert {s.id for s in walk(loaded.recipe.steps) if s.program} == set(k.PROGRAMS)
     assert workstreams.active_records(loaded.recipe, None)
+
+
+def test_programs_are_built_one_at_a_time_and_sent_back_to_their_builder():
+    build = next(s for s in load_recipe(k.BUILDER).recipe.steps if s.id == "build_programs")
+    loop = next(s for s in build.steps if s.id == "each_program")
+    assert (loop.concurrency, loop.repeat_from, loop.max_iterations) == (1, "program_build", 3)
