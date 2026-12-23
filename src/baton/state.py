@@ -107,8 +107,9 @@ TRANSITIONS: Mapping[str, Mapping[str, str]] = {
         "waiting": "escalated",  # expired, or its checks kept failing
     },
     "step_abandoned": {"escalated": "abandoned"},
-    # ready: approved re-triage, never dispatched; escalated: an expired wait the owner goes on without (cause wait_expired)
-    "step_skipped": {"blocked_on_deps": "skipped", "ready": "skipped", "escalated": "skipped"},
+    # ready: approved re-triage, never dispatched; escalated: an expired wait the owner goes on without (cause wait_expired);
+    # any of these, and stale: the owner's new answer switches the step off (cause only_if; Decision 0201)
+    "step_skipped": {"blocked_on_deps": "skipped", "ready": "skipped", "escalated": "skipped", "stale": "skipped"},
     "step_unskipped": {"skipped": "blocked_on_deps"},  # approved re-triage
     "step_imported": {"blocked_on_deps": "imported"},
     "step_revised": {"passed": "superseded", "imported": "superseded"},
@@ -242,8 +243,16 @@ class RunState:
             if self.state != "active":
                 raise IllegalTransition(f"{etype} on {path}: run is {self.state}", code="state.run_closed")
             not_counted = etype == "step_ready" and bool((event.get("data") or {}).get("not_counted"))
-            if etype == "step_skipped" and self.step(path).state == "escalated" and (event.get("data") or {}).get("cause") != "wait_expired":
-                raise IllegalTransition("step_skipped from escalated is only for an expired wait (cause wait_expired)", code="state.not_a_wait")
+            if etype == "step_skipped":
+                cause, at = (event.get("data") or {}).get("cause"), self.step(path)
+                if at.state == "escalated" and cause not in ("wait_expired", "only_if"):
+                    raise IllegalTransition("step_skipped from escalated is only for an expired wait (cause wait_expired) or an owner's new "
+                                            "answer (cause only_if)", code="state.not_a_wait")
+                if at.state == "stale" and cause != "only_if":
+                    raise IllegalTransition("step_skipped from stale is only for an owner's new answer (cause only_if)", code="state.started")
+                if at.state == "ready" and at.attempt != 0 and cause != "only_if":
+                    raise IllegalTransition("step_skipped from ready is only for a step never dispatched, or an owner's new answer (cause only_if)",
+                                            code="state.started")
             new_step = next_step_state(self.step(path), etype, attempt, self.limit_for(path), not_counted=not_counted)
         if path is not None and not _STEP_PATH.match(path):
             raise IllegalTransition(f"malformed step_path {path!r}", code="state.bad_step_path")
@@ -294,8 +303,6 @@ def next_step_state(current: StepState, etype: str, attempt: int | None, max_att
     elif attempt is not None and attempt != n:
         raise IllegalTransition(f"{etype} carries attempt {attempt}, but the step is at {n}", code="state.bad_attempt")
 
-    if etype == "step_skipped" and frm == "ready" and n != 0:
-        raise IllegalTransition("step_skipped from ready is only for a step never dispatched", code="state.started")
     new = replace(current, state=to)
     if etype == "dispatched":
         new = replace(new, attempt=n + 1)

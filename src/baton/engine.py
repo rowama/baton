@@ -382,7 +382,7 @@ def _advance(
         if not view.deps_met(node, frame):
             continue
         if node.only_if is not None and not only_if_holds(ctx, node.only_if):  # an owner's answer (§5.5; Decision 0201)
-            if view.rs.step(path).state == "blocked_on_deps" and (isinstance(node, Step) or view.expansion(path) is None):
+            if _switched_off(view, node, path):
                 ctx.log.append("step_skipped", step_path=path, data={"cause": "only_if", "only_if": node.only_if})
                 return True
             continue
@@ -402,6 +402,15 @@ def _advance(
         elif _advance_group(ctx, view, node, path, frame, readied, importer):
             return True
     return False
+
+
+def _switched_off(view: groups.View, node: Any, path: str) -> bool:
+    """Whether ``only_if``, decided now, skips the node: one that has not run, or one that ran for an earlier answer of the
+    owner's and would run again (stale, ready or escalated). Work in flight is let finish."""
+    if isinstance(node, Step):
+        return view.rs.step(path).state in ("blocked_on_deps", "stale", "ready", "escalated")
+    return view.rs.step(path).state == "blocked_on_deps" and not any(
+        s.state in groups.IN_FLIGHT for p, s in view.rs.steps.items() if p.startswith(f"{path}/"))
 
 
 def _advance_group(

@@ -30,3 +30,5 @@ Decision [0147](0147-tailoring-axes-details.md) item 4 ("AND only if a real reci
 5. **No new concept.** It is a step and group key in `baton-recipe/1`, additive. §1.4 item 10's list of what may vary a process gains "an owner's answer, through `only_if`".
 6. **`independence` never names a group.** The loader refuses it (`independence.names_group`). Routing found no worker for a group, so such a rule silently constrained nothing.
 7. **Decision 0200 item 2 stands.** `guided_examples` is one step, with `only_if: steps.example_plan.output.guided`. `example_plan` lists there the programs the owner chose to be guided for, and an empty list skips the step.
+
+Amended 2026-12-23 by change 2026-12-builder-successor: item 4 left open what happens to a node that ran when the owner's new answer no longer calls for it. Item 1 settles it: it is skipped, once the source passes. Before, it was offered to be run again. The owner may confirm it unchanged only while the answer still calls for it.

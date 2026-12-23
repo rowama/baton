@@ -356,6 +356,17 @@ def test_a_step_runs_only_if_the_owners_answer_holds_and_is_decided_again_on_rev
     write_result(packet_dir(root, run, "choose", d["attempt"]), {"items": ["match"]})
     assert api.submit(run, "choose")["outcome"] == "passed"
     assert api.status(run)["steps"]["maybe"]["state"] == "ready"
+    # It ran; then the owner changes their answer back. The work is not offered again: the answer switches it off.
+    d = api.dispatch(run, "maybe", "owner")
+    write_result(packet_dir(root, run, "maybe", d["attempt"]), {})
+    assert api.submit(run, "maybe")["outcome"] == "passed"
+    api.revise(run, "choose", "None guided, on second thoughts")
+    assert api.status(run)["steps"]["maybe"]["state"] == "stale"  # not decided before the answer is in
+    d = api.dispatch(run, "choose", "owner")
+    write_result(packet_dir(root, run, "choose", d["attempt"]), {"items": []})
+    assert api.submit(run, "choose")["outcome"] == "passed"
+    st = api.status(run)
+    assert st["steps"]["maybe"]["state"] == "skipped" and st["steps"]["after"]["state"] == "ready"
 
 
 def test_plan_shows_only_if(tmp_path):

@@ -66,7 +66,7 @@ def test_tables_use_known_states_and_event_types():
 
 
 #: Edges legal only after an attempt: tested separately below.
-GUARDED = {("verification_started", "escalated"), ("step_skipped", "escalated")}
+GUARDED = {("verification_started", "escalated"), ("step_skipped", "escalated"), ("step_skipped", "stale")}
 LEGAL_EDGES = [(etype, frm, to) for etype, edges in sm.TRANSITIONS.items() for frm, to in edges.items() if (etype, frm) not in GUARDED]
 
 
@@ -82,6 +82,18 @@ def test_a_waiver_resumes_verification_of_the_held_attempt_only():
         rs.apply({"type": "verification_started", "step_path": P, "attempt": None})
     rs.apply(ev(rs, "verification_started"))
     assert rs.step(P).state == "verifying" and rs.step(P).attempt == 1
+
+
+@pytest.mark.parametrize("events", [PATHS["stale"], ["step_ready", "step_escalated"],
+                                    ["step_ready", "dispatched", "step_running", "result_submitted", "verification_started", "gate_failed", "step_ready"]])
+def test_a_step_that_ran_is_skipped_only_by_an_owners_new_answer(events):
+    """Decision 0201: ``only_if`` is decided again when the owner's answer changes, also for work done under the old one."""
+    for cause in ("complexity", "retriage", None):
+        rs = drive(events)
+        with pytest.raises(IllegalTransition):
+            rs.apply({"type": "step_skipped", "step_path": P, "data": {"cause": cause} if cause else {}})
+    rs.apply({"type": "step_skipped", "step_path": P, "data": {"cause": "only_if", "only_if": "steps.a.output.b"}})
+    assert rs.step(P).state == "skipped"
 
 
 @pytest.mark.parametrize("etype,frm,to", LEGAL_EDGES, ids=[f"{f}-{e}-{t}" for e, f, t in LEGAL_EDGES])
