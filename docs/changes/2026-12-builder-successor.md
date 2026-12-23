@@ -171,6 +171,8 @@ Different from the accepted draft, for the owner to know:
 
 Faults found by running it, both fixed here with a test: `dispatch --wait` crashed on a step that waits for another run's record (`cli.py`); and framing started the builder without a body of work, which `start` refuses, so the run failed later (`frame.py` now reports it as a gap that says what is missing).
 
+Repaired after slice 5: a slow test in `test_explore.py` still looked for the package review rubric in `prompts/`; `@24` keeps it in `static/`.
+
 2026-12-23. Slice 3, engineered builds run end to end. `test_builder_examples_runs.py`: one program from supplied, guided and drafted examples together, with a result that rests on no answer and an altered copy both sent back; supplied examples only, with the owner's own file corrected and a program its reviewer sends back; drafted examples corrected by their writer, then one moved to another source, after a routing that contradicted itself; and a program that fails its three rounds, which the owner has done another way.
 
 A fault in the runtime, fixed here: when the owner's new answer no longer called for work that had already run, the work was offered again instead of being left out, so dropping a program at a reopened `design_approval` led to examples for a program that no longer existed. Decision 0201 item 1 already said a node runs only when its `only_if` holds; item 4 said nothing about a node that had run, and is amended. `engine._switched_off` and `state.py`: a stale, ready or escalated step is skipped for the cause `only_if`, and only for that cause. Tests in `test_state.py` and `test_example_guidance.py`.

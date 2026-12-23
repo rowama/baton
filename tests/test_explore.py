@@ -351,7 +351,7 @@ def test_a_recipe_as_the_builder_writes_it_explains_its_one_scale(tmp_path):
     said = " ".join((builder / "package_generation.md").read_text(encoding="utf-8").split())
     assert "a `description` on `level` that says what is rated, then one line for each value, `<value>: <what it means>`" in said
     assert "never add one to have something to describe" in said
-    assert "does not say, in the owner's terms, what is rated and what each value means" in (builder / "package_review_rubric.md").read_text(encoding="utf-8")
+    assert "does not say, in the owner's terms, what is rated and what each value means" in (builder.parent / "static" / "package_review_rubric.md").read_text(encoding="utf-8")
 
     root = tmp_path / "yard"
     shutil.copytree(CATALOG / "backyard-project", root)
