@@ -384,3 +384,7 @@ Decisions recorded inline in the guide (0025–0052; each design doc links its r
 | [0242 A step's reasoning level is low, medium, high or max; a step that names none gets medium; an owner's retry may ask for more thinking](decisions/0242-reasoning-level-choices.md) | accepted |
 | [0243 Grok Build read steps approve every call inside Grok's own sandbox; a model at capacity is left out for 15 minutes](decisions/0243-grok-read-steps-and-capacity.md) | accepted |
 | [0244 Review rounds: the first finds everything, the second justifies anything new, later ones only confirm; every miss is a quality hit](decisions/0244-review-rounds.md) | accepted |
+| [0245 Building recipes is a body of work of its own, one per project, set up when the builder is added](decisions/0245-builder-body-of-work.md) | accepted |
+| [0246 A build's requirements ledger is published at recipes/ledgers/<run slug>.ledger.json](decisions/0246-builder-ledger-location.md) | accepted |
+| [0247 A deferred record whose whole job is skipped is recorded as unchanged; the fault is fixed with the new recipe builder](decisions/0247-skipped-deferred-records.md) | accepted |
+| [0248 The new recipe builder: its own script checks the reasoning level, its trial counts for the changes it really uses, and answers already on record are a separate proposal](decisions/0248-builder-successor-open-questions.md) | accepted |

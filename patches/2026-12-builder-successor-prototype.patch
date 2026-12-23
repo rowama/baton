@@ -1,0 +1,584 @@
+diff --git a/examples/recipes/recipe-builder/prompts/audit.md b/examples/recipes/recipe-builder/prompts/audit.md
+index 9c4d12a..159443f 100755
+--- a/examples/recipes/recipe-builder/prompts/audit.md
++++ b/examples/recipes/recipe-builder/prompts/audit.md
+@@ -18,13 +18,14 @@ deferred choice has its research, decision and using stages in the design, in th
+ recommendation or inference stands in for the owner's choice. Judge whether the comparison is
+ relevant and adequate for this owner's goal; the mechanical form is checked elsewhere.
+ 
+-Check how the work is divided and who does it (checks 21 to 27, and 40 to 46): one kind of work per stage; the
++Check how the work is divided and who does it (checks 21 to 27, and 40 to 47): one kind of work per stage; the
+ traits fit the work and the doer follows from them, software before an AI worker; every AI stage that
+ software could do says why not, and the reason holds for this run's `software` rating; checks say what
+ they establish; programs stay within the budget; every stage a person does says why it needs a person,
+ and the reason fits the work; no check goes to a person only to be independent of an AI worker; and
+ every owner decision, and every stage a person does for `authority` or `identity`, says whether
+-delegating it is risky. A stage that only waits is a waiting stage whose signal, limit and
++delegating it is risky. Every AI stage says how hard the model thinks, and the
++level fits the work. A stage that only waits is a waiting stage whose signal, limit and
+ choices at the limit fit what it waits for; check the design for waits disguised as a person's stage, for
+ a fixed date or report path, and for a wait that would read a refusal as silence. A design that gives a stage to an AI worker because it is easier
+ to write, when rules could do it, fails check 22.
+@@ -50,7 +51,7 @@ reviewed last round. Compare: check that each earlier finding was fixed where it
+ parts no finding touched were not changed without a reason. A settled part that went backwards is a
+ finding; report it with the earlier finding's id if it is the same problem.
+ 
+-Check the rules carried as fields (checks 47 to 52): which ratings switch each stage on (`applies_to`),
++Check the rules carried as fields (checks 48 to 53): which ratings switch each stage on (`applies_to`),
+ each loop's limit, the stages sharing it and what is offered at the limit (`loop`), which worker must be
+ independent of which (`independent_of`), each obligation with its source and exact quote
+ (`obligations`), where a stage will sit in the package (`package_step`), and how each engineered program
+diff --git a/examples/recipes/recipe-builder/prompts/design.md b/examples/recipes/recipe-builder/prompts/design.md
+index 3f872ad..7d0867b 100755
+--- a/examples/recipes/recipe-builder/prompts/design.md
++++ b/examples/recipes/recipe-builder/prompts/design.md
+@@ -80,6 +80,12 @@ stage give:
+   `repeatable: required`), `executor_choice`: what `could_be` doing it, the `reason` (`ceiling`,
+   `owner_choice` with the owner's confirmed entry as `ledger_id`, or `over_budget`), what it
+   `gives_up` and what the software `would_cost`, in plain words.
++- For each `ai` stage, and only for those, `reasoning`: how hard the model should think (`level`) and the
++  `reason`, in the owner's terms. `low` is for copying, sorting or filling in to clear rules; `medium` for
++  most work; `high` where several things must be weighed together, or a mistake is costly or hard for the
++  check to catch (a plan, a design, a review of someone's work); `max` only for the hardest work, where
++  waiting and paying more beats doing it again. A higher level is slower and uses more of the owner's plan
++  or budget: choose the lowest that should do the work well.
+ - For each stage a person does, and only for those, `person`: why it needs a person. `needs` is one of
+   `physical` (hands-on work in the physical world), `operation` (a person operates a machine, a device
+   or outside software), `authority` (the owner's say, knowledge or choice, or speaking for them) or
+@@ -276,7 +282,8 @@ same text in your result as `document` (later stages that cannot open the artifa
+ owner: the stages in order, who does each, what the owner decides, what happens when something
+ fails, and what is out of scope. For each stage a person does, say why it needs a person, in the
+ owner's terms ("someone has to be there to plant", "only you can say whether it is right"), and for one
+-where they operate something, what it is. For each small program: what it does, what it may touch, and its
++where they operate something, what it is. For each stage an AI worker does, say how hard it thinks and why, in a
++few plain words ("thinks hard here: the rest of the work follows this plan"). For each small program: what it does, what it may touch, and its
+ worked examples in plain words. For each wait: what the process waits for, how it will learn it
+ happened (and for a report, who writes what, and that each job has its own file), how long it waits,
+ and what happens if time runs out: the owner is asked, and which choices they have. When a wait may
+diff --git a/examples/recipes/recipe-builder/prompts/final_checks.md b/examples/recipes/recipe-builder/prompts/final_checks.md
+index 9ab75c8..4e9f2b6 100755
+--- a/examples/recipes/recipe-builder/prompts/final_checks.md
++++ b/examples/recipes/recipe-builder/prompts/final_checks.md
+@@ -14,7 +14,7 @@ Baton's own commands on it and report what they print. You change nothing.
+ 2. For each combination run `baton plan <package_path> --rating <axis>=<value> ... --json` (no
+    `--rating` for `{}`; `--level <value>` for a levels recipe) and record in `plans` the ratings, the exit
+    code and the steps and groups that run there. Record the plan's correction rules once (`corrections`).
+-3. Run `baton recipe check <package_path> --ledger <package_path>.ledger.json --require-discovery
++3. Run `baton recipe check <package_path> --ledger <generated.ledger_path> --require-discovery
+    --require-handoff` and record its exit code and output.
+ 4. Run `baton programs test <package_path> --require-examples --repeat 2` and record its exit code and
+    output. No program may be unbuilt now. When a program fails, say which, and whether it is one built in
+diff --git a/examples/recipes/recipe-builder/prompts/package_generation.md b/examples/recipes/recipe-builder/prompts/package_generation.md
+index ec01145..a5e2c62 100755
+--- a/examples/recipes/recipe-builder/prompts/package_generation.md
++++ b/examples/recipes/recipe-builder/prompts/package_generation.md
+@@ -21,7 +21,7 @@ You work in the project; commit your work.
+    ratings the design has; never add one to have something to describe.
+ 3. A fact about the owner's one job (an `instance` ledger entry) goes in no prompt and no static
+    file. Write it into an example run input instead.
+-4. Write the final ledger file to `recipes/drafts/<run slug>.ledger.json` and attach it as the
++4. Write the final ledger file to `recipes/ledgers/<run slug>.ledger.json` and attach it as the
+    `ledger` artifact: a JSON object `{"ledger": <the design's ledger, copied exactly>, "discovery":
+    <the design's discovery records, copied exactly>, "handoff": <the design's handoff>}`, each
+    copied exactly. Do not edit any of them.
+@@ -103,7 +103,11 @@ You work in the project; commit your work.
+    different_vendor }`) with `rubric: static/spec-by-example/review_rubric.md`, blocking on critical
+    and high; and a `human` gate, "Do these examples say what you mean?". The step that builds to the
+    examples is `independence`-bound to this one at `different_vendor`.
+-7. For each worker step, declare what it may change, when that is clear from what it does: `effect:
++7. For each step an AI worker does, copy the design's `reasoning.level` for the stage to
++   `requires.reasoning`. A `review` gate's `reviewer_requires` says one too: `high` when the reviewer has
++   to weigh the work, `medium` when it compares it with a short list. Never pair tier `strong` with
++   `reasoning: low` (`baton recipe check` warns). A step a person or a program does has none.
++   For each worker step, declare what it may change, when that is clear from what it does: `effect:
+    none` for a step that only reads and writes its result, `effect: reversible` for one that changes
+    only files in the project (kept in git), `effect: irreversible` for one that spends money, sends
+    something or changes something outside the project. Leave `effect` out when you cannot tell (for
+@@ -198,7 +202,7 @@ You work in the project; commit your work.
+      earlier build, of this process and possibly of others. Choose the previous version by this rule
+      only: among its folders whose `recipe.yaml` has this process's `id` (the base recipe's id when
+      `base_recipe` is given, else the id the design names), the one with the highest `version`; on a
+-     tie, the one named in the newest ledger file beside it. Folders of other processes are never
++     tie, the one named in the newest ledger file under `recipes/ledgers/`. Folders of other processes are never
+      copied, compared or changed. When no folder has this id, this is a first build of this process, as
+      when `recipe_draft` is absent. Return the chosen folder's name as `previous_folder` (`null` for a
+      first build). This is the previous accepted version of this process's draft (pinned; read
+@@ -231,7 +235,7 @@ You work in the project; commit your work.
+      their documents as this run bound them, the research and every answer record directly. Return no
+      list of sources and no list of rating combinations; the final checks plan every combination of
+      the package's own ratings themselves.
+-   Write only inside this run's draft folder and the ledger file beside it; the previous version and any
++   Write only inside this run's draft folder and its ledger file (`recipes/ledgers/`); the previous version and any
+    base recipe are read only.
+ 11. The walkthrough is written later, from the finished package; you do not write it. Write the
+    process's own walkthrough instructions into its owner-facing steps only where the design asks.
+diff --git a/examples/recipes/recipe-builder/prompts/package_review.md b/examples/recipes/recipe-builder/prompts/package_review.md
+index 37e4c15..9e7b65e 100755
+--- a/examples/recipes/recipe-builder/prompts/package_review.md
++++ b/examples/recipes/recipe-builder/prompts/package_review.md
+@@ -1,7 +1,7 @@
+ # Independent package review, including the owner's documents
+ 
+-You did not write this package. Review the draft in the working tree (`generated.package_path`, with the
+-ledger file beside it) against the approved design (`shaped`: the design, its document and the audit),
++You did not write this package. Review the draft in the working tree (`generated.package_path`, with its
++ledger file, `generated.ledger_path`) against the approved design (`shaped`: the design, its document and the audit),
+ using every row of the `rubric`. Report findings only; do not change files.
+ 
+ You also have:
+diff --git a/examples/recipes/recipe-builder/recipe.yaml b/examples/recipes/recipe-builder/recipe.yaml
+index 285a8fc..7b22a38 100755
+--- a/examples/recipes/recipe-builder/recipe.yaml
++++ b/examples/recipes/recipe-builder/recipe.yaml
+@@ -1,5 +1,5 @@
+ id: recipe-builder
+-version: 23
++version: 24
+ format: baton-recipe/1
+ capabilities_vocab: baton-capabilities/1
+ description: Turn a described process into a validated recipe the owner approves (a flower bed, a client onboarding, a product launch), or, when a full process is not worth it, into a guide for a quick run; the rules the design sets (loop limits, which ratings add a step, which reviewer is independent of which worker, the owner's quoted words) are carried as fields and checked against the finished package by a program.
+@@ -113,7 +113,7 @@ steps:
+     effect: none
+     repeatable: true
+     title: "Understand the request: fit, scope, parts, ratings and what to research"
+-    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning, workspace_read], tier: strong }
++    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning, workspace_read], tier: strong, reasoning: high }
+     workspace: read                       # reads recipes/plans/ and the project's recipes
+     prompt: prompts/intake.md
+     inputs:
+@@ -168,7 +168,7 @@ steps:
+     title: Adopt, adapt or write the quick guide
+     depends_on: [initial_approval]
+     applies_to: { approach: [quick] }
+-    requires: { capabilities: [structured_output, long_form_writing], tier: standard }
++    requires: { capabilities: [structured_output, long_form_writing], tier: standard, reasoning: medium }
+     prompt: prompts/guide_write.md
+     inputs:
+       - { name: idea,            from: run.inputs.idea,           required: true }
+@@ -205,7 +205,7 @@ steps:
+       - type: review                       # required: the approved record gives quick_guide's truth level as `review`, and Baton's package check holds the recipe to it; advice only, shown beside the guide at the one question
+         advisory: true
+         block_on: [critical, high]
+-        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: standard }
++        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: standard, reasoning: medium }
+         independence: { from_step: guide_write, level: different_vendor }
+         rubric: static/guide_review_rubric.md
+       - { type: human, prompt: "Use this guide?",
+@@ -217,7 +217,7 @@ steps:
+     title: Research usual practice and the options for choices that change the process
+     depends_on: [initial_approval]
+     applies_to: { approach: [standard, complex] }
+-    requires: { capabilities: [structured_output, long_form_writing, web_access], tier: strong }
++    requires: { capabilities: [structured_output, long_form_writing, web_access], tier: strong, reasoning: medium }
+     prompt: prompts/research.md
+     inputs:
+       - { name: profile,         from: steps.intake.output,           required: true }
+@@ -239,7 +239,7 @@ steps:
+         effect: none
+         repeatable: true
+         title: Design the stages, records and plain account, with rules as fields
+-        requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong }
++        requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong, reasoning: high }
+         prompt: prompts/design.md
+         inputs:
+           - { name: profile,         from: steps.intake.output,               required: true }
+@@ -265,7 +265,7 @@ steps:
+         repeatable: true
+         title: Independent design audit
+         depends_on: [design]
+-        requires: { capabilities: [structured_output, technical_reasoning, shell], tier: strong }   # shell: re-runs Baton's guess check on the design's ledger
++        requires: { capabilities: [structured_output, technical_reasoning, shell], tier: strong, reasoning: high }   # shell: re-runs Baton's guess check on the design's ledger
+         independence: { from_step: design, level: different_vendor }
+         prompt: prompts/audit.md
+         inputs:
+@@ -309,7 +309,7 @@ steps:
+     title: Write the draft package
+     depends_on: [shape, design_approval]   # a skipped design approval (approach simple, software none) counts as satisfied
+     applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)
+-    requires: { capabilities: [structured_output, file_write, shell, repo_workspace], tier: standard }
++    requires: { capabilities: [structured_output, file_write, shell, repo_workspace], tier: standard, reasoning: medium }
+     workspace: write
+     prompt: prompts/package_generation.md
+     inputs:
+@@ -332,15 +332,15 @@ steps:
+     output_schema: schemas/package_generation_out.json
+     artifacts:
+       - { name: ledger, required: true, media_type: application/json,
+-          publish: { to: "recipes/drafts/{{ run.slug }}.ledger.json" } }
++          publish: { to: "recipes/ledgers/{{ run.slug }}.ledger.json" } }
+       - { name: change_list, required: true, media_type: text/markdown }
+     gates:                               # package_check_initial: load and plan at every rating combination, the exact ledger and the handoff, simple programs' examples
+       - { type: schema }
+       # The checks file ships with this recipe; the version in its path is this recipe's own (change both together).
+-      - { type: script, run: "python3 .baton/recipes/recipe-builder@23/static/package_checks.py plans recipes/drafts/{{ run.slug }}", timeout_s: 900 }
+-      - { type: script, run: "baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/drafts/{{ run.slug }}.ledger.json --require-discovery --require-handoff", timeout_s: 60 }
++      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py plans recipes/drafts/{{ run.slug }}", timeout_s: 900 }
++      - { type: script, run: "baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/ledgers/{{ run.slug }}.ledger.json --require-discovery --require-handoff", timeout_s: 60 }
+       - { type: script, run: "baton programs test recipes/drafts/{{ run.slug }} --require-examples --allow-unbuilt", timeout_s: 600 }
+-      - { type: script, run: "python3 .baton/recipes/recipe-builder@23/static/package_checks.py record recipes/drafts/{{ run.slug }}", timeout_s: 120 }   # ledger equal to the design's; every change listed
++      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py record recipes/drafts/{{ run.slug }}", timeout_s: 120 }   # ledger equal to the design's; every change listed
+ 
+   - id: examples_supply
+     effect: none
+@@ -394,7 +394,7 @@ steps:
+     depends_on: [check_routes, examples_routes, examples_supply, package_generation, shape]
+     applies_to: { software: [engineered] }
+     only_if: steps.examples_routes.output.guide
+-    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong }
++    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong, reasoning: high }
+     prompt: static/spec-by-example/prompt.md
+     inputs:
+       - { name: guide,          from: static.spec-by-example/guide.md, required: true }
+@@ -411,7 +411,7 @@ steps:
+       - { type: script, run: "baton programs check-answers --result", timeout_s: 60 }
+       - type: review                       # Baton gives this reviewer every input above: `review_scope` tells it to apply the kit's rubric to this stage's slots only (`routes`)
+         block_on: [critical, high]
+-        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong }
++        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong, reasoning: high }
+         independence: { from_step: guided_examples, level: different_vendor }
+         rubric: static/spec-by-example/review_rubric.md
+       - { type: human, prompt: "Do these examples say what you mean?",
+@@ -424,7 +424,7 @@ steps:
+     depends_on: [check_routes, examples_routes, examples_supply, package_generation, shape, intake, initial_approval]
+     applies_to: { software: [engineered] }
+     only_if: steps.examples_routes.output.draft
+-    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong }
++    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: strong, reasoning: high }
+     prompt: static/spec-by-example/prompt.md
+     inputs:
+       - { name: guide,            from: static.spec-by-example/guide.md, required: true }
+@@ -445,7 +445,7 @@ steps:
+       - { type: script, run: "baton programs check-answers --result", timeout_s: 60 }
+       - type: review                       # Baton gives this reviewer every input above: `review_scope` tells it to apply the kit's rubric to this stage's slots only (`routes`)
+         block_on: [critical, high]
+-        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong }
++        reviewer_requires: { capabilities: [structured_output, technical_reasoning], tier: strong, reasoning: high }
+         independence: { from_step: examples_draft, level: different_vendor }
+         rubric: static/spec-by-example/review_rubric.md
+       - { type: human, prompt: "Do these examples say what you mean?",
+@@ -458,7 +458,7 @@ steps:
+     depends_on: [check_routes, examples_routes, examples_supply, guided_examples, examples_draft, package_generation, design_approval]   # skipped sources count as satisfied
+     applies_to: { software: [engineered] }
+     only_if: steps.design_approval.output.build_list.programs
+-    requires: { capabilities: [structured_output, file_write, repo_workspace], tier: standard }
++    requires: { capabilities: [structured_output, file_write, repo_workspace], tier: standard, reasoning: low }
+     workspace: write
+     prompt: prompts/examples_place.md
+     inputs:
+@@ -482,7 +482,7 @@ steps:
+     depends_on: [examples_place, design_approval, package_generation]
+     applies_to: { software: [engineered] }
+     only_if: steps.design_approval.output.build_list.programs
+-    requires: { capabilities: [structured_output, shell, workspace_read], tier: basic }
++    requires: { capabilities: [structured_output, shell, workspace_read], tier: basic, reasoning: low }
+     workspace: read
+     prompt: prompts/examples_check.md
+     inputs:
+@@ -492,7 +492,7 @@ steps:
+     gates:                               # three or more, one awkward, over each program's combined set; the owner's files exact
+       - { type: schema }
+       # `baton programs examples` for each program on the approved build list. A failure goes back to examples_place (rule examples_check_failures).
+-      - { type: script, run: "python3 .baton/recipes/recipe-builder@23/static/package_checks.py examples recipes/drafts/{{ run.slug }}", timeout_s: 300 }
++      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py examples recipes/drafts/{{ run.slug }}", timeout_s: 300 }
+ 
+   # The owner's approval of the examples is one conversation, recorded at up to four questions. Baton sends work
+   # back only from a question with one destination, so each source has its own: a no goes to the stage that wrote the
+@@ -593,7 +593,7 @@ steps:
+             effect: reversible
+             restart: once                    # an interrupted worker is restarted once from the same packet
+             title: Build one engineered program to its approved examples
+-            requires: { capabilities: [structured_output, file_write, shell, repo_workspace], tier: standard }
++            requires: { capabilities: [structured_output, file_write, shell, repo_workspace], tier: standard, reasoning: medium }
+             workspace: write
+             independence: { from_step: [examples_place, guided_examples, examples_draft], level: different_vendor }
+             protect: { paths: ["recipes/drafts/**/programs/*/examples/**", "recipes/drafts/**/programs/*/contract.json", "recipes/drafts/**/programs/*/program.yaml"], on_violation: fail }   # so what it may touch stays as approved
+@@ -608,14 +608,14 @@ steps:
+             gates:                           # program_test: every approved example twice, and the program budget
+               - { type: schema }
+               - { type: script, run: "baton programs test recipes/drafts/{{ run.slug }} --program {{ item.program }} --repeat 2 --require-examples", timeout_s: 1200 }
+-              - { type: script, run: "python3 .baton/recipes/recipe-builder@23/static/package_checks.py budget recipes/drafts/{{ run.slug }} {{ item.program }}", timeout_s: 60 }   # this program only: its packages pinned, its size within the limit
++              - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py budget recipes/drafts/{{ run.slug }} {{ item.program }}", timeout_s: 60 }   # this program only: its packages pinned, its size within the limit
+           - id: program_review
+             effect: none
+             repeatable: true
+             restart: once                    # an interrupted worker is restarted once from the same packet
+             title: Independent program review
+             depends_on: [program_build]
+-            requires: { capabilities: [structured_output, technical_reasoning, workspace_read, shell], tier: strong }   # shell: re-runs the program's tests to see the report
++            requires: { capabilities: [structured_output, technical_reasoning, workspace_read, shell], tier: strong, reasoning: high }   # shell: re-runs the program's tests to see the report
+             workspace: read
+             independence: { from_step: program_build, level: different_vendor }
+             prompt: prompts/program_review.md
+@@ -633,7 +633,7 @@ steps:
+         title: Test every built program together and report it
+         depends_on: [each_program]
+         only_if: steps.design_approval.output.build_list.programs
+-        requires: { capabilities: [structured_output, shell, workspace_read], tier: basic }
++        requires: { capabilities: [structured_output, shell, workspace_read], tier: basic, reasoning: low }
+         workspace: read
+         prompt: prompts/built_programs_check.md
+         inputs:
+@@ -642,7 +642,7 @@ steps:
+         output_schema: schemas/built_programs_check_out.json
+         gates:                           # ends the group: a later program's build may not have broken an earlier one
+           - { type: schema }
+-          - { type: script, run: "python3 .baton/recipes/recipe-builder@23/static/package_checks.py built recipes/drafts/{{ run.slug }}", timeout_s: 1200 }
++          - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py built recipes/drafts/{{ run.slug }}", timeout_s: 1200 }
+ 
+   - id: final_checks
+     effect: none
+@@ -651,7 +651,7 @@ steps:
+     title: "Final package checks: plan every rating combination, the exact ledger, every program's examples twice"
+     depends_on: [package_generation, build_programs]   # a skipped build loop counts as satisfied
+     applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)
+-    requires: { capabilities: [structured_output, shell, workspace_read], tier: basic }
++    requires: { capabilities: [structured_output, shell, workspace_read], tier: basic, reasoning: low }
+     workspace: read
+     independence: { from_step: package_generation, level: different_vendor }
+     prompt: prompts/final_checks.md
+@@ -662,11 +662,11 @@ steps:
+     output_schema: schemas/final_checks_out.json
+     gates:                               # package_check_final: the complete package, no unbuilt program, every example twice
+       - { type: schema }
+-      - { type: script, run: "python3 .baton/recipes/recipe-builder@23/static/package_checks.py report recipes/drafts/{{ run.slug }}", timeout_s: 900 }   # plans every combination itself; this report must list exactly that set
+-      - { type: script, run: "baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/drafts/{{ run.slug }}.ledger.json --require-discovery --require-handoff", timeout_s: 60 }
+-      - { type: script, applies_to: { software: [engineered] }, run: "python3 .baton/recipes/recipe-builder@23/static/package_checks.py built recipes/drafts/{{ run.slug }}", timeout_s: 1200 }   # the programs on the build list; a failure goes back to the build loop
++      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py report recipes/drafts/{{ run.slug }}", timeout_s: 900 }   # plans every combination itself; this report must list exactly that set
++      - { type: script, run: "baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/ledgers/{{ run.slug }}.ledger.json --require-discovery --require-handoff", timeout_s: 60 }
++      - { type: script, applies_to: { software: [engineered] }, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py built recipes/drafts/{{ run.slug }}", timeout_s: 1200 }   # the programs on the build list; a failure goes back to the build loop
+       - { type: script, run: "baton programs test recipes/drafts/{{ run.slug }} --require-examples --repeat 2", timeout_s: 1200 }   # every program; the built ones have just passed, so a failure here is in a copied or simple one: back to the writer
+-      - { type: script, run: "python3 .baton/recipes/recipe-builder@23/static/package_checks.py record recipes/drafts/{{ run.slug }}", timeout_s: 120 }
++      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py record recipes/drafts/{{ run.slug }}", timeout_s: 120 }
+ 
+   - id: conformance_check
+     title: "Rule check: the package against the approved design"
+@@ -706,7 +706,7 @@ steps:
+     title: Independent check of every rule the rule check could not read
+     depends_on: [conformance_check, package_generation, shape]
+     applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)   # every full build, with no other condition
+-    requires: { capabilities: [structured_output, technical_reasoning, workspace_read], tier: strong }
++    requires: { capabilities: [structured_output, technical_reasoning, workspace_read], tier: strong, reasoning: high }
+     workspace: read
+     independence: { from_step: package_generation, level: different_vendor }
+     prompt: prompts/rule_gap_review.md
+@@ -725,7 +725,7 @@ steps:
+     title: Independent package review, including the owner's documents
+     depends_on: [rule_gap_review, conformance_check, final_checks, package_generation, shape]
+     applies_to: { approach: [complex], software: [simple, engineered] }   # software written for the process is always reviewed
+-    requires: { capabilities: [structured_output, technical_reasoning, workspace_read], tier: strong }
++    requires: { capabilities: [structured_output, technical_reasoning, workspace_read], tier: strong, reasoning: high }
+     workspace: read
+     independence: { from_step: package_generation, level: different_vendor }
+     prompt: prompts/package_review.md
+@@ -748,7 +748,7 @@ steps:
+     title: Write the plain walkthrough of the finished package
+     depends_on: [package_review, rule_gap_review, conformance_check, final_checks, package_generation, shape]   # a skipped package review counts as satisfied
+     applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)
+-    requires: { capabilities: [structured_output, long_form_writing, workspace_read], tier: standard }
++    requires: { capabilities: [structured_output, long_form_writing, workspace_read], tier: standard, reasoning: medium }
+     workspace: read
+     prompt: prompts/walkthrough.md
+     inputs:
+diff --git a/examples/recipes/recipe-builder/schemas/design_out.json b/examples/recipes/recipe-builder/schemas/design_out.json
+index 71b5f54..1c9d021 100755
+--- a/examples/recipes/recipe-builder/schemas/design_out.json
++++ b/examples/recipes/recipe-builder/schemas/design_out.json
+@@ -862,6 +862,31 @@
+             "minLength": 1,
+             "pattern": "^[a-z][a-z0-9_]*(/[a-z][a-z0-9_]*)*$",
+             "description": "The step's path in the package (group/step for a step in a group), when it differs from the stage id"
++          },
++          "reasoning": {
++            "type": "object",
++            "additionalProperties": false,
++            "required": [
++              "level",
++              "reason"
++            ],
++            "description": "How hard the model thinks on a stage an AI worker does (Decision 0242)",
++            "properties": {
++              "level": {
++                "enum": [
++                  "low",
++                  "medium",
++                  "high",
++                  "max"
++                ],
++                "description": "low: copying, sorting or filling in to clear rules; medium: most work; high: several things weighed together, or a mistake that is costly or hard to catch; max: the hardest work, where waiting and paying more beats doing it again"
++              },
++              "reason": {
++                "type": "string",
++                "minLength": 1,
++                "description": "Why, in the owner's terms"
++              }
++            }
+           }
+         },
+         "additionalProperties": false,
+@@ -1209,6 +1234,30 @@
+                 }
+               }
+             }
++          },
++          {
++            "if": {
++              "properties": {
++                "done_by": {
++                  "const": "ai"
++                }
++              },
++              "required": [
++                "done_by"
++              ]
++            },
++            "then": {
++              "required": [
++                "reasoning"
++              ]
++            },
++            "else": {
++              "not": {
++                "required": [
++                  "reasoning"
++                ]
++              }
++            }
+           }
+         ],
+         "dependentSchemas": {
+diff --git a/examples/recipes/recipe-builder/static/package_checks.py b/examples/recipes/recipe-builder/static/package_checks.py
+index a2dbc66..7546515 100755
+--- a/examples/recipes/recipe-builder/static/package_checks.py
++++ b/examples/recipes/recipe-builder/static/package_checks.py
+@@ -4,7 +4,8 @@ Usage, from the project's root, inside a gate of this recipe:
+ 
+     python3 package_checks.py plans  <package>   plan the package at every rating combination it allows
+     python3 package_checks.py report <package>   the same, and the step's report must list exactly those combinations
+-    python3 package_checks.py record <package>   the ledger file equals the approved design's, and nothing changed
++    python3 package_checks.py record <package>   the ledger file equals the approved design's, each AI step thinks as hard as the
++                                                 design says, and nothing changed
+                                                  against the previous version that the change list does not name
+     python3 package_checks.py examples <package> `baton programs examples` for each program on the approved build list
+     python3 package_checks.py built <package>    `baton programs test`, every example twice, for each of those programs
+@@ -163,16 +164,39 @@ def files_in(root: Path) -> dict[str, bytes]:
+     return {p.relative_to(root).as_posix(): p.read_bytes() for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts}
+ 
+ 
++def reasoning_problems(package: str, stages: list[dict]) -> list[str]:
++    """Each AI stage's reasoning level (Decision 0242) is the one its step asks for."""
++    code, out = baton_plan(package, [])
++    if code != 0:
++        return [f"the package does not load or plan: {out.strip()}"]
++    steps = {s["path"]: s for level in json.loads(out)["plan"]["levels"] for s in level["steps"]}
++    problems = []
++    for stage in stages:
++        want = (stage.get("reasoning") or {}).get("level")
++        if want is None:
++            continue
++        name = stage.get("package_step") or stage["id"]
++        found = [name] if name in steps else [p for p in steps if p.rsplit("/", 1)[-1] == name]
++        if len(found) != 1:
++            continue  # the rule check reports a stage with no step of its own
++        got = (steps[found[0]].get("requires") or {}).get("reasoning")
++        if got != want:
++            problems.append(f"{found[0]}: reasoning is {got or 'not given'}, the design says {want}")
++    return problems
++
++
+ def check_record(package: str) -> None:
+     folder, output = latest(WRITER)
+     packet = folder / "packet"
+     inputs = {i["name"]: packet / i["path"] for i in json.loads((packet / "manifest.json").read_text(encoding="utf-8"))["inputs"]}
+     design = json.loads(inputs["shaped"].read_text(encoding="utf-8"))[-1]["outputs"]["design"]
+-    ledger = json.loads(Path(package + ".ledger.json").read_text(encoding="utf-8-sig"))
++    ledger = json.loads((Path("recipes/ledgers") / (Path(package).name + ".ledger.json")).read_text(encoding="utf-8-sig"))
+     problems = [f"the ledger file's {k} is not the approved design's, copied exactly" for k in ("ledger", "discovery", "handoff")
+                 if k not in ledger or ledger[k] != design.get(k)]
+     problems += [f"the ledger file has {k!r}, which the approved record does not" for k in ledger if k not in ("ledger", "discovery", "handoff")]
+ 
++    problems += reasoning_problems(package, design["stages"])
++
+     name = output["previous_folder"]
+     if name is None:
+         print("first build of this process: no previous version to compare")
+diff --git a/examples/recipes/recipe-builder/static/package_format.md b/examples/recipes/recipe-builder/static/package_format.md
+index 21735ca..185a41f 100755
+--- a/examples/recipes/recipe-builder/static/package_format.md
++++ b/examples/recipes/recipe-builder/static/package_format.md
+@@ -62,7 +62,8 @@ its loader (baton 0.1.0, format `baton-recipe/1`). The rule check program fixes
+ 2. **A standing folder named for each run.** A standing record's path may not use `run.*`. The builder's
+    kept draft (`recipe_draft`) is therefore the drafts folder as a whole (`recipes/drafts`), one writer at a
+    time; each job adds a fresh folder named for its run inside it, and earlier folders stay for readers.
+-   The ledger file of each run sits beside its folder, so inside the drafts folder.
++   The ledger file of each run is a record of its own, so it sits outside that folder, in
++   `recipes/ledgers/`: Baton refuses to start a job that would write another record inside a kept folder.
+ 3. **A group's outputs.** `steps.<group>.outputs` arrives as a list of rounds, each
+    `{"id", "item", "outputs": {<step id>: <its output>}}`; a step inside a group cannot be referred to
+    from outside it, and the results of a group inside the group are left out. A program that needs the design receives this list and takes the last entry's
+diff --git a/examples/recipes/recipe-builder/static/package_review_rubric.md b/examples/recipes/recipe-builder/static/package_review_rubric.md
+index 6326295..3597b83 100755
+--- a/examples/recipes/recipe-builder/static/package_review_rubric.md
++++ b/examples/recipes/recipe-builder/static/package_review_rubric.md
+@@ -14,6 +14,7 @@ You did not write it. Report findings only.
+ | The `scope` block does not match the chosen generality | medium |
+ | A recipe that rates its work whose rating step's output schema does not say, in the owner's terms, what is rated and what each value means, or says something the steps and checks at that rating do not bear out | medium |
+ | `parent` missing, or naming a recipe the package was not built from | medium |
++| A step an AI worker does whose `requires.reasoning` is missing or differs from the design's level, or a reviewer without one | medium |
+ | A deferred discovery in the design (`in_generated_recipe`) that the package does not carry as research, decision and using steps, in that order, or whose using steps do not take the owner's choice as an input | high |
+ | A fixed implementation target in a recipe whose agreed scope is not specific to it | high |
+ | A step whose instructions cannot say anything specific to the work, so its check is empty | high |
+diff --git a/examples/recipes/recipe-builder/static/readiness.md b/examples/recipes/recipe-builder/static/readiness.md
+index 1868ad2..0443081 100755
+--- a/examples/recipes/recipe-builder/static/readiness.md
++++ b/examples/recipes/recipe-builder/static/readiness.md
+@@ -53,12 +53,13 @@ names.
+ | 44 | No date a wait depends on is written into the process: it is a run input or an earlier stage's output | high |
+ | 45 | Each wait has a limit that fits what it waits for and says what happens then; `skip` is used only where every later stage can do without what the wait hands on, with a reason that holds; a wait that may pass 30 days says the project's limit has to be raised | high |
+ | 46 | Nothing is switched on or off by what a wait found: where the work goes different ways, an owner decision follows the wait | high |
+-| 47 | Every stage switched on by ratings carries them in `applies_to` (any listed value on any listed axis), and nothing else switches a stage except one owner-confirmed output named in its `failure_note`; a rule about which ratings add a stage left only in prose is a defect | high |
+-| 48 | Every stage whose check can send work back carries `loop` with its limit, the stages sharing it and what the owner is offered at the limit; every owner approval that can send work back has its own bounded loop, counted separately from review rounds, with every earlier note carried | high |
+-| 49 | Every review or build that must be independent of another worker names that stage in `independent_of` (an audit of its design, a review of its package, a build against examples another worker wrote or placed, a review of the build) | high |
+-| 50 | Every obligation taken from the owner's words or documents is carried in `obligations` on the stage that must carry it, with its ledger id, source and exact quote; an obligation in a document that no stage carries, or a conflict between a document and the design settled by the designer instead of the owner, is a defect | high |
+-| 51 | Where the stage and its step in the package will differ (an automatic check written as checks on another step, an approval written on another step, a step inside a group), `package_step` names the step | medium |
+-| 52 | When a previous accepted version or a base recipe is given, every engineered program is marked `unchanged`, `changed` or `new` against it, and only changed and new programs are planned to be built | high |
++| 47 | Each AI stage says how hard the model should think (`reasoning`), with a reason that fits the work: not `low` where things must be weighed, not `high` or `max` where rules or a form settle it | medium |
++| 48 | Every stage switched on by ratings carries them in `applies_to` (any listed value on any listed axis), and nothing else switches a stage except one owner-confirmed output named in its `failure_note`; a rule about which ratings add a stage left only in prose is a defect | high |
++| 49 | Every stage whose check can send work back carries `loop` with its limit, the stages sharing it and what the owner is offered at the limit; every owner approval that can send work back has its own bounded loop, counted separately from review rounds, with every earlier note carried | high |
++| 50 | Every review or build that must be independent of another worker names that stage in `independent_of` (an audit of its design, a review of its package, a build against examples another worker wrote or placed, a review of the build) | high |
++| 51 | Every obligation taken from the owner's words or documents is carried in `obligations` on the stage that must carry it, with its ledger id, source and exact quote; an obligation in a document that no stage carries, or a conflict between a document and the design settled by the designer instead of the owner, is a defect | high |
++| 52 | Where the stage and its step in the package will differ (an automatic check written as checks on another step, an approval written on another step, a step inside a group), `package_step` names the step | medium |
++| 53 | When a previous accepted version or a base recipe is given, every engineered program is marked `unchanged`, `changed` or `new` against it, and only changed and new programs are planned to be built | high |
+ 
+ Judge 32 to 39 against pattern 11. Whether a body of work keeps an optional record is not the
+ design's to decide: do not report a record for being optional, only for a default or a reason that
+@@ -66,7 +67,7 @@ does not hold.
+ 
+ Judge 40 against patterns 2 and 10, and 41 to 46 against pattern 12.
+ 
+-Judge 47 to 51 against the design's own fields: a later program compares them with the finished package, so a rule missing from a field is a rule no program will check.
++Judge 48 to 52 against the design's own fields: a later program compares them with the finished package, so a rule missing from a field is a rule no program will check.
+ 
+ Judge 23, 24, 26, 28 and 41 against the run's `software` rating (the packet carries the run's ratings).
+ 
+diff --git a/src/baton/acceptance.py b/src/baton/acceptance.py
+index 598eb68..34a4fdb 100644
+--- a/src/baton/acceptance.py
++++ b/src/baton/acceptance.py
+@@ -708,6 +708,17 @@ def accept_due(ctx: Any) -> int:
+         events = ctx.log.events()
+         acc = members[0].accept
+         assert acc is not None
++        skipped = _last(events, "step_skipped", acc.at)
++        states = ctx.log.state()
++        if skipped is not None and all(states.step(p).state == "skipped" for p in {acc.at, *(producer_of(m) for m in members)}):
++            # the whole job skipped the records: unchanged, as for any skipped producer (Decisions 0196 Q9, 0238 item 3)
++            if not any(e.type == "output_unchanged" and e.data.get("set") == key and e.data.get("at_passed_seq") == skipped.seq for e in events):
++                for m in members:
++                    ctx.log.append("output_unchanged", step_path=producer_of(m), data={
++                        "role": m.role, "reason": "skipped", "step": producer_of(m), "set": key, "at_passed_seq": skipped.seq,
++                        **({"path": t} if (t := _target(ctx, m)) else {})})
++                    n += 1
++            continue
+         at_pass = _last(events, "step_passed", acc.at)
+         if at_pass is None or any(e.type in ("records_accepted", "output_unchanged") and e.data.get("set") == key
+                                   and e.data.get("at_passed_seq") == at_pass.seq for e in events):
