@@ -40,7 +40,7 @@ A document can also be one you wrote yourself, such as a plan or a set of polici
 
 Not every piece of a goal deserves a full process. For a piece that needs one document good enough to start on, such as a lean business plan for the stand or a procedure for opening it each morning, a [quick run](recipes.quick-run#here-now) is often enough: a helper follows a guide for that kind of document and you approve the result. For a piece with money, rules, several people or things that cannot be undone, a full process is worth its extra time: it is researched, designed, checked by a second helper and can be used again.
 
-You decide, piece by piece. When a piece needs a process built for it, [recipe builder](recipes.recipe-builder#full-or-quick) recommends one or the other with its reasons. When one of the guides that come with Baton already fits, your assistant can offer the quick run straight away. Either way, what a quick run produces is one of your project's documents, so later pieces, quick or thorough, can build on it.
+You decide, piece by piece. When a piece needs a process built for it, [recipe builder](recipes.recipe-builder#full-or-quick) recommends one or the other with its reasons. The first time, your assistant asks you once to add recipe builder to the project: it says that the drafts of your processes are kept together in one place there, and that three small checking programs come with it. After your yes, the next thing you are asked is about your work. When one of the guides that come with Baton already fits, your assistant can offer the quick run straight away. Either way, what a quick run produces is one of your project's documents, so later pieces, quick or thorough, can build on it.
 
 ## What to do next {#whats-next}
 

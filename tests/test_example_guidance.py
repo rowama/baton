@@ -259,7 +259,7 @@ def test_the_director_skill_frames_examples_before_asking():
     skill = (ROOT / "skills" / "baton-director" / "SKILL.md").read_text(encoding="utf-8")
     part = skill[skill.index("## Examples for a program the builder builds"):]
     for rule in ("one step of the process being built, run every time the process runs", "(`in_out`)",
-                 "first read out the step's `guide`", "`profile_approvals`, `design_approvals`"):
+                 "first read out the step's `guide`", "`initial_approvals`"):
         assert rule in part, rule
 
 

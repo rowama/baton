@@ -25,7 +25,7 @@ Your words are kept with the examples, so anyone can see later that each one res
 
 ## Where you meet it {#where-you-meet-it}
 
-- **In the recipe builder**, for the programs it builds to examples: [the three ways to get examples](recipes.recipe-builder#engineered-programs), and [what examples are for, with one worked program](recipes.recipe-builder#choosing-examples).
+- **In the recipe builder**, for the programs it builds to examples. You choose for each example, not for all at once: some can be your own files, some guided, some drafted for you to confirm, and you can move one to another way when it does not come out right. See [the three ways to get examples](recipes.recipe-builder#engineered-programs), and [what examples are for, with one worked program](recipes.recipe-builder#choosing-examples).
 - **In processes the recipe builder designs.** Wherever one part turns what you mean into examples or tests (acceptance criteria into tests, for example), that part works the same way. The walkthrough of the process lists those parts.
 - **As an expert to ask.** At any time you can ask your assistant to consult the spec expert: "is this a good example?", "which awkward case matters?", "how small should this be?". Its answers are advice. They become part of the work only when you say so, like any expert's answer.
 

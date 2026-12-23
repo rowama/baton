@@ -73,7 +73,7 @@ No question is open.
 ### Where to start
 
 - **The draft:** `/mnt/d/rob/projects/baton-recipes/builder`, folder `recipes/drafts/a-better-recipe-builder`, commit `eb32d58`. That project is its own git repository. Read it only; don't change it.
-- **The prototype merge:** [patches/2026-12-builder-successor-prototype.patch](../../patches/2026-12-builder-successor-prototype.patch). It holds the reasoning merge, version 24, the ledger's move, the reasoning check and the runtime fix. It has no tests, no fixture and no doc edits. To use it: move the shipped `@23` to its fixture folder, copy the draft to `examples/recipes/recipe-builder`, then `git apply` the patch from the repository root. Treat it as a starting point to review, not as finished work. Delete it from `patches/` in the last slice.
+- **The prototype merge:** `patches/2026-12-builder-successor-prototype.patch` (deleted in slice 5; read it in commit `fe894a2`). It holds the reasoning merge, version 24, the ledger's move, the reasoning check and the runtime fix. It has no tests, no fixture and no doc edits. To use it: move the shipped `@23` to its fixture folder, copy the draft to `examples/recipes/recipe-builder`, then `git apply` the patch from the repository root. Treat it as a starting point to review, not as finished work. Delete it from `patches/` in the last slice.
 - **Before slice 1:** commit this change doc, its decisions, the register, `docs/README.md` and the patch, then confirm the suite is green (AGENTS.md). At `a03ff04` the change 2026-12-manual-owner-profile was still waiting for its full run.
 
 ## Design
@@ -202,3 +202,7 @@ The run scenarios of `test_recipe_builder_runs.py` stay on the `@23` fixture, si
 Dropped, with the decision: the ledger beside the package (0246). Changed by the draft the owner accepted: all examples settled in one step became three (`examples_supply`, `examples_routes`, `examples_place`), and `accept` became `owner_acceptance` with a question for each part a no goes back to. Two programs built one after the other is not run on `@24`; the loop's `concurrency: 1` is tested on the package and the loop itself in `test_groups.py`.
 
 One rule had been lost and is back: the owner's request for help with examples at the first approval (slice 2's Log).
+
+2026-12-23. Slice 5, the skill, the design docs and the manual describe the new builder. The skill and §13.8: the builder is added with one confirmation (its programs, its body of work and the start), later builds start in the same body of work, and a second build waits its turn to write; the example steps have their new names, and the approvals, the examples and the end are each one conversation. The manual as listed under *Manual edits*. `test_builder_successor_runs.py` runs what the skill says and reaches the first question with nothing more asked of the owner. The prototype patch is deleted: all of it is in `@24`.
+
+For the owner's trial (criterion 8): build one real process with `@24`.

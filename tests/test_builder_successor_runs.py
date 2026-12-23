@@ -216,3 +216,29 @@ def test_framing_starts_the_builder_only_in_the_body_of_work_it_keeps_its_drafts
     sel = cli("decide", fr, "frame", "select", "--items", "process", "--note", "Yes, build that process.", expect=None).payload
     assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@24")] and sel["gaps"] == []
     assert run_events(project, sel["runs"][0]["run"])[0]["data"]["workstream"]["id"] == k.BODY
+
+
+@pytest.mark.slow
+def test_one_confirmation_adds_the_builder_and_reaches_its_first_question(tmp_path):
+    """Criterion 7: what the Director's skill says to run after the owner's one yes, in a project that never had the builder."""
+    import re
+
+    from conftest import ROOT
+    from test_conversation import fresh
+
+    skill = (ROOT / "skills" / "baton-director" / "SKILL.md").read_text(encoding="utf-8")
+    (rule,) = [ln for ln in skill.splitlines() if ln.startswith("4a. ")]
+    said = re.findall(r"`((?:vendor|workstream set|start) recipe[^`]*)`", rule)
+    assert [c.split()[0] for c in said] == ["vendor", "workstream", "start"]
+    cli, project = fresh(tmp_path)
+    asked = cli("vendor", "recipe-builder", "--note", "Add the recipe builder.", expect=4).payload  # the programs need their own yes: hence one question that names them
+    assert {f["program"] for f in asked["flags"] if f["code"] == "program"} == set(k.PROGRAMS)
+    yes = "Yes, add it and start with my description."
+    cli.run("vendor", "recipe-builder", "--approved", "--note", yes)
+    cli.run("workstream", "set", "recipes", "--name", "the processes we build", "--recipe", "recipe-builder",
+            "--record", "context", "--record", "earlier_plan", "--note", yes)
+    for flag in ("--approved", "--record context", "--record earlier_plan", "--workstream recipes"):
+        assert flag in " ".join(said), flag
+    run = cli.run("start", "recipe-builder", "--workstream", "recipes", "--inputs", json.dumps(k.INPUTS))["run_id"]
+    st = cli.run("status", run)  # exit 0: nothing more is asked of the owner before the builder has read their description
+    assert st["pending_decisions"] == [] and st["ready"] == ["intake"]

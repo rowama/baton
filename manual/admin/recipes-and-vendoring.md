@@ -81,6 +81,18 @@ baton vendor path/to/recipe --approved --note "the owner's words"
 
 A later version whose program files are unchanged is not asked about again; a changed program is.
 
+The [recipe builder](recipes.recipe-builder#here-now) ships three programs: `write_plan` writes the plan of a work with several parts, `check_routes` checks where each example is to come from, and `conformance_check` compares the package with the approved design. None uses the network or a secret when it runs. The first run of `conformance_check` builds its environment, which fetches one pinned, hash-checked package (PyYAML) from the internet; `baton programs setup` does it ahead of time.
+
+It also keeps its drafts (`recipes/drafts/`) as a [set of files kept together](#bundles), so it runs only in a named body of work. An assistant sets that up with your one approval; by hand:
+
+```baton
+baton vendor recipe-builder --approved --note "Yes, add it"
+baton workstream set recipes --name "the processes we build" --recipe recipe-builder --record context --record earlier_plan --note "Yes, keep them together"
+baton start recipe-builder --workstream recipes --inputs '{"title": "Onboarding", "idea": "The same steps for each new client"}'
+```
+
+Two builds in one project take turns writing drafts: the second waits before it writes, until the first ends.
+
 A program needs `uv` and a Python that matches its `runtime.version`. Baton never downloads a Python. If none matches, install one. On first use Baton builds the program's environment from its lock file, installing only the pinned, hash-checked packages, in `~/.baton/programs/<lock hash>-py<x.y>/`. Every project and program with the same lock and Python reuses that environment. To build it ahead of time, for example before going offline:
 
 ```baton
