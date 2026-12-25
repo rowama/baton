@@ -1,16 +1,16 @@
 ---
 id: 2026-12-backlog
 title: "A project can keep one list of ideas and requirements from its first day, in place of the notes file; framing sorts it into pieces of work, and a body of work whose recipe was built for it keeps a detailed backlog of its own"
-status: proposed
+status: accepted
 level: major
-decisions: ["0063", "0065", "0067", "0070", "0191", "0200", "0205", "0208", "0218", "0249", "0250"]
+decisions: ["0063", "0065", "0067", "0070", "0191", "0200", "0205", "0208", "0218", "0230", "0238", "0249", "0250", "0252"]
 touches: [principles.md, design/recipes.md, design/runtime.md, design/persistence.md, design/adoption-and-framing.md, design/director-interface.md, design/layouts.md]
 manual: [user/keep-a-list-for-later.md, user/start-with-a-goal.md, admin/director-commands.md, admin/files-and-paths.md, reference/commands.md, reference/diagnostics.md, reference-notes.yaml, recipes/recipe-builder.md, recipe-sources/recipe-builder.md, anchors.yaml, terms.yaml]
 ---
 
 # A project can keep one list of ideas and requirements from its first day, in place of the notes file; framing sorts it into pieces of work, and a body of work whose recipe was built for it keeps a detailed backlog of its own
 
-> **Proposed, 2026-12-25,** from the owner's discussion the same day (Decision [0249](../decisions/0249-backlog-belongs-to-a-body-of-work.md)). Written against `344a00a`. **Revised the same day** at the owner's direction: the project itself can keep a list from the very beginning, before framing or a fit check, and whether a body of work keeps a detailed one is settled when its recipe is built. **Revised again the same day:** the project list replaces the notes file, and the owner is never asked to sort an idea from a requirement while they are giving them. **Open questions answered the same day,** all as suggested (Decision [0250](../decisions/0250-backlog-details.md)). The Request and Design await the owner's approval.
+> **Proposed, 2026-12-25,** from the owner's discussion the same day (Decision [0249](../decisions/0249-backlog-belongs-to-a-body-of-work.md)). Written against `344a00a`. **Revised the same day** at the owner's direction: the project itself can keep a list from the very beginning, before framing or a fit check, and whether a body of work keeps a detailed one is settled when its recipe is built. **Revised again the same day:** the project list replaces the notes file, and the owner is never asked to sort an idea from a requirement while they are giving them. **Open questions answered the same day,** all as suggested (Decision [0250](../decisions/0250-backlog-details.md)). **Request and Design approved by the owner the same day,** with four corrections found by checking them against the code (Decision [0252](../decisions/0252-backlog-acceptance-and-late-changes.md)).
 
 ## Request
 
@@ -63,7 +63,7 @@ An item is open in one place at a time. It starts on the project list and moves 
 9. Whether a process keeps a backlog is settled when its recipe is built. Recipe-builder considers it for every process and says why or why not; the owner approves it with the design.
 10. Before a job starts in a body of work with open items, the Director shows them and the owner says which this job takes on, if any. The job's steps receive the chosen items in full.
 11. An item an active job has taken on is shown as taken, by which job. If that job is abandoned, the item is simply open again.
-12. At the end of a job, each item it took on is marked done, or left open with a reason. What the job put off is added. The owner sees both before accepting the job.
+12. At the end of a job, each item it took on is marked done, or left open with a reason. What the job put off is added. The owner sees both before accepting the job, and neither counts until they do.
 13. A check refuses an update that removes an item, reuses an id, changes the wording of an existing item, or drops the owner's columns.
 14. Recipe-builder keeps a backlog for the processes it builds, so what was left out for later reaches the next build.
 
@@ -72,7 +72,12 @@ An item is open in one place at a time. It starts on the project list and moves 
 15. The owner says "add this to the list" and it is recorded in their words, accepted and committed in one call.
 16. A project that already has a notes file keeps the file as it is, and the Director offers once to bring its notes into the list, in their original words.
 17. When the owner edited the file themselves, the Director says what changed and asks once whether to use it. Their edit is never silently ignored, overwritten or accepted.
-18. An item is never lost because the file is open in a spreadsheet program: it is held and added on the next call.
+18. An item is never lost because the file is open in a spreadsheet program: it is held in the project log, shown as waiting, and added once the file is free. The same holds while a job is drafting the list.
+
+**Changing an item later**
+
+21. The owner may change an item at any time: its words, whether it is a requirement, or its status. Before a job has taken it on, the change just applies.
+22. A change to an item a job has taken on, or has finished, is raised with the owner. Until they answer, only the steps that depend on that item wait. Other steps of the job, and other jobs, go on.
 
 **Limits**
 
@@ -88,11 +93,11 @@ An item is open in one place at a time. It starts on the project list and moves 
 
 ### Open questions
 
-None. All were answered by the owner on 2026-12-25, recorded as Decisions [0249](../decisions/0249-backlog-belongs-to-a-body-of-work.md) and [0250](../decisions/0250-backlog-details.md).
+None. All were answered by the owner on 2026-12-25, recorded as Decisions [0249](../decisions/0249-backlog-belongs-to-a-body-of-work.md), [0250](../decisions/0250-backlog-details.md) and [0252](../decisions/0252-backlog-acceptance-and-late-changes.md).
 
 ## Design
 
-> Awaits the owner's approval, with the Request.
+> Approved by the owner, 2026-12-25, with the Request (Decision [0252](../decisions/0252-backlog-acceptance-and-late-changes.md)).
 
 ### The file
 
@@ -132,11 +137,11 @@ It belongs to the runtime, as the process plan does (Decision 0068), so it needs
 
 **Framing reads it.** `baton-frame@5` adds a run input, `ideas`: the open items at the moment framing starts, `[{id, item, kind?, about?, comment?}]`. A framing run already started on `@1` to `@4` keeps its version and does not get them.
 
-- Each part gains `ideas: [ids]`, the items it covers. An item may be in several parts.
+- Each part gains `ideas: [ids]`, the items it covers. An item may be in several parts. `baton-proposals/1` gains the same optional field, since it refuses a part with a field it does not know.
 - The output gains `requirements [{id, why}]`: the items it reads as things the result must do or respect, not ideas to consider. An item already marked is always among them.
 - The output gains `unplaced [{id, why}]`: too vague, about something outside the goal, or in conflict with another item.
 - Before the breakdown reaches the owner, Baton checks that every id it was given is in a part or in `unplaced`, and that no other id appears. A miss sends the step back like a schema failure.
-- The Director presents each part with the items behind it, then the unplaced ones, requirements first, and says plainly which ones the work is treating as musts. The owner corrects any in the same conversation.
+- The Director presents each part with the items behind it, then the unplaced ones, requirements first, and says plainly which ones the work is treating as musts. The owner corrects any in the same conversation, and the selection records it: `decide <run> frame select --items <parts> --requirements <ids>`. Without `--requirements`, the reading shown stands.
 - The process plan lists each part's items under it. Applying the selection marks the confirmed requirements on the list. Framing changes nothing else there: a part is a proposal, and the owner may never start it.
 - With items on the list and no stated goal, the Director still asks for the goal in a sentence. A list is not a goal.
 
@@ -161,7 +166,7 @@ It belongs to the runtime, as the process plan does (Decision 0068), so it needs
 
 A recipe built on it has:
 
-- a `backlog` role in both `project_inputs` and `project_outputs`: standing, `optional: true`, `concurrency: reconcile`, `media_type: text/csv`. `append` does not fit, because closing an item changes an earlier row;
+- a `backlog` role in both `project_inputs` and `project_outputs`: standing, `optional: true`, `concurrency: reconcile`, `media_type: text/csv`, and `accept` naming the step where the owner accepts the job, so the update is handed on only then (Decisions 0230, 0252). `append` does not fit, because closing an item changes an earlier row;
 - an optional run input `backlog_items`, a list of ids;
 - `project.backlog` and `run.inputs.backlog_items` as inputs of each step that plans or scopes the job;
 - one closing step, `for: [backlog]`, on the kit's prompt and schema, before the job's last owner acceptance, with the script gate `baton backlog check --result`.
@@ -176,7 +181,7 @@ A recipe built on it has:
 - an item the job took on that is in neither `closed` nor `left_open`;
 - any difference the result does not list.
 
-The closing step does not judge whether an item should exist. The final acceptance shows its three lists in the owner's terms. A recipe with no final acceptance puts a human gate on the closing step.
+The closing step does not judge whether an item should exist. The final acceptance shows its three lists in the owner's terms. A recipe with no final acceptance puts a human gate on the closing step, and needs no `accept`: the update is handed on when that gate passes.
 
 ### Choosing items for a job
 
@@ -196,14 +201,31 @@ Choosing happens in the conversation before the job starts, so it needs no step 
 | `backlog_add(list, text, kind?, about?)` | Adds one item in the owner's words and accepts the new version. CLI: `baton backlog add "<words>" [--to <list>]`. Several at once from a file with `--from <csv or text file>`, one item per row or line, for an owner who arrives with a list; `--from <paths.notes>/notes.md` takes one item per dated note |
 | `backlog_move(ids, to, note)` | Moves project items into a body of work's backlog, as above. `--keep-open` for a requirement that applies to more than one |
 | `backlog_close(list, id, status, note)` | Marks an item `done` or `dropped`, with the owner's reason as its comment |
+| `backlog_mark(list, ids, requirement, note)` | Marks items as requirements, or not. CLI: `baton backlog mark <ids> --requirement yes\|no` |
 | `backlog_accept(list, note)` | Accepts the owner's own edits after they confirm them |
 
-- **Record.** `add`, `move`, `close` and `accept` each record `human_decision {kind: backlog, decision, list, ids, note, decision_id}` and `document_attested` for the new version, then commit a project checkpoint. An added item needs no confirm-back: the words are recorded as given (as notes were, Decision 0067).
+- **Record.** `add`, `move`, `close`, `mark` and `accept` each record `human_decision {kind: backlog, decision, list, ids, note, decision_id}` and `document_attested` for the new version, then commit a project checkpoint. An added item needs no confirm-back: the words are recorded as given (as notes were, Decision 0067).
 - **Existing rules then apply unchanged.** The new version is a project document version like any other. A run that is still going, and later updates the list, is held and merges it (§8.9).
-- **The owner's edits.** `add`, `move` and `close` on a file edited since it was accepted change nothing and return `needs_owner` with what differs. One confirmation accepts the edits and applies the call. `accept` refuses an edit that breaks an id (`backlog.bad_edit`), in plain words ("Item B4 is in the list twice"). A row the owner deleted is restored as `dropped`, and the Director says so.
-- **At `start` and `frame`**, an edited list returns `needs_owner` the same way, instead of silently binding the older version. The owner may still choose the accepted one. This applies to these lists only.
-- **File in use.** When the file can't be written, the item is held in `.baton/cache/backlog-held.json`, the result says `held`, and the next `backlog` call that can write adds it. The Director asks the owner to close the spreadsheet.
+- **The owner's edits.** `add`, `move`, `mark` and `close` on a file edited since it was accepted change nothing and return `needs_owner` with what differs. One confirmation accepts the edits and applies the call. `accept` refuses an edit that breaks an id (`backlog.bad_edit`), in plain words ("Item B4 is in the list twice"). A row the owner deleted is restored as `dropped`, and the Director says so.
+- **At `frame`**, which reads every open item, an edited list returns `needs_owner` the same way, instead of silently using the older version. The owner may still choose the accepted one. **At `start`** it does so only when the edit touches an item this job takes on; otherwise the job starts on the accepted version and the result says the list has unconfirmed edits. This applies to these lists only.
+- **When the file is not free.** The file can't be written, or a job is drafting it (from its closing step until the owner accepts the job). The item is recorded in the project log at once, as `backlog_held {list, item, kind?, about?, source, why}`, and the result says `held`. The words are masked for secrets, as everything in a log is. The next `backlog` call that can write adds it with its id and records `backlog_written`; Baton also tries when a job that was drafting the list ends.
+- **Waiting items are shown, from the log.** `backlog` and `board` list them (`backlog_waiting [{list, item, why, since}]`), and so does the project summary. One function derives them from the log, for any later status board to use. For an open spreadsheet, the Director asks the owner to close it.
 - **Refusals.** `backlog.not_kept` when the body of work keeps no backlog, saying whether its recipe offers one. The Director then puts the item on the project list, with `about` naming the work.
+
+### An item changed after work began on it
+
+A change to an item's words, `kind` or `status`, by a call or by an edit the owner confirmed, is compared with the jobs that used the item. A job's own closing step is not such a change.
+
+| The item is | What happens |
+|---|---|
+| Not in any job | The change applies. Nothing is raised |
+| Taken on by an active job | That job gets a pending decision, `item:<id>`, showing before and after: `use` the change, or `keep` working from the item as it was |
+| Finished by an earlier job | The call returns `needs_owner` with the job that finished it: reopen the item for later work, or leave it done. The finished job is never reopened |
+
+- **What waits.** Only steps not yet started that read the list, `backlog_items` or, for a project item that went in as words, the run input it went into, and the steps that depend on those. A step already running is left to finish.
+- **`use`** rebinds the job's list to the new version, with the existing rules for a rebind (§8.9): accepted steps that read it become stale. **`keep`** changes nothing in the job; its closing step still merges into the newer list and may not undo the owner's change.
+- **A finished item another job builds on.** When an active job has bound a deliverable of the job that finished the item, that active job gets the pending decision too, and only its steps that read that deliverable wait.
+- It is derived from the lists and the job logs, so nothing is raised twice. The answer is `human_decision {kind: backlog_item, decision, list, id, note}` in the job's log.
 
 ### The Director
 
@@ -231,7 +253,7 @@ A decline is `human_decision {kind: backlog, decision: decline, list}`. The owne
 
 - `principles.md` §1.3: Baton may keep a project's list of ideas and requirements and a body of work's backlog, without ranking, scheduling or starting anything (Decision 0249 amends 0063). §2: they add no concept: the project list is a project document the runtime writes, as the process plan is, and a backlog is an optional standing record.
 - `design/recipes.md` §5.7 (recipe-builder), §5.9 (*Kits*: the backlog kit and its step pattern), §5.3 (`kit.step_pattern`, `backlog check`).
-- `design/runtime.md` §8.2 (`human_decision {kind: backlog}`), §8.6 (`backlog_items` at start, the edited list).
+- `design/runtime.md` §8.2 (`human_decision {kind: backlog}` and `{kind: backlog_item}`, `backlog_held`, `backlog_written`), §8.6 (`backlog_items` at start, the edited list), §8.9 (an item changed after work began on it).
 - `design/persistence.md` §10.4 (the files, their paths, how an edit is accepted).
 - `design/adoption-and-framing.md` §11.6 (`baton-frame@5`, items in parts, `unplaced`, the plan).
 - `design/director-interface.md` §13.1 (the calls; `note` removed), §13.3 (the skill: *Notes* becomes *Ideas and lists*).
@@ -250,13 +272,12 @@ A decline is `human_decision {kind: backlog, decision: decline, list}`. The owne
 
 - [0249](../decisions/0249-backlog-belongs-to-a-body-of-work.md) (new, accepted): two levels, CSV, in place of the notes file, outside apps wait. Amends 0063 and supersedes 0065, 0067 and 0070, which are marked so when slice 1 lands. From 0191, the leading label and the ask-once rule carry over.
 - Existing: 0218 (what Baton does not manage), 0200 (kits), 0205 and 0208 (optional records).
+- [0252](../decisions/0252-backlog-acceptance-and-late-changes.md) (new, accepted): when a job's update counts, where a waiting addition is kept and shown, how requirements are corrected, and what happens when the owner changes an item after work began on it.
 - [0250](../decisions/0250-backlog-details.md) (new, accepted): how taken items are shown, who may add, what the lists are called, the `about` column, and when the recipe-builder slices start.
 
 ## Plan
 
 > Slices 5 and 6 wait until `2026-12-builder-successor` (`recipe-builder@24`) is accepted, and ship as the next builder version (Decision 0250, item 5).
-
-> For the owner's approval with the Design.
 
 ### 1. The project list
 
@@ -273,14 +294,14 @@ A decline is `human_decision {kind: backlog, decision: decline, list}`. The owne
 ### 3. A body of work's backlog: the record and the kit
 
 - **Outcome:** a recipe can offer a backlog, and a job updates it safely.
-- **Criteria:** 12, 13, 20. A test recipe's run takes on two items, closes one, leaves one open and adds one. Each refusal of `backlog check` has a test. An add while a run is going is merged by that run.
+- **Criteria:** 12, 13, 20. A job rejected at its final acceptance leaves the accepted list as it was. An add while the list is being drafted waits in the log, shows on the board, and is written once the job is accepted. A test recipe's run takes on two items, closes one, leaves one open and adds one. Each refusal of `backlog check` has a test. An add while a run is going is merged by that run.
 - **Effort:** M
 
 ### 4. Moving items down and choosing them for a job
 
 - **Outcome:** project items reach the backlog they belong to, and a job starts from chosen items.
-- **Criteria:** 7, 10, 11. Includes a requirement given to two bodies of work.
-- **Effort:** M
+- **Criteria:** 7, 10, 11, 21, 22. Includes a requirement given to two bodies of work. For a changed item: a step that reads it waits while an unrelated step of the same job is dispatched.
+- **Effort:** L
 
 ### 5. Recipe-builder designs it
 
