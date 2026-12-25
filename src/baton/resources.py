@@ -862,7 +862,7 @@ def provider_summary(home: Path) -> dict[str, dict[str, Any]]:
     return out
 
 
-def status(home: Path, *, discover_fn: Callable[[Path, kw_mod.KnownWorkers], dict[str, Detection]] = discover) -> dict[str, Any]:
+def status(home: Path, *, discover_fn: Callable[[Path, kw_mod.KnownWorkers], dict[str, Detection]] | None = None) -> dict[str, Any]:
     """Read-only: what is discovered, declared and generated, and whether machine setup is complete."""
     from .capability_check import CheckError, load_record
     from .capability_check import summary as check_summary
@@ -874,7 +874,7 @@ def status(home: Path, *, discover_fn: Callable[[Path, kw_mod.KnownWorkers], dic
         diag.note("capability_check.record_invalid", "resources:status", error=str(e))
         record = {}
     data, kw_sha, res = _inputs(home)
-    detected = discover_fn(home, data)
+    detected = (discover_fn or discover)(home, data)
     planned, skipped = plan_profiles(data, res, detected, home)
     gen = generated_profiles(home)
     state = res.setup.get("worker") or SetupState()
@@ -985,7 +985,7 @@ def setup(
     *,
     verify: list[str] | None = None,
     today: dt.date | None = None,
-    discover_fn: Callable[[Path, kw_mod.KnownWorkers], dict[str, Detection]] = discover,
+    discover_fn: Callable[[Path, kw_mod.KnownWorkers], dict[str, Detection]] | None = None,
     verifier: Verifier = live_check,
 ) -> dict[str, Any]:
     """The explicit manager run: discover, plan, write new generated profiles, verify when asked, record completion.
@@ -997,7 +997,7 @@ def setup(
     home = Path(home)
     today = today or dt.date.today()
     data, kw_sha, res = _inputs(home)
-    detected = discover_fn(home, data)
+    detected = (discover_fn or discover)(home, data)
     planned, skipped = plan_profiles(data, res, detected, home)
     existing = read_generated_dir(home)
     owner = _owner_names(home)

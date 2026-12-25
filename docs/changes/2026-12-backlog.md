@@ -318,3 +318,7 @@ A decline is `human_decision {kind: backlog, decision: decline, list}`. The owne
 **User testing:** start a new project with a handful of ideas and requirements, frame it, and see where each one went. Open the list in the owner's own spreadsheet program, edit and save it, add an item while it is still open, then start a job from it.
 
 ## Log
+
+### Before slice 1: a repair (2026-12-25)
+
+The full run on `a09f87a`, the commit this change started from, was red on one test: `tests/test_ui_accounts.py::test_the_page_and_the_cli_write_the_same_files`. The fault is older than this change. `resources.status` and `resources.setup` bound `discover` as a default argument, so the test file's fake never took effect and the test searched the real machine twice. When the two searches disagreed about an installed CLI, the files differed. Both now look `discover` up when called. Making the searches disagree on the old code reproduces the failure; with the repair the test no longer searches the machine.
