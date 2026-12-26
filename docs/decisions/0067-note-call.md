@@ -1,13 +1,15 @@
 ---
 id: "0067"
 title: "note(text): no tag, an append-only file, no confirm-back"
-status: accepted
+status: superseded
 date: 2026-11-05
 source: "change 2026-11-framing-perspective (owner, 2026-11-05)"
 sections: ["§13.1", "§13.8"]
 ---
 
 # 0067. note(text): no tag, an append-only file, no confirm-back
+
+> **Superseded** by Decision [0249](0249-backlog-belongs-to-a-body-of-work.md) (item 4), 2026-12-25: the project's list replaces the notes file. Still in force: the owner's words are recorded verbatim, with no confirm-back.
 
 ## Context
 

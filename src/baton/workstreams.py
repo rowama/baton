@@ -123,6 +123,8 @@ def apply(value: Mapping[str, Any], wid: str, *, name: str | None = None, recipe
             raise EngineError("workstream.unknown", f"there is no workstream {wid!r} to remove")
         del out[wid]
         return out
+    if wid == "project":  # names the project's own list (§13.1; Decision 0249)
+        raise EngineError("workstream.invalid", "'project' names the project's own list; give the body of work another id")
     entry = out.get(wid)
     if entry is None:
         if not name or not recipe:

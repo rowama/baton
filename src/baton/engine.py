@@ -5581,6 +5581,7 @@ class Api:
         holder = locks.workspace_holder(self.project.baton)
         ws = {"holder": {k: holder.get(k) for k in ("run_id", "step_path", "dispatch_id", "attempt") if k in holder} if holder else None,
               "queued": len(locks.read_queue(self.project.baton))}
+        from .backlog import shown_waiting
         from .sme import incidents
 
         open_inc = [{k: i.get(k) for k in ("id", "run", "step_path", "attempt", "class", "code", "message")}
@@ -5588,7 +5589,7 @@ class Api:
         any_waiting = any(r.get("waiting") for r in runs)
         return {"runs": runs, "workspace": ws, "incidents": open_inc, "needs_owner": any(r.get("needs_owner") for r in runs),
                 **({"waits_notice": self._schedule_state()["notice"]} if any_waiting and self._schedule_state()["notice"] else {}),
-                **self._policy_notice()}
+                **shown_waiting(self.project.store), **self._policy_notice()}
 
     def status(self, run_id: str) -> dict[str, Any]:
         from . import gitops, locks, supervisor
@@ -7945,90 +7946,108 @@ class Api:
         b = self.project.baton
         return [p for p in (b / "project", b / "platform", b / "process") if p.exists()]
 
-    _NOTE_LABEL = re.compile(r"\A\s*note\s*:\s*", re.IGNORECASE)
+    # -- the project's list of ideas and requirements (§10.4; Decisions 0249, 0250, 0252) --------
 
-    def note(self, text: str | None = None, *, keep_file: str | None = None, note: str | None = None) -> dict[str, Any]:
-        """The owner's note, kept only when they asked for it (Decisions 0065, 0067, 0070, 0191).
+    def _lists(self) -> Any:
+        from .backlog import Lists
 
-        Until the owner has answered the one-time offer of a notes file, a note is held in the
-        gitignored cache (never logged or committed) and the result is ``notes: offer``; their yes
-        appends every held note, a no discards them. After a no, ``notes: declined``. With the file
-        accepted, ``text`` is appended verbatim under a dated heading, less a leading ``note:``
-        label (addressed to the Director). No input reference resolves to notes: no packet ever
-        contains one."""
-        from . import publish
-        from .frame import DEFAULT_PATHS
-        from .redact import redact_text
+        return Lists(self.project, self.director.actor)
 
-        if text is not None:
-            text = self._NOTE_LABEL.sub("", text, count=1)
-            if not text.strip():
-                raise EngineError("note.empty", "a note needs the owner's words")
-        plog = self.project.store.project_log()
-        held_path = self.project.baton / "cache" / "notes-held.json"
-        held: list[dict[str, str]] = []
-        if held_path.is_file():
-            try:
-                held = [h for h in json.loads(held_path.read_text(encoding="utf-8")) if isinstance(h, dict) and h.get("text")]
-            except (OSError, ValueError) as e:  # kept aside, never overwritten, so the owner's words can be recovered
-                diag.note("notes.held_unreadable", "engine:Api.note", error=f"{type(e).__name__}: {e}", path=str(held_path))
-                held_path.replace(held_path.with_name("notes-held.unreadable.json"))
-                held = []
-        out: dict[str, Any] = {}
-        if keep_file is not None:
-            if keep_file not in ("yes", "no"):
-                raise EngineError("note.bad_answer", f"--keep-file is yes or no, got {keep_file!r}")
-            if not (note or "").strip():
-                raise EngineError("note.note_required", "--note is required with --keep-file: the owner's words")
-            decision_id = f"d{len(plog.events()) + 1}"
-            plog.append("human_decision", actor="human", data={
-                "kind": "notes", "decision": keep_file, "accepted": keep_file == "yes", "note": note,
-                "decision_id": decision_id, "recorded_by": self.director.actor,
-            })
-            out["decision_id"] = decision_id
-        answer = next((e for e in reversed(plog.events()) if e.type == "human_decision" and e.data.get("kind") == "notes"), None)
-        state = "offer" if answer is None else ("kept" if answer.data.get("accepted") else "declined")
-        folder = str((self.project.config.paths or {}).get("notes") or DEFAULT_PATHS["notes"]).replace("\\", "/").rstrip("/")
-        rel = publish.check_target(self.project.root, f"{folder}/notes.md")
-        out.update(notes=state, path=rel, recorded=False)
-        now = plog.clock().astimezone().strftime("%Y-%m-%d %H:%M")
-        if state == "offer":
-            if text is not None:  # held until the owner answers the offer (Decision 0191)
-                held.append({"text": text, "at": now})
-                publish.write_file(held_path, json.dumps(held, ensure_ascii=False, indent=1).encode("utf-8"))
-            out["held"] = len(held)
-        elif held:
-            if state == "declined":
-                out["discarded"] = len(held)
-            held_path.unlink(missing_ok=True)
-        to_record = (held if state == "kept" else []) + ([{"text": text, "at": now}] if text is not None and state == "kept" else [])
-        if to_record:
-            full = self.project.root / rel
-            data = (full.read_text(encoding="utf-8") if full.is_file() else
-                    "# Notes\n\nThings you asked to have noted, word for word. Edit freely; new notes are added at the end.\n")
-            seqs = []
-            for item in to_record:
-                body, at = item["text"], item["at"]
-                data = (data if data.endswith("\n") else data + "\n") + f"\n## {at}\n\n{body}" + ("" if body.endswith("\n") else "\n")
-                ev = plog.append("note_recorded", actor="human", data={"text": redact_text(body), "at": at, "path": rel})
-                seqs.append(getattr(ev, "seq", None))
-            publish.write_file(full, data.encode("utf-8"))
-            out.update(recorded=True, at=to_record[-1]["at"], seq=seqs[-1])
-            if len(to_record) > 1 or held:
-                out["notes_recorded"] = len(to_record)
-        out["needs_owner"] = state == "offer"  # the offer is a question for the owner
-        if state == "offer":
-            out["next"] = ("offer once to keep a simple notes file for this project (they may keep notes anywhere they like); "
-                           "record their answer with `baton note --keep-file yes|no --note \"<their answer>\"`"
-                           + (f"; {len(held)} held note(s) are kept on a yes and discarded on a no" if held else ""))
-        elif state == "declined" and (text is not None or out.get("discarded")):
-            out["next"] = ("the owner chose not to keep a notes file here: say they can keep the note anywhere they like"
-                           + ("; the held note(s) were not kept" if out.get("discarded") else ""))
-        if keep_file is not None or out["recorded"]:
-            cp = self._project_checkpoint("owner note" if out["recorded"] else f"notes file {state}", extra=[self.project.root / rel] if out["recorded"] else None)
+    @staticmethod
+    def _backlog_note(note: str | None) -> str:
+        if not (note or "").strip():
+            raise EngineError("backlog.note_required", "--note is required: the owner's words")
+        return str(note)
+
+    def _backlog_checkpoint(self, out: dict[str, Any], phrase: str) -> dict[str, Any]:
+        """Commit a change to a list, or an addition the project log holds for it."""
+        if out.get("changed") or out.get("held"):
+            cp = self._project_checkpoint(phrase, extra=[self.project.root / out["path"]] if out.get("changed") and "path" in out else None)
             if cp is not None:
                 out["checkpoint"] = cp.as_dict()
         return out
+
+    def backlog(self, list_id: str = "project") -> dict[str, Any]:
+        """A list as accepted: its items, the owner's edits not confirmed yet (``edited``), and the additions still
+        waiting for the file (``backlog_waiting``). Those are written first when the file is free again."""
+        from .locks import project_lock
+
+        with project_lock(self.project.baton):
+            wrote = self._lists().write_waiting(list_id)
+            out = self._lists().show(list_id)
+        if wrote is not None:
+            out["written"] = wrote["written"]
+            self._backlog_checkpoint({**wrote}, "added waiting items to the list")
+        return out
+
+    def backlog_add(self, text: str | None = None, list_id: str = "project", *, kind: str | None = None, about: str | None = None,
+                    from_file: str | None = None, accept_edits: str | None = None) -> dict[str, Any]:
+        """Add an item in the owner's words, or every item of ``from_file``, and accept the new version. The first item
+        creates the list. When the file is not free, the item is held in the project log and added later (``held``)."""
+        from . import backlog
+        from .locks import project_lock
+
+        if (text is None) == (from_file is None):
+            raise EngineError("backlog.one_source", "give the owner's words, or --from with a file of items, not both")
+        if (kind or "") not in backlog.KINDS:
+            raise EngineError("backlog.bad_kind", f"kind is requirement or left out, not {kind!r}")
+        lists = self._lists()
+        extra: dict[str, Any] = {}
+        with project_lock(self.project.baton):
+            if text is not None:
+                items = [backlog._item(backlog.clean(text), kind or "", about or "")]
+                out = lists.add(list_id, items, accept_edits)
+            else:
+                full = (self.project.root / str(from_file)).resolve()
+                notes = full == (self.project.root / lists._notes_path()).resolve()
+                items, left = backlog.read_items(full, notes)
+                items = [{**i, "kind": i["kind"] or kind or "", "about": i["about"] or about or ""} for i in items]
+                have = {(i.get("source"), i["item"]) for i in lists.show(list_id)["items"]}
+                fresh = [i for i in items if not (i["source"].startswith("note ") and (i["source"], i["item"]) in have)]
+                extra = {**({"already_there": len(items) - len(fresh)} if len(fresh) < len(items) else {}),
+                         **({"columns_left_out": left} if left else {})}
+                if not fresh:
+                    raise EngineError("backlog.nothing_to_add", f"{from_file} holds no items" if not items else
+                                      f"every note in {from_file} is already on the list")
+                out = lists.add(list_id, fresh, accept_edits, from_file=str(from_file), old_notes=notes)
+        return self._backlog_checkpoint({**out, **extra}, "added to the list" if not out.get("held") else "an item waiting for the list")
+
+    def backlog_close(self, item: str, status: str, note: str, list_id: str = "project", *, accept_edits: str | None = None) -> dict[str, Any]:
+        """Mark an item ``done`` or ``dropped``, with the owner's reason as its comment."""
+        from .locks import project_lock
+
+        note = self._backlog_note(note)
+        with project_lock(self.project.baton):
+            out = self._lists().close(list_id, item, status, note, accept_edits)
+        return self._backlog_checkpoint(out, f"{item} is {status}")
+
+    def backlog_mark(self, items: list[str], requirement: bool, note: str, list_id: str = "project", *,
+                     accept_edits: str | None = None) -> dict[str, Any]:
+        """Mark items as requirements, or as not, as the owner said."""
+        from .locks import project_lock
+
+        note = self._backlog_note(note)
+        with project_lock(self.project.baton):
+            out = self._lists().mark(list_id, items, requirement, note, accept_edits)
+        return self._backlog_checkpoint(out, "marked items on the list")
+
+    def backlog_accept(self, note: str, list_id: str = "project") -> dict[str, Any]:
+        """Accept the owner's own edits of the list, after they confirmed them. A row they deleted stays, as dropped."""
+        from .locks import project_lock
+
+        note = self._backlog_note(note)
+        with project_lock(self.project.baton):
+            out = self._lists().accept(list_id, note)
+        return self._backlog_checkpoint(out, "accepted the owner's edits of the list")
+
+    def backlog_decline(self, note: str, list_id: str = "project", *, old_notes: bool = False) -> dict[str, Any]:
+        """The owner said no to the offer of a list (or to bringing an old notes file in), so nobody offers it again."""
+        from .locks import project_lock
+
+        note = self._backlog_note(note)
+        with project_lock(self.project.baton):
+            out = self._lists().decline(list_id, note, old_notes=old_notes)
+        return self._backlog_checkpoint(out, "no list wanted" if not old_notes else "old notes stay where they are")
 
     # -- project documents (§10.4; Decisions 0142, 0146) -------------------------------
 
@@ -8362,8 +8381,10 @@ class Api:
     def attest(self, path: str, note: str) -> dict[str, Any]:
         """The owner's attestation of a project file (their words in ``note``): recorded with its hash, kept
         in the project CAS, and listed by ``documents`` as ``attested``. Again on the same path: a newer version."""
-        from . import documents
+        from . import backlog, documents
 
+        if documents.project_path(self.project.root, path) == backlog.path_of(self.project):
+            raise EngineError("attest.is_list", f"{path} is the project's list: `baton backlog accept` checks the owner's edits and accepts them")
         out = documents.attest(self.project.store, path, note, recorded_by=self.director.actor)
         cp = self._project_checkpoint(f"attested {out['document']['path']}")
         if cp is not None:

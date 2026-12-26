@@ -382,8 +382,8 @@ def _check_bind(project: Any, loaded: Any, bind: dict[str, list[str]],
 
 
 PLAN_ARTIFACT = "process_plan"
-#: Folders used when project.yaml maps no ``paths.process_plans`` / ``paths.notes`` (Decision 0069).
-DEFAULT_PATHS = {"process_plans": "docs", "notes": "docs"}
+#: Folders used when project.yaml maps no ``paths.process_plans`` (Decision 0069).
+DEFAULT_PATHS = {"process_plans": "docs"}
 
 
 SLUG_MAX = 40

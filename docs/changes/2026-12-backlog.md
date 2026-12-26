@@ -1,11 +1,11 @@
 ---
 id: 2026-12-backlog
 title: "A project can keep one list of ideas and requirements from its first day, in place of the notes file; framing sorts it into pieces of work, and a body of work whose recipe was built for it keeps a detailed backlog of its own"
-status: accepted
+status: in-progress
 level: major
 decisions: ["0063", "0065", "0067", "0070", "0191", "0200", "0205", "0208", "0218", "0230", "0238", "0249", "0250", "0252"]
 touches: [principles.md, design/recipes.md, design/runtime.md, design/persistence.md, design/adoption-and-framing.md, design/director-interface.md, design/layouts.md]
-manual: [user/keep-a-list-for-later.md, user/start-with-a-goal.md, admin/director-commands.md, admin/files-and-paths.md, reference/commands.md, reference/diagnostics.md, reference-notes.yaml, recipes/recipe-builder.md, recipe-sources/recipe-builder.md, anchors.yaml, terms.yaml]
+manual: [user/keep-a-list-for-later.md, user/start-with-a-goal.md, admin/director-commands.md, admin/files-and-paths.md, admin/project-settings.md, context.yaml, reference/commands.md, reference/project-settings.md, reference/diagnostics.md, reference-notes.yaml, recipes/recipe-builder.md, recipe-sources/recipe-builder.md, anchors.yaml, terms.yaml]
 ---
 
 # A project can keep one list of ideas and requirements from its first day, in place of the notes file; framing sorts it into pieces of work, and a body of work whose recipe was built for it keeps a detailed backlog of its own
@@ -264,9 +264,9 @@ A decline is `human_decision {kind: backlog, decision: decline, list}`. The owne
 - `manual/user/keep-a-list-for-later.md` (new): the project's ideas list and a piece of work's own list, how to add to them, opening them in a spreadsheet, bringing in an old notes file.
 - `manual/user/start-with-a-goal.md`: starting from ideas, and how they shape the pieces of work.
 - `manual/admin/director-commands.md`, `manual/reference/commands.md`, `manual/reference/diagnostics.md`, `manual/reference-notes.yaml`: the `backlog` commands, in place of `note`.
-- `manual/admin/files-and-paths.md`: the files and `paths.backlog`.
+- `manual/admin/files-and-paths.md`, `manual/admin/project-settings.md`, `manual/reference/project-settings.md`: the files and `paths.backlog`.
 - `manual/recipe-sources/recipe-builder.md`, `manual/recipes/recipe-builder.md`: the list a process can keep, and the builder's own.
-- `manual/anchors.yaml`, `manual/terms.yaml`.
+- `manual/context.yaml`, `manual/anchors.yaml`, `manual/terms.yaml`.
 
 ### Decisions
 
@@ -322,3 +322,21 @@ A decline is `human_decision {kind: backlog, decision: decline, list}`. The owne
 ### Before slice 1: a repair (2026-12-25)
 
 The full run on `a09f87a`, the commit this change started from, was red on one test: `tests/test_ui_accounts.py::test_the_page_and_the_cli_write_the_same_files`. The fault is older than this change. `resources.status` and `resources.setup` bound `discover` as a default argument, so the test file's fake never took effect and the test searched the real machine twice. When the two searches disagreed about an installed CLI, the files differed. Both now look `discover` up when called. Making the searches disagree on the old code reproduces the failure; with the repair the test no longer searches the machine.
+
+### Slice 1: the project list (2026-12-25)
+
+`src/baton/backlog.py` (new) holds the file format, the comparison of the owner's edits with the accepted version, and the changes; the engine, CLI and MCP calls are thin. `note` is gone from all of them. The old notes tests went with it; `tests/test_backlog.py` replaces them.
+
+**Settled while building,** where the design left room:
+
+- **`backlog` writes what was waiting.** The design has the next `backlog` call that can write add a held item, and also says `backlog` records nothing. Reading the list is what a Director does after the owner closes the spreadsheet, so it writes waiting items, and nothing else.
+- **LibreOffice's lock file counts as "open".** On Linux nothing stops Baton writing under an open LibreOffice window, which would then save its older copy over the new item.
+- **A broken edit also holds an added item.** An add to a list with a duplicate id, for example, is recorded in the log as waiting, and the result says what is wrong with the file. Nothing the owner said depends on the file being in order.
+- **Edits are compared by item,** so a file a spreadsheet program merely saved again raises nothing.
+- **`backlog_decline`** is a call of its own, for a no to the list or to bringing old notes in.
+- **`attest` refuses the list's file** (`attest.is_list`), since it would skip the checks.
+- **`project.summary` shows waiting items without their words** (`list`, `why`, `since`). It is metadata only (§5.2), and it goes to a step; `backlog` and `board` show the words.
+- **`list` is spelled `list_id`** in the API and MCP (`--list` and `--to` in the CLI) and defaults to `project`, the only list until slice 3.
+- **An unread hold from the old notes offer** (`.baton/cache/notes-held.json`, notes given but never answered) is left where it is, unread.
+
+Checked on Linux only: a program that locks the file, as Excel does on Windows, is simulated by a write that fails.

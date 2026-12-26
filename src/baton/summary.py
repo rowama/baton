@@ -18,7 +18,7 @@ _QUIET = frozenset({"passed", "skipped", "imported", "blocked_on_deps"})
 
 def build(store: Any, exclude_run: str | None = None, policy_sha256: str | None = None) -> dict[str, Any]:
     """The summary of every run but ``exclude_run``, the project's documents and the policy ``policy_sha256`` names."""
-    from . import documents
+    from . import backlog, documents
 
     docs = documents.collect(store)
     runs, bindings, upstream, plans = [], [], [], []
@@ -44,8 +44,10 @@ def build(store: Any, exclude_run: str | None = None, policy_sha256: str | None 
         src = {k: v for k, v in (d.get("source") or {}).items() if k != "note"}  # the owner's words stay in the record
         listed.append({"path": d["path"], "kind": d["kind"], "media_type": d["media_type"], "version": d["version"],
                        "state": d["state"], "source": src})
+    held = backlog.shown_waiting(store).get("backlog_waiting") or []  # additions no list holds yet; the words stay in the record
+    waiting = {"backlog_waiting": [{k: w[k] for k in ("list", "why", "since")} for w in held]} if held else {}
     return {"runs": runs, "documents": listed, "bindings": bindings, "upstream_changes": upstream, "process_plans": plans,
-            "policy": _policy(store, policy_sha256)}
+            "policy": _policy(store, policy_sha256), **waiting}
 
 
 def _run(store: Any, rid: str, events: list[Any]) -> tuple[dict[str, Any], Any]:

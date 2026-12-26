@@ -9,6 +9,8 @@ sections: ["§1.3"]
 
 # 0063. Baton manages no backlog as a feature, but may write a backlog and notes as deliverables
 
+> **Amended** by Decision [0249](0249-backlog-belongs-to-a-body-of-work.md) (item 7), 2026-12-25: Baton may store ideas and requirements and show where each one went. It still never ranks or schedules them, or starts work from them.
+
 ## Context
 
 §1.3 said "no backlog or idea management (owners use tools of their choice)". In practice that meant the parts of a goal the owner did not choose were lost, and a thought the owner asked the Director to remember had nowhere to go. A backlog is a valid project artifact; the non-goal was too severe.

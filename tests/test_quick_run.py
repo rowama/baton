@@ -45,8 +45,8 @@ def test_paths_documents_defaults_to_docs_and_a_mapping_wins():
 
     recipe = catalog()["quick-run"].recipe
     assert publish.missing_path_keys(recipe, {}) == []
-    assert publish.with_defaults({}) == {"documents": "docs"}
-    assert publish.with_defaults({"documents": "plans", "specs": "s"}) == {"documents": "plans", "specs": "s"}
+    assert publish.with_defaults({})["documents"] == "docs"
+    assert publish.with_defaults({"documents": "plans", "specs": "s"}).items() >= {"documents": "plans", "specs": "s"}.items()
 
 
 class Q:

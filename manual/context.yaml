@@ -48,7 +48,6 @@ commands:
   report: admin.director-commands
   ingest-revision: admin.director-commands
   lease: admin.director-commands
-  note: admin.director-commands
   documents: admin.director-commands
   bundles: admin.director-commands
   obligations: admin.director-commands
@@ -83,6 +82,7 @@ commands:
   init: user.getting-started
   doctor: user.when-something-is-wrong
   frame: user.start-with-a-goal
+  backlog: user.keep-a-list-for-later
   adopt: user.bring-an-existing-project
   establish-baseline: user.bring-an-existing-project
   board: user.check-on-your-work

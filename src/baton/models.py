@@ -1213,7 +1213,7 @@ EVENT_TYPES_BY_AREA: dict[str, tuple[str, ...]] = {
     ),
     "project_log": (
         "platform_fact_recorded", "platform_incident_opened", "platform_incident_resolved",
-        "process_feedback", "step_skip_recorded", "note_recorded", "capability_observed", "document_attested",
+        "process_feedback", "step_skip_recorded", "note_recorded", "backlog_held", "backlog_written", "capability_observed", "document_attested",
         "policy_changed", "workstream_set", "bundle_handed_over", "recovery_disposed", "recipe_adopted",
     ),
 }

@@ -1,7 +1,7 @@
 # The hand-written words behind the generated reference (§13.10; decision 0133). tools/build_manual.py puts them beside what the code
 # itself says (commands, settings, defaults). A setting, variable or diagnostic code in the code with no entry here is a failing test.
 project_settings:
-  paths: "Logical folder names a recipe publishes to (`{{ paths.specs }}`), mapped to folders in the project. A name a recipe uses and the project has not mapped is reported as a gap. `init` maps `process_plans` and `notes` to `docs`; `documents`, where a quick run puts its result, is `docs` unless you map it."
+  paths: "Logical folder names a recipe publishes to (`{{ paths.specs }}`), mapped to folders in the project. A name a recipe uses and the project has not mapped is reported as a gap. `init` maps `process_plans` to `docs` and `backlog`, the folder of the project's list of ideas, to `docs/backlog`; `documents`, where a quick run puts its result, is `docs` unless you map it."
   project: "Your own variables, available to recipes as `{{ project.<name> }}`. `test_command` is what a recipe's check runs; `preflight` is the quick command `baton doctor` uses to confirm an assistant's permissions let the tests run."
   run_slug: "How a piece of work's short name is made from its inputs, used in file names (a template; the default slugifies the title)."
   leases.minutes: "How long an assistant holds a piece of work without activity. The hold is renewed on activity."
@@ -88,7 +88,6 @@ diagnostics:
   assessment.spend_invalid: "`~/.baton/assessment-spend.yaml` could not be read, so no paid try is made today (free models may still be tried) and a finished try keeps its estimate."
   resources.search_invalid: "The search service under `search:` in `~/.baton/resources.yaml` could not be read, so API models have no declared search. Declare it again with `baton workers declare --search`."
   baselines.unreadable: "A recipe's `baselines.json` could not be read, so its finished runs are not compared with expected figures. Write it again with `baton recipe baselines`."
-  notes.held_unreadable: "Notes held until the owner answered the notes-file offer could not be read. The file was moved to `.baton/cache/notes-held.unreadable.json`, so the words can be recovered by hand; new notes are held afresh."
   baselines.preferences_unreadable: "`preferences.yaml` could not be read when a run finished, so the default thresholds were used to compare it with its recipe's expected figures."
   sme.profiles_unreadable: "Profiles could not be read when listing experts."
   sme.run_unreadable: "A run could not be read when indexing or counting expert consultations."
@@ -103,6 +102,7 @@ diagnostics:
 
 # A renamed command's old anchors in the generated command reference, so a published link keeps working.
 command_anchor_aliases:
+  baton-note: baton-backlog-add
   baton-tools: baton-programs                    # renamed outright (decision 0166)
   baton-tools-examples: baton-programs-examples
   baton-tools-setup: baton-programs-setup

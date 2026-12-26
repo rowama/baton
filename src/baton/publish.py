@@ -74,8 +74,9 @@ def path_keys(template: str) -> set[str]:
 
 
 #: ``paths.*`` keys a publish target may use when ``project.yaml`` does not map them (§10.4): ``documents``, where a
-#: quick run's result goes (Decision 0163, item 3), defaults to ``docs`` as ``process_plans`` does (Decision 0069).
-DEFAULT_PATHS: dict[str, str] = {"documents": "docs"}
+#: quick run's result goes (Decision 0163, item 3), defaults to ``docs`` as ``process_plans`` does (Decision 0069);
+#: ``backlog``, where the project's list of ideas lives (Decision 0249), to ``docs/backlog``.
+DEFAULT_PATHS: dict[str, str] = {"documents": "docs", "backlog": "docs/backlog"}
 
 
 def with_defaults(paths: dict[str, Any] | None) -> dict[str, Any]:

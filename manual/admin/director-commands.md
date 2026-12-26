@@ -129,7 +129,10 @@ A project can name the bodies of work it keeps going, such as "the firmware" and
 | `sme`, `sme-followup`, `sme-handoff` | Read a consultation, take its next turn, or print a prompt to continue with the expert directly |
 | `promote-sme` | Bring an expert's answer into the work, with the owner's agreement |
 | `platform-fact`, `platform-incident` | Record a durable platform fact; list and resolve platform incidents |
-| `feedback`, `note` | Record process feedback, a case (what happened, its evidence, the owner's words, where its fix lives); keep a note the owner asked for, word for word |
+| `feedback` | Record process feedback, a case (what happened, its evidence, the owner's words, where its fix lives) |
+| `backlog` | Show the project's [list of ideas and requirements](user.keep-a-list-for-later#here-now), an edit of it not confirmed yet, and items waiting to be written |
+| `backlog add "<words>"` | Add an item word for word; the first creates the list. `--from <file>` adds a CSV, a text file or an old `notes.md`. Exits 4 and changes nothing when the owner edited the file and has not confirmed it: repeat with `--accept-edits "<their words>"` |
+| `backlog close`, `backlog mark`, `backlog accept`, `backlog decline` | Mark an item done or dropped; mark items as requirements or not; accept the owner's own edits; record a no to the offer of a list |
 | `report <run> [<step>]` | Write a repro bundle for a Baton problem under `.baton/reports/`: a report to complete and the redacted evidence. Records nothing |
 
 ## Where an assistant starts {#start}

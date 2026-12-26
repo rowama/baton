@@ -1,0 +1,58 @@
+---
+id: user.keep-a-list-for-later
+title: Keep a list for later
+audience: owner
+order: 45
+summary: Give your assistant ideas and requirements as they come; they stay on one list you can open in a spreadsheet.
+related: [user.start-with-a-goal, admin.director-commands]
+---
+
+## Here, now {#here-now}
+
+Say "add this to the list", "remember that…" or "it must…", and your assistant records it in your own words. The first item creates the list, even in a brand-new project. You do not have to say whether it is an idea or a requirement, and nothing on the list starts by itself.
+
+## What the list is for {#what-for}
+
+It is the one place for anything you want kept: an idea for version two, something the result must do, a reminder to ask someone. You do not have to get everything right before you begin. Ideas can wait on the list until you are ready to turn them into work.
+
+Your assistant may offer to keep a list when you bring several ideas at once or put something off. If you say no, it does not offer again. You can still ask for one at any time.
+
+Baton never ranks the items, suggests an order, sets dates or reminds you. The order of the rows is yours.
+
+## Add, close and correct items {#change}
+
+- **Several at once.** Give your assistant a spreadsheet saved as CSV, or a text file with one idea on each line. Each is added as you wrote it.
+- **Finished with one.** Say it is done, or that you are dropping it and why. It stays on the list, marked, so you can see what became of it.
+- **It is a must.** Say so, and the item is marked as a requirement. Say it is not, and the mark goes.
+
+Every item keeps its number (P1, P2 and so on) for good.
+
+## Open it in a spreadsheet {#spreadsheet}
+
+The list is a file in your project, `docs/backlog/project.csv` unless your project's settings name another folder. Open it in Excel, LibreOffice or any other spreadsheet program, and save it as CSV again. Formatting and formulas are not kept in a CSV file.
+
+You may reword items, change their status (`open`, `done` or `dropped`), add your own columns and sort the rows. To add an item, fill in `item` in a new row and leave `id` empty. Two things to know:
+
+- **Your changes count once you confirm them.** Your assistant says what changed and asks once whether to use it.
+- **A row you delete comes back, marked dropped,** so nothing disappears without a trace.
+
+An item that starts with `=`, `+`, `-` or `@` is saved with an apostrophe in front, so the spreadsheet program does not take it for a formula.
+
+## When the file is open or damaged {#waiting}
+
+If the list cannot be written, for example because you have it open, a new item is not lost. Your assistant tells you it is waiting, and it is added once the file is free: save the list, close it, and carry on. If you save the list with something Baton cannot use, such as the same number twice, your assistant tells you what is wrong in plain words.
+
+## If you kept notes before {#old-notes}
+
+Earlier versions kept a separate notes file, `docs/notes.md`. It stays exactly as it is. Your assistant offers once to bring the notes into the list, one item for each note, with their dates.
+
+## From the command line {#command-line}
+
+Your assistant does this for you. If you want to do it yourself:
+
+```baton
+baton backlog
+baton backlog add "Take card payments"
+baton backlog close P3 dropped --note "Too costly for now"
+baton backlog accept --note "Yes, use my changes"
+```

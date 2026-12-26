@@ -5,7 +5,7 @@ audience: admin
 summary: Every baton command and option.
 order: 10
 generated: true
-anchor_aliases: {baton-programs-rulings: baton-programs-check-answers, baton-tools: baton-programs, baton-tools-examples: baton-programs-examples, baton-tools-setup: baton-programs-setup, baton-tools-test: baton-programs-test}
+anchor_aliases: {baton-note: baton-backlog-add, baton-programs-rulings: baton-programs-check-answers, baton-tools: baton-programs, baton-tools-examples: baton-programs-examples, baton-tools-setup: baton-programs-setup, baton-tools-test: baton-programs-test}
 ---
 
 ## Here, now {#here-now}
@@ -87,6 +87,88 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 |---|---|
 | `path <str>` | A file in the project, relative to its root. |
 | `--note <str>` | The owner's words, recorded verbatim. |
+| `--json` | Machine-readable output. |
+
+## baton backlog {#baton-backlog}
+
+The project's list of ideas and requirements.
+
+Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `--list <str>` | Which list: project, the project's own. |
+| `--json` | Machine-readable output. |
+
+### baton backlog accept {#baton-backlog-accept}
+
+Accept the owner's own edits of the list, once they confirmed them (a deleted row stays, as dropped).
+
+Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `--note <str>` | The owner's words, recorded verbatim. |
+| `--list <str>` | Which list: project, the project's own. |
+| `--json` | Machine-readable output. |
+
+### baton backlog add {#baton-backlog-add}
+
+Add an item in the owner's words; the first one creates the list.
+
+Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `text <str>` | The owner's words, verbatim. |
+| `--to <str>` | Which list: project, the project's own. |
+| `--requirement` | The owner said it is a requirement. |
+| `--about <str>` | The part of the work it concerns. |
+| `--from <str>` | Add every item of a file: a CSV (one per row), a text file (one per line), or an old notes.md (one per note). |
+| `--accept-edits <str>` | The owner's yes to using their own edits of the file, in their words. |
+| `--json` | Machine-readable output. |
+
+### baton backlog close {#baton-backlog-close}
+
+Mark an item done or dropped.
+
+Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `item <str>` | The item's id, such as P3. |
+| `status <str>` | done \| dropped |
+| `--note <str>` | The owner's reason, recorded verbatim as the item's comment. |
+| `--list <str>` | Which list: project, the project's own. |
+| `--accept-edits <str>` | The owner's yes to using their own edits of the file, in their words. |
+| `--json` | Machine-readable output. |
+
+### baton backlog decline {#baton-backlog-decline}
+
+Record that the owner does not want the list you offered, so nobody offers it again.
+
+Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `--note <str>` | The owner's answer, recorded verbatim. |
+| `--list <str>` | Which list: project, the project's own. |
+| `--old-notes` | The no was to bringing an old notes file into the list. |
+| `--json` | Machine-readable output. |
+
+### baton backlog mark {#baton-backlog-mark}
+
+Mark items as requirements, or as not.
+
+Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `items <str>` | The items' ids, such as P3 P5. |
+| `--requirement <str>` | yes \| no |
+| `--note <str>` | The owner's words, recorded verbatim. |
+| `--list <str>` | Which list: project, the project's own. |
+| `--accept-edits <str>` | The owner's yes to using their own edits of the file, in their words. |
 | `--json` | Machine-readable output. |
 
 ## baton bind {#baton-bind}
@@ -471,19 +553,6 @@ Explained in the manual: [Install, versions and upgrades](admin.install-and-vers
 | Argument or option | What it does |
 |---|---|
 | `--dry-run` | Show what would be migrated; change nothing. |
-| `--json` | Machine-readable output. |
-
-## baton note {#baton-note}
-
-Keep a note the owner asked for, word for word, in the project's notes file (offered once).
-
-Explained in the manual: [The commands an assistant uses](admin.director-commands#here-now).
-
-| Argument or option | What it does |
-|---|---|
-| `text <str>` | The owner's words, verbatim. |
-| `--keep-file <str>` | The owner's answer to the notes-file offer: yes \| no. |
-| `--note <str>` | With --keep-file: the owner's answer to the offer, in their words (not the note). |
 | `--json` | Machine-readable output. |
 
 ## baton obligations {#baton-obligations}

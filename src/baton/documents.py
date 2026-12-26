@@ -114,7 +114,7 @@ def collect(store: Store) -> dict[str, Document]:
                 d = e.data
                 src = {"kind": "attested", "decision_id": d.get("decision_id"), "note": d.get("note")}
                 found.setdefault(d["path"], []).append(
-                    Version(d["path"], d["sha256"], "attested", src, e.ts, (e.ts, "", e.seq), d.get("media_type")))
+                    Version(d["path"], d["sha256"], "attested", src, e.ts, (e.ts, "", e.seq), d.get("media_type"), d.get("format")))
     out = {}
     for path, vs in found.items():
         vs.sort(key=lambda v: v.order)
@@ -176,7 +176,7 @@ def project_path(root: Path, raw: str) -> str:
 
 
 def attest(store: Store, raw_path: str, note: str, *, actor: str = "human", recorded_by: str | None = None,
-           decision_id: str | None = None) -> dict[str, Any]:
+           decision_id: str | None = None, media_type: str | None = None, format: int | None = None) -> dict[str, Any]:
     """Record the owner's attestation of a project file (§10.4): a project decision with the file's hash.
 
     The bytes go to the project CAS, so a later binding (and any machine that
@@ -212,10 +212,10 @@ def attest(store: Store, raw_path: str, note: str, *, actor: str = "human", reco
             "kind": "attest", "decision": "attest", "path": rel, "sha256": sha, "note": note, "decision_id": decision_id,
             **({"recorded_by": recorded_by} if recorded_by else {}),
         })
-    media_type = guess_media_type(rel)
+    media_type = media_type or guess_media_type(rel)
     plog.append("document_attested", actor=actor, data={
         "path": rel, "sha256": sha, "note": note, "decision_id": decision_id, "size": len(content),
-        **({"media_type": media_type} if media_type else {}),
+        **({"media_type": media_type} if media_type else {}), **({"format": format} if format else {}),
     })
     doc = collect(store)[rel]
     return {"document": describe(doc, root), "decision_id": decision_id, "previous_version": len(previous.versions) if previous else 0}

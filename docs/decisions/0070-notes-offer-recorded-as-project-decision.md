@@ -1,13 +1,15 @@
 ---
 id: "0070"
 title: "The owner's answer to the notes-file offer is a project decision"
-status: accepted
+status: superseded
 date: 2026-11-05
 source: "change 2026-11-framing-perspective (owner, 2026-11-05)"
 sections: ["§13.1", "§8.2"]
 ---
 
 # 0070. The owner's answer to the notes-file offer is a project decision
+
+> **Superseded** by Decision [0249](0249-backlog-belongs-to-a-body-of-work.md) (item 4), 2026-12-25: the project's list replaces the notes file.
 
 ## Context
 

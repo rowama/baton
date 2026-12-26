@@ -100,13 +100,13 @@ baton/
 │   ├── runs/<run_id>/                # events.jsonl, cas/, steps/, sme/<c_id>/turn-<n>/ and handoff.md, docs/
 │   ├── .gitattributes                # `* -text`: git never converts line endings in hashed files (§15.1)
 │   ├── workers.local.yaml            # GITIGNORED: project-specific profile overrides
-│   └── cache/                        # GITIGNORED: SQLite, running markers, locks, notes held until the notes-file offer is answered (§13.1)
+│   └── cache/                        # GITIGNORED: SQLite, running markers, locks
 ├── guides/<id>.md                    # the project's guidance documents (§5.7), project documents once attested or published
 ├── recipes/drafts/<run slug>/        # the processes `recipe-builder` has drafted here (§5.7), one bundle: a build's folder changes only through its body of work
 ├── recipes/ledgers/<run slug>.ledger.json   # each draft's requirements ledger, handed on with it (Decision 0246); an earlier version's stay beside their drafts
 ├── recipes/plans/<plan id>.md        # a larger job's parts, as the owner confirmed them (Decision 0102)
 ├── <bundle directories>/             # sets of files accepted together, each written only by its steward (below)
-├── <published deliverables at the project's own paths>   # incl. framing's process plans (paths.process_plans) and the owner's notes file (paths.notes); init maps both to docs (§11.6, §13.1)
+├── <published deliverables at the project's own paths>   # incl. framing's process plans (paths.process_plans) and the project's list of ideas and requirements (paths.backlog, docs/backlog/project.csv; §10.4)
 └── .gitattributes                    # LFS rules for large blobs and binary deliverables
 ```
 

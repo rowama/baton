@@ -12,7 +12,7 @@ related: [reference.project-settings, admin.files-and-paths, user.what-baton-may
 `.baton/project.yaml` holds the project's own, non-secret settings, and is committed. `baton init` writes it with safe defaults; most projects change only `paths`, `project.test_command` and, later, `policy` (with `permissions`) and `hooks`. Every setting is listed in the [project settings reference](reference.project-settings#here-now).
 
 ```yaml
-paths: { specs: docs/specs, designs: docs/design, process_plans: docs, notes: docs }
+paths: { specs: docs/specs, designs: docs/design, process_plans: docs, backlog: docs/backlog }
 project: { test_command: "pytest -q" }
 permissions:
   push: { docs_only: allow, after_verified: allow, other: ask }
@@ -23,7 +23,7 @@ permissions:
 
 ## Where deliverables go {#paths}
 
-`paths` maps logical names to folders. A recipe publishes to a name (`{{ paths.specs }}/...`), never to a literal folder, so recipes stay portable. `init` maps `process_plans` and `notes` to `docs`. A recipe that publishes to a name your project has not mapped is reported as a gap and is never started; add the name.
+`paths` maps logical names to folders. A recipe publishes to a name (`{{ paths.specs }}/...`), never to a literal folder, so recipes stay portable. `init` maps `process_plans` to `docs`, and `backlog`, the folder of the project's [list of ideas](user.keep-a-list-for-later#spreadsheet), to `docs/backlog`. A `notes` entry from an earlier version only says where the old notes file is. A recipe that publishes to a name your project has not mapped is reported as a gap and is never started; add the name.
 
 ## The test command {#test-command}
 

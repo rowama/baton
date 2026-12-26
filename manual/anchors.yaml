@@ -277,6 +277,12 @@ published:
 - reference.commands#baton-answer
 - reference.commands#baton-ask-sme
 - reference.commands#baton-attest
+- reference.commands#baton-backlog
+- reference.commands#baton-backlog-accept
+- reference.commands#baton-backlog-add
+- reference.commands#baton-backlog-close
+- reference.commands#baton-backlog-decline
+- reference.commands#baton-backlog-mark
 - reference.commands#baton-bind
 - reference.commands#baton-board
 - reference.commands#baton-bundles
@@ -477,6 +483,14 @@ published:
 - user.how-you-want-to-be-told#here-now
 - user.how-you-want-to-be-told#questions
 - user.how-you-want-to-be-told#styles
+- user.keep-a-list-for-later
+- user.keep-a-list-for-later#change
+- user.keep-a-list-for-later#command-line
+- user.keep-a-list-for-later#here-now
+- user.keep-a-list-for-later#old-notes
+- user.keep-a-list-for-later#spreadsheet
+- user.keep-a-list-for-later#waiting
+- user.keep-a-list-for-later#what-for
 - user.long-running-work
 - user.long-running-work#another-computer
 - user.long-running-work#coming-back

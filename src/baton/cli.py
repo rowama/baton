@@ -555,6 +555,7 @@ def board(
         lines.append("No runs need you." if needs_me else "No active runs.")
     for i in out.get("incidents") or []:
         lines.append(f"Open platform incident {i['id']}: {i['class']}/{i['code']} on {i['step_path']} of {i['run']}")
+    lines += _waiting_item_lines(out)
     ws = out["workspace"]
     if ws["holder"]:
         lines.append(f"Working tree: held by {ws['holder']['step_path']} of {ws['holder']['run_id']}" + (f"; {ws['queued']} queued" if ws["queued"] else ""))
@@ -1286,23 +1287,135 @@ def platform_incident(
     _done(out, as_json, text)
 
 
-@app.command()
-def note(
+backlog_app = typer.Typer(invoke_without_command=True, help="The project's list of ideas and requirements (§13.1).")
+app.add_typer(backlog_app, name="backlog")
+
+ListOpt = Annotated[str, typer.Option("--list", help="Which list: project, the project's own.")]
+EditsOpt = Annotated[Optional[str], typer.Option("--accept-edits", help="The owner's yes to using their own edits of the file, in their words.")]
+
+
+def _edit_lines(edit: dict) -> list[str]:
+    if edit.get("deleted"):
+        return ["  the file was deleted"]
+    lines = [f"  added {i['id']}: {i['item']}" for i in edit.get("added") or []]
+    for c in edit.get("changed") or []:
+        lines += [f"  {c['id']} {k}: {v['before'] or '(empty)'} -> {v['after'] or '(empty)'}" for k, v in c["fields"].items()]
+    lines += [f"  removed {i['id']}: {i['item']}" for i in edit.get("removed") or []]
+    lines += [f"  put back: {('column ' + p['column']) if 'id' not in p else p['id'] + ' ' + p['column']}" for p in edit.get("put_back") or []]
+    lines += [f"  column {what}: {', '.join(names)}" for what, names in (edit.get("columns") or {}).items()]
+    return lines + (["  rows in a different order"] if edit.get("reordered") else []) + (["  other rows changed"] if edit.get("other_rows") else [])
+
+
+def _waiting_item_lines(out: dict) -> list[str]:
+    return [f"Waiting to be added to the {w['list']} list: {w['item']} ({w['why']})" for w in out.get("backlog_waiting") or []]
+
+
+def _list_change(out: dict, done: str) -> str:
+    if out.get("held"):
+        return f"Recorded, and waiting to be added: {out['why']}."
+    if out.get("edited"):
+        return "\n".join(["Nothing changed: the list was edited since it was last accepted.", *_edit_lines(out["edited"]),
+                          'Repeat with --accept-edits "<the owner\'s words>" to use those edits.'])
+    lines = [f"{done}: {i['id']} {i['item']}" for i in out.get("items") or []] or ["Nothing to change."] if not out.get("accepted_edits") or out.get("items") \
+        else []
+    if out.get("accepted_edits"):
+        lines += ["Accepted the owner's edits:", *_edit_lines(out["accepted_edits"])]
+    if out.get("written"):
+        lines.append(f"Added items that were waiting: {', '.join(out['written'])}")
+    if out.get("columns_left_out"):
+        lines.append(f"Columns not taken over: {', '.join(out['columns_left_out'])}")
+    if out.get("created"):
+        lines.append(f"The list is {out['path']}")
+    return "\n".join(lines)
+
+
+@backlog_app.callback()
+def backlog(ctx: typer.Context, list_id: ListOpt = "project", as_json: JsonOpt = False) -> None:
+    """Show the project's list of ideas and requirements, and any edit of it not confirmed yet."""
+    if ctx.invoked_subcommand is not None:
+        return
+    out = _call(as_json, lambda: _api().backlog(list_id))
+    lines = [f"{i['id']} [{i['status']}{', requirement' if i.get('kind') else ''}] {i['item']}" + (f" (about: {i['about']})" if i.get("about") else "")
+             for i in out["items"]]
+    if not lines:
+        lines = ["The owner did not want a list here." if out["state"] == "declined" else "No list yet; the first item creates it."
+                 if out["state"] == "none" else "The list has no accepted items yet."]
+    lines += ["Can't use the file: " + p for p in out.get("problems") or []]
+    if out.get("edited"):
+        lines += ["Edited since it was last accepted:", *_edit_lines(out["edited"])]
+    lines += _waiting_item_lines(out)
+    if out.get("old_notes"):
+        lines.append(f"{out['old_notes']['path']} holds {out['old_notes']['notes']} notes that could be brought in (--from).")
+    _done(out, as_json, "\n".join(lines))
+
+
+@backlog_app.command("add")
+def backlog_add(
     text: Annotated[Optional[str], typer.Argument(help="The owner's words, verbatim.")] = None,
-    keep_file: Annotated[Optional[str], typer.Option("--keep-file", help="The owner's answer to the notes-file offer: yes | no.")] = None,
-    note_: Annotated[Optional[str], typer.Option("--note", help="With --keep-file: the owner's answer to the offer, in their words (not the note).")] = None,
+    to: Annotated[str, typer.Option("--to", help="Which list: project, the project's own.")] = "project",
+    requirement: Annotated[bool, typer.Option("--requirement", help="The owner said it is a requirement.")] = False,
+    about: Annotated[Optional[str], typer.Option("--about", help="The part of the work it concerns.")] = None,
+    from_file: Annotated[Optional[str], typer.Option("--from", help="Add every item of a file: a CSV (one per row), a text file (one per line), or an old notes.md (one per note).")] = None,
+    accept_edits: EditsOpt = None,
     as_json: JsonOpt = False,
 ) -> None:
-    """Keep a note the owner asked for, word for word, in the project's notes file (offered once)."""
-    out = _call(as_json, lambda: _api().note(text, keep_file=keep_file, note=note_))
-    msg = {"offer": "No notes file yet: offer to keep one.", "declined": "The owner chose not to keep a notes file here.",
-           "kept": f"Notes file: {out.get('path')}."}[out["notes"]]
-    extra = (f" Noted at {out['at']}." if out.get("recorded") else "")
-    if out.get("held"):
-        extra += f" {out['held']} note(s) held until the owner answers: kept on a yes, discarded on a no."
-    if out.get("discarded"):
-        extra += f" {out['discarded']} held note(s) discarded."
-    _done(out, as_json, msg + extra)
+    """Add an item in the owner's words; the first one creates the list."""
+    out = _call(as_json, lambda: _api().backlog_add(text, to, kind="requirement" if requirement else None, about=about, from_file=from_file,
+                                                    accept_edits=accept_edits))
+    _done(out, as_json, _list_change(out, "Added"))
+
+
+@backlog_app.command("close")
+def backlog_close(
+    item: Annotated[str, typer.Argument(help="The item's id, such as P3.")],
+    status: Annotated[str, typer.Argument(help="done | dropped")],
+    note: Annotated[str, typer.Option("--note", help="The owner's reason, recorded verbatim as the item's comment.")],
+    list_id: ListOpt = "project",
+    accept_edits: EditsOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Mark an item done or dropped."""
+    out = _call(as_json, lambda: _api().backlog_close(item, status, note, list_id, accept_edits=accept_edits))
+    _done(out, as_json, _list_change(out, status.capitalize()))
+
+
+@backlog_app.command("mark")
+def backlog_mark(
+    items: Annotated[list[str], typer.Argument(help="The items' ids, such as P3 P5.")],
+    requirement: Annotated[str, typer.Option("--requirement", help="yes | no")],
+    note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
+    list_id: ListOpt = "project",
+    accept_edits: EditsOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Mark items as requirements, or as not."""
+    if requirement not in ("yes", "no"):
+        _fail(as_json, EXIT_USAGE, "usage.requirement", f"--requirement is yes or no, not {requirement!r}")
+    out = _call(as_json, lambda: _api().backlog_mark(items, requirement == "yes", note, list_id, accept_edits=accept_edits))
+    _done(out, as_json, _list_change(out, "A requirement" if requirement == "yes" else "Not a requirement"))
+
+
+@backlog_app.command("accept")
+def backlog_accept(
+    note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
+    list_id: ListOpt = "project",
+    as_json: JsonOpt = False,
+) -> None:
+    """Accept the owner's own edits of the list, once they confirmed them (a deleted row stays, as dropped)."""
+    out = _call(as_json, lambda: _api().backlog_accept(note, list_id))
+    _done(out, as_json, _list_change(out, "Accepted"))
+
+
+@backlog_app.command("decline")
+def backlog_decline(
+    note: Annotated[str, typer.Option("--note", help="The owner's answer, recorded verbatim.")],
+    list_id: ListOpt = "project",
+    old_notes: Annotated[bool, typer.Option("--old-notes", help="The no was to bringing an old notes file into the list.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Record that the owner does not want the list you offered, so nobody offers it again."""
+    out = _call(as_json, lambda: _api().backlog_decline(note, list_id, old_notes=old_notes))
+    _done(out, as_json, "Recorded. It will not be offered again; the owner can still ask for it.")
 
 
 def _document_line(d: dict) -> str:

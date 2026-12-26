@@ -448,9 +448,35 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         return t.call(lambda api: api.platform_incident(action, incident, fix))
 
     @tool
-    def note(text: str | None = None, keep_file: str | None = None, note: str | None = None) -> dict[str, Any]:
-        """Keep a note the owner asked for, verbatim, in the project's notes file (held until they answer the one-time offer); keep_file (yes | no) with note (their answer, not the note) records that answer."""
-        return t.call(lambda api: api.note(text, keep_file=keep_file, note=note))
+    def backlog(list_id: str = "project") -> dict[str, Any]:
+        """The project's list of ideas and requirements as accepted, the owner's own edits not confirmed yet, and items still waiting to be written. Never rank it or recommend an order."""
+        return t.call(lambda api: api.backlog(list_id))
+
+    @tool
+    def backlog_add(text: str | None = None, list_id: str = "project", kind: str | None = None, about: str | None = None,
+                    from_file: str | None = None, accept_edits: str | None = None) -> dict[str, Any]:
+        """Add what the owner asked to have remembered, in their exact words, no confirm-back; the first item creates the list. from_file: a CSV or text file of items, or an old notes.md. kind: requirement, only when the owner said so. accept_edits: the owner's yes to their own unconfirmed edits. held: recorded, and written once the file is free."""
+        return t.call(lambda api: api.backlog_add(text, list_id, kind=kind, about=about, from_file=from_file, accept_edits=accept_edits))
+
+    @tool
+    def backlog_close(item: str, status: str, note: str, list_id: str = "project", accept_edits: str | None = None) -> dict[str, Any]:
+        """Mark an item done or dropped, as the owner said; note is their reason, in their words."""
+        return t.call(lambda api: api.backlog_close(item, status, note, list_id, accept_edits=accept_edits))
+
+    @tool
+    def backlog_mark(items: list[str], requirement: bool, note: str, list_id: str = "project", accept_edits: str | None = None) -> dict[str, Any]:
+        """Mark items as requirements, or as not, as the owner said; note is their words. Never ask them to classify an item."""
+        return t.call(lambda api: api.backlog_mark(items, requirement, note, list_id, accept_edits=accept_edits))
+
+    @tool
+    def backlog_accept(note: str, list_id: str = "project") -> dict[str, Any]:
+        """Accept the owner's own edits of the list, after you said what changed and they confirmed; note is their words."""
+        return t.call(lambda api: api.backlog_accept(note, list_id))
+
+    @tool
+    def backlog_decline(note: str, list_id: str = "project", old_notes: bool = False) -> dict[str, Any]:
+        """Record that the owner does not want the list you offered (old_notes: not to bring an old notes file in), so it is not offered again."""
+        return t.call(lambda api: api.backlog_decline(note, list_id, old_notes=old_notes))
 
     @tool
     def bind(run: str, role: str, paths: list[str], note: str) -> dict[str, Any]:

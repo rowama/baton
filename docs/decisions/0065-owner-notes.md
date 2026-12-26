@@ -1,13 +1,15 @@
 ---
 id: "0065"
 title: "Owner notes: recorded verbatim, only when asked, in an opt-in notes file; never fed into a step"
-status: accepted
+status: superseded
 date: 2026-11-05
 source: "change 2026-11-framing-perspective (owner, 2026-11-05)"
 sections: ["§13.1", "§13.3", "§12"]
 ---
 
 # 0065. Owner notes: recorded verbatim, only when asked, in an opt-in notes file; never fed into a step
+
+> **Superseded** by Decision [0249](0249-backlog-belongs-to-a-body-of-work.md) (item 4), 2026-12-25: the project's list replaces the notes file.
 
 ## Context
 

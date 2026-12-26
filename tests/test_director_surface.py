@@ -312,7 +312,7 @@ def test_adopt_leaves_agents_md_to_the_baseline(tmp_path):
 def test_director_skill_names_every_call_it_relies_on():
     text = (ROOT / "skills" / "baton-director" / "SKILL.md").read_text(encoding="utf-8")
     for call in ("detect", "doctor", "board", "resume", "status", "eligible", "dispatch", "wait", "submit", "decide", "explain",
-                 "ask_sme", "sme-handoff", "sme-followup", "feedback", "push", "permission", "revise", "retriage", "summary", "frame", "note", "start",
+                 "ask_sme", "sme-handoff", "sme-followup", "feedback", "push", "permission", "revise", "retriage", "summary", "frame", "backlog", "backlog add", "backlog close", "backlog accept", "backlog decline", "start",
                  "documents", "attest", "bind", "policy", "guides"):
         assert f"`{call}" in text, call
     assert "Follow `.baton/communication.md`" in text and "## Talking to the owner" in text
@@ -336,10 +336,10 @@ def test_director_skill_names_every_call_it_relies_on():
     assert "check Promise and Fit again. Never make a question more comfortable by making it untrue." in text
     assert "Show labels, never internal ids" in text and "Don't narrate Baton's mechanics" in text
     assert "record `feedback confusing` silently, with the question as you showed it and the owner's words" in text
-    notes = text[text.index("## Notes"):]
-    assert "only when the owner asks you to remember or note something" in notes and "`note \"<owner's words>\"`" in notes
-    assert "offer once to keep a simple notes file" in notes and "--keep-file yes|no" in notes
-    assert "never pass one to a step" in notes and "`ask_sme project` with the notes file as a reference" in notes
+    lists = text[text.index("## Ideas and lists"):text.index("## Documents the work builds on")]
+    assert "**Offer a list once,**" in lists and "`declined` means don't offer again" in lists and "Not for one small job" in lists
+    assert "**Never** rank the items, recommend an order, or start work because an item is there" in lists
+    assert "ask once whether to use it" in lists and "Do not merge, reword or sort them" in lists
     assert "`start --from-plan <part>`" in text
     # Machine worker setup (change 2026-11-worker-setup; decisions 0074, 0077, 0081).
     workers = text[text.index("## This machine's workers"):text.index("## Pushing and other repo actions")]
@@ -366,17 +366,14 @@ def test_the_director_skill_offers_quick_runs_and_leaves_the_choice_to_the_owner
 
 
 @pytest.mark.not_slow("measured under 1 s")
-def test_the_director_skill_records_anything_framed_as_a_note_first():
-    """Change 2026-11-director-note-capture, Slice 2 (Decision 0191): what counts as asking for a note, recording
-    before anything else, never only in the Director's own tracking, asking once when it reads as work, and what
-    `--note` holds."""
+def test_the_director_skill_records_what_the_owner_wants_kept_first():
+    """Decisions 0191 and 0249: what counts as asking, recording before anything else, never only in the Director's own
+    tracking, and asking once when it reads as work."""
     text = (ROOT / "skills" / "baton-director" / "SKILL.md").read_text(encoding="utf-8")
-    notes = text[text.index("## Notes"):text.index("## Documents the work builds on")]
-    assert '"note:"' in notes and '"remember…"' in notes and "Whatever the note is about, even the work itself" in notes
-    assert "record it with `note` before anything else" in notes and "Never keep it only in your own memory" in notes
-    assert '`--note` is their answer ("yes, keep a notes file"), never the note' in notes
-    assert "the note is held until they answer" in notes and "a no discards it" in notes
-    assert "record it first, then ask once" in notes
+    lists = text[text.index("## Ideas and lists"):text.index("## Documents the work builds on")]
+    assert '"note:"' in lists and '"remember…"' in lists and "whatever it is about" in lists
+    assert "before anything else, word for word, with no confirm-back" in lists and "Never keep it only in your own memory" in lists
+    assert "record it first, then ask once" in lists and "do not ask what kind each one is" in lists
 
 
 @pytest.mark.not_slow("measured under 1 s")
@@ -439,7 +436,7 @@ API_CALLS = {
     "detect", "board", "recipes", "plan", "start", "status", "explain", "eligible", "dispatch", "cancel", "wait", "submit", "decide",
     "retry", "retriage", "restart_review", "revise", "disposition", "waive", "ingest_revision", "release_lease", "ask_sme", "sme_followup", "sme", "sme_handoff",
     "sme_eligible", "promote_sme", "platform_fact", "platform_incident", "feedback", "report", "adopt", "establish_baseline", "resume", "lease",
-    "abandon", "record", "summary", "trace", "doctor", "check", "vendor", "push", "permission", "upgrade", "migrate", "frame", "note",
+    "abandon", "record", "summary", "trace", "doctor", "check", "vendor", "push", "permission", "upgrade", "migrate", "frame", "backlog", "backlog_add", "backlog_close", "backlog_mark", "backlog_accept", "backlog_decline",
     "workers_status", "workers_setup", "workers_declare", "diag", "ui", "help", "documents", "bundles", "obligations", "handover", "grant", "recovery", "attest", "bind", "policy", "policy_set",
     "policy_confirm", "workstreams", "workstream_set", "workstream_confirm", "guides", "guides_copy", "waits_check", "waits_schedule", "wake_register", "wake_key", "wake_test", "wake_confirm", "wake_list", "wake_remove", "interactions", "interaction", "answer",
 }

@@ -52,7 +52,7 @@ GITATTRIBUTES = f"# Written by baton init: stored bytes are hashed; never conver
 
 DEFAULT_PROJECT_YAML = """\
 # Baton project configuration (§4.3). Commit this file; never put secrets here.
-paths: { process_plans: docs, notes: docs }   # logical path keys (folders) for publishing, e.g. specs: docs/specs
+paths: { process_plans: docs, backlog: docs/backlog }   # logical path keys (folders) for publishing, e.g. specs: docs/specs
 project: { name: __NAME__ }   # project variables, e.g. test_command: "pytest -q"; name: its lasting name (the local page's address)
 run_slug: "{{ run.inputs.title | slugify }}"
 leases: { minutes: 60 }       # renewed on activity

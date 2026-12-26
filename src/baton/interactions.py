@@ -17,7 +17,7 @@ while nothing about the ask changes, and changes when anything does; an answer
 to an old id is refused as stale (``interaction.stale``).
 
 Call-time confirmations that return ``needs_owner`` (push, permissions,
-vendoring, policy, the notes offer, bind, attest) are not requests: they have
+vendoring, policy, the list's edits, bind, attest) are not requests: they have
 no pending state, and the Director asks for them at the moment (item 9).
 """
 

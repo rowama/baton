@@ -4,7 +4,7 @@ title: Start with a goal
 audience: owner
 order: 40
 summary: Tell your assistant what you want to achieve and choose which pieces to start on.
-related: [user.answer-questions-and-decide, user.bring-an-existing-project, recipes.quick-run]
+related: [user.keep-a-list-for-later, user.answer-questions-and-decide, user.bring-an-existing-project, recipes.quick-run]
 ---
 
 ## Here, now {#here-now}
@@ -19,6 +19,8 @@ When what you have is a goal rather than a task, say it in your own words: "I wa
 4. Each chosen piece begins. The pieces you left out remain in your plan.
 
 A piece that cannot start yet, because its details do not fit the process or it would write to a place the project has not set up, is reported to you as a gap. It is never started anyway.
+
+Not ready to say what the goal is? Give your assistant ideas and requirements as they come; it can [keep them on a list](user.keep-a-list-for-later#here-now) until you are.
 
 ## What you keep {#what-you-keep}
 
