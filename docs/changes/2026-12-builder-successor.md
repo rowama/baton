@@ -1,7 +1,7 @@
 ---
 id: 2026-12-builder-successor
 title: "The recipe builder made by its own run becomes Baton's recipe builder, brought up to date with what changed while it was being built"
-status: user-testing
+status: done
 level: major
 decisions: ["0095", "0181", "0182", "0196", "0200", "0209", "0212", "0215", "0219", "0224", "0227", "0229", "0230", "0236", "0238", "0242", "0244", "0245", "0246", "0247", "0248"]
 touches: [design/recipes.md, design/runtime.md, design/persistence.md, design/director-interface.md, design/layouts.md]
@@ -210,3 +210,5 @@ One rule had been lost and is back: the owner's request for help with examples a
 For the owner's trial (criterion 8): build one real process with `@24`.
 
 2026-12-23. All five slices are built, and the full suite is green on `797a980` (3474 passed, 18 skipped). `user-testing`: criterion 8 is the owner's.
+
+2026-12-25. **Accepted by the owner:** "Mark recipe-builder@24 as accepted and then proceed with the remaining slices." The owner did not say whether they had built a real process with it, so criterion 8 rests on this acceptance and not on a build recorded here. For the same reason nothing is claimed under Decision 0248 item 2: the four earlier builder changes stay in `user-testing` until the owner accepts each. The full suite is green on `04db549`, which contains every slice.

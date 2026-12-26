@@ -279,7 +279,7 @@ A decline is `human_decision {kind: backlog, decision: decline, list}`. The owne
 
 ## Plan
 
-> Slices 5 and 6 wait until `2026-12-builder-successor` (`recipe-builder@24`) is accepted, and ship as the next builder version (Decision 0250, item 5).
+> Slices 5 and 6 waited until `2026-12-builder-successor` (`recipe-builder@24`) was accepted, which the owner did on 2026-12-25. They ship as the next builder version (Decision 0250, item 5).
 
 ### 1. The project list
 
