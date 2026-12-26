@@ -52,6 +52,7 @@ def build(store: Any, exclude_run: str | None = None, policy_sha256: str | None 
 
 def _run(store: Any, rid: str, events: list[Any]) -> tuple[dict[str, Any], Any]:
     """One run's entry, and its context when its recipe loads (``None`` otherwise: the entry says so)."""
+    from . import item_changes
     from .engine import pending_decisions
     from .packet import EngineError, RunContext, RunRecord
     from .project import Project
@@ -75,6 +76,11 @@ def _run(store: Any, rid: str, events: list[Any]) -> tuple[dict[str, Any], Any]:
         entry["steps"] = {p: st.state for p, st in sorted(rs.steps.items()) if st.state not in _QUIET}
         if ctx is not None:
             entry["waiting_on_owner"] = [{"ref": p.get("ref"), "kind": p.get("kind")} for p in pending_decisions(ctx)]
+            try:
+                changed = item_changes.changes(Project.open(store.root), ctx)
+            except EngineError:  # expected: project.yaml does not load; `check` reports it
+                changed = []
+            entry["waiting_on_owner"] += [{"ref": c["ref"], "kind": "backlog_item"} for c in changed]  # §8.9; Decision 0252
     return entry, ctx
 
 

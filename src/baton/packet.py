@@ -739,6 +739,13 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
                   + (f"version {x['bound_version']})." if x["bound_version"] else "no version: it was to establish it).")
                   for x in manifest["reconcile"]]
         lines.append("")
+    if manifest.get("item_changes"):  # the owner's answer about an item changed after this work began (§8.9; Decision 0252)
+        lines += ["## Changed by the owner", "",
+                  "After this work began, the owner changed what they had asked for. This stands over what your inputs say:", ""]
+        for x in manifest["item_changes"]:
+            lines.append(f"- It was: {x['before']}. It is now: {x['after']}. " + ("Go by it as it is now." if x["decision"] == "use" else
+                                                                                 "The owner decided that this job goes on with it as it was."))
+        lines.append("")
     lines += ["## Inputs", ""]
     if not inputs and not manifest["not_applicable"]:
         lines += ["This step has no inputs.", ""]
@@ -1507,6 +1514,8 @@ def build_packet(
         files["blocked/output.json"] = blocked[1]
         feedback["prior_output"] = {"attempt": attempt - 1, "output": "blocked/output.json", "sha256": blocked[0]}
 
+    from . import item_changes
+
     def art(a: Any) -> dict[str, Any]:
         return {"name": a.name, "media_type": a.media_type} if a.media_type else {"name": a.name}
 
@@ -1533,6 +1542,7 @@ def build_packet(
         "required_artifacts": [art(a) for a in node.artifacts if a.required],
         "optional_artifacts": [art(a) for a in node.artifacts if not a.required],
         "prior_feedback": feedback,
+        **({"item_changes": changed} if (changed := item_changes.notices(ctx, node)) else {}),
         "packet_sha256": None,
     }
     tools = runner_tools_for(profile, node)

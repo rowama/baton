@@ -41,7 +41,21 @@ Work you come back to, such as a program you keep improving, can keep a more det
 
 At the end of each job, the helper brings that list up to date. Before you accept the job, you see three things: what it marked as done, what it left open and why, and what it put off for later. None of it counts until you accept. If you turn the job down, the list stays as it was.
 
+When that work starts a list of its own, your assistant asks once which items on the project's list belong to it, and moves the ones you name. The project's list keeps the item and says where it went. Something that must hold for several pieces of work can go to each of them and stay open on the project's list.
+
 Its items are numbered B1, B2 and so on. It is a spreadsheet file too, and everything below applies to it.
+
+## Choose what a job takes on {#choose}
+
+Before a job starts in work that keeps its own list, your assistant shows you the open items and asks which this job should take on: some, all or none. It does not recommend any. An item one job has taken on is shown as taken, and no other job can take it. If that job is abandoned, the item is open again.
+
+## Change your mind {#change-your-mind}
+
+You can change an item at any time: its words, whether it is a must, or whether it still matters.
+
+- **No job has it yet.** The change simply counts.
+- **A job is working on it,** or was started from it. Your assistant tells you which job, and asks: use the change, or go on as it was. Only the parts of the job that depend on the item wait for your answer; the rest goes on. If you choose to use it, finished parts that relied on the item are done again.
+- **A job already finished it.** Your assistant asks whether to reopen the item for later work or leave it done. The finished job stays finished. If other work builds on its result, you are asked about that work too.
 
 ## Open it in a spreadsheet {#spreadsheet}
 
@@ -71,4 +85,5 @@ baton backlog
 baton backlog add "Take card payments"
 baton backlog close P3 dropped --note "Too costly for now"
 baton backlog accept --note "Yes, use my changes"
+baton backlog move P1 P2 --to shop --note "Those are for the shop"
 ```

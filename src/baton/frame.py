@@ -416,6 +416,14 @@ def _plan_part(api: Any, part: dict[str, Any], active: int) -> tuple[dict[str, A
             standing += api._bound_from(entry, part.get("bind") or {}, loaded)
     except EngineError as e:
         return None, str(e)
+    from .backlog import job_items
+
+    try:
+        inputs, unsettled = job_items(project, wid, entry, loaded, inputs)
+    except EngineError as e:
+        return None, str(e)
+    if unsettled.get("touches"):
+        return None, f"the owner edited {', '.join(unsettled['touches'])}, which it takes on, and has not confirmed the edit (`baton backlog --list {wid}`)"
     limit = project.config.limits.active_runs
     if limit is not None and active >= limit:
         return None, f"project.yaml limits.active_runs is {limit} and that many pieces of work are already active"
@@ -599,7 +607,7 @@ def idea_parts(api: Any) -> dict[str, list[dict[str, Any]]]:
         started = started_parts(events)
         for p in frame_output(ctx, ctx.log.state().step(proposer(ctx) or FRAME_STEP).attempt).get("parts") or []:
             for i in p.get("ideas") or []:
-                out.setdefault(i, []).append({"ref": f"{rid}/{p['id']}", "label": p.get("label"),
+                out.setdefault(i, []).append({"ref": f"{rid}/{p['id']}", "label": p.get("label"), **({"workstream": w} if (w := (p.get("proposal") or {}).get("workstream")) else {}),
                                               **({"run": started[p["id"]]["run"]} if p["id"] in started else {})})
     return out
 
@@ -885,7 +893,7 @@ def _bound(plan: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"role": role.role, "paths": [e["info"]["path"] for e in entries]} for role, entries in plan["bind"]]
 
 
-def _mark_requirements(api: Any, ideas: dict[str, dict[str, Any]], confirmed: list[str], corrected: bool, note: str,
+def _mark_requirements(api: Any, run_id: str, ideas: dict[str, dict[str, Any]], confirmed: list[str], corrected: bool, note: str,
                        paths: list[Any]) -> dict[str, Any]:
     """Mark the confirmed requirements on the project's list; with the owner's own choice (``corrected``), also unmark an
     item they left out. The selection stands whatever happens here: a list that can't take the marks is reported."""
@@ -903,7 +911,7 @@ def _mark_requirements(api: Any, ideas: dict[str, dict[str, Any]], confirmed: li
                 continue
             why = None
             try:
-                res = lists.mark(backlog.PROJECT, ids, value, note)
+                res = lists.mark(backlog.PROJECT, ids, value, note, framing=run_id)
                 why = "the owner edited the list and has not confirmed it" if res["needs_owner"] else None
             except EngineError as e:  # the selection is not undone for a mark; it is reported with how to make it
                 why = str(e)
@@ -990,7 +998,7 @@ def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[s
         "decision_id": decision_id, "selected": chosen, "runs": runs, "gaps": gaps, **({"vendored": vendored} if vendored else {}),
         "plan": plan_ref, **({"requirements": confirmed} if ideas else {}),
     })
-    marks = _mark_requirements(api, ideas, confirmed, requirements is not None, note, paths) if ideas else {}
+    marks = _mark_requirements(api, ctx.run_id, ideas, confirmed, requirements is not None, note, paths) if ideas else {}
     refresh(ctx)  # publishes the process plan, or holds completion on its conflict (§10.4)
     return {"framing": ctx.run_id, "decision_id": decision_id, "selected": chosen, "runs": runs, "gaps": gaps, "vendored": vendored,
             "plan": plan_ref["path"], "state": log.state().state, "outcome": "selected", "step_path": step, "attempt": n,

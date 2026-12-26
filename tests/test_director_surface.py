@@ -436,7 +436,7 @@ API_CALLS = {
     "detect", "board", "recipes", "plan", "start", "status", "explain", "eligible", "dispatch", "cancel", "wait", "submit", "decide",
     "retry", "retriage", "restart_review", "revise", "disposition", "waive", "ingest_revision", "release_lease", "ask_sme", "sme_followup", "sme", "sme_handoff",
     "sme_eligible", "promote_sme", "platform_fact", "platform_incident", "feedback", "report", "adopt", "establish_baseline", "resume", "lease",
-    "abandon", "record", "summary", "trace", "doctor", "check", "vendor", "push", "permission", "upgrade", "migrate", "frame", "backlog", "backlog_add", "backlog_close", "backlog_mark", "backlog_accept", "backlog_decline",
+    "abandon", "record", "summary", "trace", "doctor", "check", "vendor", "push", "permission", "upgrade", "migrate", "frame", "backlog", "backlog_add", "backlog_close", "backlog_mark", "backlog_move", "backlog_accept", "backlog_decline",
     "workers_status", "workers_setup", "workers_declare", "diag", "ui", "help", "documents", "bundles", "obligations", "handover", "grant", "recovery", "attest", "bind", "policy", "policy_set",
     "policy_confirm", "workstreams", "workstream_set", "workstream_confirm", "guides", "guides_copy", "waits_check", "waits_schedule", "wake_register", "wake_key", "wake_test", "wake_confirm", "wake_list", "wake_remove", "interactions", "interaction", "answer",
 }

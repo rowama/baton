@@ -4613,32 +4613,21 @@ def _uses_role(node: Any, role: str) -> bool:
     return False
 
 
-def _rebind_stale(ctx: RunContext, role: str) -> list[str]:
-    """The accepted steps a rebinding makes stale (§8.9): those that consumed the role and their accepted dependents,
-    as ``revise`` stales its dependents, group instances included. Refused while any of them is in flight, and when
-    the accepted triage step consumed it (its level is changed with ``retriage``, after which the role can be rebound)."""
+def reach(ctx: RunContext, uses: Callable[[Any], bool], *, accepted_only: bool) -> Callable[[str], bool]:
+    """Whether a step path is one ``uses`` says reads something, or comes after one: at the top level, and inside the same
+    group instance. ``accepted_only`` follows the steps after accepted readers only (a reader not accepted yet will
+    read what is there when it runs)."""
     rs = ctx.log.state()
-    view = view_of(ctx)
-    top = ctx.recipe.recipe.steps
-    consumers: list[tuple[str, Any]] = []
-    for p in rs.steps:
-        loc = groups.locate(ctx.recipe, p)
-        if loc is not None and _uses_role(loc.node, role):
-            consumers.append((p, loc))
-    cx = ctx.recipe.recipe.complexity
-    if cx is not None and rs.step(cx.triage_step).state in ("passed", "imported") and any(p == cx.triage_step for p, _ in consumers):
-        raise EngineError("bind.triage", f"{cx.triage_step}, the triage step, used {role}; to rebind it, re-triage first "
-                                         "(`retriage`), then rebind while triage is ready to run again")
-    accepted = [(p, loc) for p, loc in consumers if rs.step(p).state in ("passed", "imported")]
-    seeds = {p.split("/", 1)[0] for p, _ in accepted}  # a consumer not accepted yet will read the new binding when it runs
+    readers = [(p, loc) for p in rs.steps if (loc := groups.locate(ctx.recipe, p)) is not None and uses(loc.node)]
+    from_ = [(p, loc) for p, loc in readers if not accepted_only or rs.step(p).state in ("passed", "imported")]
     dependents: set[str] = set()
-    frontier = set(seeds)
+    frontier = {p.split("/", 1)[0] for p, _ in from_}
     while frontier:
-        nxt = {n.id for n in top if n.id not in dependents and frontier & set(n.depends_on)}
+        nxt = {n.id for n in ctx.recipe.recipe.steps if n.id not in dependents and frontier & set(n.depends_on)}
         dependents |= nxt
         frontier = nxt
-    within: dict[str, set[str]] = {}  # instance path -> ids that depend, inside the group, on a consumer there
-    for p, loc in accepted:
+    within: dict[str, set[str]] = {}  # instance path -> ids that depend, inside the group, on a reader there
+    for _, loc in from_:
         f = loc.frame
         if f is None:
             continue
@@ -4654,16 +4643,34 @@ def _rebind_stale(ctx: RunContext, role: str) -> list[str]:
         loc = groups.locate(ctx.recipe, p)
         if loc is None:
             return False
-        if _uses_role(loc.node, role) or p.split("/", 1)[0] in dependents:
+        if uses(loc.node) or p.split("/", 1)[0] in dependents:
             return True
         return loc.frame is not None and loc.node.id in within.get(loc.frame.instance_path, set())
 
+    return affected
+
+
+def reads_stale(ctx: RunContext, uses: Callable[[Any], bool], what: str) -> list[str]:
+    """The accepted steps that become stale when ``what`` they read is replaced: the readers and their accepted dependents,
+    as ``revise`` stales its dependents, group instances included. Refused while any of them is in flight, and when the
+    accepted triage step read it (its level is changed with ``retriage``, after which it can be replaced)."""
+    rs = ctx.log.state()
+    view = view_of(ctx)
+    cx = ctx.recipe.recipe.complexity
+    if cx is not None and rs.step(cx.triage_step).state in ("passed", "imported") and uses(node_for(ctx.recipe, cx.triage_step)):
+        raise EngineError("bind.triage", f"{cx.triage_step}, the triage step, used {what}; to change it, re-triage first "
+                                         "(`retriage`), then repeat this while triage is ready to run again")
+    affected = reach(ctx, uses, accepted_only=True)
     hit = sorted(p for p in rs.steps if affected(p))
     busy = [p for p in hit if rs.step(p).state in groups.IN_FLIGHT]
     if busy:
-        raise EngineError("bind.in_flight", f"cannot rebind {role} while work that uses it is in flight: {', '.join(busy)}")
-    stale = [p for p in hit if rs.step(p).state in ("passed", "imported") and view.live_reason(p, dispatch=False) is None]
-    return stale
+        raise EngineError("bind.in_flight", f"cannot change {what} while work that uses it is in flight: {', '.join(busy)}; repeat this once it has finished")
+    return [p for p in hit if rs.step(p).state in ("passed", "imported") and view.live_reason(p, dispatch=False) is None]
+
+
+def _rebind_stale(ctx: RunContext, role: str) -> list[str]:
+    """The accepted steps a rebinding makes stale (§8.9)."""
+    return reads_stale(ctx, lambda node: _uses_role(node, role), role)
 
 
 def project_inputs_status(ctx: RunContext, ready: list[str]) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
@@ -4794,9 +4801,11 @@ class Api:
         decides it (Decision 0071)."""
         from .frame import annotate_next
 
+        from . import item_changes
         from .interactions import stamp
 
-        return self._offer_harder(ctx, annotate_next(self, ctx, stamp(ctx, pending_decisions(ctx))))
+        found = pending_decisions(ctx) + item_changes.pending(self.project, ctx)
+        return self._offer_harder(ctx, annotate_next(self, ctx, stamp(ctx, found)))
 
     def _offer_harder(self, ctx: RunContext, pending: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Mark each choice to try again that can also ask for more thinking (Decision 0242, item 7): only where that could
@@ -5177,9 +5186,11 @@ class Api:
 
     def start(self, recipe: str | None, inputs: dict[str, Any] | None = None, *, title: str | None = None, run_id: str | None = None,
               from_plan: str | None = None, bind: dict[str, list[str]] | None = None, note: str | None = None,
-              workstream: str | None = None) -> dict[str, Any]:
+              workstream: str | None = None, list_as_accepted: bool = False) -> dict[str, Any]:
         """Start a run. ``workstream``: the body of work it belongs to (§8.6; Decision 0208), whose recipe version,
-        records, paths and standing bindings it starts under; without one it gets its implicit one (Decision 0211)."""
+        records, paths and standing bindings it starts under; without one it gets its implicit one (Decision 0211).
+        An input ``backlog_items`` names the items of its list the job takes on; an unconfirmed edit of one asks first
+        (``needs_owner``), and ``list_as_accepted`` is the owner's choice to start on the list without it."""
         if from_plan is not None:
             if bind or workstream:
                 raise EngineError("start.from_plan_alone", "--from-plan starts the part's recorded proposal; bind its documents with `bind` once it has started")
@@ -5187,10 +5198,11 @@ class Api:
         from .locks import project_lock
 
         with project_lock(self.project.baton):  # every input of one start from one view of the records (§8.6; Decision 0238)
-            return self._start(recipe, inputs, title=title, run_id=run_id, bind=bind, note=note, workstream=workstream)
+            return self._start(recipe, inputs, title=title, run_id=run_id, bind=bind, note=note, workstream=workstream,
+                               list_as_accepted=list_as_accepted)
 
     def _start(self, recipe: str | None, inputs: dict[str, Any] | None, *, title: str | None, run_id: str | None,
-               bind: dict[str, list[str]] | None, note: str | None, workstream: str | None) -> dict[str, Any]:
+               bind: dict[str, list[str]] | None, note: str | None, workstream: str | None, list_as_accepted: bool = False) -> dict[str, Any]:
         entry = self._workstream_entry(workstream, recipe) if workstream is not None else None
         if entry is not None:
             recipe = entry["recipe"]
@@ -5206,6 +5218,13 @@ class Api:
         self._check_start_paths(workstream, entry, loaded)
         self._check_start_bundles(workstream, entry, loaded)
         self._check_documents_inside(workstream, entry, loaded, inputs or {}, title)
+        from . import backlog
+
+        inputs, unsettled = backlog.job_items(self.project, workstream, entry, loaded, inputs)
+        if unsettled.get("touches") and not list_as_accepted:
+            return {"run_id": None, "started": False, "needs_owner": True, "list": unsettled,
+                    "next": ("the owner edited an item this job takes on: say what differs and ask once whether to use it "
+                             f"(`baton backlog accept --list {workstream}`), or to start on the list as last accepted (`--list-as-accepted`)")}
         limit = self.project.config.limits.active_runs
         if limit is not None:
             active = [r for r in self.project.store.run_ids() if self.project.store.run(r).state().state == "active"]
@@ -5258,6 +5277,9 @@ class Api:
         self._add_wait_advice(out, loaded)
         from .project import retired_text, retirement
 
+        if unsettled:
+            out.setdefault("warnings", []).append(f"{entry['name'] if entry else 'the work'}'s list has changes the owner has not confirmed; "
+                                                  "this job started on the list as last accepted")
         ret = retirement(self.project, loaded.recipe.id)
         if ret is not None:  # a pinned retired recipe still runs; the Director is told what replaces it (§5.3)
             out["retired"] = ret
@@ -5582,6 +5604,7 @@ class Api:
                 **({"waiting": [{k: w.get(k) for k in ("step_path", "waits_for", "deadline", "last_checked", "failed_checks")} for w in st["waiting"]]}
                    if st.get("waiting") else {}),
                 **({"waiting_on_binding": st["waiting_on_binding"]} if st.get("waiting_on_binding") else {}),
+                **({"waiting_on_item": st["waiting_on_item"]} if st.get("waiting_on_item") else {}),
                 **({"waiting_on_lease": st["waiting_on_lease"]} if st.get("waiting_on_lease") else {}),
                 **({"grants": [{k: g[k] for k in ("bundle", "holder", "since", "last_activity", "writer", "stalled")} for g in st["grants"]]}
                    if st.get("grants") else {}),
@@ -5736,9 +5759,13 @@ class Api:
         from . import acceptance
 
         drafts = acceptance.view(ctx) if ctx.recipe.recipe.deferred_outputs() else []
+        from . import item_changes
+
+        on_item = item_changes.waiting(ctx, item_changes.changes(self.project, ctx)) if any(p["kind"] == "backlog_item" for p in pending) else []
         return {
             "run_id": run_id,
             **project_inputs,
+            **({"waiting_on_item": on_item} if on_item else {}),  # steps held by an unanswered change of an item (§8.9)
             **({"drafts": drafts} if drafts else {}),  # records handed on only once accepted (§10.4; Decision 0238)
             **({"locks": lock_rows} if lock_rows else {}),  # only when a gate locked files, so other status output is unchanged
             "deliverables": deliverables,
@@ -6307,6 +6334,12 @@ class Api:
             n_next = ctx.log.state().step(step_path).attempt + 1
             node = node_for(ctx.recipe, step_path)
             mode = getattr(node, "workspace", "none")
+            from . import item_changes
+
+            for w in item_changes.waiting(ctx, item_changes.changes(self.project, ctx)):
+                if w["step_path"] == step_path:
+                    raise EngineError("item.waiting", f"{step_path} waits: the owner changed {', '.join(w['items'])} after this work began on it; "
+                                                      f"ask whether to use the change (`baton decide {run_id} {w['items'][0]} use|keep`)")
             waiting = self._role_leases(ctx, step_path)
             if waiting:
                 return waiting
@@ -7673,6 +7706,12 @@ class Api:
                 return {"run_id": ctx.run_id, **framing.select(self, ctx, ref, decision, note, items, extra, requirements)}
             if requirements is not None:
                 raise EngineError("decide.bad_decision", "--requirements goes with the select decision of a breakdown")
+            if ref.startswith("item:"):  # an item changed after this work began on it (§8.9; Decision 0252)
+                from . import item_changes
+                from .locks import project_lock
+
+                with project_lock(self.project.baton):
+                    return {"run_id": ctx.run_id, **item_changes.decide(self.project, ctx, ref, decision, note, self.recorder)}
             if harder and not any(p.get("ref") == ref and any(o["decision"] == decision and o.get("harder") for o in p.get("options") or [])
                                   for p in self._pending(ctx)):
                 raise EngineError("decide.harder_not_offered", f"{ref} does not offer more thinking with {decision}: it is offered where the owner "
@@ -7979,10 +8018,29 @@ class Api:
     def _backlog_checkpoint(self, out: dict[str, Any], phrase: str) -> dict[str, Any]:
         """Commit a change to a list, or an addition the project log holds for it."""
         if out.get("changed") or out.get("held"):
-            cp = self._project_checkpoint(phrase, extra=[self.project.root / out["path"]] if out.get("changed") and "path" in out else None)
+            files = [self.project.root / p for p in (out.get("path"), out.get("to_path")) if p]
+            cp = self._project_checkpoint(phrase, extra=files if out.get("changed") and files else None)
             if cp is not None:
                 out["checkpoint"] = cp.as_dict()
         return out
+
+    def _raised(self, out: dict[str, Any]) -> dict[str, Any]:
+        """Add ``raised``: the active jobs an owner's change of the list now asks about (§8.9; Decision 0252, item 4)."""
+        from . import item_changes
+
+        if not out.get("changed"):
+            return out
+        raised = []
+        for rid in self.project.store.run_ids():
+            try:
+                if self.project.store.run(rid).state().state != "active":
+                    continue
+                ctx = self._ctx(rid)
+                raised += [{"run": rid, "title": ctx.record().started.get("title"), "ref": c["ref"], "item": c["after"]["item"]}
+                           for c in item_changes.changes(self.project, ctx)]
+            except EngineError:  # expected: a run whose recipe no longer loads; its own commands say so
+                continue
+        return {**out, **({"raised": raised} if raised else {})}
 
     def backlog(self, list_id: str = "project") -> dict[str, Any]:
         """A list as accepted: its items, the owner's edits not confirmed yet (``edited``), and the additions still
@@ -7992,11 +8050,16 @@ class Api:
         with project_lock(self.project.baton):
             wrote = self._lists().write_waiting(list_id)
             out = self._lists().show(list_id)
-        if out["items"]:
+        if out["items"] and list_id == "project":
             from .frame import idea_parts
 
             parts = idea_parts(self)
             out["items"] = [{**i, **({"in_part": parts[i["id"]]} if i["id"] in parts else {})} for i in out["items"]]
+        if list_id != "project" and out["items"]:
+            from .item_changes import taken
+
+            by = taken(self.project, list_id)
+            out["items"] = [{**i, **({"taken_by": by[i["id"]]} if i["id"] in by and i["status"] == "open" else {})} for i in out["items"]]
         if wrote is not None:
             out["written"] = wrote["written"]
             self._backlog_checkpoint({**wrote}, "added waiting items to the list")
@@ -8034,6 +8097,16 @@ class Api:
                 out = lists.add(list_id, fresh, accept_edits, from_file=str(from_file), old_notes=notes)
         return self._backlog_checkpoint({**out, **extra}, "added to the list" if not out.get("held") else "an item waiting for the list")
 
+    def backlog_move(self, items: list[str], to: str, note: str, *, keep_open: bool = False, accept_edits: str | None = None) -> dict[str, Any]:
+        """Move items of the project's list to a body of work's own list, as the owner said. ``keep_open``: a requirement that
+        applies to more than one body of work is given to this one and stays open on the project's list."""
+        from .locks import project_lock
+
+        note = self._backlog_note(note)
+        with project_lock(self.project.baton):
+            out = self._lists().move(items, to, note, keep_open, accept_edits)
+        return self._raised(self._backlog_checkpoint(out, f"moved items to the {to} list"))
+
     def backlog_close(self, item: str, status: str, note: str, list_id: str = "project", *, accept_edits: str | None = None) -> dict[str, Any]:
         """Mark an item ``done`` or ``dropped``, with the owner's reason as its comment."""
         from .locks import project_lock
@@ -8041,26 +8114,28 @@ class Api:
         note = self._backlog_note(note)
         with project_lock(self.project.baton):
             out = self._lists().close(list_id, item, status, note, accept_edits)
-        return self._backlog_checkpoint(out, f"{item} is {status}")
+        return self._raised(self._backlog_checkpoint(out, f"{item} is {status}"))
 
     def backlog_mark(self, items: list[str], requirement: bool, note: str, list_id: str = "project", *,
-                     accept_edits: str | None = None) -> dict[str, Any]:
-        """Mark items as requirements, or as not, as the owner said."""
+                     accept_edits: str | None = None, finished: str | None = None) -> dict[str, Any]:
+        """Mark items as requirements, or as not, as the owner said. ``finished``: for an item an earlier job finished, the
+        owner's answer whether to ``reopen`` it or ``leave`` it done; without it such a change asks (``needs_owner``)."""
         from .locks import project_lock
 
         note = self._backlog_note(note)
         with project_lock(self.project.baton):
-            out = self._lists().mark(list_id, items, requirement, note, accept_edits)
-        return self._backlog_checkpoint(out, "marked items on the list")
+            out = self._lists().mark(list_id, items, requirement, note, accept_edits, finished=finished)
+        return self._raised(self._backlog_checkpoint(out, "marked items on the list"))
 
-    def backlog_accept(self, note: str, list_id: str = "project") -> dict[str, Any]:
-        """Accept the owner's own edits of the list, after they confirmed them. A row they deleted stays, as dropped."""
+    def backlog_accept(self, note: str, list_id: str = "project", *, finished: str | None = None) -> dict[str, Any]:
+        """Accept the owner's own edits of the list, after they confirmed them. A row they deleted stays, as dropped.
+        ``finished``: as for :meth:`backlog_mark`."""
         from .locks import project_lock
 
         note = self._backlog_note(note)
         with project_lock(self.project.baton):
-            out = self._lists().accept(list_id, note)
-        return self._backlog_checkpoint(out, "accepted the owner's edits of the list")
+            out = self._lists().accept(list_id, note, finished)
+        return self._raised(self._backlog_checkpoint(out, "accepted the owner's edits of the list"))
 
     def backlog_decline(self, note: str, list_id: str = "project", *, old_notes: bool = False) -> dict[str, Any]:
         """The owner said no to the offer of a list (or to bringing an old notes file in), so nobody offers it again."""
@@ -8760,6 +8835,11 @@ class Api:
         self._record_adoption(items, out["decision_id"], rewrite=False)
         if items:
             out["obligations"] = {"workstreams": items, "needs_decision": any(i["needs_decision"] for i in items)}
+        if not remove and "backlog" in after[workstream]["records"] and "backlog" not in (st.in_force.get(workstream) or {}).get("records", []):
+            from . import backlog
+
+            if offer := backlog.move_offer(self, workstream):
+                out["move_offer"] = offer
         return out
 
     def workstream_confirm(self, note: str, *, approved: bool = False) -> dict[str, Any]:

@@ -174,12 +174,14 @@ def build_server(project: str | Path | None = None, director: str | None = None)
     @tool
     def start(recipe: str | None = None, inputs: dict[str, Any] | None = None, title: str | None = None,
               from_plan: str | None = None, bind: dict[str, list[str]] | None = None, note: str | None = None,
-              workstream: str | None = None) -> dict[str, Any]:
+              workstream: str | None = None, list_as_accepted: bool = False) -> dict[str, Any]:
         """Start a run (a work item) of a vendored recipe with its run inputs, or a process plan's part as proposed (from_plan); claims its lease.
         bind maps a role the recipe declares to its project document paths, as the owner confirmed (note: their words).
-        workstream: the body of work it belongs to (see workstreams; its recipe applies, so recipe may be omitted)."""
+        workstream: the body of work it belongs to (see workstreams; its recipe applies, so recipe may be omitted).
+        inputs.backlog_items: the ids of the items of its own list the owner said this job takes on. list_as_accepted: the owner
+        chose to start without their unconfirmed edit of one of those items."""
         return t.call(lambda api: api.start(recipe, inputs, title=title, from_plan=from_plan, bind=bind or None, note=note,
-                                            workstream=workstream))
+                                            workstream=workstream, list_as_accepted=list_as_accepted))
 
     @tool
     def status(run: str) -> dict[str, Any]:
@@ -466,14 +468,23 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         return t.call(lambda api: api.backlog_close(item, status, note, list_id, accept_edits=accept_edits))
 
     @tool
-    def backlog_mark(items: list[str], requirement: bool, note: str, list_id: str = "project", accept_edits: str | None = None) -> dict[str, Any]:
-        """Mark items as requirements, or as not, as the owner said; note is their words. Never ask them to classify an item."""
-        return t.call(lambda api: api.backlog_mark(items, requirement, note, list_id, accept_edits=accept_edits))
+    def backlog_mark(items: list[str], requirement: bool, note: str, list_id: str = "project", accept_edits: str | None = None,
+                     finished: str | None = None) -> dict[str, Any]:
+        """Mark items as requirements, or as not, as the owner said; note is their words. Never ask them to classify an item.
+        finished: reopen or leave, the owner's answer when this changes an item an earlier job finished."""
+        return t.call(lambda api: api.backlog_mark(items, requirement, note, list_id, accept_edits=accept_edits, finished=finished))
 
     @tool
-    def backlog_accept(note: str, list_id: str = "project") -> dict[str, Any]:
-        """Accept the owner's own edits of the list, after you said what changed and they confirmed; note is their words."""
-        return t.call(lambda api: api.backlog_accept(note, list_id))
+    def backlog_accept(note: str, list_id: str = "project", finished: str | None = None) -> dict[str, Any]:
+        """Accept the owner's own edits of the list, after you said what changed and they confirmed; note is their words.
+        finished: reopen or leave, the owner's answer when an edit changes an item an earlier job finished."""
+        return t.call(lambda api: api.backlog_accept(note, list_id, finished=finished))
+
+    @tool
+    def backlog_move(items: list[str], to: str, note: str, keep_open: bool = False, accept_edits: str | None = None) -> dict[str, Any]:
+        """Move items of the project's list to a body of work's own list (to: its id), as the owner said; note is their words.
+        keep_open: a requirement that applies to more than one body of work, which also stays open on the project's list."""
+        return t.call(lambda api: api.backlog_move(items, to, note, keep_open=keep_open, accept_edits=accept_edits))
 
     @tool
     def backlog_decline(note: str, list_id: str = "project", old_notes: bool = False) -> dict[str, Any]:

@@ -110,6 +110,7 @@ Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here
 |---|---|
 | `--note <str>` | The owner's words, recorded verbatim. |
 | `--list <str>` | Which list: project, the project's own, or the id of a body of work that keeps one. |
+| `--finished <str>` | reopen \| leave: the owner's answer when this changes an item an earlier job finished. |
 | `--json` | Machine-readable output. |
 
 ### baton backlog add {#baton-backlog-add}
@@ -179,6 +180,22 @@ Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here
 | `--requirement <str>` | yes \| no |
 | `--note <str>` | The owner's words, recorded verbatim. |
 | `--list <str>` | Which list: project, the project's own, or the id of a body of work that keeps one. |
+| `--accept-edits <str>` | The owner's yes to using their own edits of the file, in their words. |
+| `--finished <str>` | reopen \| leave: the owner's answer when this changes an item an earlier job finished. |
+| `--json` | Machine-readable output. |
+
+### baton backlog move {#baton-backlog-move}
+
+Move items of the project's list to a body of work's own list.
+
+Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `items <str>` | The items' ids on the project's list, such as P3 P5. |
+| `--to <str>` | The body of work whose own list they go to. |
+| `--note <str>` | The owner's words, recorded verbatim. |
+| `--keep-open` | A requirement that applies to more than one body of work: give it to this one and keep it open on the project's list. |
 | `--accept-edits <str>` | The owner's yes to using their own edits of the file, in their words. |
 | `--json` | Machine-readable output. |
 
@@ -1007,6 +1024,7 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 | `--bind <str>` | `<role>`=`<path>`: bind a project document to a role the recipe declares (repeat for each role, and for each document of a role that takes several). Needs --note. |
 | `--note <str>` | With --bind, or --from-plan for a part that builds on project documents: the owner's confirmation, in their words (recorded verbatim). |
 | `--workstream <str>` | The body of work it belongs to (see `workstreams`): its recipe, records, paths and bindings apply. Without one, the job gets one of its own. |
+| `--list-as-accepted` | Start on the body of work's list as last accepted, when the owner said so: without their unconfirmed edit of an item this job takes on. |
 | `--json` | Machine-readable output. |
 
 ## baton status {#baton-status}

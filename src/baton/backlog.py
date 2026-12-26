@@ -612,9 +612,9 @@ class Lists:
         return ids
 
     def _change(self, list_id: str, accept_edits: str | None, op: Callable[[Table], tuple[str, str, list[str], dict[str, Any]] | None],
-                note: str) -> dict[str, Any]:
+                note: str, finished: str | None = None) -> dict[str, Any]:
         """Apply ``op`` to the list and accept the result: ``(decision, note, ids, extra)``, or ``None`` for no change of
-        its own. Waiting additions are written with it. Raises ``backlog.not_free`` when the file can't be written."""
+        its own. A change to an item an earlier job finished asks whether to reopen it (``finished``: reopen | leave). Waiting additions are written with it. Raises ``backlog.not_free`` when the file can't be written."""
         from . import documents
         from .publish import write_file
 
@@ -633,6 +633,16 @@ class Lists:
         did = op(table)
         if did is None and not edit and not held:
             return {**out, "items": []}
+        done = _finished(accepted, table)
+        if done and finished not in ("reopen", "leave"):
+            titles = {d["finished_by"]: self.store.run(d["finished_by"]).first_data().get("title") for d in done if d["finished_by"] in self.store.run_ids()}
+            return {**out, "needs_owner": True, "finished": [{**d, **({"title": titles[d["finished_by"]]} if titles.get(d["finished_by"]) else {})} for d in done],
+                    "next": "an earlier job finished what this changes: say which, and ask whether to reopen it for later work or leave it done; "
+                            "nothing was changed; repeat this call with --finished reopen, or --finished leave"}
+        for d in done if finished == "reopen" else []:
+            row = table.by_id()[d["id"]]
+            table.set(row, "status", "open")
+            table.set(row, "closed_by", "")
         try:
             write_file(self.store.root / rel, dump(table))
         except OSError as e:
@@ -640,7 +650,7 @@ class Lists:
         decision_id = ""
         if edit:
             touched = [x["id"] for x in (*edit.added, *edit.changed, *edit.removed)]
-            decision_id = self._decide("accept", list_id, accept_edits or "", ids=touched)
+            decision_id = self._decide("accept", list_id, accept_edits or "", ids=touched, **({"finished": finished} if done else {}))
             out["accepted_edits"] = edit.as_dict()
         if held:
             decision_id = self._decide("add", list_id, "\n".join(h["item"] for h in held), ids=written)
@@ -650,7 +660,7 @@ class Lists:
         ids: list[str] = []
         if did is not None:
             decision, words, ids, extra = did
-            decision_id = self._decide(decision, list_id, words, ids=ids, **extra)
+            decision_id = self._decide(decision, list_id, words, ids=ids, **extra, **({"finished": finished} if done else {}))
         documents.attest(self.store, rel, note, decision_id=decision_id, recorded_by=self.recorded_by, media_type=MEDIA_TYPE, format=FORMAT)
         rows = table.by_id()
         out.update(changed=True, decision_id=decision_id, items=[table.describe(rows[i]) for i in ids])
@@ -701,7 +711,8 @@ class Lists:
 
         return self._change(list_id, accept_edits, op, note)
 
-    def mark(self, list_id: str, ids: list[str], requirement: bool, note: str, accept_edits: str | None = None) -> dict[str, Any]:
+    def mark(self, list_id: str, ids: list[str], requirement: bool, note: str, accept_edits: str | None = None, *,
+             finished: str | None = None, framing: str | None = None) -> dict[str, Any]:
         def op(t: Table) -> tuple[str, str, list[str], dict[str, Any]] | None:
             rows = [self._row(t, i) for i in ids]
             kind = "requirement" if requirement else ""
@@ -709,15 +720,65 @@ class Lists:
                 return None
             for r in rows:
                 t.set(r, "kind", kind)
-            return "mark", note, [t.get(r, "id") for r in rows], {"requirement": requirement}
+            return "mark", note, [t.get(r, "id") for r in rows], {"requirement": requirement, **({"framing": framing} if framing else {})}
 
         if not ids:
             raise EngineError("backlog.no_ids", "name the items to mark")
-        return self._change(list_id, accept_edits, op, note)
+        return self._change(list_id, accept_edits, op, note, finished)
 
-    def accept(self, list_id: str, note: str) -> dict[str, Any]:
+    def accept(self, list_id: str, note: str, finished: str | None = None) -> dict[str, Any]:
         """The owner's own edits, after they confirmed them. A deleted file is put back as it was accepted."""
-        return self._change(list_id, note, lambda t: None, note)
+        return self._change(list_id, note, lambda t: None, note, finished)
+
+    def move(self, ids: list[str], to: str, note: str, keep_open: bool = False, accept_edits: str | None = None) -> dict[str, Any]:
+        """Copy items of the project's list to the list of the body of work ``to``, under new ids, and mark them ``placed``;
+        ``keep_open`` leaves a requirement open here. Both lists change, or neither."""
+        if not ids:
+            raise EngineError("backlog.no_ids", "name the items to move")
+        if to == PROJECT:
+            raise EngineError("backlog.unknown_list", "items move from the project's list to a body of work's; name the body of work")
+        ids = list(dict.fromkeys(i.strip().upper() for i in ids))
+        edits: dict[str, Any] = {}
+        tables: dict[str, Table] = {}
+        for list_id in (PROJECT, to):
+            if why := not_free(self.store, path_of(self.project, list_id)):
+                raise EngineError("backlog.not_free", why)
+            _, _, tables[list_id], edit = self._load(list_id)
+            if edit:
+                edits[list_id] = edit.as_dict()
+        if edits and not (accept_edits or "").strip():
+            return {"list": PROJECT, "to": to, "changed": False, "needs_owner": True, "edits": edits,
+                    "next": "the owner edited a list themselves: say what changed on each and ask once whether to use it; nothing was moved; "
+                            "on a yes, repeat this call with --accept-edits \"<their words>\""}
+        t = tables[PROJECT]
+        items = []
+        for i in ids:
+            row = self._row(t, i)
+            if t.get(row, "status") != "open":
+                raise EngineError("backlog.closed_item", f"{i} is {t.get(row, 'status')}, not open")
+            if any(p.strip().rpartition(" ")[0] == to for p in t.get(row, "placed_in").split(";")):
+                raise EngineError("backlog.already_there", f"{i} is already on that list ({t.get(row, 'placed_in')})")
+            if keep_open and t.get(row, "kind") != "requirement":
+                raise EngineError("backlog.not_requirement", f"{i} is not marked as a requirement; only a requirement for several bodies of work stays open "
+                                                             "on the project's list as well (`backlog mark`)")
+            items.append(_item(*(t.get(row, c) for c in ("item", "kind", "about", "comment")), source=f"project {i}", added=t.get(row, "added")))
+        there = {tables[to].get(r, "source"): tables[to].get(r, "id") for r in tables[to].items()}  # placed by a call that was interrupted
+        fresh = [it for it in items if it["source"] not in there]
+        landed = self._change(to, accept_edits, lambda x: ("move", note, self._append(x, to, fresh), {"from": PROJECT, "items": ids}) if fresh else None,
+                              f"moved from the project list: {note}")
+        new = {**there, **{i["source"]: i["id"] for i in landed.get("items") or []}}
+
+        def op(x: Table) -> tuple[str, str, list[str], dict[str, Any]]:
+            for i in ids:
+                row = self._row(x, i)
+                x.set(row, "placed_in", "; ".join(p for p in (x.get(row, "placed_in"), f"{to} {new[f'project {i}']}") if p))
+                if not keep_open:
+                    x.set(row, "status", "placed")
+            return "move", note, ids, {"to": to, **({"keep_open": True} if keep_open else {})}
+
+        out = self._change(PROJECT, accept_edits, op, f"moved to the {to} list: {note}")
+        written = [w for r in (landed, out) for w in r.get("written") or []]
+        return {**out, "to": to, "to_path": path_of(self.project, to), "moved": {i: new[f"project {i}"] for i in ids}, **({"written": written} if written else {})}
 
     def decline(self, list_id: str, note: str, *, old_notes: bool = False) -> dict[str, Any]:
         path_of(self.project, list_id)
@@ -756,6 +817,77 @@ class Lists:
         if row is None:
             raise EngineError("backlog.unknown_item", f"the list has no item {item_id!r}")
         return row
+
+
+def _finished(accepted: Table | None, table: Table) -> list[dict[str, Any]]:
+    """Items a job finished whose words or mark a change alters while they stay done: ``[{id, item, finished_by}]``."""
+    if accepted is None:
+        return []
+    now = table.by_id()
+    out = []
+    for i, row in accepted.by_id().items():
+        run = accepted.get(row, "closed_by")
+        if accepted.get(row, "status") != "done" or run in ("", "owner") or i not in now or table.get(now[i], "status") != "done":
+            continue
+        if any(accepted.get(row, c) != table.get(now[i], c) for c in ("item", "kind")):
+            out.append({"id": i, "item": accepted.get(row, "item"), "finished_by": run})
+    return out
+
+
+def job_items(project: Any, wid: str | None, entry: dict[str, Any] | None, loaded: Any, inputs: Any) -> tuple[Any, dict[str, Any]]:
+    """Before a job starts: its inputs, with the ids in ``backlog_items`` checked, and what is not confirmed on its list
+    (``{edited?, problems?, touches?}``; ``touches``: the job's own items among them). Empty for a recipe without a list."""
+    if output_of(loaded.recipe) is None:
+        return inputs, {}
+    ids = list(dict.fromkeys(str(i).strip().upper() for i in (inputs.get("backlog_items") or []))) if isinstance(inputs, dict) else []
+    keeps = entry is not None and record_of(project, entry)[1] is not None
+    if not keeps:
+        if ids:
+            raise EngineError("backlog.not_kept", f"{(entry or {}).get('name') or 'this work'} keeps no list of its own, so it can't take on {', '.join(ids)}")
+        return inputs, {}
+    assert wid is not None
+    from .item_changes import taken
+
+    table = accepted_table(project.store, path_of(project, wid))
+    rows = table.by_id() if table is not None else {}
+    by = taken(project, wid) if ids else {}
+    for i in ids:
+        if table is None or i not in rows:
+            raise EngineError("backlog.unknown_item", f"{entry['name'] if entry else wid}'s list has no item {i}")
+        if table.get(rows[i], "status") != "open":
+            raise EngineError("backlog.closed_item", f"{i} is already {table.get(rows[i], 'status')}")
+        if i in by:
+            raise EngineError("backlog.taken", f"{i} is already taken on by run {by[i]['run']}" + (f" ({by[i]['title']})" if by[i].get("title") else ""))
+    if ids:
+        inputs = {**inputs, "backlog_items": ids}
+    shown = Lists(project, "").show(wid)
+    out = {k: shown[k] for k in ("edited", "problems") if shown.get(k)}
+    if out:
+        edited = {x["id"] for k in ("changed", "removed") for x in (shown.get("edited") or {}).get(k) or []}
+        touches = ids if out.get("problems") else [i for i in ids if i in edited]
+        if touches:
+            out["touches"] = touches
+    return inputs, out
+
+
+def move_offer(api: Any, wid: str) -> dict[str, Any] | None:
+    """When a body of work starts to keep a list: the open items of the project's list that its framing part covered, for
+    the Director to offer in one question (criterion 7), and how many others are open."""
+    from .frame import idea_parts
+
+    table = accepted_table(api.project.store, path_of(api.project))
+    rows = {i: r for i, r in table.by_id().items() if table.get(r, "status") == "open"} if table is not None else {}
+    if table is None or not rows:
+        return None
+
+    def its(part: dict[str, Any]) -> bool:
+        run = part.get("run")
+        return part.get("workstream") == wid or (run is not None and api._run_workstream(run, api.project.store.run(run).first_data())["id"] == wid)
+
+    covered = [i for i, parts in idea_parts(api).items() if i in rows and any(its(p) for p in parts)]
+    return {"items": [{"id": i, "item": table.get(rows[i], "item")} for i in covered], "other_open": len(rows) - len(covered),
+            "next": ("ask once which items of the project's list belong to this work: " + ("these, and any others the owner names; " if covered else "")
+                     + f"`baton backlog move <ids> --to {wid} --note \"<their words>\"`")}
 
 
 def _local_date(ts: str) -> str:

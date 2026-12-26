@@ -61,6 +61,7 @@ TITLES: dict[str, str] = {
     "publish_conflict": "A file is already where the work wants to write",
     "acceptance_conflict": "A file is in the way of work you approved",
     "drift": "A delivered file was changed afterwards",
+    "backlog_item": "You changed something this work is about",
     "person_step": "Your part of the work",
     "open_questions": "Choices to confirm",
     "verdict_items": "A check left items for you to decide",
@@ -70,7 +71,7 @@ TITLES: dict[str, str] = {
 OPEN_QUESTIONS_MESSAGE = ("While doing this part, the work made these choices on a best guess. Confirm or correct any of them; "
                           "nothing waits for your answers.")
 
-_VOLATILE = ("request_id", "web_advice", "incident", "ideas")
+_VOLATILE = ("request_id", "web_advice", "incident", "ideas", "waits")
 
 
 # ---------------------------------------------------------------------------

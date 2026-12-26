@@ -69,6 +69,9 @@ publish_conflict:          # a file the work wants to write already exists
   alternate: { label: "Save the new one alongside", effect: "The new version is written next to the existing file under another name." }
 acceptance_conflict:       # a file is where an accepted draft is to be handed on (Decision 0238 Q5)
   overwrite: { label: "Replace it with the approved version", effect: "The approved draft replaces the file there now, and the records you approved are handed on together." }
+backlog_item:              # the owner changed an item of a list after work began on it (Decision 0252)
+  use:  { label: "Use the change", effect: "This work goes by the item as it is now. Parts already finished that used it are done again." }
+  keep: { label: "Go on as it was", effect: "This work carries on with the item as it was. Your change stays on the list for later work." }
 drift:                     # a delivered file was edited afterwards
   leave:  { label: "Leave it as it is", effect: "Your edit stays; later work keeps using the original version." }
   ingest: { label: "Use my edited version", effect: "Your edited file becomes the version later work uses." }

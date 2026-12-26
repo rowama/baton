@@ -505,6 +505,8 @@ def _status_text(s: dict) -> str:
                      f"{lk['files']} file(s) matching {', '.join(lk['globs'])}, {lk['mode']}{diff}")
     for w in s.get("waiting_on_binding") or []:
         lines.append(f"  {w['step_path']}: waits for a project document for {w['role']} ({w['description']}); bind one with `bind`")
+    for w in s.get("waiting_on_item") or []:
+        lines.append(f"  {w['step_path']}: waits for the owner's answer about {', '.join(w['items'])}")
     if s.get("policy_outdated"):
         lines.append(f"  {s['policy_outdated']['message']}")
     if s.get("awaiting_baseline"):
@@ -581,14 +583,19 @@ def start(
     bind_: Annotated[Optional[list[str]], typer.Option("--bind", help="<role>=<path>: bind a project document to a role the recipe declares (repeat for each role, and for each document of a role that takes several). Needs --note.")] = None,
     note: Annotated[Optional[str], typer.Option("--note", help="With --bind, or --from-plan for a part that builds on project documents: the owner's confirmation, in their words (recorded verbatim).")] = None,
     workstream: Annotated[Optional[str], typer.Option("--workstream", help="The body of work it belongs to (see `workstreams`): its recipe, records, paths and bindings apply. Without one, the job gets one of its own.")] = None,
+    list_as_accepted: Annotated[bool, typer.Option("--list-as-accepted", help="Start on the body of work's list as last accepted, when the owner said so: without their unconfirmed edit of an item this job takes on.")] = False,
     as_json: JsonOpt = False,
 ) -> None:
     """Start a run (a work item) and claim its lease."""
     values = _parse_inputs(inputs, as_json) if inputs is not None else None
     binds = _parse_binds(bind_ or [], as_json)
     out = _call(as_json, lambda: _api().start(recipe, values, title=title, from_plan=from_plan, bind=binds or None, note=note,
-                                              workstream=workstream))
+                                              workstream=workstream, list_as_accepted=list_as_accepted))
     _warn(out, as_json)
+    if not out.get("run_id"):  # the owner has to confirm an edit of an item it takes on first
+        _done(out, as_json, "\n".join(["Not started: the list has an edit the owner has not confirmed.", *_edit_lines(out["list"].get("edited") or {}),
+                                       *("  can't use the file: " + p for p in out["list"].get("problems") or []), f"  next: {out['next']}"]))
+        return
     _done(out, as_json, f"Started {out['run_id']}\n" + _status_text(out))
 
 
@@ -1303,6 +1310,7 @@ backlog_app = typer.Typer(invoke_without_command=True, help="The lists of ideas 
 app.add_typer(backlog_app, name="backlog")
 
 ListOpt = Annotated[str, typer.Option("--list", help="Which list: project, the project's own, or the id of a body of work that keeps one.")]
+FinishedOpt = Annotated[Optional[str], typer.Option("--finished", help="reopen | leave: the owner's answer when this changes an item an earlier job finished.")]
 EditsOpt = Annotated[Optional[str], typer.Option("--accept-edits", help="The owner's yes to using their own edits of the file, in their words.")]
 
 
@@ -1325,6 +1333,14 @@ def _waiting_item_lines(out: dict) -> list[str]:
 def _list_change(out: dict, done: str) -> str:
     if out.get("held"):
         return f"Recorded, and waiting to be added: {out['why']}."
+    if out.get("finished"):
+        return "\n".join(["Nothing changed: an earlier job finished what this changes.",
+                          *(f"  {f['id']} {f['item']} (finished by {f['finished_by']}{', ' + f['title'] if f.get('title') else ''})" for f in out["finished"]),
+                          "Repeat with --finished reopen, or --finished leave."])
+    if out.get("edits"):
+        return "\n".join(["Nothing moved: a list was edited since it was last accepted.",
+                          *(line for i, e in out["edits"].items() for line in [f"{i}:", *_edit_lines(e)]),
+                          'Repeat with --accept-edits "<the owner\'s words>" to use those edits.'])
     if out.get("edited"):
         return "\n".join(["Nothing changed: the list was edited since it was last accepted.", *_edit_lines(out["edited"]),
                           'Repeat with --accept-edits "<the owner\'s words>" to use those edits.'])
@@ -1338,6 +1354,8 @@ def _list_change(out: dict, done: str) -> str:
         lines.append(f"Columns not taken over: {', '.join(out['columns_left_out'])}")
     if out.get("created"):
         lines.append(f"The list is {out['path']}")
+    lines += [f"Ask the owner: {r['title'] or r['run']} works from the item as it was: {r['item']} (`baton decide {r['run']} {r['ref']} use|keep`)"
+              for r in out.get("raised") or []]
     return "\n".join(lines)
 
 
@@ -1348,6 +1366,7 @@ def backlog(ctx: typer.Context, list_id: ListOpt = "project", as_json: JsonOpt =
         return
     out = _call(as_json, lambda: _api().backlog(list_id))
     lines = [f"{i['id']} [{i['status']}{', requirement' if i.get('kind') else ''}] {i['item']}" + (f" (about: {i['about']})" if i.get("about") else "")
+             + (f" (taken on by {i['taken_by']['title'] or i['taken_by']['run']})" if i.get("taken_by") else "")
              for i in out["items"]]
     if not lines:
         lines = ["The owner did not want a list here." if out["state"] == "declined" else "No list yet; the first item creates it."
@@ -1377,6 +1396,21 @@ def backlog_add(
     _done(out, as_json, _list_change(out, "Added"))
 
 
+@backlog_app.command("move")
+def backlog_move(
+    items: Annotated[list[str], typer.Argument(help="The items' ids on the project's list, such as P3 P5.")],
+    to: Annotated[str, typer.Option("--to", help="The body of work whose own list they go to.")],
+    note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
+    keep_open: Annotated[bool, typer.Option("--keep-open", help="A requirement that applies to more than one body of work: give it to this one and keep it open on the project's list.")] = False,
+    accept_edits: EditsOpt = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """Move items of the project's list to a body of work's own list."""
+    out = _call(as_json, lambda: _api().backlog_move(items, to, note, keep_open=keep_open, accept_edits=accept_edits))
+    lines = [f"{a} is now {b} on the {to} list" for a, b in (out.get("moved") or {}).items()]
+    _done(out, as_json, "\n".join([*lines, *(_list_change({**out, "items": out.get("items")}, "Moved").splitlines()[len(lines):] if lines else [_list_change(out, "Moved")])]))
+
+
 @backlog_app.command("close")
 def backlog_close(
     item: Annotated[str, typer.Argument(help="The item's id, such as P3.")],
@@ -1398,12 +1432,13 @@ def backlog_mark(
     note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
     list_id: ListOpt = "project",
     accept_edits: EditsOpt = None,
+    finished: FinishedOpt = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Mark items as requirements, or as not."""
     if requirement not in ("yes", "no"):
         _fail(as_json, EXIT_USAGE, "usage.requirement", f"--requirement is yes or no, not {requirement!r}")
-    out = _call(as_json, lambda: _api().backlog_mark(items, requirement == "yes", note, list_id, accept_edits=accept_edits))
+    out = _call(as_json, lambda: _api().backlog_mark(items, requirement == "yes", note, list_id, accept_edits=accept_edits, finished=finished))
     _done(out, as_json, _list_change(out, "A requirement" if requirement == "yes" else "Not a requirement"))
 
 
@@ -1411,10 +1446,11 @@ def backlog_mark(
 def backlog_accept(
     note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")],
     list_id: ListOpt = "project",
+    finished: FinishedOpt = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Accept the owner's own edits of the list, once they confirmed them (a deleted row stays, as dropped)."""
-    out = _call(as_json, lambda: _api().backlog_accept(note, list_id))
+    out = _call(as_json, lambda: _api().backlog_accept(note, list_id, finished=finished))
     _done(out, as_json, _list_change(out, "Accepted"))
 
 

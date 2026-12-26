@@ -371,3 +371,19 @@ Checked on Linux only: a program that locks the file, as Excel does on Windows, 
 - **The runtime shows the three lists itself** (`list_update` on the pending approval), so a recipe need not.
 - **An addition made after the job started but before its closing step** goes in at once, and the closing step is sent back to merge it before the owner is asked.
 - **Naming a run's work (`--from-run`)** leaves the list in the folder that run used.
+
+### Slice 4: moving items down and choosing them for a job (2026-12-25)
+
+`src/baton/item_changes.py` (new) derives which active runs a changed item concerns, what waits, and the answer; `backlog.py` has the move, the check of a job's items and the offer; `engine.reach` and `reads_stale` are the rebinding rule, now shared by both. Tests: `tests/test_backlog_items.py`.
+
+**Settled while building:**
+
+- **Item 4 of Decision 0252 is read as covering words, the requirement mark and status.** The owner was told this and may narrow it.
+- **An item is compared, not its edits counted.** Changed back before the answer, nothing is asked. After an answer, only a further change asks.
+- **An unconfirmed edit stops a job only when it touches an item the job takes on,** or when the file can't be read at all. Otherwise the job starts on the accepted list with a warning.
+- **`use` waits for a running step** that reads the item (`bind.in_flight`): the owner's answer can be given once it has finished.
+- **A project item that went in as words** is traced through the framing part the run was started from. Words given directly to a fit check or a recipe leave no trace, so a later change to such an item raises nothing. The Director's rule to ask about those items when the job finishes still covers them.
+- **Finished items are asked about in the call that changes them** (`finished`), since no active job may exist to ask. An edit that itself changes the item's status is already the answer.
+- **The body of work's list is written before the project's,** and repeating a move that was cut off finishes it without a second copy.
+- **`waiting_on_item` is also on the board,** beside `waiting_on_binding`.
+- **`project.summary` counts a changed item** among what waits on the owner, by its reference only, not its words.

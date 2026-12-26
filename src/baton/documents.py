@@ -467,10 +467,11 @@ def bundle_binding(b: Any, file: str | None = None) -> dict[str, Any]:
             **({"file": file} if file else {})}
 
 
-def record_continuity_binding(ctx: Any, role: Any, entry: dict[str, Any]) -> dict[str, Any]:
+def record_continuity_binding(ctx: Any, role: Any, entry: dict[str, Any], bound_by: str = "continuity") -> dict[str, Any]:
     """``project_input_bound {bound_by: continuity}``: a continuing recipe's own standing record, bound without asking
     (Decision 0196, Q1). The accepted version is bound, not the living file: no owner confirmed an edit since, and the
-    upstream-change report says when the living file differs (§10.4)."""
+    upstream-change report says when the living file differs (§10.4). ``bound_by: backlog_item``: a list bound again at its
+    latest version, after the owner had a job use an item they changed (§8.9; Decision 0252)."""
     if "bundle" in entry:
         ctx.log.append("project_input_bound", actor="runtime", data={"role": role.role, "many": False, "documents": [],
                                                                      "bundle": entry["bundle"], "bound_by": "continuity"})
@@ -483,8 +484,8 @@ def record_continuity_binding(ctx: Any, role: Any, entry: dict[str, Any]) -> dic
            **({"media_type": info["media_type"]} if info["media_type"] else {})}
     moved = {"moved_from": entry["moved_from"]} if entry.get("moved_from") else {}  # kept elsewhere by an earlier version
     ctx.log.append("project_input_bound", actor="runtime", data={"role": role.role, "many": role.many, "documents": [doc],
-                                                                 "bound_by": "continuity", **moved})
-    return {"role": role.role, "documents": [doc], "bound_by": "continuity", **moved}
+                                                                 "bound_by": bound_by, **moved})
+    return {"role": role.role, "documents": [doc], "bound_by": bound_by, **moved}
 
 
 def record_workstream_binding(ctx: Any, role: Any, entries: list[dict[str, Any]], workstream: str,
