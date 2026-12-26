@@ -5,7 +5,7 @@ status: in-progress
 level: standard
 decisions: ["0025", "0184", "0197", "0198", "0249", "0250", "0251", "0253"]
 touches: [principles.md, design/roles-and-topology.md, design/runtime.md, design/persistence.md, design/adoption-and-framing.md, design/director-interface.md, design/layouts.md, design/testing.md]
-manual: [user/start-with-a-goal.md, user/keep-a-list-for-later.md, admin/director-commands.md, reference/commands.md, recipes/baton-frame.md, recipe-sources/baton-frame.md]
+manual: [user/start-with-a-goal.md, user/keep-a-list-for-later.md, admin/director-commands.md, reference/commands.md, anchors.yaml, recipes/baton-frame.md, recipe-sources/baton-frame.md]
 ---
 
 # At the start of a project the Director can help the owner draw out their ideas and requirements, without supplying any, and framing checks the result for gaps
@@ -154,3 +154,16 @@ None. The three asked here, and three more from checking the design against the 
 **User testing:** the owner starts a project from a few loose ideas with two different Directors, one of them on a modest model. For each: did it interrupt, did it put words in their mouth, and did framing find something the conversation missed?
 
 ## Log
+
+### Slice 1: the guide and the record (2026-12-26)
+
+`defaults/drawing-out-ideas.md` (the guide); `backlog.py`, with thin calls in the engine, CLI and MCP (`backlog_talk`; `source`, `confirmed` and `detail_of` on `backlog_add`); the skill's capture, offer and own-wording rules, mirrored in §13.3. Tests: the last four in `tests/test_backlog.py`.
+
+**Settled while building:**
+
+- **An addition that waits lost its source before.** Every held item was written as the owner's. It now keeps its source, its comment and the owner's yes.
+- **While the file can't be used, `--detail-of` looks the item up as last accepted,** so a wrong id is refused at once and never waits.
+- **`--confirmed` without `--source talk` is refused,** so a forgotten `--source` can't record the Director's wording as the owner's.
+- **The views show an item's source, never the confirming words,** which stay in the record.
+
+Criteria 1, 3 and 4 are judged by conversation review (§13.8 *Review* now lists what counts as a failure), not by a test.

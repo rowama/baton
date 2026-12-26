@@ -411,3 +411,87 @@ def test_what_the_commands_print(bare):
     assert "Nothing changed" in text_of(cli, "backlog", "close", "P1", "done", "--note", "x")
     assert text_of(cli, "backlog", "accept", "--note", "Yes.").startswith("Accepted the owner's edits:")
     assert text_of(cli, "backlog", "mark", "P1", "--requirement", "yes", "--note", "Must.").strip() == "A requirement: P1 Won"
+
+
+# -- drawing out ideas (change 2026-12-idea-elicitation; Decisions 0251, 0253) -----
+
+
+@pytest.mark.slow
+def test_an_item_the_director_worded_needs_the_owners_yes(bare):
+    cli, project = bare
+    assert cli.run("backlog", "add", "Staff only", "--source", "talk", expect=1)["error"] == "backlog.confirm_required"
+    assert cli.run("backlog", "add", "Staff only", "--source", "talk", "--confirmed", " ", expect=1)["error"] == "backlog.confirm_required"
+    assert cli.run("backlog", "add", "Staff only", "--confirmed", "Yes.", expect=1)["error"] == "backlog.confirm_without_talk"
+    assert cli.run("backlog", "add", "Staff only", "--source", "me", expect=1)["error"] == "backlog.bad_source"
+    assert not (project / REL).exists() and cli.run("backlog")["state"] == "none"
+    cli.run("backlog", "add", "Only for us")
+    (it,) = cli.run("backlog", "add", "Only staff may use it", "--source", "talk", "--confirmed", "Yes, that's it.")["items"]
+    assert it["id"] == "P2" and it["source"] == "talk" and items(cli.run("backlog"))["P1"]["source"] == "owner"
+    said = [e["data"] for e in log(project) if e["type"] == "human_decision" and e["data"]["kind"] == "backlog"]
+    assert "confirmed" not in said[0] and said[1]["confirmed"] == {"P2": "Yes, that's it."} and said[1]["note"] == "Only staff may use it"
+    assert "P2 [open] Only staff may use it (worded by the assistant, confirmed by the owner)" in text_of(cli, "backlog")
+    assert clean(project)
+
+
+@pytest.mark.slow
+def test_a_detail_is_a_new_item_that_names_the_first_by_its_words(bare, tmp_path):
+    cli, project = bare
+    cli.run("backlog", "add", "A booking page")
+    (it,) = cli.run("backlog", "add", "The booking page must work offline", "--detail-of", "p1")["items"]
+    assert it["comment"] == "More on P1: A booking page" and it["source"] == "owner"
+    assert items(cli.run("backlog"))["P1"]["item"] == "A booking page"
+    before = (project / REL).read_bytes()
+    assert cli.run("backlog", "add", "x", "--detail-of", "P9", expect=1)["error"] == "backlog.unknown_item"
+    f = tmp_path / "more.txt"
+    f.write_text("One\n", encoding="utf-8")
+    assert cli.run("backlog", "add", "--from", str(f), "--detail-of", "P1", expect=1)["error"] == "backlog.one_item"
+    assert (project / REL).read_bytes() == before
+    cli.run("backlog", "add", "long " * 60)
+    (it,) = cli.run("backlog", "add", "More", "--detail-of", "P3")["items"]
+    assert it["comment"].endswith("…") and len(it["comment"]) < 140
+
+
+@pytest.mark.slow
+def test_an_item_that_waits_keeps_its_source_its_comment_and_the_yes(bare):
+    cli, project = bare
+    cli.run("backlog", "add", "A booking page")
+    lock = project / "docs" / "backlog" / ".~lock.project.csv#"
+    lock.write_text("x", encoding="utf-8")
+    assert cli.run("backlog", "add", "x", "--detail-of", "P9", expect=1)["error"] == "backlog.unknown_item"
+    assert cli.run("backlog", "add", "It must work offline", "--source", "talk", "--confirmed", "Right.", "--detail-of", "P1")["held"]
+    for view in ("backlog", "board"):
+        (w,) = cli.run(view)["backlog_waiting"]
+        assert w["source"] == "talk" and w["comment"] == "More on P1: A booking page" and "confirmed" not in w
+    lock.unlink()
+    it = items(cli.run("backlog"))["P2"]
+    assert it["source"] == "talk" and it["comment"] == "More on P1: A booking page"
+    said = [e["data"] for e in log(project) if e["type"] == "human_decision"][-1]
+    assert said["ids"] == ["P2"] and said["confirmed"] == {"P2": "Right."}
+
+
+@pytest.mark.slow
+def test_the_offer_to_talk_is_recorded_and_a_yes_returns_the_guide(bare, monkeypatch):
+    import asyncio
+
+    from mcp import Client
+
+    from baton.mcp_server import build_server
+
+    cli, project = bare
+    cli.run("backlog", "add", "A booking page")
+    assert "talk" not in cli.run("backlog")
+    assert cli.run("backlog", "talk", "maybe", "--note", "x", expect=1)["error"] == "backlog.bad_answer"
+    no = cli.run("backlog", "talk", "no", "--note", "Just the pieces.")
+    assert "guide" not in no and cli.run("backlog")["talk"] == "no" and clean(project)
+    yes = cli.run("backlog", "talk", "yes", "--note", "Actually, let's talk.")  # they may ask at any time
+    assert yes["guide"].startswith("# Drawing out the owner's ideas") and cli.run("backlog")["talk"] == "yes"
+    said = [e["data"] for e in log(project) if e["type"] == "human_decision" and e["data"]["kind"] == "elicit"]
+    assert [(d["decision"], d["note"]) for d in said] == [("decline", "Just the pieces."), ("accept", "Actually, let's talk.")]
+    assert text_of(cli, "backlog", "talk", "yes", "--note", "Yes.").startswith("# Drawing out the owner's ideas")
+    monkeypatch.setenv("BATON_HOME", str(cli.home))
+
+    async def main():
+        async with Client(build_server(project, cli.director)) as c:
+            return await c.call_tool("backlog_talk", {"answer": "yes", "note": "Yes."})
+
+    assert json.loads(asyncio.run(main()).content[0].text)["guide"] == yes["guide"]

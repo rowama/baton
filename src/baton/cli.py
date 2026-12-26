@@ -1366,6 +1366,7 @@ def backlog(ctx: typer.Context, list_id: ListOpt = "project", as_json: JsonOpt =
         return
     out = _call(as_json, lambda: _api().backlog(list_id))
     lines = [f"{i['id']} [{i['status']}{', requirement' if i.get('kind') else ''}] {i['item']}" + (f" (about: {i['about']})" if i.get("about") else "")
+             + (" (worded by the assistant, confirmed by the owner)" if i.get("source") == "talk" else "")
              + (f" (taken on by {i['taken_by']['title'] or i['taken_by']['run']})" if i.get("taken_by") else "")
              for i in out["items"]]
     if not lines:
@@ -1387,12 +1388,15 @@ def backlog_add(
     requirement: Annotated[bool, typer.Option("--requirement", help="The owner said it is a requirement.")] = False,
     about: Annotated[Optional[str], typer.Option("--about", help="The part of the work it concerns.")] = None,
     from_file: Annotated[Optional[str], typer.Option("--from", help="Add every item of a file: a CSV (one per row), a text file (one per line), or an old notes.md (one per note).")] = None,
+    source: Annotated[Optional[str], typer.Option("--source", help="talk: the Director worded it, from talking with the owner. Needs --confirmed.")] = None,
+    confirmed: Annotated[Optional[str], typer.Option("--confirmed", help="The owner's yes to an item the Director worded, in their words.")] = None,
+    detail_of: Annotated[Optional[str], typer.Option("--detail-of", help="The item of the list this one says more about, such as P3.")] = None,
     accept_edits: EditsOpt = None,
     as_json: JsonOpt = False,
 ) -> None:
     """Add an item in the owner's words; the first one creates the list."""
     out = _call(as_json, lambda: _api().backlog_add(text, to, kind="requirement" if requirement else None, about=about, from_file=from_file,
-                                                    accept_edits=accept_edits))
+                                                    accept_edits=accept_edits, source=source, confirmed=confirmed, detail_of=detail_of))
     _done(out, as_json, _list_change(out, "Added"))
 
 
@@ -1471,6 +1475,17 @@ def backlog_check(
     problems = _call(as_json, lambda: {"problems": check_update(Project.open(Path(root)).context(run_id), step_path)})["problems"]
     _emit({"ok": not problems, "problems": problems}, as_json, "".join(f"ERROR {p}\n" for p in problems) or "The list changed as the result says.")
     raise typer.Exit(EXIT_PROBLEM if problems else EXIT_OK)
+
+
+@backlog_app.command("talk")
+def backlog_talk(
+    answer: Annotated[str, typer.Argument(help="yes | no")],
+    note: Annotated[str, typer.Option("--note", help="The owner's answer, recorded verbatim.")],
+    as_json: JsonOpt = False,
+) -> None:
+    """Record whether the owner wants to talk their ideas through first; a yes prints the guide to that conversation."""
+    out = _call(as_json, lambda: _api().backlog_talk(answer, note))
+    _done(out, as_json, out.get("guide") or "Recorded: the owner did not want to talk the ideas through.")
 
 
 @backlog_app.command("decline")

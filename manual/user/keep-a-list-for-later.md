@@ -27,6 +27,14 @@ Baton never ranks the items, suggests an order, sets dates or reminds you. The o
 
 Every item keeps its number (P1, P2 and so on) for good.
 
+## Talk your ideas through {#talk-it-through}
+
+When you pause, your assistant asks once: talk these through a bit first, or work out the pieces of work now? If you talk, it asks one question at a time, about what you said and what you may have left out. Stop whenever you like; what you confirmed stays on the list. You can ask for this at any time ("help me think this through").
+
+Your assistant does not suggest features or answers in that conversation. The ideas stay yours. If you want advice, ask for it, and it brings in an expert.
+
+It says back what it understood and adds only what you confirm. In the list's `source` column, `owner` means your own words, and `talk` means your assistant worded it and you said yes. More about something already on the list becomes an item of its own, with a comment naming the first.
+
 ## How it shapes the work {#into-work}
 
 When you [start with a goal](user.start-with-a-goal#here-now), the helper that breaks it into pieces reads every open item. Your assistant then shows you each piece with the items behind it, the items no piece covers and why, and which ones the work will treat as musts. Correct any of that before you choose. The ones you confirm as musts are marked on the list.

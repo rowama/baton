@@ -288,6 +288,7 @@ published:
 - reference.commands#baton-backlog-decline
 - reference.commands#baton-backlog-mark
 - reference.commands#baton-backlog-move
+- reference.commands#baton-backlog-talk
 - reference.commands#baton-bind
 - reference.commands#baton-board
 - reference.commands#baton-bundles
@@ -498,6 +499,7 @@ published:
 - user.keep-a-list-for-later#old-notes
 - user.keep-a-list-for-later#own-list
 - user.keep-a-list-for-later#spreadsheet
+- user.keep-a-list-for-later#talk-it-through
 - user.keep-a-list-for-later#waiting
 - user.keep-a-list-for-later#what-for
 - user.long-running-work

@@ -28,6 +28,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any
 
+from . import data
 from .packet import EngineError
 from .store import Store
 
@@ -43,6 +44,7 @@ OWNERS = ("item", "kind", "status", "about", "comment")
 TEXT = ("item", "about", "comment")  # columns whose first character a spreadsheet might run as a formula
 KINDS = ("", "requirement")
 CLOSED = ("done", "dropped")
+TALK = "talk"  # the source of an item the Director worded and the owner confirmed (Decision 0253, item 2)
 BOM = b"\xef\xbb\xbf"
 csv.field_size_limit(16 * 1024 * 1024)  # an item may be as long as the owner makes it
 
@@ -437,7 +439,8 @@ def waiting(events: Iterable[Any], list_id: str | None = None) -> list[dict[str,
     for e in events:
         if e.type == "backlog_held":
             d = e.data
-            held[e.seq] = {"held": e.seq, "list": d["list"], "item": d["item"], **{k: d[k] for k in ("kind", "about") if d.get(k)},
+            held[e.seq] = {"held": e.seq, "list": d["list"], "item": d["item"], **{k: d[k] for k in ("kind", "about", "comment", "confirmed") if d.get(k)},
+                           **({"source": d["source"]} if d.get("source") == TALK else {}),
                            "why": d["why"], "since": e.ts}
         elif e.type == "backlog_written":
             for seq in e.data.get("held") or []:
@@ -449,7 +452,11 @@ def shown_waiting(store: Store) -> dict[str, Any]:
     """``{backlog_waiting}`` for a view of the project, or nothing."""
     log = store.project_log()
     found = waiting(log.events()) if log.path.is_file() else []
-    return {"backlog_waiting": [{k: v for k, v in w.items() if k != "held"} for w in found]} if found else {}
+    return {"backlog_waiting": [_shown(w) for w in found]} if found else {}
+
+
+def _shown(held: dict[str, Any]) -> dict[str, Any]:
+    return {k: v for k, v in held.items() if k not in ("held", "confirmed")}
 
 
 # ---------------------------------------------------------------------------
@@ -560,11 +567,12 @@ class Lists:
         events = self._events()
         declined = _declined(events, "list", list_id)
         state = "kept" if accepted or edit or problems else ("declined" if declined else "none")
-        held = [{k: v for k, v in w.items() if k != "held"} for w in waiting(events, list_id)]
+        held = [_shown(w) for w in waiting(events, list_id)]
+        talk = talked(events) if list_id == PROJECT else None
         out: dict[str, Any] = {"list": list_id, "path": rel, "state": state, "items": items,
                                "open": sum(i["status"] == "open" for i in items),
                                **({"edited": edit.as_dict()} if edit else {}), **({"problems": problems} if problems else {}),
-                               **({"backlog_waiting": held} if held else {}), **(self._old_notes(events) if list_id == PROJECT else {})}
+                               **({"backlog_waiting": held} if held else {}), **({"talk": talk} if talk else {}), **(self._old_notes(events) if list_id == PROJECT else {})}
         nxt = []
         if problems:
             nxt.append("the file can't be used as it is: tell the owner what is wrong with it, in these words")
@@ -628,8 +636,8 @@ class Lists:
             return {**out, "needs_owner": True, "edited": edit.as_dict(),
                     "next": _ask_edit(edit) + " nothing was changed; on a yes, repeat this call with --accept-edits \"<their words>\""}
         held = waiting(self._events(), list_id)
-        written = self._append(table, list_id, [_item(h["item"], h.get("kind", ""), h.get("about", ""),
-                                                      added=_local_date(h["since"])) for h in held])
+        written = self._append(table, list_id, [_item(h["item"], h.get("kind", ""), h.get("about", ""), h.get("comment", ""),
+                                                      h.get("source", "owner"), added=_local_date(h["since"])) for h in held])
         did = op(table)
         if did is None and not edit and not held:
             return {**out, "items": []}
@@ -653,7 +661,8 @@ class Lists:
             decision_id = self._decide("accept", list_id, accept_edits or "", ids=touched, **({"finished": finished} if done else {}))
             out["accepted_edits"] = edit.as_dict()
         if held:
-            decision_id = self._decide("add", list_id, "\n".join(h["item"] for h in held), ids=written)
+            decision_id = self._decide("add", list_id, "\n".join(h["item"] for h in held), ids=written,
+                                       **_confirmed({i: h["confirmed"] for i, h in zip(written, held) if h.get("confirmed")}))
             self.store.project_log().append("backlog_written", data={"list": list_id, "held": [h["held"] for h in held], "ids": written,
                                                                     "decision_id": decision_id})
             out["written"] = written
@@ -669,14 +678,22 @@ class Lists:
         return out
 
     def add(self, list_id: str, items: list[dict[str, str]], accept_edits: str | None = None, *, from_file: str | None = None,
-            old_notes: bool = False) -> dict[str, Any]:
+            old_notes: bool = False, confirmed: str | None = None, detail_of: str | None = None) -> dict[str, Any]:
+        """``confirmed``: the owner's yes to an item the Director worded (its ``source`` is ``talk``). ``detail_of``: the item
+        of this list the new one says more about; its words go in the comment, which still makes sense if either moves."""
         from .redact import redact_text
 
         extra = {**({"from": from_file} if from_file else {}), **({"old_notes": True} if old_notes else {})}
         words = f"{len(items)} items from {from_file}" if from_file else items[0]["item"]
         problems: list[str] = []
+
+        def op(t: Table) -> tuple[str, str, list[str], dict[str, Any]]:
+            new = [{**i, "comment": _more_on(t, self._row(t, detail_of))} for i in items] if detail_of else items
+            ids = self._append(t, list_id, new)
+            return "add", words, ids, {**extra, **_confirmed({i: confirmed for i in ids} if confirmed else {})}
+
         try:
-            return self._change(list_id, accept_edits, lambda t: ("add", words, self._append(t, list_id, items), extra),
+            return self._change(list_id, accept_edits, op,
                                 f"added to the {list_id} list")
         except BadList as e:
             why, problems = "the list has an edit that can't be used: " + "; ".join(e.problems), e.problems
@@ -687,9 +704,13 @@ class Lists:
         if from_file:
             raise BadList(problems)
         it = items[0]
+        if detail_of:  # the living file can't be used now, so the item is looked up as last accepted
+            known = accepted_table(self.store, path_of(self.project, list_id)) or Table.empty(prefix_of(list_id))
+            it = {**it, "comment": _more_on(known, self._row(known, detail_of))}
         text = redact_text(it["item"])
         self.store.project_log().append("backlog_held", actor="human", data={
-            "list": list_id, "item": text, **{k: redact_text(it[k]) for k in ("kind", "about") if it[k]}, "source": it["source"], "why": why})
+            "list": list_id, "item": text, **{k: redact_text(it[k]) for k in ("kind", "about", "comment") if it[k]}, "source": it["source"], "why": why,
+            **({"confirmed": redact_text(confirmed)} if confirmed else {})})
         return {"list": list_id, "path": path_of(self.project, list_id), "changed": False, "held": True, "why": why,
                 **({"problems": problems} if problems else {}), **({"masked": True} if text != it["item"] else {}), "needs_owner": bool(problems),
                 "next": ("the item is recorded and will be added once the list can be written; "
@@ -784,6 +805,19 @@ class Lists:
         path_of(self.project, list_id)
         offer = "old_notes" if old_notes else "list"
         return {"list": list_id, "declined": offer, "decision_id": self._decide("decline", list_id, note, offer=offer), "changed": True}
+
+    def talk(self, answer: str, note: str) -> dict[str, Any]:
+        """The owner's answer to talking their ideas through first (Decision 0253, items 1 and 6); on a yes, the guide."""
+        from .redact import redact_text
+
+        if answer not in ("yes", "no"):
+            raise EngineError("backlog.bad_answer", f"the answer is yes or no, not {answer!r}")
+        log = self.store.project_log()
+        decision_id = f"d{len(log.events()) + 1}"
+        log.append("human_decision", actor="human", data={"kind": "elicit", "decision": "accept" if answer == "yes" else "decline",
+                                                          "note": redact_text(note), "decision_id": decision_id, "recorded_by": self.recorded_by})
+        return {"list": PROJECT, "talk": answer, "decision_id": decision_id, "changed": True,
+                **({"guide": data.read_text(data.path("defaults") / "drawing-out-ideas.md")} if answer == "yes" else {})}
 
     def write_waiting(self, list_id: str = PROJECT) -> dict[str, Any] | None:
         """Write the additions waiting for the list, when it is free and holds no unconfirmed edit; else ``None``."""
@@ -897,6 +931,23 @@ def _local_date(ts: str) -> str:
 def _declined(events: list[Any], offer: str, list_id: str) -> bool:
     return any(e.type == "human_decision" and e.data.get("kind") == "backlog" and e.data.get("decision") == "decline"
                and e.data.get("offer") == offer and e.data.get("list") == list_id for e in events)
+
+
+def talked(events: Iterable[Any]) -> str | None:
+    """The owner's latest answer to talking their ideas through: ``yes``, ``no``, or ``None`` when never asked."""
+    found = [e.data.get("decision") for e in events if e.type == "human_decision" and e.data.get("kind") == "elicit"]
+    return ("yes" if found[-1] == "accept" else "no") if found else None
+
+
+def _confirmed(words: dict[str, str]) -> dict[str, Any]:
+    from .redact import redact_text
+
+    return {"confirmed": {i: redact_text(w) for i, w in words.items()}} if words else {}
+
+
+def _more_on(t: Table, row: list[str]) -> str:
+    words = " ".join(t.get(row, "item").split())
+    return f"More on {t.get(row, 'id')}: {words if len(words) <= 120 else words[:119].rstrip() + '…'}"
 
 
 def _ask_edit(edit: Edit) -> str:

@@ -60,6 +60,7 @@ baton/
 ├── skills/baton-director/SKILL.md   skills/baton-worker/SKILL.md
 ├── defaults/communication.md        # default owner communication contract, conversational (written by `baton init`)
 ├── defaults/communication-operator.md   # the terse operator style, for owners who choose it (§13.6)
+├── defaults/drawing-out-ideas.md   # the Director's guide to helping the owner draw out ideas, returned by `backlog talk yes` (§13.8)
 ├── defaults/labels.yaml     # plain-language labels for decision options (§13.8)
 ├── defaults/known-workers.yaml   # shared, read-only data about models and routes (§6.4)
 ├── defaults/creator-names.yaml   # other spellings of a model creator -> its one name (§8.4)

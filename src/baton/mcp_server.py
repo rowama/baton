@@ -458,9 +458,12 @@ def build_server(project: str | Path | None = None, director: str | None = None)
 
     @tool
     def backlog_add(text: str | None = None, list_id: str = "project", kind: str | None = None, about: str | None = None,
-                    from_file: str | None = None, accept_edits: str | None = None) -> dict[str, Any]:
-        """Add what the owner asked to have remembered, in their exact words, no confirm-back; the first item creates the list. from_file: a CSV or text file of items, or an old notes.md. kind: requirement, only when the owner said so. accept_edits: the owner's yes to their own unconfirmed edits. held: recorded, and written once the file is free."""
-        return t.call(lambda api: api.backlog_add(text, list_id, kind=kind, about=about, from_file=from_file, accept_edits=accept_edits))
+                    from_file: str | None = None, accept_edits: str | None = None, source: str | None = None,
+                    confirmed: str | None = None, detail_of: str | None = None) -> dict[str, Any]:
+        """Add what the owner asked to have remembered, in their exact words, no confirm-back; the first item creates the list. from_file: a CSV or text file of items, or an old notes.md. kind: requirement, only when the owner said so. accept_edits: the owner's yes to their own unconfirmed edits. held: recorded, and written once the file is free.
+        source: talk, when the wording is yours and not theirs; then confirmed, their yes to it, is required. detail_of: the id of the item this one says more about."""
+        return t.call(lambda api: api.backlog_add(text, list_id, kind=kind, about=about, from_file=from_file, accept_edits=accept_edits,
+                                                  source=source, confirmed=confirmed, detail_of=detail_of))
 
     @tool
     def backlog_close(item: str, status: str, note: str, list_id: str = "project", accept_edits: str | None = None) -> dict[str, Any]:
@@ -490,6 +493,12 @@ def build_server(project: str | Path | None = None, director: str | None = None)
     def backlog_decline(note: str, list_id: str = "project", old_notes: bool = False) -> dict[str, Any]:
         """Record that the owner does not want the list you offered (old_notes: not to bring an old notes file in), so it is not offered again."""
         return t.call(lambda api: api.backlog_decline(note, list_id, old_notes=old_notes))
+
+    @tool
+    def backlog_talk(answer: str, note: str) -> dict[str, Any]:
+        """Record the owner's answer (yes or no) to talking their ideas through before you work out the pieces of work; note is their words.
+        A yes returns the guide to that conversation: follow it. Offer once (`backlog` shows talk once answered); they may ask at any time."""
+        return t.call(lambda api: api.backlog_talk(answer, note))
 
     @tool
     def bind(run: str, role: str, paths: list[str], note: str) -> dict[str, Any]:

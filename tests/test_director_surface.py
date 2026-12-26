@@ -312,7 +312,7 @@ def test_adopt_leaves_agents_md_to_the_baseline(tmp_path):
 def test_director_skill_names_every_call_it_relies_on():
     text = (ROOT / "skills" / "baton-director" / "SKILL.md").read_text(encoding="utf-8")
     for call in ("detect", "doctor", "board", "resume", "status", "eligible", "dispatch", "wait", "submit", "decide", "explain",
-                 "ask_sme", "sme-handoff", "sme-followup", "feedback", "push", "permission", "revise", "retriage", "summary", "frame", "backlog", "backlog add", "backlog close", "backlog accept", "backlog decline", "start",
+                 "ask_sme", "sme-handoff", "sme-followup", "feedback", "push", "permission", "revise", "retriage", "summary", "frame", "backlog", "backlog add", "backlog close", "backlog accept", "backlog decline", "backlog talk", "start",
                  "documents", "attest", "bind", "policy", "guides"):
         assert f"`{call}" in text, call
     assert "Follow `.baton/communication.md`" in text and "## Talking to the owner" in text
@@ -436,7 +436,7 @@ API_CALLS = {
     "detect", "board", "recipes", "plan", "start", "status", "explain", "eligible", "dispatch", "cancel", "wait", "submit", "decide",
     "retry", "retriage", "restart_review", "revise", "disposition", "waive", "ingest_revision", "release_lease", "ask_sme", "sme_followup", "sme", "sme_handoff",
     "sme_eligible", "promote_sme", "platform_fact", "platform_incident", "feedback", "report", "adopt", "establish_baseline", "resume", "lease",
-    "abandon", "record", "summary", "trace", "doctor", "check", "vendor", "push", "permission", "upgrade", "migrate", "frame", "backlog", "backlog_add", "backlog_close", "backlog_mark", "backlog_move", "backlog_accept", "backlog_decline",
+    "abandon", "record", "summary", "trace", "doctor", "check", "vendor", "push", "permission", "upgrade", "migrate", "frame", "backlog", "backlog_add", "backlog_close", "backlog_mark", "backlog_move", "backlog_accept", "backlog_decline", "backlog_talk",
     "workers_status", "workers_setup", "workers_declare", "diag", "ui", "help", "documents", "bundles", "obligations", "handover", "grant", "recovery", "attest", "bind", "policy", "policy_set",
     "policy_confirm", "workstreams", "workstream_set", "workstream_confirm", "guides", "guides_copy", "waits_check", "waits_schedule", "wake_register", "wake_key", "wake_test", "wake_confirm", "wake_list", "wake_remove", "interactions", "interaction", "answer",
 }

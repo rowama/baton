@@ -8066,9 +8066,12 @@ class Api:
         return out
 
     def backlog_add(self, text: str | None = None, list_id: str = "project", *, kind: str | None = None, about: str | None = None,
-                    from_file: str | None = None, accept_edits: str | None = None) -> dict[str, Any]:
+                    from_file: str | None = None, accept_edits: str | None = None, source: str | None = None,
+                    confirmed: str | None = None, detail_of: str | None = None) -> dict[str, Any]:
         """Add an item in the owner's words, or every item of ``from_file``, and accept the new version. The first item
-        creates the list. When the file is not free, the item is held in the project log and added later (``held``)."""
+        creates the list. When the file is not free, the item is held in the project log and added later (``held``).
+        ``source="talk"``: the Director worded it, so ``confirmed``, the owner's yes, is required. ``detail_of``: the item
+        of the list this one says more about."""
         from . import backlog
         from .locks import project_lock
 
@@ -8076,12 +8079,21 @@ class Api:
             raise EngineError("backlog.one_source", "give the owner's words, or --from with a file of items, not both")
         if (kind or "") not in backlog.KINDS:
             raise EngineError("backlog.bad_kind", f"kind is requirement or left out, not {kind!r}")
+        if source not in (None, "owner", backlog.TALK):
+            raise EngineError("backlog.bad_source", f"source is talk, for an item you worded, or left out, not {source!r}")
+        confirmed = (confirmed or "").strip() or None
+        if source == backlog.TALK and confirmed is None:
+            raise EngineError("backlog.confirm_required", "the owner has not confirmed an item you worded: read it back, and add it with their yes (--confirmed)")
+        if confirmed and source != backlog.TALK:
+            raise EngineError("backlog.confirm_without_talk", "--confirmed goes with --source talk, for an item you worded; the owner's own words need no confirming")
+        if from_file is not None and (confirmed or detail_of):
+            raise EngineError("backlog.one_item", "--source talk and --detail-of are for one item at a time, not a file")
         lists = self._lists()
         extra: dict[str, Any] = {}
         with project_lock(self.project.baton):
             if text is not None:
-                items = [backlog._item(backlog.clean(text), kind or "", about or "")]
-                out = lists.add(list_id, items, accept_edits)
+                items = [backlog._item(backlog.clean(text), kind or "", about or "", source=source or "owner")]
+                out = lists.add(list_id, items, accept_edits, confirmed=confirmed, detail_of=detail_of)
             else:
                 full = (self.project.root / str(from_file)).resolve()
                 notes = full == (self.project.root / lists._notes_path()).resolve()
@@ -8145,6 +8157,16 @@ class Api:
         with project_lock(self.project.baton):
             out = self._lists().decline(list_id, note, old_notes=old_notes)
         return self._backlog_checkpoint(out, "no list wanted" if not old_notes else "old notes stay where they are")
+
+    def backlog_talk(self, answer: str, note: str) -> dict[str, Any]:
+        """The owner's answer (``yes`` or ``no``) to talking their ideas through before the pieces of work are worked out.
+        On a yes, ``guide`` says how to hold that conversation."""
+        from .locks import project_lock
+
+        note = self._backlog_note(note)
+        with project_lock(self.project.baton):
+            out = self._lists().talk(answer, note)
+        return self._backlog_checkpoint(out, "the owner wants to talk their ideas through" if answer == "yes" else "no talk about the ideas wanted")
 
     # -- project documents (§10.4; Decisions 0142, 0146) -------------------------------
 

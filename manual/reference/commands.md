@@ -126,6 +126,9 @@ Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here
 | `--requirement` | The owner said it is a requirement. |
 | `--about <str>` | The part of the work it concerns. |
 | `--from <str>` | Add every item of a file: a CSV (one per row), a text file (one per line), or an old notes.md (one per note). |
+| `--source <str>` | talk: the Director worded it, from talking with the owner. Needs --confirmed. |
+| `--confirmed <str>` | The owner's yes to an item the Director worded, in their words. |
+| `--detail-of <str>` | The item of the list this one says more about, such as P3. |
 | `--accept-edits <str>` | The owner's yes to using their own edits of the file, in their words. |
 | `--json` | Machine-readable output. |
 
@@ -197,6 +200,18 @@ Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here
 | `--note <str>` | The owner's words, recorded verbatim. |
 | `--keep-open` | A requirement that applies to more than one body of work: give it to this one and keep it open on the project's list. |
 | `--accept-edits <str>` | The owner's yes to using their own edits of the file, in their words. |
+| `--json` | Machine-readable output. |
+
+### baton backlog talk {#baton-backlog-talk}
+
+Record whether the owner wants to talk their ideas through first; a yes prints the guide to that conversation.
+
+Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `answer <str>` | yes \| no |
+| `--note <str>` | The owner's answer, recorded verbatim. |
 | `--json` | Machine-readable output. |
 
 ## baton bind {#baton-bind}
