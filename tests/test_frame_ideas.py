@@ -170,3 +170,61 @@ def test_the_shipped_recipes_are_loaded_once_and_a_caller_cannot_change_them(mon
     monkeypatch.setattr(project_mod, "_load_catalog", lambda root: loads.append(root) or {"fit-check": object()})
     project_mod.catalog().clear()
     assert set(project_mod.catalog()) == {"fit-check"} and loads == [project_mod.catalog_dir()]
+
+
+# -- what is left open (change 2026-12-idea-elicitation, slice 2; Decision 0253) ---
+
+
+def _gap(qid: str, ask: str, why: str) -> dict:
+    return {"id": qid, "ask": ask, "why": why, "brief": f"{ask} {why}"}
+
+
+GAPS = [
+    _gap("offline-cards", "Which gives way when there is no signal: card payments, or working without one?",
+         "You said \"Take card payments\" and \"It must work without a phone signal\"; most card payments need one."),
+    _gap("loyalty", "What should a loyalty card do?", "\"Loyalty cards, maybe\" could mean a discount or a list of customers."),
+    _gap("water", "Where does the water come from?", "The goal depends on it, and nothing on your list mentions it."),
+]
+
+
+@pytest.mark.slow
+def test_what_the_list_leaves_open_comes_with_the_breakdown_and_an_answer_shapes_the_next_one(listed, tmp_path):
+    cli, project = listed
+    fr = _start(cli)
+    assert manual(cli, project, fr, "frame", output(), questions_for_human=GAPS)["outcome"] == "needs_human"
+    st = status(cli, fr)
+    (oq,) = st["open_questions"]
+    assert [(q["id"], q["why"]) for q in oq["questions"]] == [(g["id"], g["why"]) for g in GAPS]
+    asked = {r["kind"]: r for r in cli.run("interactions", "--run", fr, expect=None)["requests"]}
+    assert "open_questions" in asked and len(asked) == 2  # beside the choice, which does not wait for them
+    f = tmp_path / "answers.json"
+    f.write_text(json.dumps([{"id": "water", "answer": "From the town supply.", "owner_words": "The town supply. Yes."}]), encoding="utf-8")
+    cli.run("decide", fr, "frame", "answer", "--answers", str(f), "--note", "The town supply. Yes.", expect=None)
+    assert [q["id"] for q in status(cli, fr)["open_questions"][0]["questions"]] == ["offline-cards", "loyalty"]
+    cli.run("decide", fr, "frame", "reject", "--note", "Do it again with the water settled.", expect=None)
+    d = cli.run("dispatch", fr, "frame", "--worker", "owner")
+    manifest = (packet_dir(project, fr, "frame", d["attempt"]) / "manifest.json").read_text(encoding="utf-8")
+    assert "From the town supply." in manifest
+
+
+@pytest.mark.slow
+def test_the_owner_may_choose_with_questions_left_open_and_the_plan_keeps_them(listed, tmp_path):
+    cli, project = listed
+    fr = _start(cli)
+    manual(cli, project, fr, "frame", output(), questions_for_human=GAPS)
+    f = tmp_path / "answers.json"
+    f.write_text(json.dumps([{"id": "loyalty", "answer": "A discount.", "owner_words": "A discount."}]), encoding="utf-8")
+    cli.run("decide", fr, "frame", "answer", "--answers", str(f), "--note", "A discount.", expect=None)
+    sel = cli.run("decide", fr, "frame", "select", "--items", "", "--note", "None for now.")
+    assert sel["state"] == "completed"
+    left = (project / sel["plan"]).read_text(encoding="utf-8").split("## Left open")[1]
+    assert GAPS[0]["ask"] in left and GAPS[2]["ask"] in left and GAPS[1]["ask"] not in left  # the answered one is settled
+
+
+@pytest.mark.slow
+def test_framing_stops_only_when_it_cannot_divide_the_work(listed):
+    cli, project = listed
+    fr = _start(cli)
+    manual(cli, project, fr, "frame", None, status="blocked", questions_for_human=GAPS[:1])
+    (pd,) = status(cli, fr)["pending_decisions"]
+    assert pd["reason"] == "blocked" and "open_questions" not in status(cli, fr)

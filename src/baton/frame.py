@@ -27,7 +27,7 @@ from . import diag, tailoring
 from .packet import EngineError
 from .models import role_listing as _role_listing
 
-FRAME_RECIPE = "baton-frame@5"  # new framing runs; a run started on an earlier version keeps it
+FRAME_RECIPE = "baton-frame@6"  # new framing runs; a run started on an earlier version keeps it
 FRAME_STEP = "frame"
 SELECT_GATE = "select"
 FRAME_DECISIONS = ("select", "reject")
@@ -525,13 +525,14 @@ def started_parts(events: list[Any]) -> dict[str, dict[str, Any]]:
 
 
 def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, dict[str, Any]], gaps: dict[str, dict[str, Any]],
-                framing: bool = True, ideas: dict[str, Any] | None = None) -> str:
+                framing: bool = True, ideas: dict[str, Any] | None = None, left_open: list[dict[str, Any]] | None = None) -> str:
     """The process plan (Decisions 0064, 0068, 0069): every part, what choosing it starts, and where it stands.
 
     Rendered from the record, never by a worker. Framing's lists and never orders. Any other proposing step's (a project
     review the owner chose, Decision 0150) also gives each part's reasons and, where it suggests them, its place in a
     suggested order and what it waits on: advice, never a schedule. ``ideas`` (:func:`plan_ideas`) adds the items of the
-    project's list each part covers, and those none does."""
+    project's list each part covers, and those none does. ``left_open``: the questions the owner had not answered when they
+    chose (Decision 0253), which the finished run no longer offers."""
     said = (ideas or {}).get("items") or {}
     musts = (ideas or {}).get("requirements") or []
 
@@ -582,7 +583,16 @@ def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, d
     if (ideas or {}).get("unplaced"):
         lines += ["## On your list, in none of these parts", "", "They stay open on the list.", "",
                   *(item_line(u["id"], u["why"])[2:] for u in ideas["unplaced"]), ""]  # type: ignore[index]
+    if left_open:
+        lines += ["## Left open", "", "Not settled when you chose. An answer goes on your list; work already started does not see it.", ""]
+        lines += ["- " + " ".join(f"{q['ask']} {q.get('why') or ''}".split()) for q in left_open] + [""]
     return "\n".join(lines).rstrip() + "\n"
+
+
+def _left_open(ctx: Any) -> list[dict[str, Any]]:
+    from .questions import open_questions
+
+    return [q for o in open_questions(ctx.recipe, ctx.log.events()) for q in o["questions"]] if _is_frame(ctx) else []
 
 
 def plan_ideas(api: Any, ctx: Any, out: dict[str, Any], confirmed: list[str] | None) -> dict[str, Any] | None:
@@ -874,7 +884,7 @@ def start_from_plan(api: Any, ref: str, paths: list[Any], note: str = "") -> tup
     started[pid] = {"part": pid, "run": wctx.run_id, "recipe": recipe_ref}
     sel = next(e for e in events if e.type == "framing_selected")
     out = frame_output(fctx, log.state().step(proposer(fctx) or FRAME_STEP).attempt)
-    content = render_plan(api, fctx.run_id, out, started, {g["part"]: g for g in sel.data.get("gaps") or []}, framing=_is_frame(fctx),
+    content = render_plan(api, fctx.run_id, out, started, {g["part"]: g for g in sel.data.get("gaps") or []}, framing=_is_frame(fctx), left_open=_left_open(fctx),
                           ideas=plan_ideas(api, fctx, out, sel.data.get("requirements")))
     target = (sel.data.get("plan") or {}).get("path") or plan_path(fctx, api.project.config.paths, out)
     plan_ref = {"path": target, "sha256": log.cas.put(content.encode("utf-8"))}
@@ -990,7 +1000,7 @@ def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[s
         docs.write_records(wctx)
         paths.append(wctx.run_dir)
         runs.append({"part": plan["part"], "run": wctx.run_id, "recipe": ref, **({"bound": _bound(plan)} if plan["bind"] else {})})
-    content = render_plan(api, ctx.run_id, out, {r["part"]: r for r in runs}, {g["part"]: g for g in gaps}, framing=_is_frame(ctx),
+    content = render_plan(api, ctx.run_id, out, {r["part"]: r for r in runs}, {g["part"]: g for g in gaps}, framing=_is_frame(ctx), left_open=_left_open(ctx),
                           ideas=plan_ideas(api, ctx, out, confirmed))
     plan_ref = {"path": plan_path(ctx, api.project.config.paths, out),
                 "sha256": log.cas.put(content.encode("utf-8"))}

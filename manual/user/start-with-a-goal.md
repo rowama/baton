@@ -22,6 +22,8 @@ A piece that cannot start yet, because its details do not fit the process or it 
 
 If your project has a [list of ideas and requirements](user.keep-a-list-for-later#into-work), the breakdown accounts for every open item: you see which piece covers it, or why none does.
 
+The helper may also point out what is still open, such as two wishes that conflict or a requirement too vague to act on. Answer before you choose the pieces if you can, because work that has started does not see later answers. You may also [leave them open](recipes.baton-frame#what-you-are-asked).
+
 Not ready to say what the goal is? Give your assistant ideas and requirements as they come; it can [keep them on a list](user.keep-a-list-for-later#here-now) until you are. If your ideas are still half formed, it can [talk them through with you](user.keep-a-list-for-later#talk-it-through) first: it asks, and the ideas stay yours. If you already know what you want, skip that and go straight to the pieces of work.
 
 ## What you keep {#what-you-keep}

@@ -167,3 +167,15 @@ None. The three asked here, and three more from checking the design against the 
 - **The views show an item's source, never the confirming words,** which stay in the record.
 
 Criteria 1, 3 and 4 are judged by conversation review (§13.8 *Review* now lists what counts as a failure), not by a test.
+
+### Slice 2: framing's check (2026-12-26)
+
+`builtin/baton-frame-6/` is started by `frame`; `@1` to `@5` are untouched and their open runs finish as before (golden records). The questions are the open questions Baton already has (Decision 0184), so the runtime needed no new call. Tests: the last three in `tests/test_frame_ideas.py`.
+
+**Settled while building:**
+
+- **The plan keeps what was left open.** A finished framing run takes no more answers and offers no more questions, so one the owner skipped would have vanished. The process plan now ends with *Left open*: each question still unanswered at the choice, with why it matters.
+- **An answer given before the choice reaches the next breakdown** through the packet, as any answer does; the list framing reads stays the one it started with.
+- **The prompt asks for a `best_guess` or options only when the owner's own words point to them,** so a question does not become a suggestion.
+
+**Live check** (`tests/test_live_framing_gaps.py`, `BATON_LIVE=1`, Claude): four items for a coffee stand, with a planted contradiction (cash only, and card), a vague must ("fast") and a missing dependency (a spot at the fair). It asked about all three, each quoting the owner's words, proposed nothing, and returned the breakdown. One model, one run.
