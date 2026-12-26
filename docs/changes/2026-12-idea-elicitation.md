@@ -1,7 +1,7 @@
 ---
 id: 2026-12-idea-elicitation
 title: "At the start of a project the Director can help the owner draw out their ideas and requirements, without supplying any, and framing checks the result for gaps"
-status: in-progress
+status: user-testing
 level: standard
 decisions: ["0025", "0184", "0197", "0198", "0249", "0250", "0251", "0253"]
 touches: [principles.md, design/roles-and-topology.md, design/runtime.md, design/persistence.md, design/adoption-and-framing.md, design/director-interface.md, design/layouts.md, design/testing.md]
@@ -179,3 +179,7 @@ Criteria 1, 3 and 4 are judged by conversation review (§13.8 *Review* now lists
 - **The prompt asks for a `best_guess` or options only when the owner's own words point to them,** so a question does not become a suggestion.
 
 **Live check** (`tests/test_live_framing_gaps.py`, `BATON_LIVE=1`, Claude): four items for a coffee stand, with a planted contradiction (cash only, and card), a vague must ("fast") and a missing dependency (a spot at the fair). It asked about all three, each quoting the owner's words, proposed nothing, and returned the breakdown. One model, one run.
+
+### Ready for the owner to try (2026-12-26)
+
+Both slices are built and the full suite is green on `0d6c580`. Not tested: the conversation itself, with any Director. See *User testing* under the Plan.
