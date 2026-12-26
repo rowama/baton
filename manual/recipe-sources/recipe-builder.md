@@ -70,7 +70,15 @@ When you split a large idea into separate processes, the plan it keeps names eac
 
 People put things off: "later", "version two", "not this time". For every process, the design says whether the work can keep [a list of its own](user.keep-a-list-for-later#own-list) for them, and why. It can when a later job starts from what this one leaves, such as a garden kept year after year or a program you keep improving. It does not when each job stands alone, such as a party or a one-off report: what you put off there goes on the project's list instead.
 
-You approve this with the rest of the design. When the process can keep a list, a body of work keeps it unless you say otherwise. You choose what each job takes from it, and you see what a job changed on it before you accept the job. The process never ranks the list, sets dates or starts work from it.
+You approve this with the rest of the design. When the process can keep a list, your assistant suggests keeping it when that work is set up, and you can say no. You choose what each job takes from it, and you see what a job changed on it before you accept the job. The process never ranks the list, sets dates or starts work from it.
+
+### What you put off while a process is made {#put-off}
+
+Recipe builder keeps such a list itself, one for all the processes you build in this project. When you say "later" to something, or choose **Leave it for later** where a question offers it, it goes on the list, with the process it is about. What you decide against does not. You see what was added when you are asked **Use this process?**, and it counts once you say yes.
+
+The next time you build or revise a process, your assistant shows you what is open and asks which of it this build should take on. An item it finishes is marked done; one it could not do stays open, with the reason. A quick run does not update the list: tell your assistant when it settled something on it.
+
+If your project had recipe builder before version 25, it keeps no list until you ask for one: "Keep a list of what we put off when we build processes."
 
 ## Choosing how it will be done {#implementation-choices}
 

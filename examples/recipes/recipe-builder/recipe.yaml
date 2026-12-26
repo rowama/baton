@@ -26,7 +26,7 @@ scope:
 parent: { id: recipe-builder, version: 22 }
 
 run_inputs:
-  schema: schemas/run_inputs.json        # title, idea, profile?, base_recipe?
+  schema: schemas/run_inputs.json        # title, idea, profile?, base_recipe?, backlog_items?
 
 project_inputs:
   - role: examples
@@ -46,6 +46,13 @@ project_inputs:
     optional: true
     default: active
     default_reason: "So a build of another part resumes from the agreed plan and matches hand-ons by name."
+  - role: backlog
+    description: "What was put off while processes were built here, for later builds: one line for each idea or requirement, with the process it is about"
+    required: false
+    optional: true
+    default: active
+    default_reason: "So what you put off in one build is offered to you at the next, instead of depending on anyone's memory."
+    formats: [1]
   - role: recipe_draft
     description: "The accepted drafts of processes built in this project, one folder per build, the latest accepted one being the previous version of the process being built"
     required: false
@@ -53,6 +60,17 @@ project_inputs:
     formats: [1]
 
 project_outputs:
+  - role: backlog                        # the list for later: the backlog kit's record (§5.9)
+    description: "What was put off while processes were built here, for later builds: one line for each idea or requirement, with the process it is about"
+    optional: true
+    default: active
+    default_reason: "So what you put off in one build is offered to you at the next, instead of depending on anyone's memory."
+    from: steps.update_list.artifacts.backlog
+    standing: true
+    concurrency: reconcile
+    media_type: text/csv
+    format: 1
+    accept: { at: owner_acceptance, owner_gate: 4 }   # its own set: a list that changed never holds the draft back
   - role: recipe_draft
     description: "The complete draft process, one folder accepted as a whole: manifest, instructions, schemas, checklists, static resources and programs"
     from: steps.package_generation.workspace
@@ -121,6 +139,8 @@ steps:
       - { name: earlier_plan, from: project.earlier_plan,   required: false }
       - { name: recipes,      from: catalog.summaries,      required: false }
       - { name: guides,       from: catalog.guides,         required: false }
+      - { name: backlog,       from: project.backlog,          required: false }   # what earlier builds put off
+      - { name: backlog_items, from: run.inputs.backlog_items, required: false }   # the items the owner chose for this build
     output_schema: schemas/intake_out.json
     gates: [ { type: schema } ]
 
@@ -249,6 +269,8 @@ steps:
           - { name: open_findings,   from: group.previous_iteration.findings, required: false }
           - { name: patterns,        from: static.patterns.md,                required: true }
           - { name: recipes,         from: catalog.summaries,                 required: false }
+          - { name: backlog,         from: project.backlog,                   required: false }
+          - { name: backlog_items,   from: run.inputs.backlog_items,          required: false }
         output_schema: schemas/design_out.json
         artifacts:
           - { name: design_doc, required: true, media_type: text/markdown }
@@ -268,6 +290,8 @@ steps:
         prompt: prompts/audit.md
         inputs:
           - { name: idea,              from: run.inputs.idea,                                            required: true }    # quotes citing idea are checked against the original
+          - { name: backlog,           from: project.backlog,                                            required: false }
+          - { name: backlog_items,     from: run.inputs.backlog_items,                                   required: false }
           - { name: intake_answers,    from: steps.intake.answers,                                       required: false }
           - { name: approval_answers,  from: steps.initial_approval.answers,                             required: false }
           - { name: design,            from: group.steps.design.output,                                  required: true }
@@ -770,9 +794,33 @@ steps:
       - { name: walkthrough, required: true, media_type: text/markdown }
     gates: [ { type: schema } ]
 
+  - id: update_list                      # the backlog kit's closing step, unedited (§5.9)
+    effect: none
+    restart: once                        # an interrupted worker is restarted once from the same packet
+    title: Bring the list for later up to date
+    depends_on: [package_review, rule_gap_review, conformance_check, final_checks, package_generation, shape]
+    applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build; a quick one leaves the list as it is
+    for: [backlog]
+    requires: { capabilities: [structured_output, long_form_writing], tier: standard, reasoning: medium }
+    prompt: static/backlog/prompt.md
+    inputs:
+      - { name: guide,         from: static.backlog/guide.md,               required: true }
+      - { name: assignment,    from: static.list_assignment.md,             required: true }   # what counts as put off in a build
+      - { name: backlog,       from: project.backlog,                       required: false }
+      - { name: backlog_items, from: run.inputs.backlog_items,              required: false }
+      - { name: profile,       from: steps.intake.output,                   required: true }
+      - { name: shaped,        from: steps.shape.outputs,                   required: true }   # the last round's design carries the ledger
+      - { name: generated,     from: steps.package_generation.output,       required: true }
+    output_schema: static/backlog/result.schema.json
+    artifacts:
+      - { name: backlog, required: false, media_type: text/csv, publish: { to: "{{ paths.backlog }}/backlog.csv" } }
+    gates:
+      - { type: schema }
+      - { type: script, run: "baton backlog check --result", timeout_s: 60 }
+
   - id: owner_acceptance
     title: Owner accepts the draft package
-    depends_on: [walkthrough, package_generation, conformance_check, rule_gap_review, final_checks]
+    depends_on: [walkthrough, update_list, package_generation, conformance_check, rule_gap_review, final_checks]
     applies_to: { approach: [simple, standard, complex], software: [simple, engineered] }   # every full build (quick always has software none: the first approval refuses quick with software)
     requires: { capabilities: [human_judgment] }
     prompt: prompts/owner_acceptance.md

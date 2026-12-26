@@ -2026,6 +2026,10 @@
               "null"
             ],
             "description": "For a stated entry: the owner's exact words in that input"
+          },
+          "later": {
+            "const": true,
+            "description": "For an excluded entry only: put off for a later build, not ruled out. It goes on the list for later"
           }
         },
         "additionalProperties": false,
@@ -2054,6 +2058,20 @@
                 "quote": {
                   "type": "string",
                   "minLength": 1
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "required": [
+                "later"
+              ]
+            },
+            "then": {
+              "properties": {
+                "status": {
+                  "const": "excluded"
                 }
               }
             }

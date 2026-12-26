@@ -329,6 +329,20 @@ def test_an_abandoned_job_leaves_the_list_as_it_was_and_the_waiting_item_is_adde
 
 
 @pytest.mark.slow
+def test_a_first_job_that_puts_nothing_off_starts_an_empty_list(shop):
+    api, root = shop
+    run = api.start(None, {"title": "A first job"}, workstream="shop")["run_id"]
+    _do(api, root, run, "work")
+    assert "the work has no list yet" in (root / ".baton" / "recipes" / "shop@1" / "static" / "backlog" / "prompt.md").read_text(encoding="utf-8")
+    _close(api, root, run, parse((",".join(c for c in backlog.COLUMNS if c != "placed_in") + "\n").encode()), {})
+    _do(api, root, run, "approve")
+    api.decide(run, "approve", "approve", NOTE)
+    assert api.status(run)["state"] == "completed" and _items(api) == {}
+    api.backlog_add("Gift cards", "shop")
+    assert list(_items(api)) == ["B1"]
+
+
+@pytest.mark.slow
 def test_a_body_of_work_that_keeps_no_list_works_as_before(shop):
     from baton.packet import EngineError
 

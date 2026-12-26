@@ -674,7 +674,7 @@ V6 = ROOT / "tests" / "fixtures" / "recipes" / "recipe-builder-v6"
 
 def test_v7_takes_the_owners_documents_as_context_in_the_profile_research_and_design(loaded):
     roles = {r.role: r for r in loaded.recipe.project_inputs}
-    assert set(roles) == {"examples", "context", "earlier_plan", "recipe_draft"}
+    assert set(roles) == {"examples", "context", "earlier_plan", "backlog", "recipe_draft"}
     assert (roles["context"].many, roles["context"].required) == (True, False)
     design, audit = step(loaded, "shape").steps
     # @24 also gives them to the owner's design approval, the writer and the reviews, so a rule in them is not lost on the way.
@@ -722,7 +722,7 @@ def test_v8_asks_for_strong_only_where_judgment_is_needed(loaded):
         "intake", "research", "shape/design", "shape/audit", "guided_examples", "examples_draft", "build_programs/each_program/program_review",
         "rule_gap_review", "package_review"}
     assert {p for p, t in got.items() if t == "standard"} == {
-        "guide_write", "package_generation", "examples_place", "build_programs/each_program/program_build", "walkthrough"}
+        "guide_write", "package_generation", "examples_place", "build_programs/each_program/program_build", "walkthrough", "update_list"}
     # Steps that run one of Baton's checks and report it; Baton runs the check itself afterwards.
     assert {p for p, t in got.items() if t == "basic"} == {"examples_check", "build_programs/built_programs_check", "final_checks"}
 

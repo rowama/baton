@@ -23,6 +23,14 @@
       "type": "string",
       "pattern": "^[a-z][a-z0-9-]*@[0-9]+$",
       "description": "id@version of a recipe to specialize"
+    },
+    "backlog_items": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "uniqueItems": true,
+      "description": "The items of the list for later that the owner chose for this build, by id (B1, B2)"
     }
   },
   "additionalProperties": false

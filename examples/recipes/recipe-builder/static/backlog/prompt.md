@@ -20,9 +20,11 @@ it as it is, and out of your result.
 2. Look for other open items the job plainly finished. Close one only if the results show it.
 3. Collect what the job put off: what the owner said to leave for later, and what the work left out on purpose
    and says so. Skip what is already on the list, and what the owner ruled out.
-4. If anything changes, write the whole updated list as the artifact `backlog`:
+4. If anything changes, or the work has no list yet, write the whole updated list as the artifact `backlog`:
    - a CSV file with the same columns in the same order. For a new list the columns are
      `id,item,kind,status,about,comment,source,added,closed_by`;
+   - when the work has no list yet and nothing was put off, that line of columns alone: an empty list, which
+     later jobs and the owner add to;
    - every existing row in its place, and the new rows after the last one, with the next ids in sequence;
    - a new row has `status` `open`, `source` `job <this run's id>`, today's date in `added`, and `kind` and
      `closed_by` empty;
@@ -36,7 +38,7 @@ it as it is, and out of your result.
 
    Each `why` is one plain sentence for the owner, and stands word for word in that row's `comment`.
 
-If nothing changes, return the three lists empty, no artifact, and say in the result's `unchanged` that the
+If the work has a list and nothing on it changes, return the three lists empty, no artifact, and say in the result's `unchanged` that the
 role `backlog` is as it was, with the reason.
 
 A check compares the file with the list you were given and with your result. The owner then sees the three

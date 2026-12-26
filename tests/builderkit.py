@@ -243,12 +243,17 @@ def guide_written(text: str = GUIDE) -> dict:
             "artifacts": {"guide": text}}
 
 
+NOTHING_LATER = {"output": {"closed": [], "left_open": [], "added": []},  # nothing put off: the first build starts an empty list
+                 "artifacts": {"backlog": "id,item,kind,status,about,comment,source,added,closed_by\n"}}
+
+
 def script(stages: list[dict], approach: str = "simple", software: str = "none", ledger: list[dict] | None = None, slug: str = SLUG,
            **over: Any) -> dict:
     """Every worker's response for a build that goes straight through; ``over`` replaces a step's (``x__review``: a reviewer's)."""
     table = {"intake": intake(approach, software, [e for e in ledger or LEDGER if e["status"] != "researched"]), "research": research(ledger or LEDGER),
              "design": design(stages, ledger), "audit": CLEAN,
-             "final_checks": final_checks(stages, slug), "rule_gap_review": CLEAN, "package_review": CLEAN, "walkthrough": WALKTHROUGH}
+             "final_checks": final_checks(stages, slug), "rule_gap_review": CLEAN, "package_review": CLEAN, "walkthrough": WALKTHROUGH,
+             "update_list": NOTHING_LATER}
     if "package_generation" not in over:
         table["package_generation"] = generated(stages, ledger, slug=slug)
     return {**table, **{k.replace("__", "~"): v for k, v in over.items()}}
@@ -261,7 +266,7 @@ def set_up(cli: Cli) -> None:
     """Add the builder as the owner approved it, with the project's one body of work for it (Decision 0245)."""
     cli.run("vendor", str(BUILDER), "--approved", "--note", NOTE)
     cli.run("workstream", "set", BODY, "--name", "the processes we build", "--recipe", "recipe-builder",
-            "--record", "context", "--record", "earlier_plan", "--note", NOTE)
+            "--record", "context", "--record", "earlier_plan", "--record", "backlog", "--note", NOTE)
 
 
 def make_builder_project(tmp_path: Path, monkeypatch: Any, table: dict) -> tuple[Cli, Path, Path]:

@@ -6,6 +6,10 @@ previous version and what the process covers and does not. When `programs` is gi
 `built_programs_check` lists each program built to their examples: say for each what it passed, what it needs installed and what it may
 touch.
 
+When this work keeps a list for later, Baton shows with the last question what this build changed on it
+(`list_update`): what it marked done, what it left open and why, and what it put off. Say it in the same
+conversation; it counts only when they accept.
+
 Ask once: "Use this process?" Record their answer in their own words (`accepted`, `owner_words`).
 
 Baton records the answer as three questions, so that a no goes straight to the one stage that can fix it:

@@ -371,6 +371,7 @@ Checked on Linux only: a program that locks the file, as Excel does on Windows, 
 - **The runtime shows the three lists itself** (`list_update` on the pending approval), so a recipe need not.
 - **An addition made after the job started but before its closing step** goes in at once, and the closing step is sent back to merge it before the owner is asked.
 - **Naming a run's work (`--from-run`)** leaves the list in the folder that run used.
+- **Repaired with slice 6:** a first job that put nothing off could not finish. The kit told it to report the list unchanged, which Baton refuses for a record with no version yet (§8.6). It now starts an empty list. Found by slice 6's builds; test in `tests/test_backlog_kit.py`.
 
 ### Slice 4: moving items down and choosing them for a job (2026-12-25)
 
@@ -398,3 +399,17 @@ Checked on Linux only: a program that locks the file, as Excel does on Windows, 
 - **The record's truth level is `shape`.** `program` would be refused in a process that allows no programs, and the kit's own gate already compares the list with the one before.
 - **No `when_unbound` step is asked for:** the kit's closing step starts the list. `recipe_check.handoff_problems` knows this for a step on the kit's prompt only.
 - **Two static files of one name in a packet** (both kits have a `guide.md`) were refused at dispatch (`packet.input_collision`), and the format gave a recipe no way round it. Each now goes in a folder named for its input; every other packet is as before (`src/baton/packet.py`, `design/packets.md`).
+
+### Slice 6: recipe-builder keeps its own (2026-12-25)
+
+Still `recipe-builder@25`, not yet released: record `backlog`, closing step `update_list` on the unedited kit, run input `backlog_items`, `later: true` in the five ledger schemas, and the skill's set-up command, which now keeps the record. Test: two builds of one process, in `tests/test_builder_later_list.py`.
+
+**Settled while building:**
+
+- **One list for all the processes built in a project,** since they are one body of work (Decision 0245). `about` names the process.
+- **The list is accepted on its own,** not in the draft's set, so a list that changed meanwhile never holds a finished draft back.
+- **An item the owner chose is a `confirmed` ledger entry** with `source: backlog`: choosing it is their answer. It is never quoted as an obligation, since the approved rule check knows no such source (Decision 0248).
+- **`later` is allowed only on an `excluded` entry,** so nothing the design carries can also be on the list.
+- **The builder's guidance is an input beside the kit's guide** (`static/list_assignment.md`), so its copy of the kit stays exact.
+- **A quick build does not run the closing step.** Items it took on stay open until the owner says they are done.
+- **A project already using the builder** keeps no list after moving to `@25` until the record is chosen (`workstream set recipes --record backlog`): a new optional record is off, with no question (`added_optional`, design/versioning.md). The manual says to ask for it.

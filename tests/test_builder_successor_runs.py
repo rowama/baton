@@ -45,8 +45,8 @@ def build(project_with, table: dict, approach: str = "simple", software: str = "
     return cli, project, run, k.BuilderDirector(cli, project, run, person=person, **kw)
 
 
-TAIL = ["package_generation", "final_checks", "conformance_check", "rule_gap_review", "walkthrough", "owner_acceptance"]
-BOTH_FIRST = {"recipe_draft": ("changed", 1), "recipe_ledger": ("changed", 1)}
+TAIL = ["package_generation", "final_checks", "conformance_check", "rule_gap_review", "walkthrough", "update_list", "owner_acceptance"]
+ALL_FIRST = {"recipe_draft": ("changed", 1), "recipe_ledger": ("changed", 1), "backlog": ("changed", 1)}  # the list for later starts empty
 
 
 @pytest.mark.slow
@@ -59,7 +59,7 @@ def test_a_simple_build_hands_on_the_draft_and_its_ledger_once_accepted(project_
     assert d.steps == ["intake", "initial_approval", "shape/i1/design", "shape/i1/audit", *TAIL]
     # The goal, the two ratings, keeping the first version, and the three questions at acceptance.
     assert d.owner_decisions == [("initial_approval", "approve")] * 2 + [("owner_acceptance", "approve")] * 4
-    assert handed_on(project, run) == BOTH_FIRST
+    assert handed_on(project, run) == ALL_FIRST
     assert_draft_is_ready(project)
     assert run_events(project, run)[0]["data"]["workstream"]["id"] == k.BODY
 
@@ -103,7 +103,7 @@ def test_a_standard_build_researches_redesigns_and_refuses_a_package_that_differ
     assert altered[0] == level[0] == "package_generation"
     assert "the ledger file\'s ledger is not the approved design\'s, copied exactly" in altered[1].replace("\\'", "'")
     assert "plan: reasoning i" in level[1]
-    assert handed_on(project, run) == BOTH_FIRST
+    assert handed_on(project, run) == ALL_FIRST
     assert_draft_is_ready(project)
 
 
@@ -118,7 +118,7 @@ def test_a_complex_build_with_a_simple_program_is_reviewed_whole(project_with):
                        *TAIL[:4], "package_review", *TAIL[4:]]
     ((step, why),) = failures(project, run)  # the draft whose program gives the wrong number never leaves its writer
     assert step == "package_generation" and "expected 12, the program gave 18" in why
-    assert handed_on(project, run) == BOTH_FIRST
+    assert handed_on(project, run) == ALL_FIRST
     assert_draft_is_ready(project)
 
 
@@ -131,7 +131,7 @@ def test_a_defect_the_rule_check_finds_goes_back_to_the_writer(project_with):
     assert d.steps == [*["intake", "initial_approval", "shape/i1/design", "shape/i1/audit"], *TAIL[:3], *TAIL]
     ((step, why),) = failures(project, run)
     assert step == "conformance_check" and "expected a package step for plan" in why
-    assert st["state"] == "completed" and handed_on(project, run) == BOTH_FIRST
+    assert st["state"] == "completed" and handed_on(project, run) == ALL_FIRST
 
 
 @pytest.mark.slow
@@ -141,7 +141,7 @@ def test_each_no_at_acceptance_goes_to_the_stage_that_can_fix_it(project_with):
     cli, project, run, d = build(project_with, k.script(stages), decisions={"owner_acceptance": [
         A, A, A, ("reject", "Explain the survey better."), A, A, ("reject", "Shorter prompts."), A, ("reject", "Ask me before planting."), A]})
     st = d.drive()
-    assert st["state"] == "completed" and handed_on(project, run) == BOTH_FIRST
+    assert st["state"] == "completed" and handed_on(project, run) == ALL_FIRST
     ends = ["walkthrough", "owner_acceptance"]
     assert d.steps == ["intake", "initial_approval", "shape/i1/design", "shape/i1/audit", *TAIL, *ends, *TAIL, "shape/i2/design", "shape/i2/audit", *TAIL]
     assert [json.loads(why)["reasons"] for _, why in failures(project, run)] == [
@@ -184,7 +184,8 @@ def test_two_builds_are_designed_together_and_take_turns_to_write(project_with):
     assert [(w["role"], w["run"]) for w in held["waiting_on_lease"]] == [("recipe_draft", one)]
     assert first.drive()["state"] == "completed"  # nothing it wrote was touched by the other build
     d.drive()
-    assert d.steps == ["intake", "initial_approval", "shape/i1/design", "shape/i1/audit", *TAIL] and failures(project, run) == []
+    # The first build's list for later was accepted meanwhile, so this one's closing step runs again to merge it.
+    assert d.steps == ["intake", "initial_approval", "shape/i1/design", "shape/i1/audit", *TAIL[:-1], "update_list", TAIL[-1]] and failures(project, run) == []
     assert handed_on(project, run) == {"recipe_draft": ("changed", 2), "recipe_ledger": ("changed", 1)}
     for slug in (k.SLUG, "herb-bed"):
         assert_draft_is_ready(project, slug)
@@ -236,8 +237,8 @@ def test_one_confirmation_adds_the_builder_and_reaches_its_first_question(tmp_pa
     yes = "Yes, add it and start with my description."
     cli.run("vendor", "recipe-builder", "--approved", "--note", yes)
     cli.run("workstream", "set", "recipes", "--name", "the processes we build", "--recipe", "recipe-builder",
-            "--record", "context", "--record", "earlier_plan", "--note", yes)
-    for flag in ("--approved", "--record context", "--record earlier_plan", "--workstream recipes"):
+            "--record", "context", "--record", "earlier_plan", "--record", "backlog", "--note", yes)
+    for flag in ("--approved", "--record context", "--record earlier_plan", "--record backlog", "--workstream recipes"):
         assert flag in " ".join(said), flag
     run = cli.run("start", "recipe-builder", "--workstream", "recipes", "--inputs", json.dumps(k.INPUTS))["run_id"]
     st = cli.run("status", run)  # exit 0: nothing more is asked of the owner before the builder has read their description

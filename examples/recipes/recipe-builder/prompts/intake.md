@@ -60,6 +60,18 @@ that as a `confirmed` entry with their words. Where a document and the idea disa
 the owner's current word: add an `open` entry stating the difference in their terms, and ask
 only if it changes who does a step, what a check requires or what the owner gets at the end.
 
+## 2b. The list for later
+
+A `backlog` input, when given, is the list of what earlier builds in this project put off, one row for each,
+with the process it is `about`. `backlog_items` holds the ids the owner chose for this build.
+
+- Each chosen item is part of the request, as if it stood in `idea`: give it a ledger entry of its own, with
+  status `confirmed` (choosing it is the owner's answer), the item's text in `owner_words`, `source` `backlog` and
+  a `basis` that names its id ("B3 on your list, chosen for this build").
+- Every other item stays where it is. Do not build it in, and do not ask about it.
+- When the owner puts something off, here or in an answer ("later", "not this time"), its ledger entry is
+  `excluded` with `later: true`. Something they ruled out is `excluded` without it.
+
 ## 3. The goal
 
 Restate it in `goal`: what the process is for, what starts it, the end state, and how the owner

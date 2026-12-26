@@ -32,6 +32,9 @@ to write, when rules could do it, fails check 22.
 
 Check the list for later (checks 54 to 56) against pattern 13: the design says for this process whether it
 keeps one, the reason fits how its jobs relate to each other, and nothing ranks or schedules the list.
+Of the list this build works from (`backlog`, `backlog_items`), when given: each item the owner chose is carried by
+a stage or put off again with its reason, and an entry whose `source` is `backlog` says what that row says. An
+`excluded` entry has `later: true` only when it was put off; one the owner ruled out never has it.
 
 Check the owner's word against the originals, never against another worker's copy. You have the
 owner's request as they gave it (`idea`), the brief (`profile`, with its ledger), their answers

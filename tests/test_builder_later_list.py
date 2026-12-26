@@ -1,5 +1,5 @@
 """Recipe-builder decides for every process whether it keeps a list for later, and ships the backlog kit when it does
-(change 2026-12-backlog, slice 5; §5.7, §5.9; Decisions 0249, 0250)."""
+(change 2026-12-backlog, slices 5 and 6; §5.7, §5.9; Decisions 0249, 0250), and keeps one of its own."""
 
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import builderkit as k
 from baton import recipe_check
 from baton.recipe import load_recipe
 from conftest import ROOT
+from projectkit import git
 from test_builder_successor_runs import assert_draft_is_ready, build, failures, project_with  # noqa: F401  (a fixture)
 
 KIT = ROOT / "examples" / "kits" / "backlog"
@@ -176,3 +177,64 @@ def test_a_one_off_process_says_why_it_keeps_none(project_with):  # noqa: F811
     assert said["later_list"] == k.ALONE and said["handoff"] is None
     draft = project / "recipes" / "drafts" / k.SLUG
     assert not (draft / "static" / "backlog").exists() and load_recipe(draft).recipe.optional_roles() == set()
+
+
+# -- The builder's own list (slice 6) ---------------------------------------------------------------
+
+
+def test_only_something_left_out_can_be_put_off_for_later():
+    from jsonschema import Draft202012Validator
+
+    v = Draft202012Validator(json.loads((k.BUILDER / "schemas" / "ledger.json").read_text(encoding="utf-8")))
+    entry = {"id": "L1", "statement": "A plan for watering", "kind": "requirement", "scope": "class", "basis": "You said later"}
+    assert v.is_valid([{**entry, "status": "excluded", "later": True}]) and v.is_valid([{**entry, "status": "excluded"}])
+    assert not v.is_valid([{**entry, "status": "inferred", "later": True}]) and not v.is_valid([{**entry, "status": "excluded", "later": False}])
+
+
+@pytest.mark.slow
+def test_what_one_build_put_off_is_offered_at_the_next(project_with):  # noqa: F811
+    """Criterion 14: two builds of one process. What was put off reaches the second; what was ruled out does not."""
+    from datetime import date
+
+    head = "id,item,kind,status,about,comment,source,added,closed_by"
+    later = {"id": "L1", "statement": "A plan for watering", "kind": "requirement", "scope": "class", "status": "excluded", "later": True,
+             "basis": "You said the watering can come later."}
+    never = {"id": "N1", "statement": "A garden pond", "kind": "requirement", "scope": "class", "status": "excluded", "basis": "You said no pond."}
+
+    def answers(script_file: Path, table: dict, rows: list[str], output: dict) -> None:
+        update = {"output": {"closed": [], "left_open": [], "added": [], **output}, "artifacts": {"backlog": "\n".join([head, *rows]) + "\n"}}
+        script_file.write_text(json.dumps({**table, "update_list": update}), encoding="utf-8")
+
+    stages = [k.SURVEY, k.PLANT]
+    first = k.script(stages, ledger=[*k.LEDGER, later, never])
+    cli, project, script_file = project_with(first)
+    one = k.start(cli)
+    d = k.BuilderDirector(cli, project, one, person={"initial_approval": k.confirmed("simple", "none")})
+    d.drive(until="update_list")
+    off = f"B1,A plan for watering,,open,flower bed,{later['basis']},job {one},{date.today().isoformat()},"
+    answers(script_file, first, [off], {"added": [{"item": later["statement"], "about": "flower bed", "why": later["basis"]}]})
+    d.drive(until="owner_acceptance")
+    seen = json.loads(k.input_text(project, one, "update_list", "shaped"))[-1]["outputs"]["design"]["ledger"]
+    assert [e["id"] for e in seen if e.get("later")] == ["L1"] and "N1" in {e["id"] for e in seen}
+    assert cli.run("backlog", "--list", k.BODY)["items"] == []  # nothing counts until the owner accepts
+    assert d.drive()["state"] == "completed" and failures(project, one) == []
+    (item,) = cli.run("backlog", "--list", k.BODY)["items"]
+    assert (item["id"], item["item"], item["status"], item["about"]) == ("B1", "A plan for watering", "open", "flower bed")
+
+    assert git(project, "status", "--porcelain", "--", "recipes", "docs").strip() == ""
+    slug = "flower-bed-again"
+    writes = k.generated(stages, slug=slug, version=2, previous=k.SLUG, changes=[{"path": "recipe.yaml", "change": "changed", "reason": "A new version."}])
+    second = k.script(stages, slug=slug, package_generation=writes)
+    script_file.write_text(json.dumps(second), encoding="utf-8")
+    two = k.start(cli, {**k.INPUTS, "title": "Flower bed again", "backlog_items": ["B1"]})
+    d = k.BuilderDirector(cli, project, two, person={"initial_approval": k.confirmed("simple", "none")})
+    d.drive(until="update_list")
+    (inst,) = {x["id"] for x in cli.run("status", two)["groups"]["shape"]["instances"]}
+    for step in ("intake", f"shape/{inst}/i1/design"):
+        assert "A plan for watering" in k.input_text(project, two, step, "backlog"), step
+        assert json.loads(k.input_text(project, two, step, "backlog_items")) == ["B1"]
+    done = off.rstrip(",").replace(",open,", ",done,").replace(later["basis"], f"{later['basis']} The process now waters the bed.")
+    answers(script_file, second, [f"{done},{two}"], {"closed": [{"id": "B1", "why": "The process now waters the bed."}]})
+    assert d.drive()["state"] == "completed" and failures(project, two) == []
+    (item,) = cli.run("backlog", "--list", k.BODY)["items"]
+    assert (item["status"], item["closed_by"]) == ("done", two)

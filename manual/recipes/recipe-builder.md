@@ -73,7 +73,15 @@ When you split a large idea into separate processes, the plan it keeps names eac
 
 People put things off: "later", "version two", "not this time". For every process, the design says whether the work can keep [a list of its own](user.keep-a-list-for-later#own-list) for them, and why. It can when a later job starts from what this one leaves, such as a garden kept year after year or a program you keep improving. It does not when each job stands alone, such as a party or a one-off report: what you put off there goes on the project's list instead.
 
-You approve this with the rest of the design. When the process can keep a list, a body of work keeps it unless you say otherwise. You choose what each job takes from it, and you see what a job changed on it before you accept the job. The process never ranks the list, sets dates or starts work from it.
+You approve this with the rest of the design. When the process can keep a list, your assistant suggests keeping it when that work is set up, and you can say no. You choose what each job takes from it, and you see what a job changed on it before you accept the job. The process never ranks the list, sets dates or starts work from it.
+
+### What you put off while a process is made {#put-off}
+
+Recipe builder keeps such a list itself, one for all the processes you build in this project. When you say "later" to something, or choose **Leave it for later** where a question offers it, it goes on the list, with the process it is about. What you decide against does not. You see what was added when you are asked **Use this process?**, and it counts once you say yes.
+
+The next time you build or revise a process, your assistant shows you what is open and asks which of it this build should take on. An item it finishes is marked done; one it could not do stays open, with the reason. A quick run does not update the list: tell your assistant when it settled something on it.
+
+If your project had recipe builder before version 25, it keeps no list until you ask for one: "Keep a list of what we put off when we build processes."
 
 ## Choosing how it will be done {#implementation-choices}
 
@@ -217,6 +225,7 @@ It never adds the process to your project's set on its own. After you approve it
 | Independent check of every rule the rule check could not read | when approach is simple or standard or complex, or software is simple or engineered | nothing |
 | Independent package review, including the owner's documents | when approach is complex, or software is simple or engineered | nothing |
 | Write the plain walkthrough of the finished package | when approach is simple or standard or complex, or software is simple or engineered | nothing |
+| Bring the list for later up to date | when approach is simple or standard or complex, or software is simple or engineered | nothing |
 | Owner accepts the draft package | when approach is simple or standard or complex, or software is simple or engineered | This is the first draft this project keeps. Keep this build's folder as its first version?; Is the process itself right? Saying no sends the design back with your note.; Is it written the way you want? Saying no sends the draft back with your note.; Use this process? If only its explanation needs changing, say no and it is rewritten with your note. |
 
 The work is rated on **approach** (quick, simple, standard, complex), **software** (none, simple, engineered). The first part rates each, with its reason, and you confirm the ratings unless every one is at its lowest (for approach, its lowest too).
@@ -228,6 +237,7 @@ It can build on documents your project already has. Before the work that needs o
 | The owner's examples for the programs to be built: for each one, the files it is given and the result expected, one folder per example under examples/ in the project | if you have one | one or more |
 | Documents of how the owner works now, such as a procedures manual, a checklist or an earlier process, for the builder to learn from | if you have one | one or more |
 | An earlier plan that split the same work into parts, with what each part hands to the next by name | if you have one | one |
+| What was put off while processes were built here, for later builds: one line for each idea or requirement, with the process it is about | if you have one | one |
 | The accepted drafts of processes built in this project, one folder per build, the latest accepted one being the previous version of the process being built | if you have one | one |
 
 ## Example {#example}

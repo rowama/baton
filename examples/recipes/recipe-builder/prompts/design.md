@@ -123,7 +123,13 @@ Then:
 - Every stage's inputs have a producer; nothing depends on itself.
 - Every output has an acceptance check, not only "the worker finished".
 - Every loop is bounded and says what happens at its limit.
-- Anything left out on purpose is listed in `excluded`, and has an `excluded` ledger entry.
+- Anything left out on purpose is listed in `excluded`, and has an `excluded` ledger entry. When it was put off
+  rather than ruled out (the owner said "later", or you left it for a later version and say so), the entry has
+  `later: true`: it goes on the list for later that this work keeps, and is offered at the next build. What the
+  owner ruled out never has it.
+- Each item the owner chose from that list (`backlog_items`, whose rows are in `backlog`) is carried by a stage,
+  or put off again with its reason: an `excluded` entry with `later: true` whose `basis` names the item's id. No
+  other row of the list is designed in. An item is not a document: no `obligations` entry quotes it.
 - A fact about this one job stays out of the process; it becomes an input a run supplies. An
   `instance` ledger entry never appears in the stages.
 - Take the `discovery` records from `research` when it is given (it holds the owner's decisions), otherwise from `profile`.
@@ -349,6 +355,9 @@ Ask; do not guess. A choice that is the owner's (a `decision` entry) is never yo
   how processes are designed: what it changes in the process they will run, each option with an
   example from their work, what each costs, and why you recommend one. Ask them all at once. A design
   that passes with an `inferred` `decision` entry fails its check and is sent back, so ask first.
+- Where the design can do without the answer, one of the `options` may be "Leave it for later", whose `means`
+  says what the process does meanwhile. When they pick it, record the entry `excluded` with `later: true` and
+  their words. Never offer it for something the process cannot work without.
 - When the owner has answered (their answers in this packet, or in `profile_answers`, their answers
   to questions the profile asked beside the ratings), record the entry `confirmed` with their words in `owner_words`. When their answer differs
   from the profile's recommendation, design for their answer. Otherwise you may not promote an `inferred` entry to `confirmed`.

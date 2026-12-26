@@ -87,7 +87,7 @@ It also keeps its drafts (`recipes/drafts/`) as a [set of files kept together](#
 
 ```baton
 baton vendor recipe-builder --approved --note "Yes, add it"
-baton workstream set recipes --name "the processes we build" --recipe recipe-builder --record context --record earlier_plan --note "Yes, keep them together"
+baton workstream set recipes --name "the processes we build" --recipe recipe-builder --record context --record earlier_plan --record backlog --note "Yes, keep them together"
 baton start recipe-builder --workstream recipes --inputs '{"title": "Onboarding", "idea": "The same steps for each new client"}'
 ```
 

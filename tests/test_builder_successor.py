@@ -60,7 +60,7 @@ def test_every_ai_step_and_every_reviewer_names_a_reasoning_level(loaded):
         "intake", "design", "audit", "guided_examples", "guided_examples~review", "examples_draft", "examples_draft~review", "program_review",
         "rule_gap_review", "package_review"}
     assert {n for n, v in levels.items() if v == "medium"} == {
-        "guide_write", "guide_approval~review", "research", "package_generation", "program_build", "walkthrough"}
+        "guide_write", "guide_approval~review", "research", "package_generation", "program_build", "walkthrough", "update_list"}
     assert {n for n, v in levels.items() if v == "low"} == {"examples_place", "examples_check", "built_programs_check", "final_checks"}
 
 

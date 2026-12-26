@@ -485,6 +485,7 @@ Unknown names are load errors for recipes and profiles. New capabilities mean a 
 - **One shape when it does:** one closing stage with `kit: backlog`, `for: [backlog]` and nothing else; an optional standing record `backlog`, `default: active`, `reconcile`. The design's last script gate (`static/package_checks.py later_list`) holds `later_list` to the stages and records, both ways.
 - **`package_generation`** gets the five kit files as inputs, copies them whole into `static/backlog/` and writes the step, the two roles and the run input `backlog_items` to the kit's pattern (§5.9), which `recipe check` holds it to. The closing step starts the list itself, so no `when_unbound` node is needed for it (§5.3).
 - **Audited:** readiness checks 54 to 56 (all high): the reason holds; the planning stages read the items chosen for the job; nothing ranks, orders, dates or starts work from the list. The package review and the walkthrough cover it too.
+- **Its own list.** The builder offers a `backlog` record itself (`default: active`; the set-up command in the Director's rule 4a chooses it), one list for every process built in the project; `about` names the process. `intake`, `design` and `audit` read it with the items the owner chose for the build (`backlog_items`), each a `confirmed` ledger entry whose `source` is `backlog`. An `excluded` ledger entry has `later: true` when it was put off rather than ruled out, and only those go on the list (`static/list_assignment.md`, an input beside the kit's own guide, so the kit stays unedited). A design question may offer "Leave it for later" where the design can do without the answer. The list is accepted at the owner's last question, on its own and not with the draft. A quick build does not run the closing step, so its items stay open.
 
 `@24` is frozen in `tests/fixtures/recipes/recipe-builder-v24`.
 
@@ -510,6 +511,7 @@ Unknown names are load errors for recipes and profiles. New capabilities mean a 
 | `rule_gap_review` | as `shape` | Another vendor checks each rule the program could not read | findings |
 | `package_review` | approach complex, or software simple, engineered | Another vendor reviews the package as a whole | findings |
 | `walkthrough` | as `shape` | Explains the finished process in plain words | schema |
+| `update_list` | as `shape`, when the body of work keeps `backlog` | The backlog kit's closing step (§5.9): what the build finished, left open and put off; counts only once the owner accepts | schema; `baton backlog check` |
 | `owner_acceptance` (the owner's) | as `shape` | Is the process right, is it written the way you want, use it? For the project's first draft also: keep this as its first version? | schema; human, one for each question |
 
 - **What it hands on.** The draft is a record kept as a bundle at `recipes/drafts` (§10.4), and the ledger a record of its own (Decision 0246). Both are deferred (§8.7): held until the final checks have passed and the owner has accepted that exact version, together. A run that ends in a guide leaves both unchanged (Decision [0247](../decisions/0247-skipped-deferred-records.md)).

@@ -10,7 +10,7 @@ from baton.recipe import load_recipe
 
 import builderkit as k
 from projectkit import packet_dir
-from test_builder_successor_runs import BOTH_FIRST, TAIL, assert_draft_is_ready, build, failures, handed_on, project_with  # noqa: F401
+from test_builder_successor_runs import ALL_FIRST, TAIL, assert_draft_is_ready, build, failures, handed_on, project_with  # noqa: F401
 
 START = ["intake", "initial_approval", "shape/i1/design", "shape/i1/audit", "design_approval", "package_generation"]
 LOOP = "build_programs/i1/each_program/i1"
@@ -37,7 +37,7 @@ def test_a_program_is_built_to_supplied_guided_and_drafted_examples(project_with
         examples_draft=[k.ASKS, k.written("narrow")],
         examples_place=[k.placed(sources, texts={"three-by-one": k.owner_text("two-by-two")}), k.placed(sources)])
     st = d.drive()
-    assert st["state"] == "completed" and handed_on(project, run) == BOTH_FIRST
+    assert st["state"] == "completed" and handed_on(project, run) == ALL_FIRST
     assert sorted(d.asked) == [("examples_draft", "count_plants.narrow"), ("guided_examples", "count_plants.narrow")]
     made_up, altered = failures(project, run)
     assert made_up[0] == "guided_examples" and "'count_plants.made_up' is not an answer the owner confirmed to this step" in made_up[1]
@@ -61,7 +61,7 @@ def test_supplied_examples_only_and_a_program_its_review_sends_back(project_with
         examples_place=[k.placed(three, texts={"narrow": k.owner_text("two-by-two")}), k.placed(three)],
         program_build=[k.built(special), k.built()], program_review=[k.finding("The awkward bed is recognised, not handled"), k.CLEAN])
     st = d.drive()
-    assert st["state"] == "completed" and handed_on(project, run) == BOTH_FIRST
+    assert st["state"] == "completed" and handed_on(project, run) == ALL_FIRST
     assert d.steps[:len(START)] == START and "guided_examples" not in d.steps and "examples_draft" not in d.steps
     assert d.steps.count("examples_supply") == 2 and d.steps.count("supplied_approval") == 2  # the owner corrects their own file
     assert d.steps[-len(BUILT + END) - 2:] == [*BUILT[:2], *[s.replace("each_program/i1", "each_program/i2") for s in BUILT], *END][-len(BUILT + END) - 2:]
@@ -101,7 +101,7 @@ def test_a_drafted_example_goes_back_to_its_writer_and_then_moves_to_another_sou
         guided_examples=[k.ASKS, k.written("narrow")],
         examples_place=[k.placed(drafts, wrong={"narrow": {"plants": 1}}), k.placed(drafts), k.placed(moved)])
     st = d.drive()
-    assert st["state"] == "completed" and handed_on(project, run) == BOTH_FIRST
+    assert st["state"] == "completed" and handed_on(project, run) == ALL_FIRST
     assert [a for a in d.asked if a[0] == "check_routes"] == [("check_routes", "worker_failed")]  # a routing that contradicts itself
     assert (d.steps.count("examples_draft"), d.steps.count("guided_examples")) == (4, 2)
     reasons = [(s, w) for s, w in failures(project, run) if s != "check_routes"]
@@ -130,7 +130,7 @@ def test_a_program_that_fails_its_rounds_waits_for_the_owner_who_simplifies_it(p
     cli("revise", run, "design_approval", "--reason", "Leave the counting to me.", expect=None)
     d.decisions["design_approval"] = [("approve", k.NOTE), ("reject", "Leave the counting to me; no program."), ("approve", k.NOTE)]
     st = d.drive()
-    assert st["state"] == "completed" and handed_on(project, run) == BOTH_FIRST
+    assert st["state"] == "completed" and handed_on(project, run) == ALL_FIRST
     # The new answer has no program to build, so nothing about examples or building runs again (Decision 0201, amended).
     assert d.steps[before:] == ["design_approval", "shape/i2/design", "shape/i2/audit", "design_approval", "package_generation", *END]
     assert load_recipe(project / "recipes" / "drafts" / k.SLUG).programs == {}
