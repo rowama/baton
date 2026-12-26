@@ -16,13 +16,15 @@ This is the built-in process behind [starting with a goal](user.start-with-a-goa
 
 Once: which pieces to include (**Include these**), or **That's not quite it** if the breakdown is off. Your assistant also confirms the goal with you first, in your own words.
 
+When your project has a [list of ideas and requirements](user.keep-a-list-for-later#into-work), you also see which items each piece covers, which none does and why, and which the work will treat as musts. Correct any you disagree with. An item is never left out without being named.
+
 When your project already holds settled documents (a plan, a survey, earlier decisions; see [documents the work uses](user.check-on-your-work#documents)), a piece may suggest building on some of them: its option says so ("building on site/survey.md"), and choosing it is also your yes to those documents. A piece you leave for later asks again, in your words, when you start it.
 
 When your project has named bodies of work, such as the firmware and the app (see [bodies of work](user.check-on-your-work#bodies-of-work)), a piece that is plainly more work on one of them says so, by your name for it, and starts in it: with its records, documents and settings.
 
 ## What it produces {#what-it-produces}
 
-A plan of the goal's pieces, kept in your project as a document (each piece shows the documents it builds on, and the body of work it belongs to), and the pieces you chose, each started with the process that fits, or with a [fit check](recipes.fit-check#here-now) when it is not clear one does. A piece you want run is not quietly turned into building a system: making a process is its own piece, and you choose it.
+A plan of the goal's pieces, kept in your project as a document (each piece shows the items of your list it covers, the documents it builds on, and the body of work it belongs to), and the pieces you chose, each started with the process that fits, or with a [fit check](recipes.fit-check#here-now) when it is not clear one does. A piece you want run is not quietly turned into building a system: making a process is its own piece, and you choose it.
 
 ## What it needs {#what-it-needs}
 

@@ -27,6 +27,14 @@ Baton never ranks the items, suggests an order, sets dates or reminds you. The o
 
 Every item keeps its number (P1, P2 and so on) for good.
 
+## How it shapes the work {#into-work}
+
+When you [start with a goal](user.start-with-a-goal#here-now), the helper that breaks it into pieces reads every open item. Your assistant then shows you each piece with the items behind it, the items no piece covers and why, and which ones the work will treat as musts. Correct any of that before you choose. The ones you confirm as musts are marked on the list.
+
+Items stay open on the list until you say they are done or dropped. An item no piece covers simply stays there for later. The plan of pieces lists each piece's items too.
+
+If you have changed the list without confirming it, your assistant asks first whether to use your changes.
+
 ## Open it in a spreadsheet {#spreadsheet}
 
 The list is a file in your project, `docs/backlog/project.csv` unless your project's settings name another folder. Open it in Excel, LibreOffice or any other spreadsheet program, and save it as CSV again. Formatting and formulas are not kept in a CSV file.

@@ -290,13 +290,19 @@ def adopt(
 
 
 def _frame_text(out: dict) -> str:
+    if not out["framing"]:  # the project's list has to be settled first
+        unsettled = out["list"]
+        return "\n".join(["Framing not started: the project's list is not settled.", *_edit_lines(unsettled.get("edited") or {}),
+                          *("  can't use the file: " + p for p in unsettled.get("problems") or []), *_waiting_item_lines(unsettled), f"  next: {out['next']}"])
     lines = [f"Framing {out['framing']}: {out['state']}" + (" (started)" if out.get("started") else "")]
     if out.get("goal"):
         lines.append(f"  goal: {out['goal']}")
     for p in out.get("parts") or []:
         prop = p.get("proposal") or {}
         how = prop.get("recipe") or ("fit-check" if "fit_check" in prop else "?")
-        lines.append(f"  part {p['id']}: {p['label']} [{p['kind']}; {how}]")
+        lines.append(f"  part {p['id']}: {p['label']} [{p['kind']}; {how}]" + (f" covers {', '.join(p['ideas'])}" if p.get("ideas") else ""))
+    for what, name in (("requirements", "a must"), ("unplaced", "in no part")):
+        lines += [f"  {name}: {i['id']} {i['item']} ({i['why']})" for i in (out.get("ideas") or {}).get(what) or []]
     for r in out.get("runs") or []:
         lines.append(f"  started {r['run']} ({r['recipe']}) for {r['part']}")
     for g in out.get("gaps") or []:
@@ -308,10 +314,11 @@ def _frame_text(out: dict) -> str:
 @app.command()
 def frame(
     note: Annotated[Optional[str], typer.Option("--note", help="The owner's goal, in their own words (recorded verbatim).")] = None,
+    list_as_accepted: Annotated[bool, typer.Option("--list-as-accepted", help="Go on with the project's list as last accepted, when the owner said so: without their unconfirmed edits or items still waiting to be written.")] = False,
     as_json: JsonOpt = False,
 ) -> None:
     """Frame a goal into pieces of work the owner chooses from: start the framing run, or show the one awaiting its decision."""
-    out = _call(as_json, lambda: _api().frame(note or ""))
+    out = _call(as_json, lambda: _api().frame(note or "", list_as_accepted=list_as_accepted))
     _done(out, as_json, _frame_text(out))
 
 
@@ -787,6 +794,7 @@ def decide(
     answers: Annotated[Optional[Path], typer.Option("--answers", help="A JSON file [{id, answer, owner_words}] of the owner's confirmed answers (keep it outside .baton/): to a blocked step's questions (retry), to a step's open questions or, each with `ask` (the question as the owner confirmed it), to what no question asked, for a step not yet started (answer), or to the open questions under the ref, with a retry or a reject. For resolve: {verdict, items: [{id, outcome: satisfied|defect, evidence}]}.")] = None,
     partial: Annotated[bool, typer.Option("--partial", help="With --answers to a blocked step: record a deliberately partial set (a needed question left open). Answers to open questions may always be partial.")] = False,
     items: Annotated[Optional[str], typer.Option("--items", help="select (a framing run's frame gate): the chosen part ids, comma-separated; empty for none.")] = None,
+    requirements: Annotated[Optional[str], typer.Option("--requirements", help="select (a breakdown that read the project's list): the item ids the owner says are musts, comma-separated, when they correct the reading shown; empty for none. Left out, the reading stands.")] = None,
     rounds: Annotated[Optional[int], typer.Option("--rounds", help="extend (a repeated piece of work at its round limit): how many more rounds the owner allows, from 2 to its group's max_iterations. retry gives exactly one.")] = None,
     harder: Annotated[bool, typer.Option("--harder", help="retry or extend, where the decision offers it: the owner asked for more thinking, so the tries this allows run one reasoning level higher.")] = False,
     as_json: JsonOpt = False,
@@ -794,12 +802,16 @@ def decide(
     """Record the owner's decision, verbatim."""
     parsed = _read_answers(answers, as_json) if answers is not None else None
     chosen = [i.strip() for i in items.split(",") if i.strip()] if items is not None else None
-    out = _call(as_json, lambda: _api().decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=chosen, rounds=rounds, harder=harder))
+    out = _call(as_json, lambda: _api().decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=chosen, rounds=rounds, harder=harder,
+                                               requirements=[i.strip().upper() for i in requirements.split(",") if i.strip()] if requirements is not None else None))
     if out.get("outcome") == "selected":
         lines = [f"Framing {out['framing']}: selected {', '.join(out['selected']) or 'nothing'} ({out['decision_id']}); {out['state']}"]
         lines += [f"  vendored {r}" for r in out["vendored"]]
         lines += [f"  started {r['run']} ({r['recipe']}) for {r['part']}" for r in out["runs"]]
         lines += [f"  gap {g['part']}: {g['reason']}" for g in out["gaps"]]
+        if out.get("requirements"):
+            lines.append(f"  requirements: {', '.join(out['requirements'])}")
+        lines += [f"  not marked on the list: {', '.join(m['ids'])}: {m['why']}" for m in (out.get("list") or {}).get("not_marked") or []]
         _done(out, as_json, "\n".join(lines))
         return
     _done(out, as_json, _outcome_text(out))

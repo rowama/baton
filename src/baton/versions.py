@@ -248,6 +248,12 @@ _PROPOSALS: dict[str, Any] = {
                         "pattern": "^[a-z][a-z0-9_-]*$",
                         "description": "The project's body of work (workstream) the proposed run belongs to, checked when the part is chosen",
                     },
+                    "ideas": {
+                        "type": "array",
+                        "uniqueItems": True,
+                        "description": "The items of the project's list this part covers, by id: shown in the process plan (Decision 0249)",
+                        "items": {"type": "string", "minLength": 1},
+                    },
                 },
                 "additionalProperties": False,
             },

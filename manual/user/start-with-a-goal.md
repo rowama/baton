@@ -20,6 +20,8 @@ When what you have is a goal rather than a task, say it in your own words: "I wa
 
 A piece that cannot start yet, because its details do not fit the process or it would write to a place the project has not set up, is reported to you as a gap. It is never started anyway.
 
+If your project has a [list of ideas and requirements](user.keep-a-list-for-later#into-work), the breakdown accounts for every open item: you see which piece covers it, or why none does.
+
 Not ready to say what the goal is? Give your assistant ideas and requirements as they come; it can [keep them on a list](user.keep-a-list-for-later#here-now) until you are.
 
 ## What you keep {#what-you-keep}

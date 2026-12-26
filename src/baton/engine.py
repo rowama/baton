@@ -7644,7 +7644,7 @@ class Api:
 
     def decide(self, run_id: str, ref: str, decision: str, note: str = "", *, path: str | None = None,
                answers: Any = None, partial: bool = False, items: list[str] | None = None, rounds: int | None = None,
-               harder: bool = False) -> dict[str, Any]:
+               harder: bool = False, requirements: list[str] | None = None) -> dict[str, Any]:
         """Record the owner's decision verbatim (gates, escalations, findings, stale steps, notices, deliverables,
         a blocked step's confirmed answers, a framing selection). ``harder``: the owner asked for more thinking on the
         tries this allows; refused where the pending decision does not offer it."""
@@ -7655,7 +7655,9 @@ class Api:
             if items is not None or decision == "select":
                 from . import frame as framing
 
-                return {"run_id": ctx.run_id, **framing.select(self, ctx, ref, decision, note, items, extra)}
+                return {"run_id": ctx.run_id, **framing.select(self, ctx, ref, decision, note, items, extra, requirements)}
+            if requirements is not None:
+                raise EngineError("decide.bad_decision", "--requirements goes with the select decision of a breakdown")
             if harder and not any(p.get("ref") == ref and any(o["decision"] == decision and o.get("harder") for o in p.get("options") or [])
                                   for p in self._pending(ctx)):
                 raise EngineError("decide.harder_not_offered", f"{ref} does not offer more thinking with {decision}: it is offered where the owner "
@@ -7851,7 +7853,7 @@ class Api:
                 answers = [{"id": q, "answer": v, "owner_words": per.get(q) or words} for q, v in values.items()]
                 out = self.decide(rid, ref, "retry", words, answers=answers, partial=partial, harder=harder)
             elif kind == "frame" and choice == "select":
-                out = self.decide(rid, ref, "select", words, items=list(values.get("items") or []))
+                out = self.decide(rid, ref, "select", words, items=list(values.get("items") or []), requirements=values.get("requirements"))
             elif kind == "gate" and spec is not None and "cases" in values:
                 out = self.decide(rid, ref, choice, words, answers=values["cases"])
             elif kind in ("iteration_limit", "correction_limit") and choice == "extend":
@@ -7975,6 +7977,11 @@ class Api:
         with project_lock(self.project.baton):
             wrote = self._lists().write_waiting(list_id)
             out = self._lists().show(list_id)
+        if out["items"]:
+            from .frame import idea_parts
+
+            parts = idea_parts(self)
+            out["items"] = [{**i, **({"in_part": parts[i["id"]]} if i["id"] in parts else {})} for i in out["items"]]
         if wrote is not None:
             out["written"] = wrote["written"]
             self._backlog_checkpoint({**wrote}, "added waiting items to the list")
@@ -9633,8 +9640,11 @@ class Api:
                 return rid
         return None
 
-    def frame(self, words: str) -> dict[str, Any]:
-        """Start a framing run from the owner's goal in their words (§11.6), or report the one awaiting its decision."""
+    def frame(self, words: str, *, list_as_accepted: bool = False) -> dict[str, Any]:
+        """Start a framing run from the owner's goal in their words (§11.6), or report the one awaiting its decision.
+
+        Framing reads every open item of the project's list, so a list with an edit the owner has not confirmed, or an
+        item still waiting to be written, asks first (``needs_owner``); ``list_as_accepted`` is their choice to go on without."""
         from . import frame as framing
         from .project import slugify
 
@@ -9644,6 +9654,12 @@ class Api:
                 return {**framing.status(self, rid), "started": False}
         if not (words or "").strip():
             raise EngineError("frame.no_words", "framing starts from the owner's goal in their own words (--note)")
+        listed = self.backlog()
+        unsettled = {k: listed[k] for k in ("edited", "problems", "backlog_waiting") if listed.get(k)}
+        if unsettled and not list_as_accepted:
+            return {"framing": None, "state": "not started", "started": False, "needs_owner": True, "list": unsettled,
+                    "next": ("the project's list is not settled, and framing reads all of it: say what differs or still waits, and ask once whether to settle it "
+                             "first (`baton backlog`, `baton backlog accept`) or go on with the list as last accepted (`baton frame --list-as-accepted`)")}
         inputs = framing.inputs_for(self.project, words, framing.FRAME_RECIPE)
         ctx = start(self.project.store, self.project.recipe(framing.FRAME_RECIPE), inputs, title=inputs["title"],
                     project=self.project.variables(), actor=self.director.actor,

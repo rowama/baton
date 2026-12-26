@@ -1,0 +1,27 @@
+# The runtime's built-in framing recipe (§11.6), version 5: accounts for every open item of the project's list of ideas and
+# requirements, when it has one (Decision 0249); otherwise as version 4. Loaded by the runtime, never vendored. Runs started
+# on versions 1 to 4 keep them.
+id: baton-frame
+version: 5
+format: baton-recipe/1
+capabilities_vocab: baton-capabilities/1
+description: Turn an owner's goal, in their words, into pieces of work they can choose to start, building on the project's documents and its bodies of work.
+
+run_inputs:
+  schema: schemas/run_inputs.json
+
+steps:
+  - id: frame
+    title: Break the goal into pieces of work
+    requires: { capabilities: [structured_output, long_form_writing, technical_reasoning], tier: standard, reasoning: high }
+    prompt: prompts/frame.md
+    proposes_runs: true
+    inputs:
+      - { name: words,     from: run.inputs.words,     required: true }
+      - { name: recipes,   from: run.inputs.recipes,   required: true }
+      - { name: documents, from: run.inputs.documents, required: false }
+      - { name: workstreams, from: run.inputs.workstreams, required: false }
+      - { name: ideas,     from: run.inputs.ideas,     required: false }
+      - { name: rubric,    from: run.inputs.rubric,    required: false }
+    output_schema: schemas/frame.json
+    gates: [ { type: schema } ]

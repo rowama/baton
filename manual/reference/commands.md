@@ -245,6 +245,7 @@ Explained in the manual: [Answer questions and decide](user.answer-questions-and
 | `--answers <path>` | A JSON file [{id, answer, owner_words}] of the owner's confirmed answers (keep it outside .baton/): to a blocked step's questions (retry), to a step's open questions or, each with `ask` (the question as the owner confirmed it), to what no question asked, for a step not yet started (answer), or to the open questions under the ref, with a retry or a reject. For resolve: {verdict, items: [{id, outcome: satisfied\|defect, evidence}]}. |
 | `--partial` | With --answers to a blocked step: record a deliberately partial set (a needed question left open). Answers to open questions may always be partial. |
 | `--items <str>` | select (a framing run's frame gate): the chosen part ids, comma-separated; empty for none. |
+| `--requirements <str>` | select (a breakdown that read the project's list): the item ids the owner says are musts, comma-separated, when they correct the reading shown; empty for none. Left out, the reading stands. |
 | `--rounds <int>` | extend (a repeated piece of work at its round limit): how many more rounds the owner allows, from 2 to its group's max_iterations. retry gives exactly one. |
 | `--harder` | retry or extend, where the decision offers it: the owner asked for more thinking, so the tries this allows run one reasoning level higher. |
 | `--json` | Machine-readable output. |
@@ -394,6 +395,7 @@ Explained in the manual: [Start with a goal](user.start-with-a-goal#here-now).
 | Argument or option | What it does |
 |---|---|
 | `--note <str>` | The owner's goal, in their own words (recorded verbatim). |
+| `--list-as-accepted` | Go on with the project's list as last accepted, when the owner said so: without their unconfirmed edits or items still waiting to be written. |
 | `--json` | Machine-readable output. |
 
 ## baton grant {#baton-grant}

@@ -55,7 +55,8 @@ baton/
 ├── builtin/baton-frame/     # the built-in framing recipe, version 1 (§11.6): frame step, baton-frame/1 schema (open runs keep it)
 ├── builtin/baton-frame-2/   # version 2: proposals may bind project documents (baton-frame/2; open runs keep it)
 ├── builtin/baton-frame-3/   # version 3: shown the workstreams; a part may name one (baton-frame/3; open runs keep it)
-├── builtin/baton-frame-4/   # version 4, started by `frame`: names its reasoning level
+├── builtin/baton-frame-4/   # version 4: names its reasoning level (open runs keep it)
+├── builtin/baton-frame-5/   # version 5, started by `frame`: accounts for the project's list of ideas and requirements (baton-frame/4)
 ├── skills/baton-director/SKILL.md   skills/baton-worker/SKILL.md
 ├── defaults/communication.md        # default owner communication contract, conversational (written by `baton init`)
 ├── defaults/communication-operator.md   # the terse operator style, for owners who choose it (§13.6)

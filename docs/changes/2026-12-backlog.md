@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0063", "0065", "0067", "0070", "0191", "0200", "0205", "0208", "0218", "0230", "0238", "0249", "0250", "0252"]
 touches: [principles.md, design/recipes.md, design/runtime.md, design/persistence.md, design/adoption-and-framing.md, design/director-interface.md, design/layouts.md]
-manual: [user/keep-a-list-for-later.md, user/start-with-a-goal.md, admin/director-commands.md, admin/files-and-paths.md, admin/project-settings.md, context.yaml, reference/commands.md, reference/project-settings.md, reference/diagnostics.md, reference-notes.yaml, recipes/recipe-builder.md, recipe-sources/recipe-builder.md, anchors.yaml, terms.yaml]
+manual: [user/keep-a-list-for-later.md, user/start-with-a-goal.md, recipes/baton-frame.md, recipe-sources/baton-frame.md, admin/director-commands.md, admin/files-and-paths.md, admin/project-settings.md, context.yaml, reference/commands.md, reference/project-settings.md, reference/diagnostics.md, reference-notes.yaml, recipes/recipe-builder.md, recipe-sources/recipe-builder.md, anchors.yaml, terms.yaml]
 ---
 
 # A project can keep one list of ideas and requirements from its first day, in place of the notes file; framing sorts it into pieces of work, and a body of work whose recipe was built for it keeps a detailed backlog of its own
@@ -265,6 +265,7 @@ A decline is `human_decision {kind: backlog, decision: decline, list}`. The owne
 - `manual/user/start-with-a-goal.md`: starting from ideas, and how they shape the pieces of work.
 - `manual/admin/director-commands.md`, `manual/reference/commands.md`, `manual/reference/diagnostics.md`, `manual/reference-notes.yaml`: the `backlog` commands, in place of `note`.
 - `manual/admin/files-and-paths.md`, `manual/admin/project-settings.md`, `manual/reference/project-settings.md`: the files and `paths.backlog`.
+- `manual/recipe-sources/baton-frame.md`, `manual/recipes/baton-frame.md`: the items each piece covers, and correcting the musts.
 - `manual/recipe-sources/recipe-builder.md`, `manual/recipes/recipe-builder.md`: the list a process can keep, and the builder's own.
 - `manual/context.yaml`, `manual/anchors.yaml`, `manual/terms.yaml`.
 
@@ -340,3 +341,17 @@ The full run on `a09f87a`, the commit this change started from, was red on one t
 - **An unread hold from the old notes offer** (`.baton/cache/notes-held.json`, notes given but never answered) is left where it is, unread.
 
 Checked on Linux only: a program that locks the file, as Excel does on Windows, is simulated by a write that fails.
+
+### Slice 2: framing works from it (2026-12-25)
+
+`builtin/baton-frame-5/` is started by `frame`; `@1` to `@4` are untouched and their open runs finish as before (golden records). The check, the owner's view, the plan and the marks are in `src/baton/frame.py`. Tests: `tests/test_frame_ideas.py`.
+
+**Settled while building:**
+
+- **An item is in a part or unplaced, never both,** and an item already marked as a requirement must be among `requirements`. Either miss is sent back with the item named in the owner's words.
+- **`--requirements` gives all the musts,** so leaving out an item that was already marked unmarks it. That is the owner's correction, recorded with the selection.
+- **The selection stands if the list can't take the marks** (it is open, or edited). The result says which marks are missing and the command that makes them.
+- **`frame` also asks when an item is still waiting to be written,** not only on an unconfirmed edit: otherwise framing would silently miss it. `--list-as-accepted` goes on without.
+- **`in_part`** on `backlog`'s items gives each part's `label` and started `run` beside its `ref`, so a Director need not read ids to the owner.
+- **The shipped recipes are loaded once per process** (`project.catalog`). Showing one breakdown loaded and checked them all 18 times, which took minutes on a slow drive. This predates the slice. `vendor` still reads and hashes the package it copies.
+- A started run does not see the list, so the prompt tells the worker to write the covered items into the proposal's inputs.

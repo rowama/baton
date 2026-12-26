@@ -87,7 +87,8 @@ SKILLS_DIR = ".agents/skills"
 #: Recipes shipped with the runtime (§11.1): loaded from ``builtin/``, never vendored.
 BUILTIN_RECIPES: dict[str, str] = {"baton-adopt@1": "baton-adopt", "baton-adopt@2": "baton-adopt-2",
                                    "baton-frame@1": "baton-frame", "baton-frame@2": "baton-frame-2",
-                                   "baton-frame@3": "baton-frame-3", "baton-frame@4": "baton-frame-4"}
+                                   "baton-frame@3": "baton-frame-3", "baton-frame@4": "baton-frame-4",
+                                   "baton-frame@5": "baton-frame-5"}
 
 #: Recipes ``init`` vendors unless ``--bare`` (§11.6): the starter kit an owner needs to begin.
 STARTER_RECIPES: tuple[str, ...] = ("fit-check",)
@@ -124,10 +125,21 @@ def retired_text(rid: str, ret: dict[str, str]) -> str:
     return f"{rid} is retired: {ret['replaced_by']} replaces it, and new work should use that"
 
 
+#: The loaded catalog, by its directory: shipped recipes are part of the running program, so each process loads them once.
+#: Checking them all takes seconds, and one breakdown's options ask many times. ``vendor`` reads the package itself.
+_CATALOGS: dict[Path, dict[str, LoadedRecipe]] = {}
+
+
 def catalog() -> dict[str, LoadedRecipe]:
     """The shipped recipes (the catalog framing proposes from, §11.6), by recipe id; the highest version of each."""
-    out: dict[str, LoadedRecipe] = {}
     root = catalog_dir()
+    if root not in _CATALOGS:
+        _CATALOGS[root] = _load_catalog(root)
+    return dict(_CATALOGS[root])
+
+
+def _load_catalog(root: Path) -> dict[str, LoadedRecipe]:
+    out: dict[str, LoadedRecipe] = {}
     if not root.is_dir():
         return out
     for d in sorted(root.iterdir()):

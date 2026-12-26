@@ -60,6 +60,15 @@
             "pattern": "^[a-z][a-z0-9_-]*$",
             "type": "string"
           },
+          "ideas": {
+            "description": "The items of the project's list this part covers, by id: shown in the process plan (Decision 0249)",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
           "kind": {
             "enum": [
               "project",

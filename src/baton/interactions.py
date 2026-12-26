@@ -70,7 +70,7 @@ TITLES: dict[str, str] = {
 OPEN_QUESTIONS_MESSAGE = ("While doing this part, the work made these choices on a best guess. Confirm or correct any of them; "
                           "nothing waits for your answers.")
 
-_VOLATILE = ("request_id", "web_advice", "incident")
+_VOLATILE = ("request_id", "web_advice", "incident", "ideas")
 
 
 # ---------------------------------------------------------------------------
@@ -190,6 +190,15 @@ def _context(p: dict[str, Any]) -> list[dict[str, Any]]:
     if p.get("cases"):  # an approval answered case by case
         out.append({"id": "cases", "kind": "table", "label": "Cases shown", "columns": ["program", "case"],
                     "rows": [[x.get("program"), x.get("case")] for x in p["cases"]]})
+    if p.get("ideas"):  # a breakdown's account of the project's list (§11.6; Decision 0249)
+        covers = [[q.get("label"), "\n".join(i["item"] for i in q["ideas"])] for o in p.get("options") or [] if o["decision"] == "select"
+                  for q in o.get("next") or [] if q.get("ideas")]
+        for cid, label, columns, rows in (
+                ("ideas_covered", "What each part covers from your list", ["part", "items"], covers),
+                ("ideas_requirements", "What the work will treat as musts", ["item", "why"], [[i["item"], i["why"]] for i in p["ideas"]["requirements"]]),
+                ("ideas_unplaced", "On your list, in none of the parts", ["item", "why"], [[i["item"], i["why"]] for i in p["ideas"]["unplaced"]])):
+            if rows:
+                out.append({"id": cid, "kind": "table", "label": label, "columns": columns, "rows": rows})
     c = p.get("check")
     if c and "execution" in c:  # a program verdict's three answers, from the recorded occurrence (§13.8)
         rows = [["Ran", c["execution"]], ["Report", c["report"]], ["Verdict", c["verdict"]], ["Clearance", c["clearance"]]]
@@ -337,15 +346,19 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
                        "description": f"From 2 to {top}; the work is checked after each, and we ask again if it still needs changes after the last"}}},
                 "prefill": {}, "renderable": True}
     if kind == "frame" and decision == "select":
-        from .frame import frame_output
+        from .frame import frame_output, run_ideas
 
-        parts = frame_output(ctx, p["attempt"]).get("parts") or []
+        shown = frame_output(ctx, p["attempt"])
+        parts = shown.get("parts") or []
         ids = [q.get("id") for q in parts]
+        ideas = run_ideas(ctx)
+        musts = {"requirements": {"type": "array", "uniqueItems": True, "title": "What the work must do or respect, from your list",
+                                  "items": {"type": "string", "oneOf": [{"const": i, "title": x["item"]} for i, x in ideas.items()]}}} if ideas else {}
         return {"schema": {"type": "object", "required": ["items"], "additionalProperties": False, "properties": {
             "items": {"type": "array", "uniqueItems": True, "title": "Parts to include",
                       "items": {"type": "string", "oneOf": [{"const": q.get("id"), "title": q.get("label") or q.get("id")} for q in parts]
-                                if ids else {"enum": []}}}}},
-                "prefill": {"items": []}, "renderable": True}
+                                if ids else {"enum": []}}, **musts}}},
+                "prefill": {"items": [], **({"requirements": [r["id"] for r in shown.get("requirements") or []]} if ideas else {})}, "renderable": True}
     if kind == "verdict_items" and decision == "resolve":
         # One conclusion per open item (§9.1): satisfied, or a problem the work must fix, each with its evidence.
         props = {x["id"]: {"type": "object", "title": x["id"], "description": x.get("description", ""), "required": ["outcome", "evidence"],

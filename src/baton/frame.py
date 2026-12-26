@@ -27,7 +27,7 @@ from . import diag, tailoring
 from .packet import EngineError
 from .models import role_listing as _role_listing
 
-FRAME_RECIPE = "baton-frame@4"  # new framing runs; a run started on an earlier version keeps it
+FRAME_RECIPE = "baton-frame@5"  # new framing runs; a run started on an earlier version keeps it
 FRAME_STEP = "frame"
 SELECT_GATE = "select"
 FRAME_DECISIONS = ("select", "reject")
@@ -199,12 +199,22 @@ def workstream_listing(project: Any) -> list[dict[str, Any]]:
              **({"summary": described[wid]["summary"]} if wid in described else {})} for wid, w in in_force.items()]
 
 
+def idea_listing(project: Any) -> list[dict[str, Any]]:
+    """The open items of the project's list, as accepted now (§10.4; Decision 0249): id, words, kind, about, comment."""
+    from . import backlog
+
+    table = backlog.accepted_table(project.store, backlog.path_of(project))
+    rows = [table.describe(r) for r in table.items()] if table else []
+    return [{k: r[k] for k in ("id", "item", "kind", "about", "comment") if r.get(k)} for r in rows if r["status"] == "open"]
+
+
 def inputs_for(project: Any, words: str, ref: str | None = None) -> dict[str, Any]:
     """A framing run's inputs: the owner's words, every recipe and fit-check's rubric; for ``baton-frame@2`` (the default)
-    each recipe also carries its scope and roles, and the project's documents are listed."""
+    each recipe also carries its scope and roles, and the project's documents are listed. ``@5`` adds the open items of the
+    project's list, when it has any."""
     title = " ".join(words.split())
-    v2 = (ref or FRAME_RECIPE) != "baton-frame@1"
-    v3 = (ref or FRAME_RECIPE) not in ("baton-frame@1", "baton-frame@2")
+    version = int((ref or FRAME_RECIPE).split("@")[1])
+    v2, v3 = version >= 2, version >= 3
     out: dict[str, Any] = {
         "title": "Frame: " + (title if len(title) <= 60 else title[:57].rstrip() + "..."),
         "words": words, "recipes": recipe_listing(project, with_scope=v2, with_axes=v2, retired="omit"),
@@ -213,6 +223,8 @@ def inputs_for(project: Any, words: str, ref: str | None = None) -> dict[str, An
         out["documents"] = document_listing(project)
     if v3 and (ws := workstream_listing(project)):
         out["workstreams"] = ws
+    if version >= 5 and (ideas := idea_listing(project)):
+        out["ideas"] = ideas
     rb = rubric(project)
     if rb is not None:
         out["rubric"] = rb
@@ -231,6 +243,49 @@ def frame_output(ctx: Any, n: int) -> dict[str, Any]:
     sub = next((e for e in reversed(ctx.record().attempt_events(proposer(ctx) or FRAME_STEP, n)) if e.type == "result_submitted"), None)
     sha = (sub.data.get("output_sha256") if sub else None)
     return json.loads(ctx.log.cas.read(sha)) if sha else {}
+
+
+def run_ideas(ctx: Any) -> dict[str, dict[str, Any]]:
+    """The items a framing run was given, by id; empty for a run without any (``baton-frame@1`` to ``@4``, or no list)."""
+    import json
+
+    if not _is_frame(ctx):
+        return {}
+    inputs = json.loads(ctx.log.cas.read(ctx.record().started["inputs_sha256"]))
+    return {i["id"]: i for i in inputs.get("ideas") or []}
+
+
+def idea_errors(ideas: dict[str, dict[str, Any]], out: dict[str, Any]) -> list[str]:
+    """Where a breakdown does not account for every item it was given, exactly once: in parts, or unplaced (§11.6)."""
+    covered = {i: p.get("id") for p in out.get("parts") or [] for i in p.get("ideas") or []}
+    unplaced = [u["id"] for u in out.get("unplaced") or []]
+    musts = [r["id"] for r in out.get("requirements") or []]
+
+    def named(ids: list[str]) -> str:
+        return "; ".join(f"{i} ({' '.join(ideas[i]['item'].split())[:80]})" if i in ideas else i for i in ids)
+
+    checks = [
+        ([i for i in ideas if i not in covered and i not in unplaced], "in no part and not in unplaced: {}. Put each in the ideas of a part that covers it, or in unplaced with why"),
+        (sorted({i for i in [*covered, *unplaced, *musts] if i not in ideas}), "not on the owner's list: {}"),
+        (sorted(set(covered) & set(unplaced)), "both in a part and in unplaced: {}"),
+        (sorted({i for ids in (unplaced, musts) for i in ids if ids.count(i) > 1}), "listed twice in unplaced or requirements: {}"),
+        ([i for i, x in ideas.items() if x.get("kind") == "requirement" and i not in musts], "marked as requirements by the owner but not in requirements: {}"),
+    ]
+    return [f"items {text.format(named(ids))}" for ids, text in checks if ids]
+
+
+def _said(ideas: dict[str, dict[str, Any]], ids: Any) -> list[dict[str, Any]]:
+    return [{k: v for k, v in ideas[i].items() if k in ("id", "item", "kind")} for i in ids if i in ideas]
+
+
+def idea_view(ideas: dict[str, dict[str, Any]], out: dict[str, Any]) -> dict[str, Any]:
+    """What the owner is shown beside the parts: what the work treats as musts, and what no part covers, musts first."""
+    musts = [r["id"] for r in out.get("requirements") or []]
+
+    def rows(key: str) -> list[dict[str, Any]]:
+        return [{**_said(ideas, [x["id"]])[0], "why": x["why"]} for x in out.get(key) or [] if x["id"] in ideas]
+
+    return {"requirements": rows("requirements"), "unplaced": sorted(rows("unplaced"), key=lambda r: r["id"] not in musts)}
 
 
 def _is_frame(ctx: Any) -> bool:
@@ -268,9 +323,11 @@ def open_select_gate(ctx: Any, step_path: str, n: int) -> Any:
     if any(e.type == "gate_passed" and e.data.get("gate") == SELECT_GATE for e in ctx.record().attempt_events(step_path, n)):
         return None
     out = frame_output(ctx, n)
-    errors = proposal_errors(out)
-    if errors:  # deterministic: selection reads ids, labels and proposals (§0 rule 2)
-        reasons = [f"the output is not a baton-proposals/1 list: {e}" for e in errors]
+    # deterministic: selection reads ids, labels and proposals (§0 rule 2), and the owner is told where each item went
+    reasons = [f"the output is not a baton-proposals/1 list: {e}" for e in proposal_errors(out)]
+    if not reasons and _is_frame(ctx) and ctx.recipe.recipe.version >= 5:
+        reasons = [f"the breakdown does not account for the owner's list: {e}" for e in idea_errors(run_ideas(ctx), out)]
+    if reasons:
         ctx.log.append("gate_failed", step_path=step_path, attempt=n,
                        data={"gate": "proposals", "type": "schema", "implicit": True, "reasons": reasons})
         return _failed(ctx, step_path, n, reasons)
@@ -460,12 +517,20 @@ def started_parts(events: list[Any]) -> dict[str, dict[str, Any]]:
 
 
 def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, dict[str, Any]], gaps: dict[str, dict[str, Any]],
-                framing: bool = True) -> str:
+                framing: bool = True, ideas: dict[str, Any] | None = None) -> str:
     """The process plan (Decisions 0064, 0068, 0069): every part, what choosing it starts, and where it stands.
 
     Rendered from the record, never by a worker. Framing's lists and never orders. Any other proposing step's (a project
     review the owner chose, Decision 0150) also gives each part's reasons and, where it suggests them, its place in a
-    suggested order and what it waits on: advice, never a schedule."""
+    suggested order and what it waits on: advice, never a schedule. ``ideas`` (:func:`plan_ideas`) adds the items of the
+    project's list each part covers, and those none does."""
+    said = (ideas or {}).get("items") or {}
+    musts = (ideas or {}).get("requirements") or []
+
+    def item_line(i: str, why: str = "") -> str:
+        words = " ".join(said[i]["item"].split()) if i in said else ""
+        return f"  - {i}" + (f": {words}" if words else "") + (" (a requirement)" if i in musts else "") + (f". Why: {why}" if why else "")
+
     active = _active_others(api, run_id)
     parts = out.get("parts") or []
     labels = {p.get("id"): p.get("label") or p.get("id") for p in parts}
@@ -494,6 +559,8 @@ def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, d
             lines.append(f"- **Body of work:** {ws['name'] if ws else p['workstream']}")
         if p.get("bind"):  # only a proposal that builds on project documents (baton-frame@2, other proposing steps)
             lines.append("- **Builds on:** " + "; ".join(f"{', '.join(f'`{x}`' for x in paths)} ({role})" for role, paths in p["bind"].items()))
+        if p.get("ideas"):  # only with a list (baton-frame@5, other proposing steps)
+            lines += ["- **From your list:**", *(item_line(i) for i in p["ideas"])]
         if pid in started:
             r = started[pid]
             lines.append(f"- **Status:** started ({str(r['recipe']).split('@')[0]}, run {r['run']})")
@@ -504,7 +571,37 @@ def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, d
                 lines.append("- **Status:** for later")
             lines.append(f"- **Choosing it starts:** {part_next(api, p, active)}")
         lines += [f"- **Ref:** `{run_id}/{pid}`", ""]
+    if (ideas or {}).get("unplaced"):
+        lines += ["## On your list, in none of these parts", "", "They stay open on the list.", "",
+                  *(item_line(u["id"], u["why"])[2:] for u in ideas["unplaced"]), ""]  # type: ignore[index]
     return "\n".join(lines).rstrip() + "\n"
+
+
+def plan_ideas(api: Any, ctx: Any, out: dict[str, Any], confirmed: list[str] | None) -> dict[str, Any] | None:
+    """What :func:`render_plan` says about the project's list: ``None`` when no part names an item and none is unplaced."""
+    if not (out.get("unplaced") or any(p.get("ideas") for p in out.get("parts") or [])):
+        return None
+    items = run_ideas(ctx) or {i["id"]: i for i in idea_listing(api.project)}
+    return {"items": items, "requirements": confirmed or [], "unplaced": out.get("unplaced") or []}
+
+
+def idea_parts(api: Any) -> dict[str, list[dict[str, Any]]]:
+    """The parts of every finished selection's process plan that cover each item of the project's list, by item id."""
+    out: dict[str, list[dict[str, Any]]] = {}
+    for rid in sorted(api.project.store.run_ids()):
+        events = api.project.store.run(rid).events()
+        if not selected(events):
+            continue
+        try:
+            ctx = api._ctx(rid)
+        except EngineError:  # expected: a run whose recipe no longer loads; the board and `check` say so
+            continue
+        started = started_parts(events)
+        for p in frame_output(ctx, ctx.log.state().step(proposer(ctx) or FRAME_STEP).attempt).get("parts") or []:
+            for i in p.get("ideas") or []:
+                out.setdefault(i, []).append({"ref": f"{rid}/{p['id']}", "label": p.get("label"),
+                                              **({"run": started[p["id"]]["run"]} if p["id"] in started else {})})
+    return out
 
 
 def plan_due(ctx: Any, events: list[Any], done: set[Any]) -> list[Any]:
@@ -652,9 +749,13 @@ def annotate_next(api: Any, ctx: Any, pending: list[dict[str, Any]]) -> list[dic
         advice = _web_advice(api, out.get("parts") or [], active)
         if advice is not None:
             p["web_advice"] = advice
+        ideas = run_ideas(ctx)
+        if ideas:
+            p["ideas"] = idea_view(ideas, out)
         for o in p.get("options") or []:
             if o["decision"] == "select":
                 o["next"] = [{"part": q.get("id"), "label": q.get("label"), "next": part_next(api, q, active),
+                              **({"ideas": _said(ideas, q["ideas"])} if ideas and q.get("ideas") else {}),
                               **({"producers": h} if (h := part_hints(api, q, active)) else {})}
                              for q in out.get("parts") or []]
             elif o["decision"] == "reject":
@@ -765,7 +866,8 @@ def start_from_plan(api: Any, ref: str, paths: list[Any], note: str = "") -> tup
     started[pid] = {"part": pid, "run": wctx.run_id, "recipe": recipe_ref}
     sel = next(e for e in events if e.type == "framing_selected")
     out = frame_output(fctx, log.state().step(proposer(fctx) or FRAME_STEP).attempt)
-    content = render_plan(api, fctx.run_id, out, started, {g["part"]: g for g in sel.data.get("gaps") or []}, framing=_is_frame(fctx))
+    content = render_plan(api, fctx.run_id, out, started, {g["part"]: g for g in sel.data.get("gaps") or []}, framing=_is_frame(fctx),
+                          ideas=plan_ideas(api, fctx, out, sel.data.get("requirements")))
     target = (sel.data.get("plan") or {}).get("path") or plan_path(fctx, api.project.config.paths, out)
     plan_ref = {"path": target, "sha256": log.cas.put(content.encode("utf-8"))}
     log.append("framing_started_later", actor=api.recorder, data={
@@ -783,8 +885,42 @@ def _bound(plan: dict[str, Any]) -> list[dict[str, Any]]:
     return [{"role": role.role, "paths": [e["info"]["path"] for e in entries]} for role, entries in plan["bind"]]
 
 
-def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[str] | None, paths: list[Any]) -> dict[str, Any]:
-    """``decide <run> <proposing step> select --items <ids> --note "<owner's words>"`` (§11.6; Decision 0152)."""
+def _mark_requirements(api: Any, ideas: dict[str, dict[str, Any]], confirmed: list[str], corrected: bool, note: str,
+                       paths: list[Any]) -> dict[str, Any]:
+    """Mark the confirmed requirements on the project's list; with the owner's own choice (``corrected``), also unmark an
+    item they left out. The selection stands whatever happens here: a list that can't take the marks is reported."""
+    from . import backlog
+    from .locks import project_lock
+
+    lists = backlog.Lists(api.project, api.director.actor)
+    with project_lock(api.project.baton):
+        now = {i["id"]: i for i in idea_listing(api.project)}
+        todo = {True: [i for i in confirmed if i in now and now[i].get("kind") != "requirement"],
+                False: [i for i in ideas if corrected and i not in confirmed and i in now and now[i].get("kind") == "requirement"]}
+        done: dict[str, Any] = {}
+        for value, ids in todo.items():
+            if not ids:
+                continue
+            why = None
+            try:
+                res = lists.mark(backlog.PROJECT, ids, value, note)
+                why = "the owner edited the list and has not confirmed it" if res["needs_owner"] else None
+            except EngineError as e:  # the selection is not undone for a mark; it is reported with how to make it
+                why = str(e)
+            if why is None:
+                done["marked" if value else "unmarked"] = ids
+                paths.append(api.project.root / res["path"])
+            else:
+                done.setdefault("not_marked", []).append({
+                    "ids": ids, "why": why, "next": f"once the list is settled: `baton backlog mark {' '.join(ids)} --requirement {'yes' if value else 'no'} "
+                                                    "--note \"<the owner's words>\"`"})
+    return done
+
+
+def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[str] | None, paths: list[Any],
+           requirements: list[str] | None = None) -> dict[str, Any]:
+    """``decide <run> <proposing step> select --items <ids> --note "<owner's words>"`` (§11.6; Decision 0152).
+    ``requirements``: the owner's correction of which list items are musts; ``None`` keeps the reading they were shown."""
     from . import docs
     from .engine import _registered, refresh
 
@@ -811,6 +947,12 @@ def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[s
         raise EngineError("frame.unknown_part", f"unknown part(s) {', '.join(unknown)}; the parts are {', '.join(parts)}")
     if len(set(chosen)) != len(chosen):
         raise EngineError("frame.duplicate_part", "a part is selected more than once")
+    ideas = run_ideas(ctx)
+    strange = [i for i in requirements or [] if i not in ideas]
+    if strange or (requirements is not None and not ideas):
+        raise EngineError("frame.unknown_item", (f"{', '.join(strange)} is not among the items this breakdown was given ({', '.join(ideas)})" if ideas else
+                                                 "this breakdown was given no list of ideas, so there are no requirements to correct"))
+    confirmed = list(dict.fromkeys(requirements)) if requirements is not None else [r["id"] for r in out.get("requirements") or [] if r["id"] in ideas]
 
     store = api.project.store
     active = sum(1 for r in store.run_ids() if store.run(r).state().state == "active" and r != ctx.run_id)
@@ -827,7 +969,7 @@ def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[s
     decision_id = f"d{log.state().last_seq + 1}"
     log.append("human_decision", actor="human", step_path=step, attempt=n, data={
         "ref": step, "kind": "frame", "gate": SELECT_GATE, "decision": "select", "items": chosen, "note": note,
-        "decision_id": decision_id, "recorded_by": api.recorder,
+        "decision_id": decision_id, "recorded_by": api.recorder, **({"requirements": confirmed} if ideas else {}),
     })
     log.append("gate_passed", step_path=step, attempt=n, data={"gate": SELECT_GATE, "type": SELECT_GATE, "implicit": True, "items": chosen})
     log.append("step_passed", step_path=step, attempt=n, data=_registered(ctx, step, n))
@@ -840,16 +982,19 @@ def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[s
         docs.write_records(wctx)
         paths.append(wctx.run_dir)
         runs.append({"part": plan["part"], "run": wctx.run_id, "recipe": ref, **({"bound": _bound(plan)} if plan["bind"] else {})})
-    content = render_plan(api, ctx.run_id, out, {r["part"]: r for r in runs}, {g["part"]: g for g in gaps}, framing=_is_frame(ctx))
+    content = render_plan(api, ctx.run_id, out, {r["part"]: r for r in runs}, {g["part"]: g for g in gaps}, framing=_is_frame(ctx),
+                          ideas=plan_ideas(api, ctx, out, confirmed))
     plan_ref = {"path": plan_path(ctx, api.project.config.paths, out),
                 "sha256": log.cas.put(content.encode("utf-8"))}
     log.append("framing_selected", actor="human", data={
         "decision_id": decision_id, "selected": chosen, "runs": runs, "gaps": gaps, **({"vendored": vendored} if vendored else {}),
-        "plan": plan_ref,
+        "plan": plan_ref, **({"requirements": confirmed} if ideas else {}),
     })
+    marks = _mark_requirements(api, ideas, confirmed, requirements is not None, note, paths) if ideas else {}
     refresh(ctx)  # publishes the process plan, or holds completion on its conflict (§10.4)
     return {"framing": ctx.run_id, "decision_id": decision_id, "selected": chosen, "runs": runs, "gaps": gaps, "vendored": vendored,
-            "plan": plan_ref["path"], "state": log.state().state, "outcome": "selected", "step_path": step, "attempt": n}
+            "plan": plan_ref["path"], "state": log.state().state, "outcome": "selected", "step_path": step, "attempt": n,
+            **({"requirements": confirmed, **({"list": marks} if marks else {})} if ideas else {})}
 
 
 def run_words(ctx: Any) -> str | None:
@@ -881,6 +1026,8 @@ def status(api: Any, run_id: str) -> dict[str, Any]:
         out["goal"] = fo.get("goal")
         out["parts"] = fo.get("parts") or []
         out["assumptions"] = fo.get("assumptions") or []
+        if ideas := run_ideas(ctx):
+            out["ideas"] = idea_view(ideas, fo)
     if sel is not None:
         out.update(selected=sel.data.get("selected"), runs=sel.data.get("runs"), gaps=sel.data.get("gaps"))
         if sel.data.get("plan"):
