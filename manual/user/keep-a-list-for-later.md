@@ -35,6 +35,14 @@ Items stay open on the list until you say they are done or dropped. An item no p
 
 If you have changed the list without confirming it, your assistant asks first whether to use your changes.
 
+## A list for one body of work {#own-list}
+
+Work you come back to, such as a program you keep improving, can keep a more detailed list of its own. Whether it does is part of the process you approved for it. Your assistant puts an idea there when it is plainly about that work, on the project's list otherwise, and says which.
+
+At the end of each job, the helper brings that list up to date. Before you accept the job, you see three things: what it marked as done, what it left open and why, and what it put off for later. None of it counts until you accept. If you turn the job down, the list stays as it was.
+
+Its items are numbered B1, B2 and so on. It is a spreadsheet file too, and everything below applies to it.
+
 ## Open it in a spreadsheet {#spreadsheet}
 
 The list is a file in your project, `docs/backlog/project.csv` unless your project's settings name another folder. Open it in Excel, LibreOffice or any other spreadsheet program, and save it as CSV again. Formatting and formulas are not kept in a CSV file.
@@ -48,7 +56,7 @@ An item that starts with `=`, `+`, `-` or `@` is saved with an apostrophe in fro
 
 ## When the file is open or damaged {#waiting}
 
-If the list cannot be written, for example because you have it open, a new item is not lost. Your assistant tells you it is waiting, and it is added once the file is free: save the list, close it, and carry on. If you save the list with something Baton cannot use, such as the same number twice, your assistant tells you what is wrong in plain words.
+If the list cannot be written, for example because you have it open or a job is updating it, a new item is not lost. Your assistant tells you it is waiting, and it is added once the file is free: save the list, close it, and carry on, or accept the job. If you save the list with something Baton cannot use, such as the same number twice, your assistant tells you what is wrong in plain words.
 
 ## If you kept notes before {#old-notes}
 

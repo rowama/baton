@@ -1299,10 +1299,10 @@ def platform_incident(
     _done(out, as_json, text)
 
 
-backlog_app = typer.Typer(invoke_without_command=True, help="The project's list of ideas and requirements (§13.1).")
+backlog_app = typer.Typer(invoke_without_command=True, help="The lists of ideas and requirements: the project's, and a body of work's own (§13.1).")
 app.add_typer(backlog_app, name="backlog")
 
-ListOpt = Annotated[str, typer.Option("--list", help="Which list: project, the project's own.")]
+ListOpt = Annotated[str, typer.Option("--list", help="Which list: project, the project's own, or the id of a body of work that keeps one.")]
 EditsOpt = Annotated[Optional[str], typer.Option("--accept-edits", help="The owner's yes to using their own edits of the file, in their words.")]
 
 
@@ -1343,7 +1343,7 @@ def _list_change(out: dict, done: str) -> str:
 
 @backlog_app.callback()
 def backlog(ctx: typer.Context, list_id: ListOpt = "project", as_json: JsonOpt = False) -> None:
-    """Show the project's list of ideas and requirements, and any edit of it not confirmed yet."""
+    """Show a list of ideas and requirements, and any edit of it not confirmed yet."""
     if ctx.invoked_subcommand is not None:
         return
     out = _call(as_json, lambda: _api().backlog(list_id))
@@ -1364,7 +1364,7 @@ def backlog(ctx: typer.Context, list_id: ListOpt = "project", as_json: JsonOpt =
 @backlog_app.command("add")
 def backlog_add(
     text: Annotated[Optional[str], typer.Argument(help="The owner's words, verbatim.")] = None,
-    to: Annotated[str, typer.Option("--to", help="Which list: project, the project's own.")] = "project",
+    to: Annotated[str, typer.Option("--to", help="Which list: project, the project's own, or the id of a body of work that keeps one.")] = "project",
     requirement: Annotated[bool, typer.Option("--requirement", help="The owner said it is a requirement.")] = False,
     about: Annotated[Optional[str], typer.Option("--about", help="The part of the work it concerns.")] = None,
     from_file: Annotated[Optional[str], typer.Option("--from", help="Add every item of a file: a CSV (one per row), a text file (one per line), or an old notes.md (one per note).")] = None,
@@ -1416,6 +1416,25 @@ def backlog_accept(
     """Accept the owner's own edits of the list, once they confirmed them (a deleted row stays, as dropped)."""
     out = _call(as_json, lambda: _api().backlog_accept(note, list_id))
     _done(out, as_json, _list_change(out, "Accepted"))
+
+
+@backlog_app.command("check")
+def backlog_check(
+    result: Annotated[bool, typer.Option("--result", help="In a script gate: check the list the step being verified returned (BATON_RUN_ID, BATON_STEP_PATH).")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """Gate helper: a job's update of its body of work's list closes, explains and adds items as its result says, and changes nothing else (exit 0 when it does)."""
+    from .backlog import check_update
+    from .launcher import find_project
+    from .project import Project
+
+    run_id, step_path = os.environ.get("BATON_RUN_ID"), os.environ.get("BATON_STEP_PATH")
+    root = _opts.project or find_project(Path.cwd())
+    if not result or not run_id or not step_path or root is None:
+        _fail(as_json, EXIT_USAGE, "backlog.check_usage", "--result runs in a script gate, in the project, with BATON_RUN_ID and BATON_STEP_PATH set")
+    problems = _call(as_json, lambda: {"problems": check_update(Project.open(Path(root)).context(run_id), step_path)})["problems"]
+    _emit({"ok": not problems, "problems": problems}, as_json, "".join(f"ERROR {p}\n" for p in problems) or "The list changed as the result says.")
+    raise typer.Exit(EXIT_PROBLEM if problems else EXIT_OK)
 
 
 @backlog_app.command("decline")

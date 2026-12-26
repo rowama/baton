@@ -5,7 +5,7 @@ status: in-progress
 level: major
 decisions: ["0063", "0065", "0067", "0070", "0191", "0200", "0205", "0208", "0218", "0230", "0238", "0249", "0250", "0252"]
 touches: [principles.md, design/recipes.md, design/runtime.md, design/persistence.md, design/adoption-and-framing.md, design/director-interface.md, design/layouts.md]
-manual: [user/keep-a-list-for-later.md, user/start-with-a-goal.md, recipes/baton-frame.md, recipe-sources/baton-frame.md, admin/director-commands.md, admin/files-and-paths.md, admin/project-settings.md, context.yaml, reference/commands.md, reference/project-settings.md, reference/diagnostics.md, reference-notes.yaml, recipes/recipe-builder.md, recipe-sources/recipe-builder.md, anchors.yaml, terms.yaml]
+manual: [user/keep-a-list-for-later.md, user/start-with-a-goal.md, recipes/baton-frame.md, recipe-sources/baton-frame.md, admin/director-commands.md, admin/files-and-paths.md, admin/project-settings.md, admin/recipes-and-vendoring.md, context.yaml, reference/commands.md, reference/project-settings.md, reference/diagnostics.md, reference-notes.yaml, recipes/recipe-builder.md, recipe-sources/recipe-builder.md, anchors.yaml, terms.yaml]
 ---
 
 # A project can keep one list of ideas and requirements from its first day, in place of the notes file; framing sorts it into pieces of work, and a body of work whose recipe was built for it keeps a detailed backlog of its own
@@ -265,6 +265,7 @@ A decline is `human_decision {kind: backlog, decision: decline, list}`. The owne
 - `manual/user/start-with-a-goal.md`: starting from ideas, and how they shape the pieces of work.
 - `manual/admin/director-commands.md`, `manual/reference/commands.md`, `manual/reference/diagnostics.md`, `manual/reference-notes.yaml`: the `backlog` commands, in place of `note`.
 - `manual/admin/files-and-paths.md`, `manual/admin/project-settings.md`, `manual/reference/project-settings.md`: the files and `paths.backlog`.
+- `manual/admin/recipes-and-vendoring.md`: the backlog kit and its check.
 - `manual/recipe-sources/baton-frame.md`, `manual/recipes/baton-frame.md`: the items each piece covers, and correcting the musts.
 - `manual/recipe-sources/recipe-builder.md`, `manual/recipes/recipe-builder.md`: the list a process can keep, and the builder's own.
 - `manual/context.yaml`, `manual/anchors.yaml`, `manual/terms.yaml`.
@@ -355,3 +356,18 @@ Checked on Linux only: a program that locks the file, as Excel does on Windows, 
 - **`in_part`** on `backlog`'s items gives each part's `label` and started `run` beside its `ref`, so a Director need not read ids to the owner.
 - **The shipped recipes are loaded once per process** (`project.catalog`). Showing one breakdown loaded and checked them all 18 times, which took minutes on a slow drive. This predates the slice. `vendor` still reads and hashes the package it copies.
 - A started run does not see the list, so the prompt tells the worker to write the covered items into the proposal's inputs.
+
+### Slice 3: a body of work's backlog, the record and the kit (2026-12-25)
+
+`examples/kits/backlog/`; `backlog.py` (the lists of bodies of work, `update_problems`, `check_update`, `update_shown`); `baton backlog check --result`; the kit's pattern in `recipe_check.py`. Tests: `tests/test_backlog_kit.py`.
+
+**Settled while building:**
+
+- **Each reason stands in the row's `comment`,** checked word for word, so the list itself says why an item is closed or open, and an earlier comment is kept.
+- **`unchanged` is the result's existing field** (§7.2), not part of the kit's schema: the three lists are then empty.
+- **An item the owner closed while the job ran** is no longer the job's to account for, and it may not touch it.
+- **A job may close an item it did not take on,** if its result says so; the owner sees it before accepting. It never drops an item or marks a requirement.
+- **A file with accented characters needs the byte order mark,** or a spreadsheet program would garble it. A plain ASCII file passes without one.
+- **The runtime shows the three lists itself** (`list_update` on the pending approval), so a recipe need not.
+- **An addition made after the job started but before its closing step** goes in at once, and the closing step is sent back to merge it before the owner is asked.
+- **Naming a run's work (`--from-run`)** leaves the list in the folder that run used.

@@ -28,6 +28,7 @@ Commit what the process **is** and what it has **produced**; never commit who ru
 | `.baton/cache/` | SQLite cache, running markers, locks | **no** (gitignored) |
 | `.agents/skills/baton-director/`, `.agents/skills/baton-worker/` | The assistants' instructions, vendored by `init` and `upgrade` | yes |
 | `docs/backlog/project.csv` | The project's [list of ideas and requirements](user.keep-a-list-for-later#spreadsheet), once it has one; `paths.backlog` in `project.yaml` names its folder. Edit it in a spreadsheet program; `baton backlog accept` accepts the edits | yes |
+| `docs/backlog/<body of work>/backlog.csv` | The list of a body of work that [keeps its own](user.keep-a-list-for-later#own-list). Keeping the record sets this folder as its `paths.backlog`, so two never share a file | yes |
 | `AGENTS.md` | A one-line pointer to the Director skill | yes |
 | Published deliverables | Documents, drawings and photos at the project's own paths | yes |
 

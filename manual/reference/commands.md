@@ -91,13 +91,13 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 
 ## baton backlog {#baton-backlog}
 
-The project's list of ideas and requirements.
+The lists of ideas and requirements: the project's, and a body of work's own.
 
 Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here-now).
 
 | Argument or option | What it does |
 |---|---|
-| `--list <str>` | Which list: project, the project's own. |
+| `--list <str>` | Which list: project, the project's own, or the id of a body of work that keeps one. |
 | `--json` | Machine-readable output. |
 
 ### baton backlog accept {#baton-backlog-accept}
@@ -109,7 +109,7 @@ Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here
 | Argument or option | What it does |
 |---|---|
 | `--note <str>` | The owner's words, recorded verbatim. |
-| `--list <str>` | Which list: project, the project's own. |
+| `--list <str>` | Which list: project, the project's own, or the id of a body of work that keeps one. |
 | `--json` | Machine-readable output. |
 
 ### baton backlog add {#baton-backlog-add}
@@ -121,11 +121,22 @@ Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here
 | Argument or option | What it does |
 |---|---|
 | `text <str>` | The owner's words, verbatim. |
-| `--to <str>` | Which list: project, the project's own. |
+| `--to <str>` | Which list: project, the project's own, or the id of a body of work that keeps one. |
 | `--requirement` | The owner said it is a requirement. |
 | `--about <str>` | The part of the work it concerns. |
 | `--from <str>` | Add every item of a file: a CSV (one per row), a text file (one per line), or an old notes.md (one per note). |
 | `--accept-edits <str>` | The owner's yes to using their own edits of the file, in their words. |
+| `--json` | Machine-readable output. |
+
+### baton backlog check {#baton-backlog-check}
+
+Gate helper: a job's update of its body of work's list closes, explains and adds items as its result says, and changes nothing else (exit 0 when it does).
+
+Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `--result` | In a script gate: check the list the step being verified returned (BATON_RUN_ID, BATON_STEP_PATH). |
 | `--json` | Machine-readable output. |
 
 ### baton backlog close {#baton-backlog-close}
@@ -139,7 +150,7 @@ Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here
 | `item <str>` | The item's id, such as P3. |
 | `status <str>` | done \| dropped |
 | `--note <str>` | The owner's reason, recorded verbatim as the item's comment. |
-| `--list <str>` | Which list: project, the project's own. |
+| `--list <str>` | Which list: project, the project's own, or the id of a body of work that keeps one. |
 | `--accept-edits <str>` | The owner's yes to using their own edits of the file, in their words. |
 | `--json` | Machine-readable output. |
 
@@ -152,7 +163,7 @@ Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here
 | Argument or option | What it does |
 |---|---|
 | `--note <str>` | The owner's answer, recorded verbatim. |
-| `--list <str>` | Which list: project, the project's own. |
+| `--list <str>` | Which list: project, the project's own, or the id of a body of work that keeps one. |
 | `--old-notes` | The no was to bringing an old notes file into the list. |
 | `--json` | Machine-readable output. |
 
@@ -167,7 +178,7 @@ Explained in the manual: [Keep a list for later](user.keep-a-list-for-later#here
 | `items <str>` | The items' ids, such as P3 P5. |
 | `--requirement <str>` | yes \| no |
 | `--note <str>` | The owner's words, recorded verbatim. |
-| `--list <str>` | Which list: project, the project's own. |
+| `--list <str>` | Which list: project, the project's own, or the id of a body of work that keeps one. |
 | `--accept-edits <str>` | The owner's yes to using their own edits of the file, in their words. |
 | `--json` | Machine-readable output. |
 

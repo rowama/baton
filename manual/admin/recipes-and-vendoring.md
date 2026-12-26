@@ -136,6 +136,14 @@ The guided examples come from the **spec-by-example kit**, which Baton ships for
 baton programs check-answers --result
 ```
 
+### The backlog kit {#backlog-kit}
+
+A recipe that keeps [a list of its own](user.keep-a-list-for-later#own-list) copies the **backlog kit** whole into `static/backlog/`. `baton recipe check` holds it to the kit's pattern: one closing step on the kit's prompt and result format, a `backlog` record the body of work may keep, and the owner's acceptance before an update counts. The closing step's gate compares the updated list with the one the job started from, and refuses anything its result does not say:
+
+```baton
+baton backlog check --result
+```
+
 Whatever a program starts must end before the program does. A program that leaves a process running fails, and the process is stopped. On Windows Baton holds the program in a job object to do this, and elsewhere in a process group, so a process that deliberately detaches itself is not found.
 
 ## Helpers for recipe authors {#authors}

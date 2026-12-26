@@ -788,21 +788,21 @@ def kit_problems(package: Path) -> list[str]:
                 out.append(f"kit.modified: {where}/{rel} is not part of kit {name}")
         if kit.get("id") == "spec-by-example":
             out += _spec_by_example_steps(package, where)
+        elif kit.get("id") == "backlog":
+            out += _backlog_steps(package, where)
     return out
 
 
-def _spec_by_example_steps(package: Path, where: str) -> list[str]:
-    """Each step built on the spec-by-example kit keeps its pattern (``kit.step_pattern``; Decision 0200): the kit's
-    prompt and output schema, the answers gate (`baton programs check-answers --result`), a review by another vendor against the kit's rubric, and a human gate
-    for the owner's walk-through."""
+def _kit_steps(package: Path, where: str) -> tuple[dict[str, Any], list[tuple[str, dict[str, Any]]]]:
+    """The raw recipe, and each step (``group/step``) whose prompt is the kit's."""
     import yaml
 
     try:
         doc = yaml.safe_load((package / "recipe.yaml").read_text(encoding="utf-8")) or {}
     except (OSError, yaml.YAMLError):  # expected: the loader reports an unreadable recipe.yaml
-        return []
+        return {}, []
 
-    def steps(nodes: Any, prefix: str = "") -> list[tuple[str, dict]]:
+    def steps(nodes: Any, prefix: str = "") -> list[tuple[str, dict[str, Any]]]:
         found = []
         for n in nodes or []:
             if isinstance(n, dict):
@@ -810,11 +810,73 @@ def _spec_by_example_steps(package: Path, where: str) -> list[str]:
                 found += steps(n.get("steps"), f"{prefix}{n.get('id')}/")
         return found
 
+    return doc, [(p, s) for p, s in steps(doc.get("steps")) if s.get("prompt") == f"{where}/prompt.md"]
+
+
+def _step_gates(step: dict[str, Any]) -> list[dict[str, Any]]:
+    return [g for g in step.get("gates") or [] if isinstance(g, dict)]
+
+
+def _runs(gates: list[dict[str, Any]], command: str) -> bool:
+    return any(g.get("type") == "script" and not g.get("advisory") and str(g.get("run", "")).strip() == command for g in gates)
+
+
+def _backlog_steps(package: Path, where: str) -> list[str]:
+    """The closing step built on the backlog kit keeps its pattern (``kit.step_pattern``; Decisions 0249, 0252): the kit's
+    prompt and schema, the ``backlog`` record read and handed on as the kit says, the check of the new version against
+    the result, and the owner's acceptance before it counts."""
+    doc, steps = _kit_steps(package, where)
+    if not steps:
+        return []
+    if len(steps) > 1:
+        return [f"kit.step_pattern: steps {', '.join(p for p, _ in steps)} all use the backlog kit; one closing step updates the list"]
+    [(path, step)] = steps
+    gates = _step_gates(step)
+    reads = {i.get("from") for i in step.get("inputs") or [] if isinstance(i, dict)}
+    missing = [f"input {r}" for r in ("project.backlog", "run.inputs.backlog_items", f"{where.replace('static/', 'static.', 1)}/guide.md") if r not in reads]
+    if step.get("output_schema") != f"{where}/result.schema.json":
+        missing.append(f"output_schema {where}/result.schema.json")
+    if step.get("for") != ["backlog"]:
+        missing.append("for: [backlog]")
+    if not _runs(gates, "baton backlog check --result"):
+        missing.append("a script gate running `baton backlog check --result`")
+    art = next((a for a in step.get("artifacts") or [] if isinstance(a, dict) and a.get("name") == "backlog"), None)
+    if art is None or art.get("required") is not False or (art.get("publish") or {}).get("to") != "{{ paths.backlog }}/backlog.csv":
+        missing.append("an artifact backlog, required: false, published to {{ paths.backlog }}/backlog.csv")
+
+    def record(key: str) -> dict[str, Any]:
+        return next((r for r in doc.get(key) or [] if isinstance(r, dict) and r.get("role") == "backlog"), {})
+
+    inp, out = record("project_inputs"), record("project_outputs")
+    if not inp or inp.get("required") is not False or inp.get("optional") is not True:
+        missing.append("a project_inputs role backlog, required: false and optional: true")
+    if (out.get("from"), out.get("media_type"), out.get("optional"), out.get("standing"), out.get("concurrency", "reconcile"), out.get("format", 1)) \
+            != (f"steps.{path}.artifacts.backlog", "text/csv", True, True, "reconcile", 1):
+        missing.append(f"a project_outputs role backlog from steps.{path}.artifacts.backlog: standing, optional, concurrency reconcile, media_type text/csv, format 1")
+    accept = out.get("accept")
+    if isinstance(accept, dict):
+        if accept.get("owner_gate") is None:
+            missing.append("accept.owner_gate: the owner accepts the job before its update counts")
+    elif not any(g.get("type") == "human" and not g.get("advisory") for g in gates):
+        missing.append("accept on the backlog record, naming the step where the owner accepts the job, or a human gate on this step")
+    run_inputs = doc.get("run_inputs")
+    schema = run_inputs.get("schema") if isinstance(run_inputs, dict) else run_inputs
+    try:
+        known = json.loads((package / str(schema)).read_text(encoding="utf-8"))["properties"]
+    except (OSError, ValueError, KeyError, TypeError):  # expected: no run inputs, or a schema the loader reports
+        known = {}
+    if "backlog_items" not in known:
+        missing.append("a run input backlog_items: the ids of the items this job takes on")
+    return [f"kit.step_pattern: step {path} uses the backlog kit but lacks " + "; ".join(missing)] if missing else []
+
+
+def _spec_by_example_steps(package: Path, where: str) -> list[str]:
+    """Each step built on the spec-by-example kit keeps its pattern (``kit.step_pattern``; Decision 0200): the kit's
+    prompt and output schema, the answers gate (`baton programs check-answers --result`), a review by another vendor against the kit's rubric, and a human gate
+    for the owner's walk-through."""
     out = []
-    for path, step in steps(doc.get("steps")):
-        if step.get("prompt") != f"{where}/prompt.md":
-            continue
-        gates = [g for g in step.get("gates") or [] if isinstance(g, dict)]
+    for path, step in _kit_steps(package, where)[1]:
+        gates = _step_gates(step)
         missing = []
         if step.get("output_schema") != f"{where}/result.schema.json":
             missing.append(f"output_schema {where}/result.schema.json")

@@ -1,7 +1,8 @@
-"""The project's list of ideas and requirements (§10.4, §13.1; Decisions 0249, 0250, 0252).
+"""The lists of ideas and requirements: the project's, and a body of work's backlog (§10.4, §13.1; Decisions 0249, 0250, 0252).
 
-One CSV file a spreadsheet program opens, which is a project document: a version of it counts once it is
-accepted (``document_attested``). Three parts:
+Each is one CSV file a spreadsheet program opens, which is a project document: a version of it counts once it is
+accepted. The project's list needs nothing else; a body of work keeps one when its recipe hands on a ``backlog``
+record (:func:`record_of`) and it selected that record, and then its jobs update it too. Four parts:
 
 * **The file.** :func:`parse` reads whatever a spreadsheet program left (with or without a byte order mark, comma,
   semicolon or tab, Windows-1252, extra or reordered columns, blank rows); :func:`dump` writes one exact form.
@@ -11,6 +12,7 @@ accepted (``document_attested``). Three parts:
   is never overwritten, accepted or ignored: the call changes nothing and returns ``needs_owner`` with what differs.
   When the file is not free, an addition is recorded in the project log (``backlog_held``) and written later
   (``backlog_written``); :func:`waiting` derives what still waits from the log, for whoever shows it.
+* **A job's update.** :func:`update_problems` holds the file a job returns to what its result says it changed.
 
 Baton never ranks, orders, schedules or starts anything from a list (§1.3).
 """
@@ -30,7 +32,7 @@ from .packet import EngineError
 from .store import Store
 
 PROJECT = "project"  # the project's own list; refused as a workstream id
-PREFIX = {PROJECT: "P"}
+ROLE = "backlog"  # the record a recipe hands on to keep a body of work's own list (the backlog kit, §5.9)
 MEDIA_TYPE = "text/csv"
 FORMAT = 1
 COLUMNS = ("id", "item", "kind", "status", "about", "comment", "source", "added", "closed_by", "placed_in")
@@ -73,8 +75,8 @@ class Table:
     rows: list[list[str]]
 
     @classmethod
-    def empty(cls) -> Table:
-        return cls(list(COLUMNS), [])
+    def empty(cls, prefix: str = "P") -> Table:
+        return cls(list(columns_of(prefix)), [])
 
     def col(self, name: str) -> int | None:
         return self.header.index(name) if name in self.header else None
@@ -211,6 +213,16 @@ def _number(item_id: str, prefix: str) -> int:
     return int(item_id[len(prefix):]) if re.fullmatch(prefix + r"[1-9]\d*", item_id) else 0
 
 
+def prefix_of(list_id: str) -> str:
+    """What the list's ids begin with: ``P`` on the project's list, ``B`` in a body of work's."""
+    return "P" if list_id == PROJECT else "B"
+
+
+def columns_of(prefix: str) -> tuple[str, ...]:
+    """The list's own columns: only the project's list says where an item was placed."""
+    return COLUMNS if prefix == "P" else tuple(c for c in COLUMNS if c != "placed_in")
+
+
 def next_id(table: Table, prefix: str) -> str:
     """One more than the highest id in the list. Items are never removed from it, so none is ever reused."""
     return f"{prefix}{max((_number(i, prefix) for i in table.by_id()), default=0) + 1}"
@@ -222,14 +234,16 @@ def _other_rows(t: Table) -> list[list[str]]:
 
 def reconcile(accepted: Table | None, living: Table, prefix: str, today: str) -> tuple[Table, Edit]:
     """The living file as it would be accepted, and what it changes; ``BadList`` when an edit can't be accepted."""
-    old = accepted or Table.empty()
+    old = accepted or Table.empty(prefix)
+    columns = columns_of(prefix)
+    kept = [c for c in KEPT if c in columns]
     new = Table(list(living.header), [list(r) for r in living.rows])
     edit = Edit()
     before = old.by_id()
     problems: list[str] = []
     if new.col("id") is None and before:
         problems.append("the 'id' column is gone, so Baton can't tell which item is which")
-    for c in COLUMNS:
+    for c in columns:
         if new.col(c) is None:
             new.header.append(c)
             for r in new.rows:
@@ -238,7 +252,7 @@ def reconcile(accepted: Table | None, living: Table, prefix: str, today: str) ->
             edit.put_back.append({"column": c})
     ids = [i for r in new.rows if (i := new.get(r, "id"))]
     problems += [f"item {i} is in the list twice" for i in sorted({i for i in ids if ids.count(i) > 1}, key=ids.index)]
-    placed_ok = prefix == PREFIX[PROJECT]
+    placed_ok = prefix == "P"
     for r in new.items():
         i, words = new.get(r, "id"), new.get(r, "item")
         name = f"item {i}" if i else f"the new item {words.strip()[:40]!r}"
@@ -270,14 +284,15 @@ def reconcile(accepted: Table | None, living: Table, prefix: str, today: str) ->
             new.set(r, "source", "owner")
             new.set(r, "added", today)
             new.set(r, "closed_by", "owner" if status in CLOSED else "")
-            new.set(r, "placed_in", "")
+            if "placed_in" in columns:
+                new.set(r, "placed_in", "")
             continue
         fields = {c: {"before": old.get(prev, c), "after": new.get(r, c)} for c in OWNERS if old.get(prev, c) != new.get(r, c)}
         fields |= {n: {"before": prev[old_extra[n]], "after": r[new_extra[n]]} for n in new_extra
                    if n in old_extra and prev[old_extra[n]] != r[new_extra[n]]}
         if fields:
             edit.changed.append({"id": i, "item": new.get(r, "item"), "fields": fields})
-        for c in KEPT:
+        for c in kept:
             if new.get(r, c) != old.get(prev, c):
                 edit.put_back.append({"id": i, "column": c})
             new.set(r, c, old.get(prev, c))
@@ -297,7 +312,7 @@ def reconcile(accepted: Table | None, living: Table, prefix: str, today: str) ->
     for i, prev in before.items():
         if i not in present:
             back = [""] * len(new.header)
-            for c in COLUMNS:
+            for c in columns:
                 new.set(back, c, old.get(prev, c))
             for name, at in new_extra.items():
                 if name in old_extra:
@@ -325,10 +340,63 @@ def path_of(project: Any, list_id: str = PROJECT) -> str:
         ws = project.workstream_state().in_force.get(list_id)
         if ws is None:
             raise EngineError("backlog.unknown_list", f"there is no list {list_id!r}; the project's own list is {PROJECT!r}")
-        raise EngineError("backlog.not_kept", f"{ws['name']} ({list_id}) keeps no list of its own; "
-                                              f"put the item on the project list, with about naming the work")
+        offers, keeps = record_of(project, ws)
+        if keeps is None:
+            how = f"; its recipe offers one (`baton workstream set {list_id} --record {ROLE}`)" if offers else ", and its recipe offers none"
+            raise EngineError("backlog.not_kept", f"{ws['name']} ({list_id}) keeps no list of its own{how}. "
+                                                  "Until it does, put the item on the project list, with about naming the work")
+        return keeps
     folder = str(with_defaults(project.config.paths)["backlog"]).replace("\\", "/").rstrip("/")
     return check_target(project.root, f"{folder}/project.csv")
+
+
+def record_of(project: Any, entry: dict[str, Any]) -> tuple[bool, str | None]:
+    """For a body of work: whether its recipe offers a list of its own, and the path when it keeps one."""
+    from . import documents, workstreams
+
+    recipe = project.recipe(entry["recipe"]).recipe
+    if output_of(recipe) is None:
+        return False, None
+    out = output_of(recipe.with_records(workstreams.active_records(recipe, entry)))
+    if out is None:
+        return True, None
+    path = documents.standing_path(recipe, out, {"paths": workstreams.paths_for(project.config.paths, entry), "project": project.config.project},
+                                   project.root)
+    if path is None:
+        raise EngineError("backlog.no_path", f"the path of {entry['name']}'s list can't be worked out from the project's paths")
+    return True, path
+
+
+def output_of(recipe: Any) -> Any | None:
+    """The recipe's ``backlog`` record, when it is a list as this module reads one."""
+    return next((o for o in recipe.standing_outputs() if o.role == ROLE and o.media_type == MEDIA_TYPE and o.format_version == FORMAT), None)
+
+
+def list_at(project: Any, rel: str) -> str | None:
+    """The id of the list kept at ``rel``, if one is."""
+    if rel == path_of(project):
+        return PROJECT
+    for wid, entry in project.workstream_state().in_force.items():
+        try:
+            if record_of(project, entry)[1] == rel:
+                return str(wid)
+        except EngineError:  # expected: a recipe that no longer loads, or an unmapped path; `check` reports it
+            continue
+    return None
+
+
+def own_folder(project: Any, value: dict[str, Any], wid: str, before: dict[str, Any]) -> dict[str, Any]:
+    """``value`` with a folder of its own for a body of work that starts to keep a list, unless it has one: two may not
+    share a standing record's path (``workstream.path_shared``)."""
+    from .publish import with_defaults
+
+    entry = value.get(wid)
+    if entry is None or ROLE not in entry["records"] or ROLE in (before.get(wid) or {}).get("records", []) or "backlog" in entry["paths"]:
+        return value
+    if output_of(project.recipe(entry["recipe"]).recipe) is None:
+        return value
+    folder = str(with_defaults(project.config.paths)["backlog"]).replace("\\", "/").rstrip("/")
+    return {**value, wid: {**entry, "paths": dict(sorted({**entry["paths"], "backlog": f"{folder}/{wid}"}.items()))}}
 
 
 def accepted_table(store: Store, rel: str) -> Table | None:
@@ -467,12 +535,12 @@ class Lists:
         accepted = accepted_table(self.store, rel)
         full = self.store.root / rel
         if not full.exists():
-            return rel, accepted, accepted or Table.empty(), Edit(deleted=accepted is not None)
+            return rel, accepted, accepted or Table.empty(prefix_of(list_id)), Edit(deleted=accepted is not None)
         try:
             data = full.read_bytes()
         except OSError as e:
             raise EngineError("backlog.not_free", f"the list can't be read: it may be open in another program ({type(e).__name__})") from e
-        table, edit = reconcile(accepted, parse(data), PREFIX[list_id], self._now().strftime("%Y-%m-%d"))
+        table, edit = reconcile(accepted, parse(data), prefix_of(list_id), self._now().strftime("%Y-%m-%d"))
         return rel, accepted, table, edit
 
     def show(self, list_id: str = PROJECT) -> dict[str, Any]:
@@ -496,12 +564,13 @@ class Lists:
         out: dict[str, Any] = {"list": list_id, "path": rel, "state": state, "items": items,
                                "open": sum(i["status"] == "open" for i in items),
                                **({"edited": edit.as_dict()} if edit else {}), **({"problems": problems} if problems else {}),
-                               **({"backlog_waiting": held} if held else {}), **self._old_notes(events)}
+                               **({"backlog_waiting": held} if held else {}), **(self._old_notes(events) if list_id == PROJECT else {})}
         nxt = []
         if problems:
             nxt.append("the file can't be used as it is: tell the owner what is wrong with it, in these words")
         elif edit:
-            nxt.append(_ask_edit(edit) + " record a yes with `baton backlog accept --note \"<their words>\"`")
+            nxt.append(_ask_edit(edit) + " record a yes with `baton backlog accept"
+                       + (f" --list {list_id}" if list_id != PROJECT else "") + " --note \"<their words>\"`")
         if "old_notes" in out:
             nxt.append(f"offer once to bring the notes in {out['old_notes']['path']} into the list, in their original words: "
                        f"`baton backlog add --from {out['old_notes']['path']}`, or `baton backlog decline --old-notes --note \"<their words>\"`")
@@ -535,7 +604,7 @@ class Lists:
         ids = []
         for it in items:
             row = [""] * len(table.header)
-            for c, v in {**it, "id": next_id(table, PREFIX[list_id]), "status": "open",
+            for c, v in {**it, "id": next_id(table, prefix_of(list_id)), "status": "open",
                          "added": it["added"] or self._now().strftime("%Y-%m-%d")}.items():
                 table.set(row, c, v)
             table.rows.append(row)
@@ -667,6 +736,20 @@ class Lists:
             return None
         return out if out["changed"] else None
 
+    def write_all_waiting(self) -> list[dict[str, Any]]:
+        """What :meth:`write_waiting` wrote, for every list with additions waiting."""
+        out = []
+        for list_id in dict.fromkeys(w["list"] for w in waiting(self._events())):
+            try:
+                wrote = self.write_waiting(list_id)
+            except EngineError as e:  # expected: the body of work was removed or stopped keeping its list; the item stays shown as waiting
+                if e.code not in ("backlog.unknown_list", "backlog.not_kept", "backlog.no_path"):
+                    raise
+                continue
+            if wrote is not None:
+                out.append(wrote)
+        return out
+
     @staticmethod
     def _row(t: Table, item_id: str) -> list[str]:
         row = t.by_id().get(item_id.strip().upper())
@@ -697,3 +780,165 @@ def clean(text: str) -> str:
     if not text.strip():
         raise EngineError("backlog.empty", "an item needs the owner's words")
     return text
+
+
+# ---------------------------------------------------------------------------
+# A job's update of its body of work's list (the backlog kit, §5.9)
+# ---------------------------------------------------------------------------
+
+
+def _said(why: str, comment: str) -> bool:
+    return " ".join(why.split()) in " ".join(comment.split())
+
+
+def update_problems(base: Table | None, data: bytes | None, output: dict[str, Any], run_id: str, taken: list[str]) -> list[str]:
+    """Where a job's new version of the list (``data``; ``None`` when it returned none) differs from ``base``, the
+    version it last saw, in a way its result does not say or a job may not do. ``taken``: the items the job took on.
+
+    A job closes items, says why it left one open, and adds items at the end. The words, kind, subject, origin and date of
+    an item, the owner's own columns and the order of the rows are not a job's to change."""
+    old = base or Table.empty("B")
+    if data is None:
+        new = old
+    else:
+        try:
+            new = parse(data)
+        except BadList as e:
+            return [f"the new version can't be read as a list: {p}" for p in e.problems]
+    out: list[str] = []
+    if data is not None and data[:3] != BOM and not data.isascii():
+        out.append("the file does not begin with a UTF-8 byte order mark, so a spreadsheet program would garble its accented characters (in Python: encoding='utf-8-sig')")
+    lost = [h or "(unnamed)" for h in old.header if h not in new.header]
+    if lost:
+        return [*out, f"columns are gone: {', '.join(lost)}; keep every column, the owner's too"]
+    if new.header != old.header:
+        return [*out, f"the columns must stay as they were, in the same order: {', '.join(old.header)}"]
+    if data is not None:
+        out += _unescaped(data, new)
+
+    before = old.by_id()
+    ids = [new.get(r, "id") for r in new.rows if new.get(r, "id")]
+    out += [f"id {i} is used twice" for i in sorted({i for i in ids if ids.count(i) > 1}, key=ids.index)]
+    gone = [i for i in before if i not in ids]
+    if gone:
+        out.append(f"items are gone: {', '.join(gone)}; an item is closed, never removed")
+    if out:
+        return out
+    if [new.get(r, "id") for r in new.rows[:len(old.rows)]] != [old.get(r, "id") for r in old.rows]:
+        return ["the rows that were there must stay in their order, with new items after them"]
+
+    says = {k: [x for x in output.get(k) or [] if isinstance(x, dict)] for k in ("closed", "left_open", "added")}
+    closed = {str(x.get("id")).upper(): str(x.get("why") or "") for x in says["closed"]}
+    left = {str(x.get("id")).upper(): str(x.get("why") or "") for x in says["left_open"]}
+    out += [f"{i} is in both closed and left_open" for i in closed if i in left]
+    out += [f"{i} is in the result but not on the list" for i in (*closed, *left) if i not in before]
+    # An item the owner closed meanwhile is no longer the job's to account for (Decision 0252).
+    out += [f"this job took on {i} ({old.get(before[i], 'item')[:60]}); say in closed that it is done, or in left_open why not"
+            for i in taken if i in before and old.get(before[i], "status") == "open" and i not in closed and i not in left]
+    for was, now in zip(old.rows, new.rows):
+        i = old.get(was, "id")
+        mine = old.get(was, "status") == "done" and old.get(was, "closed_by") == run_id  # closed by an earlier version of this update
+        changed = [h or "(unnamed)" for h, a, b in zip(old.header, was, now) if a != b]
+        may = {"status", "closed_by", "comment"} if i in closed else {"comment"} if i in left else set()
+        wrong = [h for h in changed if h not in may]
+        name = i or "a row that is not an item"
+        if wrong:
+            out.append(f"{name}: {', '.join(wrong)} changed" + ("" if may else ", and the result does not name it") +
+                       "; a job may close an item or say why it is left open, nothing else")
+            continue
+        if i not in closed and i not in left:
+            continue
+        if old.get(was, "status") != "open" and not mine:
+            out.append(f"{i} was already {old.get(was, 'status')}; leave it as it is, and out of the result")
+            continue
+        if i in closed and (new.get(now, "status"), new.get(now, "closed_by")) != ("done", run_id):
+            out.append(f"{i} is in closed: set its status to done and its closed_by to {run_id}")
+        comment = new.get(now, "comment")
+        if not _said(closed.get(i, left.get(i, "")), comment):
+            out.append(f"{i}: its comment must hold the reason the result gives")
+        if not _said(old.get(was, "comment"), comment):
+            out.append(f"{i}: its comment was {old.get(was, 'comment')!r}; keep that and write after it")
+    return out + _added_problems(old, new, says["added"], run_id)
+
+
+def _added_problems(old: Table, new: Table, added: list[dict[str, Any]], run_id: str) -> list[str]:
+    out = []
+    source = f"job {run_id}"
+    there = [old.get(r, "item").strip() for r in old.rows if old.get(r, "source") == source]  # from an earlier version of this update
+    todo = [a for a in added if str(a.get("item") or "").strip() not in there]
+    rows = new.rows[len(old.rows):]
+    if len(rows) != len(todo):
+        out.append(f"the file adds {len(rows)} items and the result's added names {len(todo)}; they must be the same, in the same order")
+    n = _number(next_id(old, "B"), "B")
+    for k, (r, a) in enumerate(zip(rows, todo)):
+        want = {"id": f"B{n + k}", "item": str(a.get("item") or "").strip(), "kind": "", "status": "open", "about": str(a.get("about") or "").strip(),
+                "source": source, "closed_by": ""}
+        name = f"the new item {want['item'][:40]!r}"
+        out += [f"{name}: {c} must be {v!r}" if v else f"{name}: leave {c} empty" for c, v in want.items() if new.get(r, c).strip() != v]
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", new.get(r, "added")):
+            out.append(f"{name}: added must be today's date, YYYY-MM-DD")
+        if not _said(str(a.get("why") or ""), new.get(r, "comment")):
+            out.append(f"{name}: its comment must hold the reason the result gives")
+        out += [f"{name}: leave the owner's column {c!r} empty" for c, i in new.extras().items() if r[i]]
+    return out
+
+
+def _unescaped(data: bytes, table: Table) -> list[str]:
+    """Words a spreadsheet program would run as a formula, written without the apostrophe that stops it."""
+    raw = _cells(_decode(data))
+    cols = {i: c for c in TEXT if (i := table.col(c)) is not None}
+    bad = {c for r in raw[1:] for i, c in cols.items() if i < len(r) and re.match(r"[=+\-@]", r[i])}
+    return [f"in {c}, text that begins with =, +, - or @ needs an apostrophe in front, or a spreadsheet program runs it as a formula" for c in sorted(bad)]
+
+
+def check_update(ctx: Any, step_path: str) -> list[str]:
+    """``baton backlog check --result``: :func:`update_problems` for the latest result of ``step_path``, in a script gate."""
+    import json
+
+    from .handoff import role_target, seen
+
+    recipe = ctx.recipe.recipe
+    out = output_of(recipe)
+    if out is None or not out.from_.startswith(f"steps.{step_path}.artifacts."):
+        return [f"{step_path} hands on no {ROLE} record of type {MEDIA_TYPE}, so there is no list to check"]
+    events, cas = ctx.log.events(), ctx.log.cas
+    sub = next((e for e in reversed(events) if e.type == "result_submitted" and e.step_path == step_path), None)
+    if sub is None or not sub.data.get("result_sha256"):
+        return [f"{step_path} has no submitted result"]
+    result = json.loads(cas.read(sub.data["result_sha256"]).decode("utf-8-sig"))
+    output = result.get("output") if isinstance(result, dict) else None
+    if not isinstance(output, dict):
+        return [f"{step_path}: its result has no output"]
+    _, sha = seen(ctx, ROLE, role_target(ctx, out))
+    reg = (sub.data.get("artifacts") or {}).get(out.from_.partition(".artifacts.")[2])
+    inputs = json.loads(cas.read(ctx.record().started["inputs_sha256"]))
+    taken = [str(i).upper() for i in inputs.get("backlog_items") or []] if isinstance(inputs, dict) else []
+    return update_problems(parse(cas.read(sha)) if sha else None, cas.read(reg["sha256"]) if reg and reg.get("sha256") else None,
+                           output, ctx.run_id, taken)
+
+
+def update_shown(ctx: Any, step_path: str, handed_on: bool) -> dict[str, Any] | None:
+    """For the owner's approval at ``step_path``: what the job did to its list, with the items' words. ``handed_on``:
+    whether this approval hands records on; else only the step that updated the list shows it."""
+    import json
+
+    out = output_of(ctx.recipe.recipe)
+    if out is None:
+        return None
+    from .handoff import role_target, seen
+
+    producer = out.from_.removeprefix("steps.").split(".", 1)[0]
+    if producer != step_path and not (handed_on and out.accept is not None and out.accept.at == step_path):
+        return None
+    sub = next((e for e in reversed(ctx.log.events()) if e.type == "result_submitted" and e.step_path == producer), None)
+    if sub is None or not sub.data.get("result_sha256"):
+        return None
+    output = json.loads(ctx.log.cas.read(sub.data["result_sha256"]).decode("utf-8-sig")).get("output")
+    if not isinstance(output, dict):
+        return None
+    _, sha = seen(ctx, ROLE, role_target(ctx, out))
+    table = parse(ctx.log.cas.read(sha)) if sha else Table.empty("B")
+    words = {i: table.get(r, "item") for i, r in table.by_id().items()}
+    said = {k: [{"id": x["id"], "item": words.get(str(x["id"]).upper(), ""), "why": x.get("why", "")} for x in output.get(k) or []]
+            for k in ("closed", "left_open")}
+    return {**said, "added": [{k: a[k] for k in ("item", "about", "why") if a.get(k)} for a in output.get("added") or []]}

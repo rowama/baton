@@ -184,6 +184,9 @@ def _context(p: dict[str, Any]) -> list[dict[str, Any]]:
         out.append(_text("path", "File", str(p["path"])))
     if p.get("handing_on"):  # what an approval hands on, and what other work uses meanwhile (§10.4; Decision 0238)
         out.append(_text("handing_on", "What approving hands on", "\n".join(p["handing_on"])))
+    for cid, label in (("closed", "Done on the list"), ("left_open", "Left open on the list"), ("added", "Added to the list for later")):
+        if rows := (p.get("list_update") or {}).get(cid):  # what the job did to its body of work's list (§10.4; Decision 0252)
+            out.append({"id": f"list_{cid}", "kind": "table", "label": label, "columns": ["item", "why"], "rows": [[r["item"], r.get("why") or ""] for r in rows]})
     if p.get("limits"):  # a correction limit: what was counted, how much is used and left (§13.8)
         out.append({"id": "limits", "kind": "table", "label": "What was counted", "columns": ["limit", "used", "allowed", "left"],
                     "rows": [[x.get("rule"), x.get("used"), x.get("ceiling"), x.get("remaining")] for x in p["limits"]]})

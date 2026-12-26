@@ -2932,7 +2932,7 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
                         "options": [labels.option("verdict_items", "resolve",
                                                   command=f"baton decide {ctx.run_id} {path} resolve --answers '<json>' --note \"<your words>\"")]})
         elif st.state == "awaiting_human":
-            from . import acceptance
+            from . import acceptance, backlog
 
             opened = record.last("human_gate_opened", path, st.attempt)
             out.append(
@@ -2943,6 +2943,7 @@ def pending_decisions(ctx: RunContext) -> list[dict[str, Any]]:
                     **({"accepts": opened.data["accepts"]} if opened is not None and opened.data.get("accepts") else {}),
                     **({"handing_on": [v["text"] for v in acceptance.view(ctx) if v["at"] == path]}
                        if opened is not None and opened.data.get("accepts") else {}),
+                    **({"list_update": upd} if (upd := backlog.update_shown(ctx, path, bool(opened and opened.data.get("accepts")))) else {}),
                     **_cases_shown(ctx, path, st.attempt),
                     **({"late_findings": late} if (late := _late_shown(ctx, path, opened)) else {}),
                 }
@@ -4869,7 +4870,8 @@ class Api:
         done = next((e for e in ctx.log.events() if e.seq > before and e.type == "run_completed"), None)
         if done is not None:
             self._off_baseline(ctx, done.seq)
-        paths = list(extra or []) + publish.deliverable_paths(ctx) + self._adoption_progress(ctx) + self._project_paths()
+        extra = [*(extra or []), *self._waiting_items(ctx, before, out)]
+        paths = list(extra) + publish.deliverable_paths(ctx) + self._adoption_progress(ctx) + self._project_paths()
         docs.write_records(ctx)
         new = [e for e in ctx.log.events() if e.seq > before]
         cp = self._checkpoint(ctx, new, paths)
@@ -4878,6 +4880,19 @@ class Api:
         pending = self._pending(ctx)
         out["pending_decisions"] = pending
         out["needs_owner"] = bool(pending)
+
+    def _waiting_items(self, ctx: RunContext, before: int, out: dict[str, Any]) -> list[Path]:
+        """Once a draft is handed on or its job ends, write the additions that waited for a list it held (Decision 0252)."""
+        if not any(e.seq > before and e.type in ("records_accepted", "output_unchanged", "draft_released", "run_completed", "run_abandoned")
+                   for e in ctx.log.events()):
+            return []
+        from .locks import project_lock
+
+        with project_lock(self.project.baton):
+            wrote = self._lists().write_all_waiting()
+        if wrote:
+            out["backlog_written"] = [{"list": w["list"], "ids": w["written"]} for w in wrote]
+        return [self.project.root / w["path"] for w in wrote]
 
     def _off_baseline(self, ctx: RunContext, completed_seq: int) -> None:
         """The off-baseline detector (§12.4; change 2026-11-self-improvement, D5): a completed run's steps against the
@@ -8390,8 +8405,9 @@ class Api:
         in the project CAS, and listed by ``documents`` as ``attested``. Again on the same path: a newer version."""
         from . import backlog, documents
 
-        if documents.project_path(self.project.root, path) == backlog.path_of(self.project):
-            raise EngineError("attest.is_list", f"{path} is the project's list: `baton backlog accept` checks the owner's edits and accepts them")
+        list_id = backlog.list_at(self.project, documents.project_path(self.project.root, path))
+        if list_id is not None:
+            raise EngineError("attest.is_list", f"{path} is a list of ideas and requirements: `baton backlog accept --list {list_id}` checks the owner's edits and accepts them")
         out = documents.attest(self.project.store, path, note, recorded_by=self.director.actor)
         cp = self._project_checkpoint(f"attested {out['document']['path']}")
         if cp is not None:
@@ -8729,6 +8745,10 @@ class Api:
             named_from = {"implicit": held["id"], "run": from_run, "runs": runs}
         after = workstreams.apply(st.in_force, workstream, name=name, recipe=recipe, records_on=records_on,
                                   records_off=records_off, bind=bind, paths=paths, remove=remove)
+        if named_from is None:  # a run's own work keeps its records where that run put them
+            from . import backlog
+
+            after = backlog.own_folder(self.project, after, workstream, st.in_force)
         if workstreams.sha256(after) == st.sha256:
             raise EngineError("workstream.unchanged", "the workstream already says that; nothing to change")
         items, after = self._adoptions(st.in_force, after)

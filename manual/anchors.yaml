@@ -77,6 +77,7 @@ published:
 - admin.recipes-and-vendoring#approved-files
 - admin.recipes-and-vendoring#authors
 - admin.recipes-and-vendoring#axes
+- admin.recipes-and-vendoring#backlog-kit
 - admin.recipes-and-vendoring#bundles
 - admin.recipes-and-vendoring#deferred-records
 - admin.recipes-and-vendoring#guides
@@ -280,6 +281,7 @@ published:
 - reference.commands#baton-backlog
 - reference.commands#baton-backlog-accept
 - reference.commands#baton-backlog-add
+- reference.commands#baton-backlog-check
 - reference.commands#baton-backlog-close
 - reference.commands#baton-backlog-decline
 - reference.commands#baton-backlog-mark
@@ -489,6 +491,7 @@ published:
 - user.keep-a-list-for-later#here-now
 - user.keep-a-list-for-later#into-work
 - user.keep-a-list-for-later#old-notes
+- user.keep-a-list-for-later#own-list
 - user.keep-a-list-for-later#spreadsheet
 - user.keep-a-list-for-later#waiting
 - user.keep-a-list-for-later#what-for

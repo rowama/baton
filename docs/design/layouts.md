@@ -64,6 +64,7 @@ baton/
 ├── defaults/known-workers.yaml   # shared, read-only data about models and routes (§6.4)
 ├── defaults/creator-names.yaml   # other spellings of a model creator -> its one name (§8.4)
 ├── examples/recipes/fit-check/   examples/recipes/software-feature/   examples/recipes/backyard-project/   examples/recipes/spreadsheet-reconcile/   # the catalog: shipped in the package (§11.6)
+├── examples/kits/<id>/   # files a recipe copies whole: spec-by-example, backlog (§5.9)
 ├── examples/guides/<id>.md   # shipped guidance documents (§5.7)
 ├── tools/build_manual.py  manual_anchors.py  build_site.py   # maintainers only: write the generated manual topics, record published anchors, build the static manual site (§13.10)
 ├── tools/worker-research/   # maintainers only, never shipped with Baton: its own package, the baton-worker-research command and its one-step recipe, proposes known-workers updates, starting from `harness-docs.yaml`, the maintainer's list of documentation pages per harness (§6.4)
@@ -107,7 +108,7 @@ baton/
 ├── recipes/ledgers/<run slug>.ledger.json   # each draft's requirements ledger, handed on with it (Decision 0246); an earlier version's stay beside their drafts
 ├── recipes/plans/<plan id>.md        # a larger job's parts, as the owner confirmed them (Decision 0102)
 ├── <bundle directories>/             # sets of files accepted together, each written only by its steward (below)
-├── <published deliverables at the project's own paths>   # incl. framing's process plans (paths.process_plans) and the project's list of ideas and requirements (paths.backlog, docs/backlog/project.csv; §10.4)
+├── <published deliverables at the project's own paths>   # incl. framing's process plans (paths.process_plans) and the project's list of ideas and requirements (paths.backlog, docs/backlog/project.csv; §10.4), and a body of work's own (docs/backlog/<id>/backlog.csv)
 └── .gitattributes                    # LFS rules for large blobs and binary deliverables
 ```
 
