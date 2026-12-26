@@ -1,11 +1,11 @@
 ---
 id: 2026-12-backlog
 title: "A project can keep one list of ideas and requirements from its first day, in place of the notes file; framing sorts it into pieces of work, and a body of work whose recipe was built for it keeps a detailed backlog of its own"
-status: in-progress
+status: user-testing
 level: major
-decisions: ["0063", "0065", "0067", "0070", "0191", "0200", "0205", "0208", "0218", "0230", "0238", "0249", "0250", "0252"]
+decisions: ["0063", "0065", "0067", "0070", "0191", "0200", "0205", "0208", "0218", "0230", "0238", "0245", "0248", "0249", "0250", "0252"]
 touches: [principles.md, design/recipes.md, design/runtime.md, design/persistence.md, design/adoption-and-framing.md, design/director-interface.md, design/layouts.md, design/packets.md]
-manual: [user/keep-a-list-for-later.md, user/start-with-a-goal.md, recipes/baton-frame.md, recipe-sources/baton-frame.md, admin/director-commands.md, admin/files-and-paths.md, admin/project-settings.md, admin/recipes-and-vendoring.md, context.yaml, reference/commands.md, reference/project-settings.md, reference/diagnostics.md, reference-notes.yaml, recipes/recipe-builder.md, recipe-sources/recipe-builder.md, anchors.yaml, terms.yaml]
+manual: [user/keep-a-list-for-later.md, user/start-with-a-goal.md, recipes/baton-frame.md, recipe-sources/baton-frame.md, admin/director-commands.md, admin/files-and-paths.md, admin/project-settings.md, admin/recipes-and-vendoring.md, context.yaml, reference/commands.md, reference/project-settings.md, reference/diagnostics.md, reference-notes.yaml, recipes/recipe-builder.md, recipe-sources/recipe-builder.md, anchors.yaml]
 ---
 
 # A project can keep one list of ideas and requirements from its first day, in place of the notes file; framing sorts it into pieces of work, and a body of work whose recipe was built for it keeps a detailed backlog of its own
@@ -413,3 +413,7 @@ Still `recipe-builder@25`, not yet released: record `backlog`, closing step `upd
 - **The builder's guidance is an input beside the kit's guide** (`static/list_assignment.md`), so its copy of the kit stays exact.
 - **A quick build does not run the closing step.** Items it took on stay open until the owner says they are done.
 - **A project already using the builder** keeps no list after moving to `@25` until the record is chosen (`workstream set recipes --record backlog`): a new optional record is off, with no question (`added_optional`, design/versioning.md). The manual says to ask for it.
+
+### Ready for the owner to try (2026-12-26)
+
+Every slice is built and the full suite is green on `4ef3f20`. Not tested: a real spreadsheet program on Windows holding the file open (the tests imitate the lock), and a build by real workers. See *User testing* under the Plan.
