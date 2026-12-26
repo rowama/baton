@@ -1,16 +1,16 @@
 ---
 id: 2026-12-idea-elicitation
 title: "At the start of a project the Director can help the owner draw out their ideas and requirements, without supplying any, and framing checks the result for gaps"
-status: proposed # ON HOLD: after slices 1 and 2 of 2026-12-backlog
+status: in-progress
 level: standard
-decisions: ["0025", "0184", "0197", "0198", "0249", "0250", "0251"]
-touches: [principles.md, design/roles-and-topology.md, design/adoption-and-framing.md, design/director-interface.md, design/layouts.md, design/testing.md]
-manual: [user/start-with-a-goal.md, user/keep-a-list-for-later.md, admin/director-commands.md, reference/commands.md]
+decisions: ["0025", "0184", "0197", "0198", "0249", "0250", "0251", "0253"]
+touches: [principles.md, design/roles-and-topology.md, design/runtime.md, design/persistence.md, design/adoption-and-framing.md, design/director-interface.md, design/layouts.md, design/testing.md]
+manual: [user/start-with-a-goal.md, user/keep-a-list-for-later.md, admin/director-commands.md, reference/commands.md, recipes/baton-frame.md, recipe-sources/baton-frame.md]
 ---
 
 # At the start of a project the Director can help the owner draw out their ideas and requirements, without supplying any, and framing checks the result for gaps
 
-> **Proposed, 2026-12-25,** from the owner's discussion the same day (Decision [0251](../decisions/0251-director-draws-out-ideas.md)). Written against `344a00a`. It needs the project list and framing's use of it (change [2026-12-backlog](2026-12-backlog.md), slices 1 and 2). The three open questions, and the Request, await the owner.
+> **Accepted, 2026-12-26.** Proposed 2026-12-25 from the owner's discussion that day (Decision [0251](../decisions/0251-director-draws-out-ideas.md)); the questions are settled in Decision [0253](../decisions/0253-idea-elicitation-details.md).
 
 ## Request
 
@@ -32,7 +32,7 @@ Two risks come with the remedy:
 **The conversation**
 
 1. While the owner is giving ideas, the Director records them and asks nothing about them.
-2. When the owner pauses with items on the project list, and before framing, the Director offers once to talk them through. The owner can also ask at any time. A no is recorded, and it does not offer again.
+2. When the owner pauses with items on the project list, and before framing, the Director makes one offer with two choices: talk them through first, or work out the pieces of work now. The answer is recorded, and it does not offer again; choosing the pieces is a no to talking. The owner can ask to talk at any time.
 3. Exploring goes one question at a time, in the owner's terms. After about five questions, the Director asks whether to go on. The owner can stop at any point and loses nothing already confirmed.
 4. The Director's questions contain no suggested feature, solution or answer. When the owner asks for suggestions or a subject answer, it goes to an expert, as today.
 5. An owner who knows what they want can go straight to framing. Nothing in this change is a required step.
@@ -63,26 +63,21 @@ Two risks come with the remedy:
 
 ### Open questions
 
-Each with a suggested answer.
-
-1. **How does the Director get the guide?** *Suggested:* a second file in its skill folder, `skills/baton-director/drawing-out-ideas.md`, copied into projects with the skill. `backlog_guide()` returns the same text for a Director that has only MCP. The manual is not the place: it is written for owners.
-2. **How is an item worded by the Director marked?** *Suggested:* `source` is `talk` instead of `owner`. The owner's confirming words are in the decision record, not in the file, which stays readable.
-3. **Is there a minimum model for this?** *Suggested:* no. Baton can't choose the Director's model or reliably know it. The guide is written for a modest one, Baton enforces the confirmation, and framing's check does not depend on the Director.
+None. The three asked here, and three more from checking the design against the built list, are settled in Decision [0253](../decisions/0253-idea-elicitation-details.md).
 
 ## Design
 
-> Outline, on the suggested answers.
-
 ### The guide
 
-`drawing-out-ideas.md`, short enough to load in the middle of a conversation:
+`defaults/drawing-out-ideas.md`, shipped with the runtime and short enough to load in the middle of a conversation. `backlog talk yes` returns it, in the CLI and over MCP alike. Capture comes before any offer, so its rule is in the Director's main skill; the guide holds the rest.
 
-| Part | What the Director does |
-|---|---|
-| **Capture** | Adds each thought as given. Says "got it" and little else. Does not sort, probe, summarize or steer toward the next stage |
-| **Explore** | Offered after a pause: "Want to talk these through a bit? I'll ask a few questions, and you can stop whenever you like." Starts from what the owner said, and follows their lead before its own list |
-| **Read back** | After each topic, not only at the end: "So: staff only, and it has to work without a signal. Right?" Adds the confirmed points |
-| **Hand over** | "I can work out the pieces of work from this now, or we can keep going." |
+| Part | Where | What the Director does |
+|---|---|---|
+| **Capture** | skill | Adds each thought as given. Says "got it" and little else. Does not sort, probe, summarize or steer toward the next stage |
+| **Offer** | skill | Once, after a pause: "Want to talk these through a bit first, or shall I work out the pieces of work now?" |
+| **Explore** | guide | Starts from what the owner said, and follows their lead before its own list. One question at a time; after about five, asks whether to go on |
+| **Read back** | guide | After each topic, not only at the end: "So: staff only, and it has to work without a signal. Right?" Adds the confirmed points |
+| **Hand over** | guide | "I can work out the pieces of work from this now, or we can keep going." |
 
 **What to ask about.** Areas to notice, never a questionnaire to complete:
 
@@ -104,17 +99,20 @@ Each with a suggested answer.
 
 ### The record
 
-- `backlog_add` gains `confirmed`: the owner's confirming words. `--source talk` without it is refused (`backlog.confirm_required`). The decision record carries both the item and those words.
-- Detail about an item is a new item whose `about` names it (`P3`).
-- The offer and the answer are `human_decision {kind: elicit, decision: accept | decline, note}` in the project log, so another Director does not offer again.
+- **The offer.** `backlog_talk(answer, note)` records `human_decision {kind: elicit, decision: accept | decline, note, decision_id}` in the project log. `backlog` shows the latest as `talk` (`yes` or `no`), so another Director does not offer again. It may be called again when the owner asks.
+- **What the Director worded.** `backlog_add` gains `source: talk` and `confirmed`, the owner's confirming words. Either without the other is refused (`backlog.confirm_required`, `backlog.confirm_without_talk`), and neither goes with `from_file`. The decision record carries the item and those words (`confirmed {id: words}`).
+- **A detail.** `backlog_add` gains `detail_of`: an item of the same list. The new item's comment is `More on P3: <the item's words>`, shortened when long.
+- **An item that waits** for the file (`backlog_held`) keeps its source, its comment and the confirming words, and is written with them.
+- An item moved to a body of work's list gets `source` `project P3` there, as today; the project's list still shows `talk`.
 
 ### Framing's check
 
-The framing version current when this is built gets a successor (the first after `baton-frame@5`, which 2026-12-backlog adds). Its prompt asks for what the list leaves open, by the three kinds in criterion 9.
+`baton-frame@6` follows `@5`, with the same output schema. Its prompt asks for what the owner's words and list leave open, by the three kinds in criterion 9.
 
 - **Needed to divide the work:** it returns `blocked` with the question, as it can today.
-- **Everything else:** `open_questions` on its completed result (Decision [0184](../decisions/0184-answers-outside-a-blocked-step.md)), each naming the items it concerns. Nothing waits for them. The Director offers them with the breakdown, one at a time (Decision [0198](../decisions/0198-layered-questions.md)).
-- An answer the owner gives is also offered for the list, since it is often a requirement.
+- **Everything else:** `questions_for_human` on its completed result, which are open questions (Decision [0184](../decisions/0184-answers-outside-a-blocked-step.md)). Each quotes the items it concerns and says why it matters. Nothing waits for them.
+- **With `unplaced`:** an item left out because it is vague or in conflict is still listed there with why; the question is how the owner can settle it.
+- The Director offers them with the breakdown, before the owner chooses, one at a time (Decision [0198](../decisions/0198-layered-questions.md)). An answer goes on the list in the owner's words. When it matters to the work, `reject --answers` has the breakdown redone with it.
 - It reports gaps in what the owner wants. It does not propose features.
 
 ### Doc edits
@@ -122,27 +120,29 @@ The framing version current when this is built gets a successor (the first after
 - `principles.md` §2: the Director's row gains "helps the owner draw out ideas". No concept is added.
 - `design/roles-and-topology.md` §3: the same, with the limit that it never supplies them.
 - `design/adoption-and-framing.md` §11.6: the check, and `open_questions` on a breakdown.
-- `design/director-interface.md` §13.1 (`backlog_guide`, `confirmed`), §13.3 (when to load the guide), §13.8 (elicitation, and what *Review* counts as a failure).
-- `design/layouts.md`: the second file in the Director's skill folder.
+- `design/director-interface.md` §13.1 (`backlog_talk`, `source`, `confirmed`, `detail_of`), §13.3 (capture, the offer, the read-back), §13.8 (elicitation, and what *Review* counts as a failure).
+- `design/runtime.md` §8.2 and `design/persistence.md` §10.4: the events, `source` `talk`, and a detail's comment.
+- `design/layouts.md`: the guide and `baton-frame-6`.
 - `design/testing.md` §17: elicitation in the conversation review.
 
 ### Manual edits
 
 - `manual/user/start-with-a-goal.md`: starting from half-formed ideas, and what the Director will and won't do.
 - `manual/user/keep-a-list-for-later.md`: what `talk` means in the list.
-- `manual/admin/director-commands.md`, `manual/reference/commands.md`: the new call and option.
+- `manual/admin/director-commands.md`, `manual/reference/commands.md`: the new call and options.
+- `manual/recipes/baton-frame.md`, `manual/recipe-sources/baton-frame.md`: the check.
 
 ### Decisions
 
 - [0251](../decisions/0251-director-draws-out-ideas.md) (new, accepted): the skill, its limits, and that it is the only one.
-- The answers to the open questions become one further record.
+- [0253](../decisions/0253-idea-elicitation-details.md) (new, accepted): the answers to the open questions.
 
 ## Plan
 
 ### 1. The guide and the record
 
 - **Outcome:** a Director can hold the conversation, and nothing it worded reaches the list unconfirmed.
-- **Criteria:** 1 to 8, 11, 12. Tests: an unconfirmed `talk` item is refused; an accepted or declined offer is not repeated; `init` and `upgrade` copy the guide; MCP returns the same text. Criteria 1, 3 and 4 are judged by conversation review, not by a test.
+- **Criteria:** 1 to 8, 11, 12. Tests: an unconfirmed `talk` item is refused; an accepted or declined offer is not repeated; the CLI and MCP return the same guide. Criteria 1, 3 and 4 are judged by conversation review, not by a test.
 - **Effort:** M
 
 ### 2. Framing's check
