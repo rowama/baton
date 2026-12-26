@@ -1,0 +1,72 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "source",
+    "cases",
+    "owner_words"
+  ],
+  "properties": {
+    "source": {
+      "enum": [
+        "supplied",
+        "guided",
+        "drafted"
+      ],
+      "description": "The source this part is about"
+    },
+    "cases": {
+      "type": "array",
+      "description": "Every case from this source, one row each",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "program",
+          "case",
+          "outcome"
+        ],
+        "properties": {
+          "program": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "case": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "outcome": {
+            "enum": [
+              "stands",
+              "correct_here",
+              "settle_at_the_end"
+            ],
+            "description": "stands: the owner accepts it; correct_here: they reject it and this source corrects it now; settle_at_the_end: they reject it, and the last question sends it on"
+          },
+          "note": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The owner's note on a case they reject"
+          }
+        },
+        "if": {
+          "properties": {
+            "outcome": {
+              "const": "stands"
+            }
+          }
+        },
+        "else": {
+          "required": [
+            "note"
+          ]
+        }
+      }
+    },
+    "owner_words": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

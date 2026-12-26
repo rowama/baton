@@ -248,6 +248,7 @@ published:
 - recipes.recipe-builder#here-now
 - recipes.recipe-builder#if-it-goes-wrong
 - recipes.recipe-builder#implementation-choices
+- recipes.recipe-builder#list-for-later
 - recipes.recipe-builder#parts
 - recipes.recipe-builder#parts-that-wait
 - recipes.recipe-builder#two-at-once

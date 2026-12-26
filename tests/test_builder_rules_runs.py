@@ -1,4 +1,4 @@
-"""The builder's earlier rules, held on recipe-builder@24 end to end (change 2026-12-builder-successor, Slice 4).
+"""The builder's earlier rules, held on recipe-builder@25 end to end (change 2026-12-builder-successor, Slice 4).
 
 Each scenario was a run of an earlier version in ``test_recipe_builder_runs.py``; several rules share a run here.
 """
@@ -323,7 +323,7 @@ def test_a_process_that_waits_is_built_with_its_checks_and_ends_its_wait_on_the_
     assert {"design_approval", "package_review"} <= set(d.steps) and "research" not in d.steps  # software: simple adds both, at a simple approach
     log = [json.loads(line) for line in (project / ".baton" / "project" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     (seen,) = [e["data"] for e in log if e["type"] == "process_feedback"]
-    assert (seen["kind"], seen["text"], seen["run"]) == ("waste", old.SHARED_CHECK, run) and seen["qualified"].startswith("recipe-builder@24/")
+    assert (seen["kind"], seen["text"], seen["run"]) == ("waste", old.SHARED_CHECK, run) and seen["qualified"].startswith("recipe-builder@25/")
     assert_draft_is_ready(project, slug)
 
     cli.run("vendor", str(project / "recipes" / "drafts" / slug), "--approved", "--note", "Yes, use both checks.")

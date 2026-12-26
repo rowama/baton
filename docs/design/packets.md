@@ -6,6 +6,7 @@
 .baton/runs/<run_id>/steps/<step_path>/attempt-<n>/packet/
 ├── manifest.json   INSTRUCTIONS.md   output_schema.json      (a program step's packet has no INSTRUCTIONS.md)
 └── inputs/<name>.json | <name>.<ext> | <name>/<n>.<ext>   (the last: each document of a `many` role, §5.1)
+                                 <file> of static/, by its own name; <name>/<file> when two static inputs share one
 ```
 
 ```json

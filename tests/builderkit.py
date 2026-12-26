@@ -1,4 +1,4 @@
-"""Helpers for recipe-builder@24 end to end (change 2026-12-builder-successor): scripted workers and owner, the real checks.
+"""Helpers for recipe-builder@25 end to end (change 2026-12-builder-successor): scripted workers and owner, the real checks.
 
 ``builder`` (vendor acme) and ``checker`` (vendor globex) are ``command`` profiles running ``fakes/recipe_worker.py``;
 the owner's steps are answered by ``BuilderDirector``. Every gate, program and handoff is Baton's own.
@@ -35,6 +35,9 @@ SOIL = {"id": "R1", "statement": "Every bed needs a soil check before planting",
 LEDGER = [GOAL, BED]
 NONE_NEEDED = {"id": "D1", "question": "Is there an implementation choice that matters?", "target_status": "none", "timing": "not_needed",
                "timing_reason": "Planting a bed has one usual way of being done; nothing to choose between.", "status": "closed"}
+
+
+ALONE = {"keeps": False, "reason": "Each bed is planted once and stands on its own."}
 
 
 def finding(title: str, severity: str = "high", **kw: Any) -> dict:
@@ -181,7 +184,7 @@ def design(stages: list[dict], ledger: list[dict] | None = None, summary: str = 
             "light it gets. The bed is then planted from those notes, and you say whether it is what you wanted. If the site is not clear, "
             "you are asked before anything is planted.\n")
     return {"output": {"summary": summary, "stages": stages, "excluded": [], "discovery": [NONE_NEEDED], "ledger": ledger or LEDGER,
-                       "handoff": None, "document": text}, "artifacts": {"design_doc": text}}
+                       "handoff": None, "document": text, "later_list": ALONE}, "artifacts": {"design_doc": text}}
 
 
 def generated(stages: list[dict], ledger: list[dict] | None = None, *, slug: str = SLUG, previous: str | None = None,

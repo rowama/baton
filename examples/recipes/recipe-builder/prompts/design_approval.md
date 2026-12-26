@@ -27,6 +27,11 @@ Show the owner, in their terms (no process vocabulary):
    should provide and whether the awkward case is among them. This is a plan: the owner settles each case's
    source later, after any supplied cases are in.
 
+5. **A list for later**: whether this kind of work can keep a list of what was put off for its later jobs,
+   and why (`later_list` in the design). With a yes, say that the owner sees every change to the list before
+   accepting a job, and that a body of work may do without it. It is part of the one approval, not a
+   question of its own.
+
 When the owner approves, return `approved: true`, `owner_words` (verbatim), `conflicts_settled` (each
 conflict with their settlement), `obligation_trace_shown: true` and `build_list`: `programs` (new and
 changed, in build order, each with its planned `sources`), `kept` (unchanged programs) and `supply` (every

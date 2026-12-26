@@ -549,7 +549,7 @@ def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> 
     conditioned (`for`) only on it or not at all, and an optional record's truth check is a gate of its own with
     `for: [role]`; each record is a `project_outputs` role from the stage that produces
     it, standing and concurrency as designed, a standing one also read as a `project_inputs` role; nothing else is
-    handed on; a standing record has a `when_unbound` node that establishes it; a `review` or `program` truth
+    handed on; a standing record has a `when_unbound` node that establishes it (the backlog kit's closing step starts its list itself); a `review` or `program` truth
     check is a `review` or `script` gate on the producing step; a standing record's producer runs in every job
     unless the design says why (0196, Q9); and each record read from another process is a `project_inputs` role.
     The loader checks the format itself (§5.3). With ``require`` the ledger file must carry the handoff."""
@@ -603,7 +603,8 @@ def package_handoff_problems(raw: Any, package: Path, require: bool = False) -> 
                 out.append(f"{where}: concurrency is {o.get('concurrency', 'reconcile')!r} in the recipe, {conc!r} in the design")
             if role not in inputs:
                 out.append(f"{where}: a standing record is also a `project_inputs` role, so each run reads what the last left")
-            if (not legacy or want == "continuing") and not any(role in (n.get("when_unbound") or []) or
+            kept_by_kit = role == "backlog" and str((top.get(step_id) or {}).get("prompt")) == "static/backlog/prompt.md"  # it starts the list itself (§5.9)
+            if (not legacy or want == "continuing") and not kept_by_kit and not any(role in (n.get("when_unbound") or []) or
                                                 any(role in (g.get("when_unbound") or []) for g in n.get("gates") or [] if isinstance(g, dict))
                                                 for n in nodes):
                 out.append(f"{where}: nothing establishes it on a project that has none (a step, group or gate with "

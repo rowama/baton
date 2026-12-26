@@ -28,6 +28,8 @@ You did not write it. Report findings only.
 | A program's examples differ from the ones the owner approved in the design, or were changed to fit the code | high |
 | A program that spends money or changes something others depend on with no owner approval before it | high |
 | A stage the design built on the spec-by-example kit whose step is not the kit's pattern: its prompt, output schema and review rubric not the copy under `static/spec-by-example/`, or no `baton programs check-answers --result` gate, no review by another vendor, or no human gate for the owner's walk-through | high |
+| A closing stage the design built on the backlog kit whose step is not the kit's pattern, or a step that plans or scopes the job and does not read the items chosen for it (`run.inputs.backlog_items` and `project.backlog`) | high |
+| A step that ranks the list for later, suggests an order, sets dates or starts work because an item is on it | high |
 | A wait in the design that the package lacks: its step has no `wait`, or a different `until`, `every` or `on_expire`, or a person does it | high |
 | A waiting step whose check can end the wait wrongly: a date or a report's path fixed in the recipe instead of coming from the job, a report's place not a required run input that says to use a new place for each job, a refusal or other unwelcome answer treated as not met, or an unreadable report treated as not met | high |
 | A later step that cannot run after a skipped wait (it requires what the wait hands on), or a step switched on or off by what a wait found instead of by the owner's decision after it | high |
@@ -39,7 +41,7 @@ You did not write it. Report findings only.
 | A rule the rule check listed as not checked that the rule-gap check did not assess, or cleared without citing the file and passage that carries it | high |
 | A file that differs from the previous accepted version (or the base recipe's package) without a reason in the change list, or a change list that leaves out a file added, changed or removed | high |
 | An engineered program the owner kept (not on the build list) that differs in any byte from the previous accepted version, or whose approved examples changed | critical |
-| A copy of the spec-by-example kit that differs from the one shipped with the builder | high |
+| A copy of the spec-by-example or backlog kit that differs from the one shipped with the builder | high |
 | The walkthrough does not say why a stage a person does needs a person, gives a reason that differs from the design's, or leaves out what the design says they operate | medium |
 
 For a step whose prompt and schema contradict each other, read every rule the prompt states against the step's output schema, including the schemas it draws on, and name both files in the `location`; an output that only validates by inventing an owner's answer is no way to meet the rule.

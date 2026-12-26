@@ -25,6 +25,7 @@ stage give:
   rest on, is reviewed by another vendor, and ends with the owner confirming each example in their
   own words. Use it instead of designing your own; the owner then needs no knowledge of how tests are
   written.
+- `kit: backlog` for the one closing stage that keeps a list for later (*A list for later*, below).
 - `acceptance`: the check on its output and what it establishes (`kind`: `format`, `rule`,
   `source` or `judgment`; `what`, in one line).
 - what it needs, what it hands on, any decision the owner makes there, and what happens when it
@@ -270,6 +271,31 @@ Return `handoff`, null when the answers find nothing:
 Ask the owner about a record only where it is a real choice: a default you cannot judge from what
 they told you, or a concurrency that is not obvious (Decision 0195, item 4). Everything else you
 decide and say why; the owner reviews the records with the design.
+
+## A list for later
+
+Pattern 13 explains this. For every process, decide whether a body of work that uses it can keep a list of
+what was put off, and say so in `later_list`: `keeps`, and a `reason` in the owner's terms. It keeps one
+when later jobs build on this one's result ("next season's bed starts from this one"). It does not when each
+job stands alone, however often the process is used, since nothing put off in one would be picked up in
+the next. The owner approves this with the design; do not ask about it separately.
+
+When it keeps one, design it this way and no other, because Baton ships a kit for it:
+
+- One closing stage, `done_by: ai`, `kit: backlog`, `for: [backlog]`, after the work and before the job's
+  last owner acceptance. It marks what this job finished, says why the rest is still open, and adds what
+  was put off. Its `reasoning` is `medium`, and its acceptance is a `rule`: Baton compares the new list
+  with the old one and with what the stage says it changed.
+- A record `backlog` in `handoff.records`, `produced_by` that stage: `standing: true`, `optional: true`, `default:
+  active` with the reason as its `default_reason`; `truth` `shape` (the owner sees the changes before
+  accepting the job, and chooses from the list again before any later job acts on it); `concurrency`
+  `reconcile`, `decided_by: builder`; `establish`: the closing stage starts the list with the first item put off.
+- Each stage that plans or scopes the job reads the open items the owner chose for it; name them in its
+  `needs`.
+- No stage ranks the list, suggests an order, sets dates or starts work because an item is there.
+
+In the document, say in one or two sentences whether this work keeps such a list and why, what each job
+does to it, and that the owner sees the changes before they count and may do without the list.
 
 In the design document, give the records a section of their own, one line each: what it holds, why
 someone might want it, and whether it is kept by default. Say there which records were renamed and

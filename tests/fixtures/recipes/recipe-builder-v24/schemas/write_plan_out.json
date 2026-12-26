@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "parts",
+    "built_now",
+    "remaining"
+  ],
+  "properties": {
+    "parts": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "built_now": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "remaining": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

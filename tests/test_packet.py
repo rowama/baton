@@ -180,6 +180,20 @@ def three_input_recipe(root: Path) -> Path:
     )
 
 
+def test_static_files_of_one_name_each_get_a_folder_named_for_their_input(store, tmp_path):
+    given = {"first": "one/guide.md", "second": "two/guide.md", "alone": "alone.md"}
+    root = make_recipe(tmp_path / "kits", [{"id": "work", "output_schema": "schemas/out.json", "inputs": [
+        {"name": n, "from": f"static.{p}", "required": True} for n, p in given.items()]}], schemas={"out.json": {"type": "object"}})
+    for p in given.values():
+        (root / "static" / p).parent.mkdir(parents=True, exist_ok=True)
+        (root / "static" / p).write_text(f"From {p}\n", encoding="utf-8")
+    packet = engine.begin_attempt(start(store, root, {}), "work", "owner", WRITER)
+    paths = {i["name"]: i["path"] for i in json.loads((packet.dir / "manifest.json").read_text(encoding="utf-8"))["inputs"]}
+    assert paths == {"first": "inputs/first/guide.md", "second": "inputs/second/guide.md", "alone": "inputs/alone.md"}
+    assert (packet.dir / paths["second"]).read_text(encoding="utf-8") == "From two/guide.md\n"
+    assert "`inputs/second/guide.md`" in (packet.dir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
+
+
 def test_missing_required_inputs_listed_and_nothing_written(store, tmp_path):
     ctx = start(store, three_input_recipe(tmp_path / "r"), {"beta": "b"})
     before = ctx.log.events()

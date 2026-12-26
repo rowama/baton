@@ -49,7 +49,7 @@ After checking whether a process you already have covers the work, recipe builde
 
 You choose; your first answer settles it. On a quick run, it adopts one of the guides that come with Baton, adapts one to your kind of work, or writes a new one, and shows it to you: **Use this guide?** The guide is kept in your project's `guides/` folder, and your assistant then offers the quick run that uses it. If one of Baton's guides already fits as it is, your assistant can copy it for you without recipe builder at all (`baton guides copy`).
 
-A project that is still using an earlier version of recipe builder keeps it, and asks its questions as before. This page describes version 24. Versions before 24 asked for all the examples in one step, did not compare a new draft with the last one you approved, and kept the list of requirements beside the drafts. Version 15 also asked, beside the first approval, whether the work is used once, feeds other work or carries on; later versions design the records instead. Versions before 17 do not design sets of files kept together. Versions before 18 do not keep track of renamed records or of a record whose meaning changed. Versions before 19 do not say why a part needs a person. Versions before 20 do not design parts that wait on their own.
+A project that is still using an earlier version of recipe builder keeps it, and asks its questions as before. This page describes version 25. Versions before 25 do not design a list for later. Versions before 24 asked for all the examples in one step, did not compare a new draft with the last one you approved, and kept the list of requirements beside the drafts. Version 15 also asked, beside the first approval, whether the work is used once, feeds other work or carries on; later versions design the records instead. Versions before 17 do not design sets of files kept together. Versions before 18 do not keep track of renamed records or of a record whose meaning changed. Versions before 19 do not say why a part needs a person. Versions before 20 do not design parts that wait on their own.
 
 ## Work that carries on, and records it can keep {#continuity}
 
@@ -68,6 +68,12 @@ The process it builds does what the design says, and Baton checks that it does: 
 When recipe builder revises a process you already use, it keeps each record's name and meaning unless there is a reason to change them, and the design says which it renamed or changed, and why. A renamed record keeps its history, and other work that reads it carries on; a record whose meaning changed is marked, so that each body of work that keeps it decides before moving to the new version (see [what a new version changes for your bodies of work](admin.recipes-and-vendoring#version-obligations)).
 
 When you split a large idea into separate processes, the plan it keeps names each thing one part hands to another, so when you later build the other part, the two connect without you having to link them.
+
+### A list for later {#list-for-later}
+
+People put things off: "later", "version two", "not this time". For every process, the design says whether the work can keep [a list of its own](user.keep-a-list-for-later#own-list) for them, and why. It can when a later job starts from what this one leaves, such as a garden kept year after year or a program you keep improving. It does not when each job stands alone, such as a party or a one-off report: what you put off there goes on the project's list instead.
+
+You approve this with the rest of the design. When the process can keep a list, a body of work keeps it unless you say otherwise. You choose what each job takes from it, and you see what a job changed on it before you accept the job. The process never ranks the list, sets dates or starts work from it.
 
 ## Choosing how it will be done {#implementation-choices}
 

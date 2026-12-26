@@ -1,0 +1,53 @@
+{
+  "passed": false,
+  "complete": false,
+  "checked": {
+    "bindings": 6,
+    "loop_limits": 1,
+    "rating_conditions": 6,
+    "independence": 1,
+    "quotes": 15,
+    "obligations": 6
+  },
+  "not_checked": [],
+  "mismatches": [
+    {
+      "rule": "quote",
+      "stage": null,
+      "ledger_id": "R6",
+      "expected": "the quote \"The Account manager signs the letter.\" in context",
+      "found": "the quote is not in the document",
+      "where": "context"
+    },
+    {
+      "rule": "quote",
+      "stage": null,
+      "ledger_id": "R7",
+      "expected": "the quote \"Send the package within two days of signing.\" in context",
+      "found": "the quote is not in the document",
+      "where": "context"
+    },
+    {
+      "rule": "quote",
+      "stage": null,
+      "ledger_id": "R8",
+      "expected": "the quote \"Phone the client before the first meeting.\" in context",
+      "found": "the quote is not in the document",
+      "where": "context"
+    }
+  ],
+  "defects": [
+    {
+      "id": "M-1",
+      "description": "quote, R6: expected the quote \"The Account manager signs the letter.\" in context; found the quote is not in the document (context)"
+    },
+    {
+      "id": "M-2",
+      "description": "quote, R7: expected the quote \"Send the package within two days of signing.\" in context; found the quote is not in the document (context)"
+    },
+    {
+      "id": "M-3",
+      "description": "quote, R8: expected the quote \"Phone the client before the first meeting.\" in context; found the quote is not in the document (context)"
+    }
+  ]
+}

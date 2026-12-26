@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "programs"
+  ],
+  "properties": {
+    "programs": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Each program on the build list, in its order",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "program",
+          "command",
+          "exit_code",
+          "output",
+          "examples",
+          "needs",
+          "touches"
+        ],
+        "properties": {
+          "program": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "command": {
+            "type": "string",
+            "minLength": 1
+          },
+          "exit_code": {
+            "type": "integer"
+          },
+          "output": {
+            "type": "string",
+            "description": "What the command printed"
+          },
+          "examples": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "The examples that passed twice, by name"
+          },
+          "needs": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What it needs installed, in the owner's terms, from its contract"
+          },
+          "touches": {
+            "type": "string",
+            "minLength": 1,
+            "description": "What it may touch, in the owner's terms, from its contract"
+          }
+        }
+      }
+    }
+  }
+}

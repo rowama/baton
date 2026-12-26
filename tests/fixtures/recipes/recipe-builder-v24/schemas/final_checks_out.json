@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "package_path",
+    "combinations",
+    "plans",
+    "recipe_check",
+    "programs_test"
+  ],
+  "properties": {
+    "package_path": {
+      "type": "string",
+      "minLength": 1
+    },
+    "combinations": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "description": "Every rating combination of the package's own manifest, each once: an object from axis to value ({\"level\": <value>} for a package with levels, the one empty object {} for a package with no ratings). The rule check compares rating conditions over exactly this list.",
+      "items": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "plans": {
+      "type": "array",
+      "minItems": 1,
+      "description": "What baton plan gave for each of `combinations`, one entry for each",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ratings",
+          "steps",
+          "exit_code"
+        ],
+        "properties": {
+          "ratings": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "steps": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The steps and groups that run at this combination, as the plan printed them"
+          },
+          "exit_code": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "recipe_check": {
+      "type": "object",
+      "required": [
+        "exit_code",
+        "output"
+      ],
+      "properties": {
+        "exit_code": {
+          "type": "integer"
+        },
+        "output": {
+          "type": "string"
+        }
+      }
+    },
+    "programs_test": {
+      "type": "object",
+      "required": [
+        "exit_code",
+        "output"
+      ],
+      "properties": {
+        "exit_code": {
+          "type": "integer"
+        },
+        "output": {
+          "type": "string"
+        }
+      }
+    },
+    "corrections": {
+      "description": "The plan's correction rules as printed (--json), so the walkthrough says what Baton enforces"
+    }
+  }
+}

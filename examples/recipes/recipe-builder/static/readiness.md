@@ -60,6 +60,11 @@ names.
 | 51 | Every obligation taken from the owner's words or documents is carried in `obligations` on the stage that must carry it, with its ledger id, source and exact quote; an obligation in a document that no stage carries, or a conflict between a document and the design settled by the designer instead of the owner, is a defect | high |
 | 52 | Where the stage and its step in the package will differ (an automatic check written as checks on another step, an approval written on another step, a step inside a group), `package_step` names the step | medium |
 | 53 | When a previous accepted version or a base recipe is given, every engineered program is marked `unchanged`, `changed` or `new` against it, and only changed and new programs are planned to be built | high |
+| 54 | The design says whether this work keeps a list for later (`later_list`), and the reason holds against pattern 13: it keeps one when later jobs build on this one's result, and none when each job stands alone | high |
+| 55 | A process that keeps a list for later has the kit's closing stage before the job's last owner acceptance, and each stage that plans or scopes the job reads the items chosen for it | high |
+| 56 | No stage ranks the list for later, suggests an order, sets dates or reminders, or starts work because an item is on it | high |
+
+Judge 54 to 56 against pattern 13.
 
 Judge 32 to 39 against pattern 11. Whether a body of work keeps an optional record is not the
 design's to decide: do not report a record for being optional, only for a default or a reason that

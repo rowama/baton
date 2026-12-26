@@ -1420,6 +1420,11 @@ def build_packet(
     schema = output_schema_for(loaded, node)
     prompt = read_text(loaded.root / node.prompt) if node.prompt is not None else None
 
+    # Static files keep their own names; two of one name (two kits' guide.md) each go in a folder named for their input.
+    names = [r.filename for r in inputs]
+    for r in inputs:
+        if r.ref.startswith("static.") and names.count(r.filename) > 1:
+            r.filename = f"{r.name}/{r.filename}"
     files: dict[str, bytes] = {}
     entries = []
     for r in inputs:

@@ -1,4 +1,4 @@
-"""recipe-builder@24 (change 2026-12-builder-successor): what the package says, without running it."""
+"""recipe-builder@25, made as @24 (change 2026-12-builder-successor): what the package says, without running it."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def walk(steps):
 
 def test_the_builder_loads_without_warnings_and_plans_at_every_rating(loaded):
     r = loaded.recipe
-    assert r.ref == "recipe-builder@24" and r.provenance == "parent" and not loaded.warnings
+    assert r.ref == "recipe-builder@25" and r.provenance == "parent" and not loaded.warnings
     assert (r.parent.id, r.parent.version) == ("recipe-builder", 22)  # what it was made from, in the owner's words
     for approach in ("quick", "simple", "standard", "complex"):
         for software in ("none", "simple", "engineered"):
@@ -44,7 +44,7 @@ def test_the_script_checks_name_the_recipes_own_version(loaded):
     """The checks run a file of the vendored package, whose folder carries the version: a new version must change them too."""
     text = (k.BUILDER / "recipe.yaml").read_text(encoding="utf-8")
     paths = re.findall(r"\.baton/recipes/([\w-]+@\d+)/(\S+)", text)
-    assert len(paths) == 8 and {ref for ref, _ in paths} == {loaded.recipe.ref}
+    assert len(paths) == 9 and {ref for ref, _ in paths} == {loaded.recipe.ref}
     assert all((k.BUILDER / rel).is_file() for _, rel in paths)
 
 
@@ -73,11 +73,12 @@ def test_the_ledger_is_kept_outside_the_drafts_bundle():
     assert places == {"ledgers"}, places
 
 
-@pytest.mark.parametrize("version", [22, 23])
+@pytest.mark.parametrize("version", [22, 23, 24])
 def test_the_versions_projects_are_pinned_to_are_kept_as_they_shipped(version):
     old = load_recipe(FROZEN / f"recipe-builder-v{version}")
     assert old.recipe.ref == f"recipe-builder@{version}" and not old.warnings
-    assert {"profile", "generate", "accept"} <= {s.id for s in walk(old.recipe.steps)}
+    names = {"profile", "generate", "accept"} if version < 24 else {"intake", "package_generation", "owner_acceptance"}
+    assert names <= {s.id for s in walk(old.recipe.steps)}
 
 
 def test_only_the_steps_that_wait_on_the_owner_belong_to_a_person(loaded):

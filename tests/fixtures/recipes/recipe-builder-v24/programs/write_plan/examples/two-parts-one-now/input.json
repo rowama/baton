@@ -1,0 +1,29 @@
+{
+  "alternatives": [
+    "One process for both: one approval instead of two, but the weekly summary would wait on every order."
+  ],
+  "owner_words": "Ordering stock and the weekly sales summary are separate jobs, done by different people.",
+  "parts": [
+    {
+      "built_now": true,
+      "hands_on": [
+        {
+          "holds": "what was ordered this week",
+          "role": "order_list",
+          "to": "Weekly sales summary"
+        }
+      ],
+      "name": "Stock ordering",
+      "reads": []
+    },
+    {
+      "built_now": false,
+      "hands_on": [],
+      "name": "Weekly sales summary",
+      "reads": [
+        "order_list"
+      ]
+    }
+  ],
+  "title": "Corner shop"
+}

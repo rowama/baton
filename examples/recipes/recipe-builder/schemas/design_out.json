@@ -7,11 +7,31 @@
     "ledger",
     "discovery",
     "handoff",
-    "document"
+    "document",
+    "later_list"
   ],
   "properties": {
     "summary": {
       "type": "string"
+    },
+    "later_list": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "keeps",
+        "reason"
+      ],
+      "description": "Whether each body of work that uses this process can keep a list for later: what was put off, for its later jobs (pattern 13; Decision 0249). Said for every process",
+      "properties": {
+        "keeps": {
+          "type": "boolean"
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Why, in the owner's terms: what later jobs would find there, or why each job stands alone"
+        }
+      }
     },
     "stages": {
       "type": "array",
@@ -755,9 +775,10 @@
           },
           "kit": {
             "enum": [
-              "spec-by-example"
+              "spec-by-example",
+              "backlog"
             ],
-            "description": "A stage that turns what the owner means into examples or tests (acceptance criteria into tests, for example) is built on the spec-by-example kit Baton ships: it asks the owner's decisions first, writes examples that each cite them, is reviewed by another vendor and ends with the owner's walk-through (Decision 0200)"
+            "description": "backlog: the one closing stage that keeps this work's list for later up to date, for the `backlog` record only (Decision 0249). spec-by-example: a stage that turns what the owner means into examples or tests (acceptance criteria into tests, for example) is built on the spec-by-example kit Baton ships: it asks the owner's decisions first, writes examples that each cite them, is reviewed by another vendor and ends with the owner's walk-through (Decision 0200)"
           },
           "for": {
             "type": "array",

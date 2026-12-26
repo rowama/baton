@@ -1,7 +1,7 @@
 """The shipped recipe-builder recipe: it loads, plans at every rating and is wired as designed.
 
 Each rule came with the version its section names; since change 2026-12-builder-successor they are held on
-recipe-builder@24, whose steps have new names. The frozen earlier versions are checked beside them."""
+recipe-builder@25, whose steps have new names. The frozen earlier versions are checked beside them."""
 from __future__ import annotations
 
 import json
@@ -40,7 +40,7 @@ def scripts(s):
     return [g.run for g in s.gates if g.type == "script"]
 
 
-CHECKS = "python3 .baton/recipes/recipe-builder@24/static/package_checks.py"
+CHECKS = "python3 .baton/recipes/recipe-builder@25/static/package_checks.py"
 RECIPE_CHECK = ("baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/ledgers/{{ run.slug }}.ledger.json "
                 "--require-discovery --require-handoff")
 REVIEWED = {"approach": ["complex"], "software": ["simple", "engineered"]}
@@ -53,7 +53,7 @@ def loaded():
 
 def test_it_loads_cleanly_and_is_a_root_recipe_with_a_scope(loaded):
     r = loaded.recipe
-    assert r.ref == "recipe-builder@24" and r.provenance == "parent"
+    assert r.ref == "recipe-builder@25" and r.provenance == "parent"
     assert r.scope is not None and r.scope.covers and r.scope.not_for
     assert not loaded.warnings
 
@@ -188,6 +188,7 @@ DEFERRED = {"id": "D2", "question": "Which program does a job use?", "target_sta
             "timing_reason": "One shape serves every program", "status": "deferred",
             "generated": {"research_step": "research_options", "decision_step": "decide", "consumers": ["build"]}}
 GOAL = {"id": "G1", "statement": "s", "kind": "goal", "scope": "class", "status": "confirmed", "basis": "b", "owner_words": "w"}
+NO_LIST = {"keeps": False, "reason": "Each job stands on its own."}  # whether the work keeps a list for later (@25)
 DOCUMENT = "What the process does, in the owner's words. " * 6  # the plain account, which the owner approves (@24)
 TERMINAL = {"handoff": None}  # a design that offers no records (recipe-builder@16)
 
@@ -229,7 +230,7 @@ def test_research_returns_a_shaping_choice_only_once_the_owner_decided_it():
 
 def test_design_carries_decided_and_deferred_choices_with_their_handoff():
     v = schema_of("design_out")
-    base = {"summary": "s", "stages": [AI_STAGE], "ledger": [GOAL], "document": DOCUMENT, **TERMINAL}
+    base = {"summary": "s", "stages": [AI_STAGE], "ledger": [GOAL], "document": DOCUMENT, "later_list": NO_LIST, **TERMINAL}
     assert v.is_valid({**base, "discovery": [DECIDED, DEFERRED]})
     assert not v.is_valid({**base, "discovery": [BEFORE]})
     assert not v.is_valid({**base, "discovery": [{k: x for k, x in DEFERRED.items() if k != "generated"}]})
@@ -302,7 +303,7 @@ def test_the_published_v3_still_loads_with_its_levels():
 
 
 def test_v8_loads_and_plans_at_every_pair_of_ratings(loaded):
-    assert loaded.recipe.ref == "recipe-builder@24" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@25" and not loaded.warnings
     for a in APPROACHES:
         for sw in SOFTWARE:
             plan = at(loaded, a, sw)
@@ -428,7 +429,7 @@ PERSON = {**STAGE, "done_by": "person", "person": {"needs": "authority", "reason
 
 
 def design_valid(*stages):
-    return schema_of("design_out").is_valid({"summary": "s", "stages": list(stages), "ledger": [GOAL], "discovery": [NOT_NEEDED], "document": DOCUMENT, **TERMINAL})
+    return schema_of("design_out").is_valid({"summary": "s", "stages": list(stages), "ledger": [GOAL], "discovery": [NOT_NEEDED], "document": DOCUMENT, "later_list": NO_LIST, **TERMINAL})
 
 
 def test_every_stage_says_what_its_work_is_like_and_what_its_check_establishes():
@@ -774,7 +775,8 @@ def _design(recipe):
 
 def test_v10_design_is_gated_against_guessed_choices(loaded):
     design = _design(loaded.recipe)
-    assert [g.type for g in design.gates] == ["schema", "script", "script"]  # @15 adds check-handoff after it
+    assert [g.type for g in design.gates] == ["schema", "script", "script", "script"]  # @15 adds check-handoff after it, @25 later_list
+    assert design.gates[3].run == CHECKS + " later_list"
     assert design.gates[1].run == "baton recipe check-guesses --result" and not design.gates[1].advisory
     prompt = (BUILDER / "prompts" / "design.md").read_text(encoding="utf-8")
     assert "Ask; do not guess." in prompt and "return `blocked`, with one question in `questions_for_human`" in prompt

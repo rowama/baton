@@ -214,7 +214,7 @@ def test_framing_starts_the_builder_only_in_the_body_of_work_it_keeps_its_drafts
     k.set_up(cli)
     fr, _ = _framed(cli, project, workstream=k.BODY)
     sel = cli("decide", fr, "frame", "select", "--items", "process", "--note", "Yes, build that process.", expect=None).payload
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@24")] and sel["gaps"] == []
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("process", "recipe-builder@25")] and sel["gaps"] == []
     assert run_events(project, sel["runs"][0]["run"])[0]["data"]["workstream"]["id"] == k.BODY
 
 

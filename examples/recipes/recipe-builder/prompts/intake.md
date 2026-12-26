@@ -109,7 +109,9 @@ something to other work, or takes something from elsewhere is designed later, as
 process can offer, and each body of work that uses the process chooses which it keeps. Note what
 you see instead: when the owner's words show that work carries on from one job to the next, that
 other work will start from what this produces, or that this work needs something made elsewhere,
-say so in a line of `reasons`, in their terms ("each season builds on the last one's log"). Words
+say so in a line of `reasons`, in their terms ("each season builds on the last one's log"). Note also
+what the owner puts off ("later", "version two", "not this time"): the design decides whether work of this
+kind keeps a list for later. Words
 that show the work carries on from job to job are a reason to recommend the full process over a
 quick run.
 

@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "cases",
+    "attested",
+    "bound"
+  ],
+  "properties": {
+    "cases": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "program",
+          "name",
+          "awkward",
+          "files"
+        ],
+        "properties": {
+          "program": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "name": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9_-]*$"
+          },
+          "awkward": {
+            "type": "boolean"
+          },
+          "says": {
+            "type": "string"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            },
+            "description": "Project paths of the case's files under examples/"
+          },
+          "provenance": {
+            "const": "supplied"
+          }
+        }
+      }
+    },
+    "attested": {
+      "type": "boolean",
+      "description": "true when every supplied case's files were attested; false only when no case was supplied"
+    },
+    "bound": {
+      "type": "boolean",
+      "description": "true when every supplied case's files were bound under examples; false only when no case was supplied"
+    },
+    "owner_words": {
+      "type": "string"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "cases": {
+            "minItems": 1
+          }
+        },
+        "required": [
+          "cases"
+        ]
+      },
+      "then": {
+        "properties": {
+          "attested": {
+            "const": true
+          },
+          "bound": {
+            "const": true
+          }
+        }
+      },
+      "else": {
+        "properties": {
+          "attested": {
+            "const": false
+          },
+          "bound": {
+            "const": false
+          }
+        },
+        "required": [
+          "owner_words"
+        ]
+      }
+    }
+  ]
+}

@@ -7,6 +7,8 @@ Usage, from the project's root, inside a gate of this recipe:
     python3 package_checks.py record <package>   the ledger file equals the approved design's, each AI step asks for the
                                                  reasoning level the design gives it, and nothing changed against the
                                                  previous version that the change list does not name
+    python3 package_checks.py later_list         what the design being checked says about a list for later (`later_list`)
+                                                 matches its stages and the records it offers
     python3 package_checks.py examples <package> `baton programs examples` for each program on the approved build list
     python3 package_checks.py built <package>    `baton programs test`, every example twice, for each of those programs
     python3 package_checks.py budget <package> <program>
@@ -15,7 +17,7 @@ Usage, from the project's root, inside a gate of this recipe:
 
 The combinations come from the package's own manifest, as `baton plan --json` prints it: the product of
 every axis's scale, one {"level": ...} per level, or the one empty combination {} with no ratings.
-`report`, `record`, `examples` and `built` read this run's own files, found by BATON_RUN_ID and BATON_STEP_PATH, which Baton
+`report`, `record`, `later_list`, `examples` and `built` read this run's own files, found by BATON_RUN_ID and BATON_STEP_PATH, which Baton
 sets for a gate. Standard library only; changes nothing. Exit 0: all good. Exit 1: the problems, one per line.
 """
 
@@ -227,12 +229,42 @@ def check_record(package: str) -> None:
     print("the ledger file is the approved record, exactly")
 
 
+def check_later_list() -> None:
+    """A design that keeps a list for later has the kit's one closing stage and the `backlog` record; any other has neither."""
+    _, design = latest(os.environ["BATON_STEP_PATH"])
+    keeps = design["later_list"]["keeps"]
+    stages = [s for s in design["stages"] if s.get("kit") == "backlog"]
+    records = [r for r in (design.get("handoff") or {}).get("records") or [] if r["role"] == "backlog"]
+    problems = []
+    if not keeps:
+        problems += [f"later_list says this process keeps no list for later, but stage {s['id']} is built on the backlog kit" for s in stages]
+        problems += ["later_list says this process keeps no list for later, but handoff offers a backlog record"] if records else []
+    else:
+        if len(stages) != 1:
+            problems.append(f"later_list says this process keeps a list for later: exactly one closing stage has `kit: backlog`, not {len(stages)}")
+        problems += [f"stage {s['id']} is built on the backlog kit, so its `for` is [backlog] and nothing else" for s in stages if s.get("for") != ["backlog"]]
+        if not records:
+            problems.append("later_list says this process keeps a list for later, but handoff offers no backlog record")
+        for r in records:
+            if len(stages) == 1 and r["produced_by"] != stages[0]["id"]:
+                problems.append(f"the backlog record is produced by stage {stages[0]['id']}, the one built on the kit, not {r['produced_by']}")
+            want = {"standing": True, "optional": True, "default": "active"}
+            problems += [f"the backlog record says {k}: {json.dumps(v)}" for k, v in want.items() if r.get(k) != v]
+            if (r.get("concurrency") or {}).get("strategy") != "reconcile":
+                problems.append("the backlog record's concurrency is reconcile: closing an item changes an earlier row")
+    if problems:
+        stop(problems)
+    print("the design keeps a list for later" if keeps else "the design keeps no list for later, and says why")
+
+
 def main(argv: list[str]) -> None:
     command, rest = (argv[1], argv[2:]) if len(argv) > 1 else ("", [])
-    if len(rest) != {"plans": 1, "report": 1, "record": 1, "examples": 1, "built": 1, "budget": 2}.get(command, -1):
-        stop(["usage: package_checks.py plans|report|record|examples|built <package>, or budget <package> <program>"])
+    if len(rest) != {"plans": 1, "report": 1, "record": 1, "later_list": 0, "examples": 1, "built": 1, "budget": 2}.get(command, -1):
+        stop(["usage: package_checks.py plans|report|record|examples|built <package>, later_list, or budget <package> <program>"])
     if command == "record":
         check_record(rest[0])
+    elif command == "later_list":
+        check_later_list()
     elif command == "examples":
         each_built(rest[0], ["examples", "--run", os.environ["BATON_RUN_ID"]], "examples checked")
     elif command == "built":

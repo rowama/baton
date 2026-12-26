@@ -4,7 +4,7 @@ title: "A project can keep one list of ideas and requirements from its first day
 status: in-progress
 level: major
 decisions: ["0063", "0065", "0067", "0070", "0191", "0200", "0205", "0208", "0218", "0230", "0238", "0249", "0250", "0252"]
-touches: [principles.md, design/recipes.md, design/runtime.md, design/persistence.md, design/adoption-and-framing.md, design/director-interface.md, design/layouts.md]
+touches: [principles.md, design/recipes.md, design/runtime.md, design/persistence.md, design/adoption-and-framing.md, design/director-interface.md, design/layouts.md, design/packets.md]
 manual: [user/keep-a-list-for-later.md, user/start-with-a-goal.md, recipes/baton-frame.md, recipe-sources/baton-frame.md, admin/director-commands.md, admin/files-and-paths.md, admin/project-settings.md, admin/recipes-and-vendoring.md, context.yaml, reference/commands.md, reference/project-settings.md, reference/diagnostics.md, reference-notes.yaml, recipes/recipe-builder.md, recipe-sources/recipe-builder.md, anchors.yaml, terms.yaml]
 ---
 
@@ -387,3 +387,14 @@ Checked on Linux only: a program that locks the file, as Excel does on Windows, 
 - **The body of work's list is written before the project's,** and repeating a move that was cut off finishes it without a second copy.
 - **`waiting_on_item` is also on the board,** beside `waiting_on_binding`.
 - **`project.summary` counts a changed item** among what waits on the owner, by its reference only, not its words.
+
+### Slice 5: recipe-builder designs it (2026-12-25)
+
+`recipe-builder@25` (`@24` is frozen in `tests/fixtures/recipes/recipe-builder-v24`): pattern 13, `later_list` and `kit: backlog` in the design, the check `package_checks.py later_list` on the design step, readiness checks 54 to 56, the kit in `static/backlog/` and the writer's rules for it. Tests: `tests/test_builder_later_list.py`.
+
+**Settled while building:**
+
+- **The design states the choice in a field,** `later_list {keeps, reason}`, required for every process, so a design that forgot it cannot pass. A script holds it to the stages and records; the audit judges the reason.
+- **The record's truth level is `shape`.** `program` would be refused in a process that allows no programs, and the kit's own gate already compares the list with the one before.
+- **No `when_unbound` step is asked for:** the kit's closing step starts the list. `recipe_check.handoff_problems` knows this for a step on the kit's prompt only.
+- **Two static files of one name in a packet** (both kits have a `guide.md`) were refused at dispatch (`packet.input_collision`), and the format gave a recipe no way round it. Each now goes in a folder named for its input; every other packet is as before (`src/baton/packet.py`, `design/packets.md`).

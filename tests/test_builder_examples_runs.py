@@ -1,4 +1,4 @@
-"""recipe-builder@24 builds programs to the owner's examples, end to end (change 2026-12-builder-successor, Slice 3)."""
+"""recipe-builder@25 builds programs to the owner's examples, end to end (change 2026-12-builder-successor, Slice 3)."""
 
 from __future__ import annotations
 

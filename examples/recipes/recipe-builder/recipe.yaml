@@ -1,5 +1,5 @@
 id: recipe-builder
-version: 24
+version: 25
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Turn a described process into a validated recipe the owner approves (a flower bed, a client onboarding, a product launch), or, when a full process is not worth it, into a guide for a quick run; the rules the design sets (loop limits, which ratings add a step, which reviewer is independent of which worker, the owner's quoted words) are carried as fields and checked against the finished package by a program.
@@ -256,6 +256,7 @@ steps:
           - { type: schema }
           - { type: script, run: "baton recipe check-guesses --result", timeout_s: 60 }
           - { type: script, run: "baton recipe check-handoff --result", timeout_s: 60 }
+          - { type: script, run: "python3 .baton/recipes/recipe-builder@25/static/package_checks.py later_list", timeout_s: 60 }   # what the design says about a list for later matches its stages and records
       - id: audit
         restart: once                        # an interrupted worker is restarted once from the same packet
         effect: none
@@ -327,6 +328,11 @@ steps:
       - { name: kit_owner,       from: static.spec-by-example/examples_guide.md,  required: true }
       - { name: kit_schema,      from: static.spec-by-example/result.schema.json, required: true }
       - { name: kit_rubric,      from: static.spec-by-example/review_rubric.md,   required: true }
+      - { name: backlog_kit_manifest, from: static.backlog/kit.json,           required: true }
+      - { name: backlog_kit_prompt,   from: static.backlog/prompt.md,          required: true }
+      - { name: backlog_kit_guide,    from: static.backlog/guide.md,           required: true }
+      - { name: backlog_kit_schema,   from: static.backlog/result.schema.json, required: true }
+      - { name: backlog_kit_rubric,   from: static.backlog/review_rubric.md,   required: true }
     output_schema: schemas/package_generation_out.json
     artifacts:
       - { name: ledger, required: true, media_type: application/json,
@@ -335,10 +341,10 @@ steps:
     gates:                               # package_check_initial: load and plan at every rating combination, the exact ledger and the handoff, simple programs' examples
       - { type: schema }
       # The checks file ships with this recipe; the version in its path is this recipe's own (change both together).
-      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py plans recipes/drafts/{{ run.slug }}", timeout_s: 900 }
+      - { type: script, run: "python3 .baton/recipes/recipe-builder@25/static/package_checks.py plans recipes/drafts/{{ run.slug }}", timeout_s: 900 }
       - { type: script, run: "baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/ledgers/{{ run.slug }}.ledger.json --require-discovery --require-handoff", timeout_s: 60 }
       - { type: script, run: "baton programs test recipes/drafts/{{ run.slug }} --require-examples --allow-unbuilt", timeout_s: 600 }
-      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py record recipes/drafts/{{ run.slug }}", timeout_s: 120 }   # ledger equal to the design's; every change listed
+      - { type: script, run: "python3 .baton/recipes/recipe-builder@25/static/package_checks.py record recipes/drafts/{{ run.slug }}", timeout_s: 120 }   # ledger equal to the design's; every change listed
 
   - id: examples_supply
     effect: none
@@ -490,7 +496,7 @@ steps:
     gates:                               # three or more, one awkward, over each program's combined set; the owner's files exact
       - { type: schema }
       # `baton programs examples` for each program on the approved build list. A failure goes back to examples_place (rule examples_check_failures).
-      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py examples recipes/drafts/{{ run.slug }}", timeout_s: 300 }
+      - { type: script, run: "python3 .baton/recipes/recipe-builder@25/static/package_checks.py examples recipes/drafts/{{ run.slug }}", timeout_s: 300 }
 
   # The owner's approval of the examples is one conversation, recorded at up to four questions. Baton sends work
   # back only from a question with one destination, so each source has its own: a no goes to the stage that wrote the
@@ -606,7 +612,7 @@ steps:
             gates:                           # program_test: every approved example twice, and the program budget
               - { type: schema }
               - { type: script, run: "baton programs test recipes/drafts/{{ run.slug }} --program {{ item.program }} --repeat 2 --require-examples", timeout_s: 1200 }
-              - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py budget recipes/drafts/{{ run.slug }} {{ item.program }}", timeout_s: 60 }   # this program only: its packages pinned, its size within the limit
+              - { type: script, run: "python3 .baton/recipes/recipe-builder@25/static/package_checks.py budget recipes/drafts/{{ run.slug }} {{ item.program }}", timeout_s: 60 }   # this program only: its packages pinned, its size within the limit
           - id: program_review
             effect: none
             repeatable: true
@@ -640,7 +646,7 @@ steps:
         output_schema: schemas/built_programs_check_out.json
         gates:                           # ends the group: a later program's build may not have broken an earlier one
           - { type: schema }
-          - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py built recipes/drafts/{{ run.slug }}", timeout_s: 1200 }
+          - { type: script, run: "python3 .baton/recipes/recipe-builder@25/static/package_checks.py built recipes/drafts/{{ run.slug }}", timeout_s: 1200 }
 
   - id: final_checks
     effect: none
@@ -660,11 +666,11 @@ steps:
     output_schema: schemas/final_checks_out.json
     gates:                               # package_check_final: the complete package, no unbuilt program, every example twice
       - { type: schema }
-      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py report recipes/drafts/{{ run.slug }}", timeout_s: 900 }   # plans every combination itself; this report must list exactly that set
+      - { type: script, run: "python3 .baton/recipes/recipe-builder@25/static/package_checks.py report recipes/drafts/{{ run.slug }}", timeout_s: 900 }   # plans every combination itself; this report must list exactly that set
       - { type: script, run: "baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/ledgers/{{ run.slug }}.ledger.json --require-discovery --require-handoff", timeout_s: 60 }
-      - { type: script, applies_to: { software: [engineered] }, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py built recipes/drafts/{{ run.slug }}", timeout_s: 1200 }   # the programs on the build list; a failure goes back to the build loop
+      - { type: script, applies_to: { software: [engineered] }, run: "python3 .baton/recipes/recipe-builder@25/static/package_checks.py built recipes/drafts/{{ run.slug }}", timeout_s: 1200 }   # the programs on the build list; a failure goes back to the build loop
       - { type: script, run: "baton programs test recipes/drafts/{{ run.slug }} --require-examples --repeat 2", timeout_s: 1200 }   # every program; the built ones have just passed, so a failure here is in a copied or simple one: back to the writer
-      - { type: script, run: "python3 .baton/recipes/recipe-builder@24/static/package_checks.py record recipes/drafts/{{ run.slug }}", timeout_s: 120 }
+      - { type: script, run: "python3 .baton/recipes/recipe-builder@25/static/package_checks.py record recipes/drafts/{{ run.slug }}", timeout_s: 120 }
 
   - id: conformance_check
     title: "Rule check: the package against the approved design"

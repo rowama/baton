@@ -1,0 +1,121 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "required": [
+    "commit_sha",
+    "package_path",
+    "ledger_path",
+    "summary",
+    "engineered_programs",
+    "changes",
+    "kept",
+    "conflicts",
+    "previous_folder"
+  ],
+  "properties": {
+    "commit_sha": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{7,64}$"
+    },
+    "package_path": {
+      "type": "string",
+      "minLength": 1,
+      "description": "Project-relative path of this run's draft folder: recipes/drafts/<run slug>"
+    },
+    "ledger_path": {
+      "type": "string"
+    },
+    "summary": {
+      "type": "string"
+    },
+    "engineered_programs": {
+      "type": "array",
+      "description": "Exactly the build list confirmed at the design approval, in its order (for the account only: the build loop takes its items from the approved build list itself); empty when nothing is to be built; give no id",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "program",
+          "title"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "program": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "started_from": {
+      "type": "string",
+      "description": "The previous accepted version's folder, the base recipe (id@version), or 'nothing'"
+    },
+    "kept": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[a-z][a-z0-9_]*$"
+      },
+      "description": "Engineered programs copied byte for byte from the previous accepted version with their approved examples, not rebuilt"
+    },
+    "conflicts": {
+      "type": "array",
+      "description": "Any conflict found between an owner document and the design; non-empty only with a blocked result, because the owner settles it",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "changes": {
+      "type": "array",
+      "description": "Every file added, changed or removed against the previous accepted version (or the base recipe's package, or nothing), each with the design change or finding that called for it",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "path",
+          "change",
+          "reason"
+        ],
+        "properties": {
+          "change": {
+            "enum": [
+              "added",
+              "changed",
+              "removed"
+            ]
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Path inside this build folder"
+          }
+        }
+      }
+    },
+    "previous_folder": {
+      "description": "The accepted folder of the same process (same recipe id, highest accepted version) inside the bound drafts area that this build started from; null for a first build of this process (nothing, or only other processes, in the drafts area)",
+      "anyOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9-]*$"
+        }
+      ]
+    }
+  },
+  "additionalProperties": false
+}

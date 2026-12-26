@@ -138,7 +138,7 @@ baton programs check-answers --result
 
 ### The backlog kit {#backlog-kit}
 
-A recipe that keeps [a list of its own](user.keep-a-list-for-later#own-list) copies the **backlog kit** whole into `static/backlog/`. `baton recipe check` holds it to the kit's pattern: one closing step on the kit's prompt and result format, a `backlog` record the body of work may keep, and the owner's acceptance before an update counts. The closing step's gate compares the updated list with the one the job started from, and refuses anything its result does not say:
+A recipe that keeps [a list of its own](user.keep-a-list-for-later#own-list) copies the **backlog kit** whole into `static/backlog/`. Recipe builder does this for the processes whose design [keeps a list for later](recipes.recipe-builder#list-for-later). `baton recipe check` holds it to the kit's pattern: one closing step on the kit's prompt and result format, a `backlog` record the body of work may keep, and the owner's acceptance before an update counts. The closing step's gate compares the updated list with the one the job started from, and refuses anything its result does not say:
 
 ```baton
 baton backlog check --result

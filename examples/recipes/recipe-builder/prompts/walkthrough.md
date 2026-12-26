@@ -27,6 +27,9 @@ will do to find the options. Then these lists:
 - **Examples you will work out with an expert:** for each stage built on the spec-by-example kit,
      what it turns into examples, that an expert will ask you only the decisions that are yours, and
      that you confirm each example in your own words before anything is built to it.
+- **A list for later:** when this work can keep one, what goes on it, that the owner chooses what each job
+     takes from it, that they see each job's changes before accepting it, that Baton never ranks it or starts
+     work from it, and that a body of work may do without it. When it keeps none, one line saying so and why.
 Leave out a list that would be empty. Mark the parts where letting your own AI assistant act for
 you would be risky, and say why. No file names, no jargon.
 

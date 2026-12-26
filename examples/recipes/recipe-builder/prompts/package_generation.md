@@ -90,8 +90,9 @@ You work in the project; commit your work.
    program's stage another way, remove that program's folder and step, write the stage as the revision
    says, with its `executor_choice` record, and leave the program out of `engineered_programs`.
 6. For each stage the design builds on the spec-by-example kit (`kit: spec-by-example`), copy the kit
-   whole into `static/spec-by-example/`: the six kit files in your packet's `inputs/` folder (`prompt.md`,
-   `guide.md`, `examples_guide.md`, `result.schema.json`, `review_rubric.md`, `kit.json`), with a
+   whole into `static/spec-by-example/`: the six kit files in your packet's `inputs/` folder, given as
+   `kit_prompt`, `kit_guide`, `kit_owner`, `kit_schema`, `kit_rubric` and `kit_manifest` and named in the kit
+   `prompt.md`, `guide.md`, `examples_guide.md`, `result.schema.json`, `review_rubric.md` and `kit.json`, with a
    shell copy, byte for byte, never retyped or edited; `baton recipe check` refuses a copy that differs
    (`kit.modified`). When you build from a base recipe whose copy is older, replace it whole with this
    one and say so in your summary. Write the step to the kit's pattern: `prompt:
@@ -103,6 +104,27 @@ You work in the project; commit your work.
    different_vendor }`) with `rubric: static/spec-by-example/review_rubric.md`, blocking on critical
    and high; and a `human` gate, "Do these examples say what you mean?". The step that builds to the
    examples is `independence`-bound to this one at `different_vendor`.
+   For the stage the design builds on the backlog kit (`kit: backlog`), copy that kit whole into
+   `static/backlog/` the same way: `backlog_kit_prompt`, `backlog_kit_guide`, `backlog_kit_schema`,
+   `backlog_kit_rubric` and `backlog_kit_manifest` are its `prompt.md`, `guide.md`, `result.schema.json`,
+   `review_rubric.md` and `kit.json`. `baton recipe check` holds the step to this pattern (`kit.step_pattern`):
+   - the step, a top-level one with the stage's id: `for: [backlog]`, `prompt: static/backlog/prompt.md`,
+     `output_schema: static/backlog/result.schema.json`, requirements `structured_output` and
+     `long_form_writing`, `effect: none`; inputs `guide` from `static.backlog/guide.md` (required),
+     `backlog` from `project.backlog` and `backlog_items` from `run.inputs.backlog_items` (neither required),
+     and the results of the job it judges; the artifact `{ name: backlog, required: false, media_type: text/csv,
+     publish: { to: "{{ paths.backlog }}/backlog.csv" } }`; gates `schema`, then `script` running exactly
+     `baton backlog check --result`;
+   - the record, on `project_inputs` (`role: backlog`, `required: false`, `optional: true`) and on
+     `project_outputs` (`from: steps.<id>.artifacts.backlog`, `standing: true`, `optional: true`, `concurrency:
+     reconcile`, `media_type: text/csv`, `format: 1`), with the design's `default` and `default_reason` on both,
+     and on the output `accept: { at: <the step where the owner accepts the job>, owner_gate: <the index of
+     its human gate> }`, so the list changes only once the job is accepted. That step depends on this one.
+     When the process has no final acceptance, put a `human` gate on this step instead and leave out `accept`;
+   - a run input `backlog_items`, an optional array of item ids (`"type": "string"`), described as the items of
+     the list this job takes on; and both `project.backlog` and `run.inputs.backlog_items`, not required, as inputs
+     of each step that plans or scopes the job, whose prompt says to plan for the items named and for no other;
+   - no `when_unbound` step: the closing step starts the list itself.
 7. For each step an AI worker does, copy the design's `reasoning.level` for the stage to
    `requires.reasoning`. A `review` gate's `reviewer_requires` says one too: `high` when the reviewer has
    to weigh the work, `medium` when it compares it with a short list. Never pair tier `strong` with

@@ -274,3 +274,28 @@ days unless the owner raised it; say so where a wait may take longer.
 **What follows is fixed beforehand.** What a wait finds can feed later stages, but it cannot switch
 them on or off. Where the work must go different ways (approved, refused), the next stage is the
 owner's decision, and the stages after it follow from that.
+
+## 13. A list for later
+
+People put things off: "later", "version two", "not this time". A project keeps one list of ideas for
+everything (Baton's own, outside any process). A body of work whose jobs build on each other can also keep a
+**list for later** of its own, about that work only. Decide it for every process, and say why (`later_list`).
+
+- **It keeps one** when a later job starts from what this one leaves: a garden kept season after season, an
+  app that keeps growing, a manual that is revised. What one job puts off, the next can take on.
+- **It keeps none** when each job stands alone, even if there are many: a birthday party, a client's
+  onboarding, a one-off report. Something put off in one has no next job to go to; the project's own list holds it.
+
+A process used both ways keeps one: the record is optional, and a body of work may do without it.
+
+**One shape, from a kit.** The list is an optional standing record, `backlog`, kept by default. One closing
+stage on the backlog kit updates it at the end of each job: what was finished, what is still open and why,
+what was put off. Baton checks that nothing else on it changed. The owner sees the changes before accepting
+the job, and they count only then.
+
+**The owner chooses, the process does not.** Before a job starts, the owner says which items it takes on; the
+stages that plan the job read those. No stage ranks the items, suggests an order, sets a date, sends a
+reminder or starts work because something is on the list.
+
+**What goes on it** is what was really put off: the owner said later, or the work left it out on purpose and
+said so. What the owner ruled out does not go on it, nor does an idea nobody asked for.

@@ -1,0 +1,41 @@
+{
+  "passed": false,
+  "complete": false,
+  "checked": {
+    "bindings": 6,
+    "loop_limits": 1,
+    "rating_conditions": 6,
+    "independence": 1,
+    "quotes": 11,
+    "obligations": 6
+  },
+  "not_checked": [],
+  "mismatches": [
+    {
+      "rule": "binding",
+      "stage": "quick_note",
+      "ledger_id": null,
+      "expected": "a package step for quick_note",
+      "found": "no step matches it",
+      "where": "recipe.yaml: steps"
+    },
+    {
+      "rule": "binding",
+      "stage": null,
+      "ledger_id": null,
+      "expected": "a design stage for every package step",
+      "found": "no stage matches the step client_survey",
+      "where": "recipe.yaml: steps.client_survey"
+    }
+  ],
+  "defects": [
+    {
+      "id": "M-1",
+      "description": "binding, quick_note: expected a package step for quick_note; found no step matches it (recipe.yaml: steps)"
+    },
+    {
+      "id": "M-2",
+      "description": "binding: expected a design stage for every package step; found no stage matches the step client_survey (recipe.yaml: steps.client_survey)"
+    }
+  ]
+}

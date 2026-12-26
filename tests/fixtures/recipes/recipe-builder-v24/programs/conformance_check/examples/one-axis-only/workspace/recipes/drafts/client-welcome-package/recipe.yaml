@@ -1,0 +1,104 @@
+id: client-welcome-package
+version: 1
+format: baton-recipe/1
+capabilities_vocab: baton-capabilities/1
+description: Prepares a welcome package for a new client, has it checked by another vendor's model and asks the owner before it is sent.
+parent: null
+
+run_inputs:
+  schema: schemas/run_inputs.json
+
+defaults:
+  max_attempts: 3
+
+complexity:
+  axes:
+    approach: { scale: [quick, simple, standard, complex] }
+    software: { scale: [none, simple, engineered] }
+  triage_step: intake
+
+steps:
+  - id: intake
+    title: Understand the client and rate the job
+    requires: { capabilities: [structured_output, technical_reasoning], tier: standard }
+    prompt: prompts/intake.md
+    inputs:
+      - { name: idea, from: run.inputs.idea, required: true }
+    output_schema: schemas/intake_out.json
+    gates: [ { type: schema } ]
+
+  - id: plan_approval
+    title: Owner approves the plan
+    depends_on: [intake]
+    applies_to: { approach: [standard, complex] }
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/plan_approval.md
+    inputs:
+      - { name: client, from: steps.intake.output, required: true }
+    output_schema: schemas/approval_out.json
+    gates:
+      - { type: schema }
+      - { type: human, prompt: "Write the package to this plan?" }
+
+  - id: quick_note
+    title: Write a short welcome note instead of a package
+    depends_on: [intake]
+    applies_to: { approach: [quick] }
+    requires: { capabilities: [structured_output, long_form_writing], tier: standard }
+    prompt: prompts/quick_note.md
+    inputs:
+      - { name: client, from: steps.intake.output, required: true }
+    output_schema: schemas/text_out.json
+    artifacts:
+      - { name: note, required: true, media_type: text/markdown }
+    gates: [ { type: schema } ]
+
+  - id: write_package
+    title: Write the welcome package
+    depends_on: [intake, plan_approval]
+    applies_to: { approach: [simple, standard, complex] }
+    requires: { capabilities: [structured_output, long_form_writing], tier: standard }
+    prompt: prompts/write_package.md
+    inputs:
+      - { name: client, from: steps.intake.output, required: true }
+    output_schema: schemas/text_out.json
+    artifacts:
+      - { name: package, required: true, media_type: text/markdown }
+    gates: [ { type: schema } ]
+
+  - id: review_package
+    title: Check the welcome package
+    depends_on: [write_package]
+    applies_to: { approach: [simple, standard, complex] }
+    requires: { capabilities: [structured_output, technical_reasoning], tier: standard }
+    independence: { from_step: write_package, level: different_vendor }
+    prompt: prompts/review_package.md
+    inputs:
+      - { name: package, from: steps.write_package.artifacts.package, required: true }
+    output_schema: baton:findings
+    gates:
+      - { type: schema }
+      - { type: findings, block_on: [critical, high] }
+
+  - id: owner_acceptance
+    title: Owner accepts what is sent
+    depends_on: [quick_note, write_package, review_package]
+    requires: { capabilities: [human_judgment] }
+    prompt: prompts/owner_acceptance.md
+    inputs:
+      - { name: note, from: steps.quick_note.artifacts.note, required: false }
+      - { name: package, from: steps.write_package.artifacts.package, required: false }
+    output_schema: schemas/approval_out.json
+    gates:
+      - { type: schema }
+      - { type: human, prompt: "Send this to the client?" }
+
+corrections:
+  - id: package_checks
+    subject: { step: write_package }
+    count: review_round
+    limit: 3
+    routes:
+      - when: { step: review_package, gate: findings, outcome: blocking }
+        to: [ { step: write_package } ]
+    at_limit: [ stop, { fresh_guidance: 1 } ]

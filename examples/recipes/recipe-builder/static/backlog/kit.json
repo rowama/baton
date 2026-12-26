@@ -1,0 +1,10 @@
+{
+  "id": "backlog",
+  "version": 1,
+  "files": {
+    "guide.md": "8ae09df89d4c0a0c1190045954ebef8eb93a0d1d99cfc9ee3a8e1b2a38076fcb",
+    "prompt.md": "3342a77454686dbdb8408424d1353af7b00538054e8d096208a9b051d1930158",
+    "result.schema.json": "ce06d83efc0714477cd087b9e41f24bfc7a70c213f2f0a25ec36ec394775a4d7",
+    "review_rubric.md": "eef1d90f3eb3eb70b83ce850fcb58de4d816670d6e4689cd529e39605d6885b8"
+  }
+}
