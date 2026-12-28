@@ -44,3 +44,15 @@ as a part. An order is advice with its reasons: say why, never schedule.
 
 If you cannot tell what the owner wants from the review, set `status` to `blocked` and ask through
 `questions_for_human`, in the owner's terms, offering a best guess wherever you can.
+
+## What you worked out
+
+The owner hears what you worked out before they are asked anything, so give it beside `output`:
+
+- `summary`: where the project stands and which pieces you recommend first, in at most 45 words.
+- `determinations`: what you settled, each with its `why`. Give at least: which pieces you recommend and why that many;
+  the order, when it matters; and any piece left for later or work under way that the owner might have expected here.
+  In `about`, name the pieces concerned, by `id`.
+- In each part, `produces` says what it would leave behind: `software`, `document`, `decision`, `repeatable_process` or
+  `arrangement` (something set up or arranged in the world).
+- They are proposals: say "would", not "is decided".

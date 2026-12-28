@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "owner_words"
+  ],
+  "properties": {
+    "owner_words": {
+      "type": "string",
+      "minLength": 1
+    }
+  }
+}

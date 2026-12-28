@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "summary",
+    "covers_trace"
+  ],
+  "properties": {
+    "summary": {
+      "type": "string",
+      "minLength": 1
+    },
+    "covers_trace": {
+      "type": "boolean",
+      "description": "The obligation trace is in the walkthrough (always when there was no design approval)"
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

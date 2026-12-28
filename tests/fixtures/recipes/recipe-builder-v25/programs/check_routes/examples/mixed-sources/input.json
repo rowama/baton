@@ -1,0 +1,14 @@
+{
+  "build_list": {"programs": [{"program": "match_invoices", "title": "Match invoices", "sources": {"supply": {"cases": 2, "awkward": true}, "draft": {"cases": 1, "awkward": false}}}], "kept": [], "supply": ["match_invoices"]},
+  "routes": {
+    "programs": [{"program": "match_invoices", "slots": [
+      {"slot": "march-export", "source": "supplied", "awkward": false, "case": "march-export"},
+      {"slot": "credit-note", "source": "supplied", "awkward": true, "case": "credit-note"},
+      {"slot": "two-suppliers", "source": "draft", "awkward": false, "covers": "two suppliers on one invoice"}
+    ]}],
+    "guide": [],
+    "draft": ["match_invoices"],
+    "draft_warning": {"warned": true, "owner_words": "Fine, I will check the drafted one."},
+    "owner_words": "Use my two files and draft the third."
+  }
+}

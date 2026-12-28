@@ -91,6 +91,8 @@ if resp.get("process_feedback"):
     doc["process_feedback"] = resp["process_feedback"]
 if resp.get("rating_signal"):
     doc["rating_signal"] = resp["rating_signal"]
+if manifest.get("summary") == "required" and doc["status"] == "completed":  # an approved step says what the owner approves
+    doc["summary"] = resp.get("summary", "The work is done as asked.")
 if manifest.get("determinations") == "required" and doc["status"] == "completed":  # what a step may ask for beside its output
     doc["summary"] = resp.get("summary", "The work is worked out as asked.")
     doc["determinations"] = resp.get("determinations", [

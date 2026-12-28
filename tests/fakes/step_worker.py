@@ -17,7 +17,9 @@ table = json.loads(outputs.read_text(encoding="utf-8"))
 with open(outputs.parent / "calls.jsonl", "a", encoding="utf-8") as f:
     f.write(json.dumps({"step": manifest["step_path"], "profile": manifest.get("worker_profile")}) + "\n")
 result.mkdir(parents=True, exist_ok=True)
-doc = {"protocol": "baton-packet/1", "packet_sha256": manifest["packet_sha256"], "status": "completed", "output": table[step]}
+doc = {"protocol": "baton-packet/1", "packet_sha256": manifest["packet_sha256"], "status": "completed", "output": table[step], **({"summary": "The work is done as asked."} if manifest.get("summary") == "required" else {}),
+            **({"determinations": [{"id": "whole", "what": "This is how the work looks", "why": "It follows from what was asked", "about": []}]}
+               if manifest.get("determinations") == "required" else {})}
 tmp = result / "result.json.tmp"
 tmp.write_text(json.dumps(doc), encoding="utf-8")
 tmp.replace(result / "result.json")

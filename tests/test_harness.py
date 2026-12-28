@@ -300,7 +300,7 @@ def test_cli_login_and_api_key_steps_in_one_run(tmp_path, monkeypatch, litellm_o
     (cli.home / "secrets" / "zenith_key").write_text("zenith-key-value", encoding="utf-8")
     (cli.home / "workers.yaml").write_text(
         harness_profile("claude-sub", "claude_code", "acme", executable=str(claude), capabilities=FIT_CAPS, env_deny=["ANTHROPIC_API_KEY"])
-        + api_profile("zenith-api", "zenith", "anthropic/zenith-model", "zenith_key", reply(VERDICT), env_var="ZENITH_KEY"),
+        + api_profile("zenith-api", "zenith", "anthropic/zenith-model", "zenith_key", reply(VERDICT, summary="This looks like a good fit.", determinations=[{"id": "fit", "what": "This work looks worth doing here", "why": "It is a few days with checks", "about": []}]), env_var="ZENITH_KEY"),
         encoding="utf-8",
     )
     run = cli.run("start", "fit-check", "--inputs", json.dumps(FIT_INPUTS))["run_id"]

@@ -71,7 +71,7 @@ TITLES: dict[str, str] = {
 OPEN_QUESTIONS_MESSAGE = ("While doing this part, the work made these choices on a best guess. Confirm or correct any of them; "
                           "nothing waits for your answers.")
 
-_VOLATILE = ("request_id", "web_advice", "incident", "ideas", "waits")
+_VOLATILE = ("first", "before_choosing", "request_id", "web_advice", "incident", "ideas", "waits")
 
 
 # ---------------------------------------------------------------------------
@@ -154,10 +154,17 @@ def request_id(ctx: Any, p: dict[str, Any]) -> str:
     return "ir_" + hashlib.sha256(raw.encode("utf-8")).hexdigest()[:20]
 
 
+#: What a listed choice of parts says about the questions beside it (Decision 0254, criterion 3).
+BEFORE_CHOOSING = ("Not yet: first give the owner the briefing, then take them through the requests in `first`, one question at a time; "
+                   "any may be left open. If they question one instead of answering, call `discuss` with their words. Then offer the choice.")
+
+
 def stamp(ctx: Any, pending: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Give each pending decision its ``request_id`` (``status``, ``board`` and every mutating call's ``pending_decisions``)."""
     for p in pending:
         p["request_id"] = request_id(ctx, p)
+        if kind_of(ctx, p) == "frame" and (first := _asked_first(ctx, p["ref"])):  # said here too: a Director may never open the request
+            p["first"], p["before_choosing"] = first, BEFORE_CHOOSING
     return pending
 
 
@@ -407,6 +414,18 @@ def _said(answer: Any) -> str:
     return ", ".join(map(str, answer)) if isinstance(answer, list) else str(answer)
 
 
+def unsent_answers(ctx: Any, step_path: str) -> dict[str, list[str]]:
+    """The open questions of a step whose answers are kept as a draft and not recorded: ``{request id: [question, ...]}``."""
+    from .questions import open_questions
+
+    out = {}
+    for o in open_questions(ctx.recipe, ctx.log.events()):
+        if o["step_path"] == step_path and (draft := draft_for(ctx.run_dir, req := build_open_questions(ctx, o))):
+            asks = {q["id"]: q["ask"] for q in o["questions"]}
+            out[req["id"]] = [asks.get(k, k) for k in draft["values"]]
+    return out
+
+
 def _asked_first(ctx: Any, step_path: str) -> list[str]:
     """The requests to offer the owner before a choice of parts: the proposing step's unanswered questions (Decision 0254).
     The choice never waits for them."""
@@ -451,7 +470,7 @@ def build(api: Any, ctx: Any, p: dict[str, Any]) -> dict[str, Any]:
 
 def summary(req: dict[str, Any]) -> dict[str, Any]:
     """A request in a listing."""
-    return {k: req[k] for k in ("id", "run", "ref", "kind", "title", "message") if k in req}
+    return {k: req[k] for k in ("id", "run", "ref", "kind", "title", "message", "first") if k in req}
 
 
 # ---------------------------------------------------------------------------

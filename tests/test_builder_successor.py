@@ -1,4 +1,4 @@
-"""recipe-builder@25, made as @24 (change 2026-12-builder-successor): what the package says, without running it."""
+"""recipe-builder@26, made as @24 (change 2026-12-builder-successor): what the package says, without running it."""
 
 from __future__ import annotations
 
@@ -33,7 +33,7 @@ def walk(steps):
 
 def test_the_builder_loads_without_warnings_and_plans_at_every_rating(loaded):
     r = loaded.recipe
-    assert r.ref == "recipe-builder@25" and r.provenance == "parent" and not loaded.warnings
+    assert r.ref == "recipe-builder@26" and r.provenance == "parent" and not loaded.warnings
     assert (r.parent.id, r.parent.version) == ("recipe-builder", 22)  # what it was made from, in the owner's words
     for approach in ("quick", "simple", "standard", "complex"):
         for software in ("none", "simple", "engineered"):
@@ -73,7 +73,7 @@ def test_the_ledger_is_kept_outside_the_drafts_bundle():
     assert places == {"ledgers"}, places
 
 
-@pytest.mark.parametrize("version", [22, 23, 24])
+@pytest.mark.parametrize("version", [22, 23, 24, 25])
 def test_the_versions_projects_are_pinned_to_are_kept_as_they_shipped(version):
     old = load_recipe(FROZEN / f"recipe-builder-v{version}")
     assert old.recipe.ref == f"recipe-builder@{version}" and not old.warnings

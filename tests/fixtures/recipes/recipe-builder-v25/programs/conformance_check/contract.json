@@ -1,0 +1,441 @@
+{
+  "kind": "engineered",
+  "does": "Compares the finished draft package with the approved design and lists every place where the package does not do what the design says: every design stage found as a package step and no step unaccounted for; loop limits; which ratings switch each step on; which worker must be independent of which; and whether every quote of the owner appears in the document it cites and every obligation sits in the step the design names.",
+  "input_schema": {
+    "$defs": {
+      "entry": {
+        "description": "A ledger entry; other keys are allowed and ignored.",
+        "properties": {
+          "id": {
+            "minLength": 1,
+            "type": "string"
+          },
+          "owner_words": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "quote": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "status"
+        ],
+        "type": "object"
+      },
+      "stage": {
+        "description": "A designed stage; other keys (title, traits, needs ...) are allowed and ignored.",
+        "properties": {
+          "applies_to": {
+            "additionalProperties": {
+              "items": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minItems": 1,
+              "type": "array",
+              "uniqueItems": true
+            },
+            "description": "Rating axis to the values that switch the stage on. The stage runs when any listed value on any listed axis holds. Absent or empty: the stage always runs.",
+            "type": "object"
+          },
+          "id": {
+            "$ref": "#/$defs/stage_id"
+          },
+          "independent_of": {
+            "items": {
+              "$ref": "#/$defs/stage_id"
+            },
+            "type": "array",
+            "uniqueItems": true
+          },
+          "loop": {
+            "additionalProperties": false,
+            "properties": {
+              "at_limit": {
+                "description": "What the owner is offered at the limit",
+                "items": {
+                  "enum": [
+                    "retry_with_guidance",
+                    "accept_risk",
+                    "simplify",
+                    "stop"
+                  ]
+                },
+                "minItems": 1,
+                "type": "array",
+                "uniqueItems": true
+              },
+              "limit": {
+                "description": "Most rounds the check may send work back",
+                "minimum": 1,
+                "type": "integer"
+              },
+              "shared_with": {
+                "description": "Other stages counted in the same limit",
+                "items": {
+                  "$ref": "#/$defs/stage_id"
+                },
+                "type": "array",
+                "uniqueItems": true
+              }
+            },
+            "required": [
+              "limit",
+              "shared_with",
+              "at_limit"
+            ],
+            "type": "object"
+          },
+          "obligations": {
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "ledger_id": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "quote": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "source": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ledger_id",
+                "source",
+                "quote"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "package_step": {
+            "description": "The step's path in the package manifest (group/step for a step in a group). Default: the stage id, matched against the full path or, when exactly one step has it, the last segment.",
+            "minLength": 1,
+            "pattern": "^[a-z][a-z0-9_]*(/[a-z][a-z0-9_]*)*$",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "stage_id": {
+        "pattern": "^[a-z][a-z0-9_]*$",
+        "type": "string"
+      },
+      "approved_design": {
+        "description": "The approved structured design. Keys other than stages and ledger (summary, discovery, handoff, excluded) are allowed and ignored.",
+        "properties": {
+          "ledger": {
+            "items": {
+              "$ref": "#/$defs/entry"
+            },
+            "type": "array"
+          },
+          "stages": {
+            "items": {
+              "$ref": "#/$defs/stage"
+            },
+            "minItems": 1,
+            "type": "array"
+          }
+        },
+        "required": [
+          "stages",
+          "ledger"
+        ],
+        "type": "object"
+      }
+    },
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "combinations": {
+        "description": "Every valid rating combination of the package, as package_check_final planned it (each an object from axis to value, for example {\"approach\": \"simple\", \"software\": \"none\"}). Rating conditions are compared by the combinations they switch on (rule 2).",
+        "items": {
+          "anyOf": [
+            {
+              "additionalProperties": {
+                "minLength": 1,
+                "type": "string"
+              },
+              "minProperties": 1,
+              "type": "object"
+            },
+            {
+              "description": "The one combination of a package with no ratings",
+              "type": "object",
+              "maxProperties": 0
+            }
+          ]
+        },
+        "minItems": 1,
+        "type": "array"
+      },
+      "design": {
+        "description": "The approved design: either the design object itself, or, as Baton hands it on (the owner's decision), the list of design rounds, whose last entry's outputs.design is the approved design; earlier entries are ignored.",
+        "anyOf": [
+          {
+            "$ref": "#/$defs/approved_design"
+          },
+          {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "required": [
+                "outputs"
+              ],
+              "properties": {
+                "outputs": {
+                  "type": "object",
+                  "required": [
+                    "design"
+                  ],
+                  "properties": {
+                    "design": {
+                      "$ref": "#/$defs/approved_design"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        ]
+      },
+      "package": {
+        "description": "Project-relative path of the draft package folder (its baton-recipe/1 manifest is at the folder's root)",
+        "minLength": 1,
+        "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+        "type": "string"
+      },
+      "sources": {
+        "additionalProperties": {
+          "minLength": 1,
+          "pattern": "^(?!/)(?!.*(^|/)\\.\\.(/|$))[^\\\\]+$",
+          "type": "string"
+        },
+        "description": "Each source name a ledger entry or obligation cites (context, context/2, idea, profile_answers, design answers ...), with the project-relative path of the document's text. A cited name missing here is a quote mismatch, never a pass.",
+        "type": "object"
+      },
+      "generated": {
+        "description": "Arrival only: the writer's account, which Baton records the verdict against. The program does not read it.",
+        "type": "object"
+      },
+      "package_files": {
+        "description": "Arrival only: the saved drafts area ({path, ...}), holding the folder `package` names under its last path segment. When given, the package is read from here.",
+        "type": "object",
+        "required": [
+          "path"
+        ],
+        "properties": {
+          "path": {
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      },
+      "idea": {
+        "description": "Arrival only: the owner's request as given, carried here because the check may not open the project. Read when `sources` names it."
+      },
+      "context": {
+        "description": "Arrival only: the owner's documents as this run bound them (a file, or a list of files: context/<n> is the n-th), carried here because the check may not open the project. Read when `sources` names it."
+      },
+      "research": {
+        "description": "Arrival only: the research output, carried here because the check may not open the project. Read when `sources` names it."
+      },
+      "profile_answers": {
+        "description": "Arrival only: the first approval's record, carried here because the check may not open the project. Read when `sources` names it."
+      },
+      "intake_answers": {
+        "description": "Arrival only: the owner's answers to the first questions, carried here because the check may not open the project. Read when `sources` names it."
+      },
+      "approval_answers": {
+        "description": "Arrival only: the owner's answers at the first approval, carried here because the check may not open the project. Read when `sources` names it."
+      },
+      "design_answers": {
+        "description": "Arrival only: the owner's answers during design, carried here because the check may not open the project. Read when `sources` names it."
+      }
+    },
+    "required": [
+      "design",
+      "package",
+      "sources",
+      "combinations"
+    ],
+    "type": "object"
+  },
+  "output_schema": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "checked": {
+        "additionalProperties": false,
+        "properties": {
+          "bindings": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "independence": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "loop_limits": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "obligations": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "quotes": {
+            "minimum": 0,
+            "type": "integer"
+          },
+          "rating_conditions": {
+            "minimum": 0,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "bindings",
+          "loop_limits",
+          "rating_conditions",
+          "independence",
+          "quotes",
+          "obligations"
+        ],
+        "type": "object"
+      },
+      "complete": {
+        "description": "true only when passed is true and not_checked is empty; when false because of not_checked, rule_gap_review must clear every item before the walkthrough",
+        "type": "boolean"
+      },
+      "mismatches": {
+        "items": {
+          "additionalProperties": false,
+          "properties": {
+            "expected": {
+              "type": "string"
+            },
+            "found": {
+              "type": "string"
+            },
+            "ledger_id": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "rule": {
+              "enum": [
+                "binding",
+                "loop_limit",
+                "rating_condition",
+                "independence",
+                "quote",
+                "obligation"
+              ]
+            },
+            "stage": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "where": {
+              "description": "The package file (and key) or source document where the mismatch was found",
+              "type": "string"
+            }
+          },
+          "required": [
+            "rule",
+            "expected",
+            "found",
+            "where"
+          ],
+          "type": "object"
+        },
+        "type": "array"
+      },
+      "not_checked": {
+        "description": "Each design rule the package format cannot express (for example the options offered at a loop's limit), named by stage and rule; never counted as a pass, and each is checked by rule_gap_review on every full build where any is listed",
+        "items": {
+          "minLength": 1,
+          "type": "string"
+        },
+        "type": "array"
+      },
+      "passed": {
+        "description": "true only when mismatches is empty",
+        "type": "boolean"
+      },
+      "defects": {
+        "description": "Added for Baton's binding verdict, which reads problems only in this form: one line for each entry of `mismatches`, in the same order; empty when there are none",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "id",
+            "description"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "minLength": 1,
+              "description": "M-1 for the first mismatch, M-2 for the second, and so on"
+            },
+            "description": {
+              "type": "string",
+              "minLength": 1,
+              "description": "The mismatch in one plain line: the rule, the stage, what was expected and what was found, and where"
+            }
+          }
+        }
+      }
+    },
+    "required": [
+      "passed",
+      "complete",
+      "checked",
+      "not_checked",
+      "mismatches",
+      "defects"
+    ],
+    "type": "object"
+  },
+  "reach": {
+    "network": false,
+    "secrets": [],
+    "workspace": "none"
+  },
+  "packages": [
+    {
+      "name": "PyYAML",
+      "why": "Only if the baton-recipe/1 manifest and prompt headers are YAML, which the standard library cannot read. The worker writing this candidate establishes the format once and fixes it in the program (owner's RS8 answer); if the manifest is JSON this package is dropped and the dependency lock is empty. Later runs never look it up again. Pinned to an exact version with hashes."
+    }
+  ],
+  "budget_reason": "One command: it reads Baton's inputs file and the package folder and cited documents read-only, writes only output.json, keeps nothing running and holds no state. It is engineered rather than simple because it reads two real structured formats (the design record and the baton-recipe/1 package), its rules have exceptions (steps inside groups, rating conditions on either of two axes, limits shared between steps, quote normalization) and, as the check nothing else overrules, it warrants owner examples and a different-vendor code review; it is still within one effort band and under 600 lines. Comparison rules, all fixed here: (1) Binding: each design stage is matched to the package step named by package_step, else by its id (full path, or last segment when exactly one step has it); an unmatched stage is a binding mismatch, and a package step matched by no stage is a binding mismatch. (2) Rating condition, compared by what it switches on (AUD-11): for the design stage and for its bound package step, the program works out the enabled set, the set of rating combinations in the input's combinations list (every valid combination, as planned by package_check_final) at which the condition holds. The design's applies_to holds at a combination when any listed axis has its listed value there (OR across axes and values); absent or empty applies_to holds at every combination. The package step's condition is evaluated with baton-recipe/1's own meaning for it; no condition holds at every combination. The two match exactly when their enabled sets are equal; otherwise it is a rating_condition mismatch whose expected and found list the combinations enabled by one and not the other. So two different encodings that switch the step on at the same combinations match (for example software in [simple, engineered] OR approach in [simple, standard, complex] versus approach in [simple, standard, complex] alone, when every quick combination has software none), and an axis listing every value makes the whole condition always true, so a package that drops that axis and keeps only another one is a mismatch, not an equivalent (for example every approach OR software engineered, which always runs, versus software engineered alone). A value in a condition that appears in no combination is a rating_condition mismatch (an unknown value is never silently ignored). (3) Loop: the package's loop containing the step must have the same limit and the same set of member steps ({stage} plus shared_with, mapped by binding); a missing limit is a mismatch; at_limit is compared when the package format declares what is offered at the limit, otherwise that (stage, at_limit) pair is listed in not_checked. Not checked is never a pass: complete is true only when not_checked is empty, and every not_checked item must be cleared by rule_gap_review, which runs on every full build with no skip condition (an empty assessment when nothing is listed), before the walkthrough and owner acceptance (AUD-12). (4) Independence: every stage in independent_of, mapped by binding, must appear in the step's independence declaration; extra declarations are not mismatches. (5) Quotes: every ledger entry with status stated, and every obligation, is checked: its source must be a key of sources (else a quote mismatch), and its quote, after normalization, must occur in that document's normalized text. Normalization, exactly the owner's confirmed rule (QN1: ignore layout and quote-mark style only), applied to both quote and document: layout is ignored (CRLF and CR to LF; every run of spaces, tabs and line breaks to one space; trim both ends) and quote-mark style is ignored (curly double quotes to straight double quotes; curly single quotes and apostrophes to straight); nothing else is forgiven (no case folding, no punctuation removal, no markup stripping, no Unicode normalization). (6) Obligations: each obligation's ledger_id must exist in the ledger; when that entry is stated, the obligation's source and quote must equal the entry's; when it is confirmed, the quote must occur in the entry's owner_words; and the prompt file the bound step uses must contain the ledger id as a whole word. passed is true only when mismatches is empty; complete is true only when passed is true and not_checked is empty. The exact baton-recipe/1 manifest key names for a step's rating condition, its loop's limit and members, its independence declaration and its prompt file, and the manifest's file format, are fixed in the program itself when it is built for this candidate, from Baton's package format as the worker writing this candidate establishes it (owner's RS8 answer: record it when writing the package); later runs of the builder never consult version 22 or any other installed builder for them, and none of the rules above depends on what they are called (AUD-13). HOW THIS CONTRACT DIFFERS FROM THE APPROVED DESIGN, in full. The design's four inputs (design, package, sources, combinations) keep their names, shapes and required list, its report keeps every field, and `mismatches` is exactly the design's. Four things are added or changed because of how Baton runs a binding check. (a) `design` may also be the list of design rounds, using the last round's design (the owner's decision). (b) reach.workspace is none where the design says read: Baton refuses a binding verdict on a step that can read the project, and requires the program's, the contract's and the step's reach to be the same. (c) So the files arrive as extra, optional fields: `package_files` holds the saved copy of the folder `package` names; idea, context, research and the answer fields hold the cited documents. A value in `sources` that is the name of one of those fields (or context/<n>) means that field's document; any other value is a path, read from the current folder; one that leads to no document is a quote mismatch, never a pass. Without `package_files`, `package` is read as a path from the current folder. `generated` is only what Baton records the verdict against. (d) The report also carries `defects`, one {id, description} line per mismatch, because Baton's verdict reads problems only in that form. One value is also accepted that the design's shape left out: the empty combination {} of a package with no ratings. The comparisons are the six above and no others."
+}

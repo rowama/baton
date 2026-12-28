@@ -372,6 +372,17 @@ Ask; do not guess. A choice that is the owner's (a `decision` entry) is never yo
 - Something for the owner to confirm is a question, not a section of the document. The document
   may say which answers the design rests on, but never asks for them.
 
+The owner hears what you worked out before they are asked anything, so give it beside `output`, on a `blocked` result
+too as far as you have got:
+
+- the result's own `summary` (not the design's `summary` field, which is about the patterns): what kind of process this
+  would be and how it would go, in at most 45 words, for an owner who has not read the design.
+- `determinations`: what you settled that shapes the process or a question you ask, each with its `why`. Give at least:
+  the main stages and why the work is divided that way; what a person would do, and what a program or an AI would do;
+  and what is kept from one job to the next, or that nothing is. Name the one a question rests on in that question's
+  `settles`.
+- They are proposals: say "would", not "is decided".
+
 Return `failed` only when you cannot do this work at all: an explicit failure goes to the owner at once
 and is not retried. Your design is checked by Baton's design checks and an independent audit, at most
 three rounds in all; then the owner chooses another attempt with their guidance, accepting the remaining

@@ -1,5 +1,5 @@
 id: fit-check
-version: 7
+version: 8
 format: baton-recipe/1
 capabilities_vocab: baton-capabilities/1
 description: Decide in minutes whether the work an owner asks for suits Baton, before investing in it.
@@ -23,6 +23,7 @@ steps:
     depends_on: [describe]
     requires: { capabilities: [structured_output, technical_reasoning], tier: standard, reasoning: medium }
     prompt: prompts/assess.md
+    determinations: required             # what the verdict rests on, told before it is asked about (§7.2)
     inputs:
       - { name: profile, from: steps.describe.output, required: true }
       - { name: rubric,  from: static.rubric.md,      required: true }

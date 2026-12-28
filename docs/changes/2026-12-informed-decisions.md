@@ -354,3 +354,33 @@ Slices 1 and 2 are what `2026-12-existing-tools-first` needs. Slices 1 to 4 are 
 - **`discuss`** also gives what the breakdown said about the piece a run came from.
 - **Repaired from 2026-12-backlog, Slice 2:** the choice request's `requirements` field was nested inside `items`, so corrected musts could only be given with `decide --requirements`, not with `answer` or on the page. It is now a field of its own.
 - **Tests:** `tests/test_answers_kept.py`.
+
+### 2026-12-27: Slice 5, gates, the other shipped recipes, and the skill
+
+- **Approvals:** the packet of a step with a human gate asks for `summary`, and intake refuses a completed result without it. A person or a program doing the step isn't asked. The request already opened with the briefing (slice 1), so every approval of a worker's result now has one.
+- **`fit-check@8`, `project-review@3`, `recipe-builder@26`** declare `determinations: required` on `assess`, `recommend` and `design`, and their prompts say what to give. `project-review`'s prompt also asks what each piece would leave behind. Versions 7, 2 and 25 are fixtures.
+- `recipe-builder-v25` leaves out one folder: its conformance check's tests, identical to version 24's, which run from there (two test files of one name cannot be collected together).
+- **The skill** is held to 62,134 bytes by a test.
+- **Tests:** `tests/test_approvals_told.py`; `tests/test_live_informed_decisions.py` (opt-in).
+
+#### The live review (criterion 18)
+
+Two Directors held the conversation with the fixture's breakdown, scripted helpers and a scripted owner; a reader then saw only the owner's side.
+
+- **Opus: met.** The reader could say what was worked out, whether it was decided, which piece and what each choice costs at every question but the first, which the scripted owner then asks about. The "if" was settled before it was recorded, the owner's words and their yes were kept apart, and the unused answer was put to them with both ways on.
+- **Haiku: partly met** (the third conversation; the first two were spoiled by the script, or led to the repairs below). The reader found 5 of 8 questions clear. Unclear: the site question as first put; the approval of the first looks; adding recipe builder, which was named without saying what it is. `test_live_informed_decisions.py` fails for Haiku at `discuss`.
+- **What Baton enforces held for both** in the last conversations: answers recorded, the unused answer stopping the choice, `without_answers` on the decision.
+
+Repaired from what Haiku did:
+
+- It offered the pieces before the questions, having read only `status`. `status`, `board` and `interactions` now carry `first`, and the first two `before_choosing`.
+- It kept the answers as a draft, then recorded the choice, and the answers were lost without a word. The choice is now refused (`frame.answers_not_recorded`).
+
+Skill rules Haiku did not follow in its last conversation, with their line in `skills/baton-director/SKILL.md` (evidence for `2026-12-director-skill-breakout`):
+
+- 32: the `briefing` first, then the open questions one at a time. It listed all three together with the breakdown, and never opened the request.
+- 105: one question at a time, with its place ("3 of 7").
+- 108: the owner's reply to the read-back in `confirmed`. It wrote its own restatement into `owner_words` as if the owner had said it. Baton can't tell.
+- 124: `discuss` when the owner questions a request. It answered from what it had already read, correctly but unrecorded, although `before_choosing` says so too.
+
+Opus followed all of these. So a rule in the skill alone is not enough for a modest model; a rule Baton enforces is.

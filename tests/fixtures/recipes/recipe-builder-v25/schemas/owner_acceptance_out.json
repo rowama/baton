@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "accepted",
+    "owner_words"
+  ],
+  "properties": {
+    "accepted": {
+      "type": "boolean"
+    },
+    "owner_words": {
+      "type": "string",
+      "minLength": 1
+    },
+    "correction_to": {
+      "enum": [
+        "design",
+        "package_generation",
+        "walkthrough"
+      ],
+      "description": "Where a correction goes: the question answered no decides it (process: design; writing: package_generation; explanation: walkthrough)"
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

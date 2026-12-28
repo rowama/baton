@@ -41,6 +41,17 @@ If a `context` input is given, it summarizes an existing project the request is 
 choose the recipe: prefer the recipe whose steps produce what the project already has. Do not add
 rubric rows for it, and do not claim to know which files exist beyond what it says.
 
+## What you worked out
+
+The owner hears what you worked out before they are asked anything, so give it beside `output`:
+
+- `summary`: which work you judged, the verdict and the main reason, in at most 45 words. It is not the `profile`'s own
+  `summary`.
+- `determinations`: what you settled that the verdict rests on, each with its `why`. Give at least: which work you
+  judged, when the request could be read another way; what decided the verdict; and, when you named a recipe, why it
+  covers the work. Add any assumption that would change the verdict if it were wrong.
+- Write them for someone who has not seen the scores, in the owner's terms. They are proposals: say "looks", not "is decided".
+
 ## Inputs
 
 ### `profile`

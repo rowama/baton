@@ -1,0 +1,29 @@
+{
+  "passed": false,
+  "complete": false,
+  "checked": {
+    "bindings": 6,
+    "loop_limits": 1,
+    "rating_conditions": 6,
+    "independence": 1,
+    "quotes": 11,
+    "obligations": 6
+  },
+  "not_checked": [],
+  "mismatches": [
+    {
+      "rule": "loop_limit",
+      "stage": "review_package",
+      "ledger_id": null,
+      "expected": "at most 3 rounds, shared by review_package, write_package",
+      "found": "no limit",
+      "where": "recipe.yaml: corrections.package_checks.limit"
+    }
+  ],
+  "defects": [
+    {
+      "id": "M-1",
+      "description": "loop_limit, review_package: expected at most 3 rounds, shared by review_package, write_package; found no limit (recipe.yaml: corrections.package_checks.limit)"
+    }
+  ]
+}

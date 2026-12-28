@@ -31,7 +31,7 @@ NEG.pop("recipe", None)
 
 
 def test_the_current_version_and_pinned_version_four_both_load():
-    assert load_recipe(FIT_CHECK).recipe.version == 7  # 6: questions in two levels (Decision 0198); 7: how hard it thinks (0242)
+    assert load_recipe(FIT_CHECK).recipe.version == 8  # 6: questions in two levels (Decision 0198); 7: how hard it thinks (0242); 8: what it worked out (0254)
     assert load_recipe(V4).recipe.version == 4
 
 

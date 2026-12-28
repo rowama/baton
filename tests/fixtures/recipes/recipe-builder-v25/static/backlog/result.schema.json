@@ -1,0 +1,86 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "backlog result",
+  "description": "What a job did to its body of work's list of ideas and requirements (Decisions 0249, 0252)",
+  "type": "object",
+  "required": [
+    "closed",
+    "left_open",
+    "added"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "closed": {
+      "type": "array",
+      "description": "Items the job finished",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "why"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^B[1-9][0-9]*$"
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "description": "One plain sentence for the owner; the same words stand in the row's comment"
+          }
+        }
+      }
+    },
+    "left_open": {
+      "type": "array",
+      "description": "Items the job took on and did not finish",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "why"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^B[1-9][0-9]*$"
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "description": "One plain sentence for the owner; the same words stand in the row's comment"
+          }
+        }
+      }
+    },
+    "added": {
+      "type": "array",
+      "description": "What the job put off, in the order of the new rows",
+      "items": {
+        "type": "object",
+        "required": [
+          "item",
+          "why"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "item": {
+            "type": "string",
+            "minLength": 1
+          },
+          "about": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string",
+            "minLength": 1,
+            "description": "One plain sentence for the owner; the same words stand in the row's comment"
+          }
+        }
+      }
+    }
+  }
+}

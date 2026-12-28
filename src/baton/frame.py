@@ -1126,10 +1126,15 @@ def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[s
     if strange or (requirements is not None and not ideas):
         raise EngineError("frame.unknown_item", (f"{', '.join(strange)} is not among the items this breakdown was given ({', '.join(ideas)})" if ideas else
                                                  "this breakdown was given no list of ideas, so there are no requirements to correct"))
+    from . import interactions
+
     confirmed = list(dict.fromkeys(requirements)) if requirements is not None else [r["id"] for r in out.get("requirements") or [] if r["id"] in ideas]
 
     from .questions import unused_answers
 
+    for rid, asks in interactions.unsent_answers(ctx, step).items():  # an answer kept as a draft would be lost in silence
+        raise EngineError("frame.answers_not_recorded", f"the owner's answers to {len(asks)} question(s) are kept but not recorded: {'; '.join(asks)}. "
+                          f"Record them first (`baton answer {rid}` with the values in its `draft`), or take them out (`--draft --clear <question>`), then choose")
     unused = unused_answers(ctx.recipe, log.events(), step, n)
     if unused and not without_answers:
         what = "breakdown" if _is_frame(ctx) else "proposal"

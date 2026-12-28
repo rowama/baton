@@ -1,0 +1,17 @@
+{
+  "passed": true,
+  "complete": false,
+  "checked": {
+    "bindings": 6,
+    "loop_limits": 1,
+    "rating_conditions": 6,
+    "independence": 1,
+    "quotes": 11,
+    "obligations": 6
+  },
+  "not_checked": [
+    "review_package: at_limit (retry_with_guidance, stop)"
+  ],
+  "mismatches": [],
+  "defects": []
+}

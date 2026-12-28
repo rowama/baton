@@ -1,4 +1,4 @@
-"""Helpers for recipe-builder@25 end to end (change 2026-12-builder-successor): scripted workers and owner, the real checks.
+"""Helpers for recipe-builder@26 end to end (change 2026-12-builder-successor): scripted workers and owner, the real checks.
 
 ``builder`` (vendor acme) and ``checker`` (vendor globex) are ``command`` profiles running ``fakes/recipe_worker.py``;
 the owner's steps are answered by ``BuilderDirector``. Every gate, program and handoff is Baton's own.

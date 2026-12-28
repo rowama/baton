@@ -22,7 +22,7 @@ The project's record: every piece of work and where it stands, the project's doc
 
 ## What you will be asked {#what-you-are-asked}
 
-Once: which recommendations to start (**Include these**), or **That's not quite it** if they miss the mark. Your assistant tells you each recommendation with the review's reasons, and adds none of its own. A recommendation that builds on one of your documents says so, and choosing it is also your yes to that document.
+Once: which recommendations to start (**Include these**), or **That's not quite it** if they miss the mark. First you hear where the project stands and why these pieces, in a few sentences. Then your assistant tells you each recommendation with the review's reasons and what it would leave behind, and adds nothing of its own. A recommendation that builds on one of your documents says so, and choosing it is also your yes to that document.
 
 ## What it produces {#what-it-produces}
 

@@ -134,7 +134,7 @@ def test_a_step_that_requires_determinations_is_held_to_them_unless_a_person_doe
     ctx = start(store, recipe(tmp_path, determinations="required"), {})
     p = engine.begin_attempt(ctx, "work", "acme", MODEL)
     assert p.manifest["determinations"] == "required" and "**Both are required here.**" in (p.dir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
-    write_result(p, {})
+    write_result(p, {}, summary="", determinations=[])
     out = engine.submit(ctx, "work")
     assert out.outcome == "retry" and [r.split(" is required")[0] for r in out.reasons] == ["summary", "determinations"]
     p = engine.begin_attempt(ctx, "work", "owner", WRITER)

@@ -85,6 +85,9 @@ def test_each_request_on_the_way_says_where_things_stand_and_what_each_choice_co
     assert set(reqs) == {"open_questions", "frame"}
     choice, asked = reqs["frame"], reqs["open_questions"]
     assert choice["first"] == [asked["id"]]  # the questions before the choice
+    (listed,) = status(cli, fr)["pending_decisions"]  # and where a Director may stop reading
+    assert [q.get("first") for q in cli.run("interactions", "--run", fr, expect=None)["requests"] if q["kind"] == "frame"] == [[asked["id"]]]
+    assert listed["first"] == [asked["id"]] and listed["before_choosing"].startswith("Not yet:") and listed["request_id"] == choice["id"]
     for req in (choice, asked):
         b = req["briefing"]
         assert b["where"] == "I've worked out a proposed breakdown. Nothing is decided or started." and b["summary"] == r["summary"]

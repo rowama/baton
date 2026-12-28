@@ -15,7 +15,7 @@ You are first told, in a few lines, where things stand and what has been worked 
 
 ## How questions come {#how-questions-come}
 
-Before the first question, your assistant tells you what the work has worked out that the questions rest on. All of it is a proposal until you decide: you decide it by approving it, by choosing the pieces it is about, or by answering a question about it. If something in it is wrong, say so.
+Before the first question, your assistant tells you what the work has worked out that the questions rest on. An approval starts the same way: a few sentences on what you would be approving, then what was worked out along the way and is not yet decided. The documents are there when you want them. All of it is a proposal until you decide: you decide it by approving it, by choosing the pieces it is about, or by answering a question about it. If something in it is wrong, say so.
 
 Then it asks one question at a time and says where you are ("question 3 of 7"). With each question you see:
 

@@ -9,6 +9,8 @@ from typing import Any
 
 import yaml
 
+from projectkit import asked_beside
+
 from baton import engine
 from baton.models import WorkerProfile
 from baton.packet import BuiltPacket, RunContext
@@ -74,6 +76,7 @@ def write_result(
         "questions_for_human": [],
         "process_feedback": [],
     }
+    result.update(asked_beside(json.loads((packet.dir / "manifest.json").read_text(encoding="utf-8")), status))
     result.update(overrides)
     (packet.result_dir / "result.json").write_text(json.dumps(result), encoding="utf-8")
     return result

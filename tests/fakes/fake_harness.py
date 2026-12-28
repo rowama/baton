@@ -112,7 +112,9 @@ def main():
         print(json.dumps(ev))
     if not spec.get("no_result"):
         result.mkdir(parents=True, exist_ok=True)
-        envelope = {"protocol": "baton-packet/1", "packet_sha256": manifest["packet_sha256"], "status": spec.get("status", "completed"), "output": spec.get("output", {})}
+        envelope = {"protocol": "baton-packet/1", "packet_sha256": manifest["packet_sha256"], "status": spec.get("status", "completed"), "output": spec.get("output", {}), **({"summary": "The work is done as asked."} if manifest.get("summary") == "required" else {}),
+            **({"determinations": [{"id": "whole", "what": "This is how the work looks", "why": "It follows from what was asked", "about": []}]}
+               if manifest.get("determinations") == "required" else {})}
         (result / "result.json").write_text(json.dumps(envelope), encoding="utf-8")
     print("finished")
     return spec.get("exit", 0)

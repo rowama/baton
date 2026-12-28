@@ -77,7 +77,7 @@ for choices you made on a reasonable guess that the owner should confirm, your g
 Ask in the owner's terms; offer a best guess for anything you can infer. Every question has a "brief"
 (what the answer decides, what each option means with an example, what each costs, and which you recommend
 and why, in 60 to 150 words) and every option a "means" (what choosing it leads to), "pros" and "cons". The
-instructions say how to fill in each field, and when "summary" and "determinations" are required.
+instructions say how to fill in each field, and when "summary" or "determinations" are required.
 Never guess around a mismatch: report it."""
 
 
@@ -130,7 +130,7 @@ for choices you made on a reasonable guess that the owner should confirm, your g
 Ask in the owner's terms; offer a best guess for anything you can infer. Every question has a "brief"
 (what the answer decides, what each option means with an example, what each costs, and which you recommend
 and why, in 60 to 150 words) and every option a "means" (what choosing it leads to), "pros" and "cons". The
-instructions say how to fill in each field, and when "summary" and "determinations" are required.
+instructions say how to fill in each field, and when "summary" or "determinations" are required.
 Never guess around a mismatch: report it."""
 
 #: Replies without a tool call the loop answers with a reminder to call ``finish`` before it gives up.

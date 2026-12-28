@@ -1,0 +1,182 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "approved",
+    "owner_words",
+    "conflicts_settled",
+    "build_list"
+  ],
+  "properties": {
+    "approved": {
+      "const": true,
+      "description": "The owner approved; a no sends the design back instead of finishing this stage"
+    },
+    "owner_words": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The owner's approval, verbatim"
+    },
+    "conflicts_settled": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "conflict",
+          "settlement"
+        ],
+        "properties": {
+          "conflict": {
+            "type": "string",
+            "minLength": 1
+          },
+          "settlement": {
+            "type": "string",
+            "minLength": 1,
+            "description": "The owner's settlement, in their words"
+          }
+        }
+      }
+    },
+    "obligation_trace_shown": {
+      "type": "boolean"
+    },
+    "build_list": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "programs",
+        "kept",
+        "supply"
+      ],
+      "properties": {
+        "programs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "program",
+              "title",
+              "sources"
+            ],
+            "properties": {
+              "program": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9_]*$"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1
+              },
+              "base": {
+                "enum": [
+                  "new",
+                  "changed"
+                ]
+              },
+              "sources": {
+                "type": "object",
+                "additionalProperties": false,
+                "minProperties": 1,
+                "properties": {
+                  "supply": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "cases",
+                      "awkward"
+                    ],
+                    "properties": {
+                      "cases": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "awkward": {
+                        "type": "boolean",
+                        "description": "This source is planned to provide the awkward case"
+                      },
+                      "what": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "guide": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "cases",
+                      "awkward"
+                    ],
+                    "properties": {
+                      "cases": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "awkward": {
+                        "type": "boolean",
+                        "description": "This source is planned to provide the awkward case"
+                      },
+                      "what": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "draft": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "cases",
+                      "awkward"
+                    ],
+                    "properties": {
+                      "cases": {
+                        "type": "integer",
+                        "minimum": 1
+                      },
+                      "awkward": {
+                        "type": "boolean",
+                        "description": "This source is planned to provide the awkward case"
+                      },
+                      "what": {
+                        "type": "string"
+                      }
+                    }
+                  }
+                },
+                "description": "The owner's planned mix of example sources for this program"
+              },
+              "id": {
+                "type": "string",
+                "description": "Assigned by Baton; leave it out"
+              }
+            }
+          },
+          "description": "The engineered programs the approved design marks new or changed, in build order; empty when there are none (the examples and build loop is then skipped)"
+        },
+        "kept": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "description": "Engineered programs marked unchanged: copied with their approved examples, not rebuilt"
+        },
+        "supply": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "description": "Every program with at least one case planned from the owner's own supply; switches the owner's supply stage on"
+        }
+      }
+    },
+    "notes": {
+      "type": "string"
+    }
+  }
+}

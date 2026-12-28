@@ -1,0 +1,6 @@
+id: conformance_check
+description: "Compares the finished draft package with the approved design and lists every place where the package does not do what the design says: every design stage found as a package step and no step unaccounted for; loop limits; which ratings switch each step on; which worker must be independent of which; and whether every quote of the owner appears in the document it cites and every obligation sits in the step the design names."
+runtime: { kind: python, version: ">=3.10" }
+entry: ["python", "{program}/conformance_check.py", "{input}", "{output}"]
+dependencies: { lock: requirements.lock }
+reach: { workspace: none, network: false, secrets: [] }

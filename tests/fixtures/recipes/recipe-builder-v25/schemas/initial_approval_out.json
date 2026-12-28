@@ -1,0 +1,310 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "description": "The owner's confirmation of the goal, scope, success measure and both ratings together, with their answers in their own words (profile_answers in the design).",
+  "required": [
+    "decision",
+    "ratings"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "decision": {
+      "enum": [
+        "confirmed",
+        "send_back"
+      ],
+      "description": "confirmed: the owner approves the goal, scope, success measure and ratings. send_back: they want the understanding done again; nothing is built from this record."
+    },
+    "send_back_note": {
+      "type": "string",
+      "minLength": 1,
+      "description": "With send_back: what the owner wants changed, in their words, with every earlier note of theirs that still stands"
+    },
+    "ratings": {
+      "type": "object",
+      "required": [
+        "approach",
+        "software"
+      ],
+      "additionalProperties": false,
+      "description": "The two ratings the owner approved, each with a reason the owner can read. approach rates how much process the builder adds; software rates the most software it may write for the process. Neither rates the owner's own work, nor software their work already uses or is about. With send_back: the two recommended ratings as they were read out; nothing runs on them.",
+      "properties": {
+        "approach": {
+          "type": "object",
+          "description": "How much process to build.",
+          "required": [
+            "value",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "enum": [
+                "quick",
+                "simple",
+                "standard",
+                "complex"
+              ],
+              "description": "quick: one document, written from a guide. Nothing is designed or built.\nsimple: one person or one kind of helper, nothing costly or hard to undo.\nstandard: several kinds of helper, physical work, or a few decisions.\ncomplex: money or legal exposure, regulation, or steps that cannot be undone."
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        },
+        "software": {
+          "type": "object",
+          "description": "The most software that may be written to carry out steps of the process automatically, such as a calculation or matching one list against another. It is not about software the work already uses, or software the work is about.",
+          "required": [
+            "value",
+            "reason"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "value": {
+              "enum": [
+                "none",
+                "simple",
+                "engineered"
+              ],
+              "description": "none: no programs. People and AI helpers do every step.\nsimple: small programs with nothing to install, each shown with worked examples before it is built.\nengineered: programs that need real engineering, such as reading another system's export or matching records that have exceptions. Each is built to approved examples."
+            },
+            "reason": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        }
+      }
+    },
+    "owner_words": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The owner's own words approving, verbatim"
+    },
+    "confirmed": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "goal",
+        "scope",
+        "success_measure"
+      ],
+      "properties": {
+        "goal": {
+          "type": "string",
+          "minLength": 1
+        },
+        "scope": {
+          "type": "string",
+          "minLength": 1
+        },
+        "success_measure": {
+          "type": "string",
+          "minLength": 1
+        }
+      }
+    },
+    "answers": {
+      "type": "array",
+      "description": "Each question the understanding stage asked, with the owner's answer verbatim",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "question",
+          "answer"
+        ],
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1
+          },
+          "answer": {
+            "type": "string",
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "integrated": {
+      "type": "boolean",
+      "description": "true: one process for every part; false: separate parts, one built now"
+    },
+    "several_parts": {
+      "type": "boolean",
+      "description": "The work has several parts, so a plan of them is written for later builds (switches the plan program)"
+    },
+    "parts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "built_now",
+          "hands_on",
+          "reads"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "built_now": {
+            "type": "boolean"
+          },
+          "hands_on": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "role",
+                "holds",
+                "to"
+              ],
+              "properties": {
+                "role": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9_]*$"
+                },
+                "holds": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "to": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9_]*$"
+            }
+          }
+        }
+      },
+      "description": "The parts as the owner confirmed them, in order"
+    },
+    "alternatives": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      },
+      "description": "The alternatives offered, one line each"
+    },
+    "before_design_choices": {
+      "type": "boolean",
+      "description": "Copied from the understanding: some open choice would change the process, so it is researched first and the approach is at least standard"
+    },
+    "notes": {
+      "type": "string"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "decision": {
+            "const": "send_back"
+          }
+        },
+        "required": [
+          "decision"
+        ]
+      },
+      "then": {
+        "required": [
+          "send_back_note"
+        ]
+      },
+      "else": {
+        "required": [
+          "ratings",
+          "owner_words",
+          "confirmed",
+          "answers",
+          "several_parts",
+          "parts",
+          "alternatives",
+          "before_design_choices"
+        ],
+        "properties": {
+          "send_back_note": false
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "before_design_choices": {
+            "const": true
+          }
+        },
+        "required": [
+          "before_design_choices"
+        ]
+      },
+      "then": {
+        "properties": {
+          "ratings": {
+            "properties": {
+              "approach": {
+                "properties": {
+                  "value": {
+                    "enum": [
+                      "standard",
+                      "complex"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "ratings": {
+            "properties": {
+              "approach": {
+                "properties": {
+                  "value": {
+                    "const": "quick"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "ratings": {
+            "properties": {
+              "software": {
+                "properties": {
+                  "value": {
+                    "const": "none"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
+}

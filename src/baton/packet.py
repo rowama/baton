@@ -937,7 +937,7 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
         "  return partial `output` or `{}` and list no artifacts. The result envelope, protocol and packet hash",
         "  must still be valid. An unanswered owner choice is `blocked`; never invent a decision to satisfy the schema.",
         *QUESTION_RULES,
-        *determination_rules(manifest.get("determinations") == "required"),
+        *determination_rules(manifest.get("determinations") == "required", manifest.get("summary") == "required"),
         "- Report friction with the process itself in `process_feedback`.",
         "",
     ]
@@ -980,11 +980,12 @@ QUESTION_RULES = [
 ]
 
 
-def determination_rules(required: bool) -> list[str]:
+def determination_rules(required: bool, summary: bool = False) -> list[str]:
     """How a worker says what it worked out, for the owner to hear before any question (§7.2; Decision 0254)."""
     return [
         "- `summary` and `determinations`, beside `output`, tell the owner what you worked out before they are asked anything. "
-        + ("**Both are required here.**" if required else "Give them when you settled something that shapes the project or a later question."),
+        + ("**Both are required here.**" if required else "**`summary` is required here:** the owner approves this work and reads it first. Give `determinations` when you settled "
+           "something that shapes the project or a later question." if summary else "Give them when you settled something that shapes the project or a later question."),
         "  `summary` is at most 45 words. `determinations` is a list of at most 12 `{\"id\", \"what\", \"why\", \"about\",",
         "  \"change_later\"?}`: `what` you determined (at most 25 words), `why` (at most 40), and `about` and `change_later` as",
         "  for a question. Write them in the owner's terms, as proposals: nothing is decided until the owner decides it.",
@@ -1593,6 +1594,8 @@ def build_packet(
         manifest["questions"] = INFORMED  # what a question must carry (§7.1; Decisions 0198, item 7, and 0254, item 9)
         if node.determinations == "required" and profile.adapter != "manual":  # a person is not asked for them
             manifest["determinations"] = "required"
+        if any(isinstance(g, HumanGate) for g in node.gates) and profile.adapter != "manual":  # the owner approves it: say what it is
+            manifest["summary"] = "required"
         files["INSTRUCTIONS.md"] = render_instructions(node, prompt or "", manifest, inputs, schema).encode("utf-8")
     manifest["packet_sha256"] = packet_digest(manifest, {k: hashlib.sha256(v).hexdigest() for k, v in files.items()})
 

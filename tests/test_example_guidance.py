@@ -204,7 +204,7 @@ def test_a_malformed_guided_about_is_refused(tmp_path, about, says):
 @pytest.mark.slow
 def test_recipe_builder_14_frames_examples_and_keeps_13_as_a_fixture():
     loaded = load_recipe(BUILDER)
-    assert loaded.recipe.ref == "recipe-builder@25" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@26" and not loaded.warnings
     assert load_recipe(FIXTURES / "recipe-builder-v13").recipe.ref == "recipe-builder@13"
     plan = next(s for s in loaded.recipe.steps if s.id == "design_approval")
     froms = {i.name: i.from_ for i in plan.inputs}

@@ -261,7 +261,7 @@ def test_two_vendors_complete_fit_check_and_secrets_stay_out(tmp_path):
     (cli.home / "secrets" / "zenith_key").write_text(SENTINEL_B, encoding="utf-8")
     (cli.home / "workers.yaml").write_text(
         api_profile("acme-api", "acme", "openai/acme-model", "acme_key", reply(GOOD_PROFILE), env_var="OPENAI_API_KEY")
-        + api_profile("zenith-api", "zenith", "anthropic/zenith-model", "zenith_key", reply(VERDICT), env_var="ANTHROPIC_API_KEY"),
+        + api_profile("zenith-api", "zenith", "anthropic/zenith-model", "zenith_key", reply(VERDICT, summary="This looks like a good fit.", determinations=[{"id": "fit", "what": "This work looks worth doing here", "why": "It is a few days with checks", "about": []}]), env_var="ANTHROPIC_API_KEY"),
         encoding="utf-8",
     )
     run = cli.run("start", "fit-check", "--inputs", json.dumps(FIT_INPUTS))["run_id"]
@@ -334,7 +334,7 @@ def test_doctor_quiet_when_healthy_and_reports_problems(tmp_path):
     assert res["profiles"]["api"]["failure_class"] == "configuration"
     assert res["profiles"]["cli"]["failure_class"] == "platform" and res["profiles"]["cli"]["searched"]
     assert any("not available in this runtime" in p for p in res["profiles"]["odd"]["problems"])
-    assert any("can do fit-check@7/assess" in w for w in res["warnings"])
+    assert any("can do fit-check@8/assess" in w for w in res["warnings"])
 
 
 # ---------------------------------------------------------------------------

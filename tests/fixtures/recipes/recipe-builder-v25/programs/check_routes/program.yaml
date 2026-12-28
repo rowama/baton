@@ -1,0 +1,6 @@
+id: check_routes
+description: "Checks the owner's example routing against the approved build list before any example is written: every build-list program, and no other, has at least three case slots, at least one marked awkward, each slot with exactly one source and a unique name; the lists of programs with guide slots and with draft slots are exactly the programs that have such slots; and the owner's acknowledgement of the warning about drafted cases is recorded whenever any slot is drafted. Writes the per-program counts; changes nothing."
+runtime: { kind: python, version: ">=3.10" }
+entry: ["python", "{program}/check_routes.py", "{input}", "{output}"]
+dependencies: { lock: requirements.lock }
+reach: { workspace: none, network: false, secrets: [] }

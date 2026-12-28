@@ -102,30 +102,31 @@ def rating_signal_problems(ctx: RunContext, signal: dict[str, str]) -> list[str]
     return []
 
 
-def _asked_for(packet_dir: Path) -> tuple[str | None, bool]:
+def _asked_for(packet_dir: Path) -> tuple[str | None, bool, bool]:
     """What the packet asked of the result (§7.1): its question format (``None``: a packet from before there was one), and
-    whether determinations are required."""
+    whether determinations, and whether a summary, are required."""
     try:
         manifest = json.loads(read_text(packet_dir / "manifest.json"))
     except (OSError, ValueError):  # expected: verify_packet has already reported a missing or unreadable manifest
-        return None, False
+        return None, False, False
     if not isinstance(manifest, dict):
-        return None, False
-    return manifest.get("questions"), manifest.get("determinations") == "required"
+        return None, False, False
+    required = manifest.get("determinations") == "required"
+    return manifest.get("questions"), required, required or manifest.get("summary") == "required"
 
 
 def _informed(step: Step, sub: Submission, packet_dir: Path, result: Result) -> list[str]:
     """The rules for what the owner is told and asked (§7.2; Decisions 0198, 0254), as far as the packet asked for them."""
-    fmt, required = _asked_for(packet_dir)
+    fmt, required, summary = _asked_for(packet_dir)
     parts = None
     if step.proposes_runs and result.status == "completed":
         listed = result.output.get("parts") if isinstance(result.output, dict) else None
         parts = [p["id"] for p in listed or [] if isinstance(p, dict) and isinstance(p.get("id"), str)]
     out = determination_problems(sub.summary, sub.determinations, parts)
-    if required and result.status == "completed":
-        if not (sub.summary or "").strip():
+    if result.status == "completed":
+        if summary and not (sub.summary or "").strip():
             out.append("summary is required: what you worked out, for the owner, in 45 words or fewer")
-        if not sub.determinations:
+        if required and not sub.determinations:
             out.append("determinations is required: what you worked out that shapes the project or a later question")
     if fmt in (LAYERED, INFORMED):  # a packet from before asked for none (Decision 0198, item 7)
         out += layered_problems(sub.questions)

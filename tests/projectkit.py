@@ -98,10 +98,20 @@ def setup_fit_check(tmp_path: Path, name: str = "proj") -> tuple[Cli, Path]:
     return cli, project
 
 
+def asked_beside(manifest: dict[str, Any], status: str = "completed") -> dict[str, Any]:
+    """The ``summary`` and ``determinations`` a packet asks for beside the output (Decision 0254), for tests about something else."""
+    if status != "completed":
+        return {}
+    told = {"summary": "The work is done as asked."} if "required" in (manifest.get("summary"), manifest.get("determinations")) else {}
+    if manifest.get("determinations") == "required":
+        told["determinations"] = [{"what": "This is how the work looks", "why": "It follows from what was asked", "id": "whole", "about": []}]
+    return told
+
+
 def write_result(packet_dir: Path, output: Any, *, status: str = "completed", **extra: Any) -> None:
     """Play the manual worker: write result.json into the attempt's result/ directory."""
     manifest = json.loads((packet_dir / "manifest.json").read_text(encoding="utf-8"))
-    result = {"protocol": "baton-packet/1", "packet_sha256": manifest["packet_sha256"], "status": status, "output": output, **extra}
+    result = {"protocol": "baton-packet/1", "packet_sha256": manifest["packet_sha256"], "status": status, "output": output, **asked_beside(manifest, status), **extra}
     rdir = packet_dir.parent / "result"
     rdir.mkdir(parents=True, exist_ok=True)
     (rdir / "result.json").write_text(json.dumps(result), encoding="utf-8")

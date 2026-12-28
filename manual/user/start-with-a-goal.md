@@ -18,7 +18,7 @@ When what you have is a goal rather than a task, say it in your own words: "I wa
 3. Your assistant tells you what was worked out: how many pieces, why they are divided that way, and what each would produce (software, a document, a decision, a process you can run again, or something set up or arranged). It is all a proposal.
 4. If something is still open, it asks you about it, one question at a time.
 5. You choose which pieces to include. Choosing **That's not quite it** has the breakdown redone with what you said.
-6. If one of your answers changes what was worked out, you are asked whether to have the breakdown redone with it, or to go on without it. The plan lists any answer you went on without.
+6. If one of your answers changes what was worked out, you are asked whether to have the breakdown redone with it, or to go on without it. The plan lists any answer you went on without. Answers you have started but not sent (on the page, say) have to be sent or removed before you choose, so none is lost.
 7. Each chosen piece begins. The pieces you left out remain in your plan.
 
 A piece that cannot start yet, because its details do not fit the process or it would write to a place the project has not set up, is reported to you as a gap. It is never started anyway.

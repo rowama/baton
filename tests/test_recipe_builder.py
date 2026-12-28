@@ -1,7 +1,7 @@
 """The shipped recipe-builder recipe: it loads, plans at every rating and is wired as designed.
 
 Each rule came with the version its section names; since change 2026-12-builder-successor they are held on
-recipe-builder@25, whose steps have new names. The frozen earlier versions are checked beside them."""
+recipe-builder@26, whose steps have new names. The frozen earlier versions are checked beside them."""
 from __future__ import annotations
 
 import json
@@ -40,7 +40,7 @@ def scripts(s):
     return [g.run for g in s.gates if g.type == "script"]
 
 
-CHECKS = "python3 .baton/recipes/recipe-builder@25/static/package_checks.py"
+CHECKS = "python3 .baton/recipes/recipe-builder@26/static/package_checks.py"
 RECIPE_CHECK = ("baton recipe check recipes/drafts/{{ run.slug }} --ledger recipes/ledgers/{{ run.slug }}.ledger.json "
                 "--require-discovery --require-handoff")
 REVIEWED = {"approach": ["complex"], "software": ["simple", "engineered"]}
@@ -53,7 +53,7 @@ def loaded():
 
 def test_it_loads_cleanly_and_is_a_root_recipe_with_a_scope(loaded):
     r = loaded.recipe
-    assert r.ref == "recipe-builder@25" and r.provenance == "parent"
+    assert r.ref == "recipe-builder@26" and r.provenance == "parent"
     assert r.scope is not None and r.scope.covers and r.scope.not_for
     assert not loaded.warnings
 
@@ -303,7 +303,7 @@ def test_the_published_v3_still_loads_with_its_levels():
 
 
 def test_v8_loads_and_plans_at_every_pair_of_ratings(loaded):
-    assert loaded.recipe.ref == "recipe-builder@25" and not loaded.warnings
+    assert loaded.recipe.ref == "recipe-builder@26" and not loaded.warnings
     for a in APPROACHES:
         for sw in SOFTWARE:
             plan = at(loaded, a, sw)

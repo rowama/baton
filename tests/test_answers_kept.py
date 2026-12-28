@@ -148,6 +148,21 @@ def test_a_breakdown_redone_with_the_answer_has_none_unused(tmp_path):
 
 
 @pytest.mark.slow
+def test_a_draft_of_answers_is_recorded_before_the_choice(tmp_path):
+    """Found in the live review: answers kept as a draft, then the pieces chosen, and the answers gone without a word."""
+    cli, project, fr, _ = _framed(tmp_path)
+    rid = _ask(cli, fr)["id"]
+    f = tmp_path / "a.json"
+    f.write_text(json.dumps({"values": {"years": "From now on"}}), encoding="utf-8")
+    cli.run("answer", rid, "--file", str(f), "--note", "From now on is fine.", "--draft")
+    choose = ("decide", fr, "frame", "select", "--items", "", "--note", "None for now.")
+    out = cli.run(*choose, expect=1)
+    assert out["error"] == "frame.answers_not_recorded" and YEARS["ask"] in out["message"] and rid in out["message"]
+    cli.run("answer", rid, "--file", str(f), "--note", "From now on is fine.", expect=None)
+    assert cli.run(*choose)["state"] == "completed"
+
+
+@pytest.mark.slow
 def test_corrected_musts_can_be_given_on_the_request(tmp_path):
     """The request's fields beside the parts are fields of their own, so `answer` and the page can give them."""
     cli, project, fr, _ = _framed(tmp_path)

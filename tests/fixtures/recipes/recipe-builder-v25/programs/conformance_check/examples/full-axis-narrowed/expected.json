@@ -1,0 +1,29 @@
+{
+  "passed": false,
+  "complete": false,
+  "checked": {
+    "bindings": 6,
+    "loop_limits": 1,
+    "rating_conditions": 6,
+    "independence": 1,
+    "quotes": 11,
+    "obligations": 6
+  },
+  "not_checked": [],
+  "mismatches": [
+    {
+      "rule": "rating_condition",
+      "stage": "owner_acceptance",
+      "ledger_id": null,
+      "expected": "switched on by the design and not by the package: approach=quick, software=none; approach=simple, software=none; approach=simple, software=simple; approach=standard, software=none; approach=standard, software=simple; approach=complex, software=none; approach=complex, software=simple",
+      "found": "switched on by the package and not by the design: none",
+      "where": "recipe.yaml: steps.owner_acceptance.applies_to"
+    }
+  ],
+  "defects": [
+    {
+      "id": "M-1",
+      "description": "rating_condition, owner_acceptance: expected switched on by the design and not by the package: approach=quick, software=none; approach=simple, software=none; approach=simple, software=simple; approach=standard, software=none; approach=standard, software=simple; approach=complex, software=none; approach=complex, software=simple; found switched on by the package and not by the design: none (recipe.yaml: steps.owner_acceptance.applies_to)"
+    }
+  ]
+}

@@ -1,0 +1,29 @@
+{
+  "passed": false,
+  "complete": false,
+  "checked": {
+    "bindings": 6,
+    "loop_limits": 1,
+    "rating_conditions": 6,
+    "independence": 1,
+    "quotes": 12,
+    "obligations": 6
+  },
+  "not_checked": [],
+  "mismatches": [
+    {
+      "rule": "quote",
+      "stage": null,
+      "ledger_id": "R5",
+      "expected": "the quote \"Every letter carries the client number.\" in context/2",
+      "found": "context/2 is not among the sources given",
+      "where": "context/2"
+    }
+  ],
+  "defects": [
+    {
+      "id": "M-1",
+      "description": "quote, R5: expected the quote \"Every letter carries the client number.\" in context/2; found context/2 is not among the sources given (context/2)"
+    }
+  ]
+}

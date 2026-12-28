@@ -1,0 +1,20 @@
+{
+  "build_list": {"programs": [{"program": "sort_orders", "title": "Sort orders", "sources": {"guide": {"cases": 3, "awkward": true}}}, {"program": "price_check", "title": "Price check", "sources": {"supply": {"cases": 3, "awkward": true}}}], "kept": ["write_plan"], "supply": ["price_check"]},
+  "routes": {
+    "programs": [
+      {"program": "price_check", "slots": [
+        {"slot": "a", "source": "supplied", "awkward": false, "case": "a"},
+        {"slot": "b", "source": "supplied", "awkward": false, "case": "b"},
+        {"slot": "c", "source": "supplied", "awkward": true, "case": "c"}
+      ]},
+      {"program": "sort_orders", "slots": [
+        {"slot": "usual", "source": "guide", "awkward": false, "covers": "an ordinary week"},
+        {"slot": "empty", "source": "guide", "awkward": false, "covers": "a week with no orders"},
+        {"slot": "split", "source": "guide", "awkward": true, "covers": "an order split over two days"}
+      ]}
+    ],
+    "guide": ["sort_orders"],
+    "draft": [],
+    "owner_words": "As planned."
+  }
+}

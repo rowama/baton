@@ -151,7 +151,7 @@ def test_a_proposing_step_gets_selection_starts_gaps_the_plan_and_start_from_pla
     manual(cli, project, run, "recommend", proposals())
     assert cli.run("decide", run, "look", "select", "--items", "permit", "--note", "x", expect=1)["error"] == "decide.bad_decision"
     sel = cli.run("decide", run, "recommend", "select", "--items", "permit,stand,app", "--note", "Permit and stand; try the app. Yes.")
-    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("permit", "fit-check@7"), ("stand", "backyard-project@2")]
+    assert [(r["part"], r["recipe"]) for r in sel["runs"]] == [("permit", "fit-check@8"), ("stand", "backyard-project@2")]
     assert [g["part"] for g in sel["gaps"]] == ["app"] and sel["vendored"] == ["backyard-project@2"]
     assert sel["step_path"] == "recommend" and sel["plan"] == PLAN_PATH and sel["state"] == "completed"
     for r in sel["runs"]:
@@ -483,7 +483,7 @@ def test_a_review_after_framing_recommends_the_next_two_with_a_binding_and_an_or
     assert cli.run("vendor", "project-review", expect=1)["error"] == "vendor.note"
     words = "What should we do next? Yes, look it over."
     v = cli.run("vendor", "project-review", "--note", words)
-    assert v["recipe"] == "project-review@2" and v["changed"] and v["decision_id"]
+    assert v["recipe"] == "project-review@3" and v["changed"] and v["decision_id"]
     plog = [json.loads(x) for x in (project / ".baton" / "project" / "events.jsonl").read_text(encoding="utf-8").splitlines()]
     assert any(e["type"] == "human_decision" and e["data"].get("kind") == "vendor" and e["data"]["note"] == words for e in plog)
     assert git(project, "status", "--porcelain", "--", ".baton/recipes", ".baton/baton.lock").strip() == ""
