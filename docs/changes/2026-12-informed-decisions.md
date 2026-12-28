@@ -1,7 +1,7 @@
 ---
 id: 2026-12-informed-decisions
 title: "The owner is told what has been worked out before being asked about it, every decision comes with a short briefing that sets out the choices with their pros and cons, and the project's current shape is always one question away"
-status: in-progress
+status: user-testing
 level: major
 decisions: ["0025", "0049", "0064", "0071", "0152", "0169", "0170", "0184", "0197", "0198", "0251", "0253", "0254"]
 touches: [principles.md, design/packets.md, design/adoption-and-framing.md, design/runtime.md, design/director-interface.md, design/gates-and-reviews.md, design/persistence.md, design/recipes.md, design/layouts.md, design/testing.md]
@@ -384,3 +384,9 @@ Skill rules Haiku did not follow in its last conversation, with their line in `s
 - 124: `discuss` when the owner questions a request. It answered from what it had already read, correctly but unrecorded, although `before_choosing` says so too.
 
 Opus followed all of these. So a rule in the skill alone is not enough for a modest model; a rule Baton enforces is.
+
+### 2026-12-27: Built, waiting for the owner
+
+- All five slices are built. The full suite is green on `7fac6f8` (3688 passed, 21 skipped).
+- Not checked: the question view on the page has not been looked at in a browser, and `baton-frame@7`'s breakdown has not been run with a real model (the live review used the fixture's).
+- **To try:** restart the resale project.
