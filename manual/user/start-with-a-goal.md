@@ -30,7 +30,9 @@ Not ready to say what the goal is? Give your assistant ideas and requirements as
 
 ## What you keep {#what-you-keep}
 
-The breakdown is kept in the project as a plan you can read, in the folder your project's settings name for plans. It is a document like any other: edit it, commit it, share it.
+The breakdown is kept in the project as a plan you can read, in the folder your project's settings name for plans (`docs` unless you changed it). The file is there as soon as the breakdown is ready, headed **Proposed: nothing here is decided or started**, and is kept up to date until you choose. While it is proposed, no other work can build on it. If you set the goal aside, the file says so.
+
+Once you choose, it is a document like any other: edit it, commit it, share it. If you edit it before you choose, your version is left alone, and you are asked what to do with it when you choose. For a shorter view at any time, ask for [the project at a glance](user.check-on-your-work#overview).
 
 ## Later pieces build on earlier ones {#build-on}
 

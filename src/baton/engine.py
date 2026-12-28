@@ -4743,7 +4743,7 @@ def abandon_run(ctx: RunContext, reason: str, *, actor: str = "director") -> lis
 #: is included so a handoff travels through git.
 CHECKPOINT_TRIGGERS = (
     "human_decision", "step_passed", "step_escalated", "iteration_limit_reached", "run_completed", "run_abandoned", "lease_released",
-    "framing_started_later", "wait_started",
+    "framing_started_later", "process_plan_proposed", "wait_started",
 )
 
 
@@ -4891,7 +4891,9 @@ class Api:
         done = next((e for e in ctx.log.events() if e.seq > before and e.type == "run_completed"), None)
         if done is not None:
             self._off_baseline(ctx, done.seq)
-        extra = [*(extra or []), *self._waiting_items(ctx, before, out)]
+        from .frame import propose_plan
+
+        extra = [*(extra or []), *self._waiting_items(ctx, before, out), *propose_plan(self, ctx)]
         paths = list(extra) + publish.deliverable_paths(ctx) + self._adoption_progress(ctx) + self._project_paths()
         docs.write_records(ctx)
         new = [e for e in ctx.log.events() if e.seq > before]
@@ -4901,6 +4903,20 @@ class Api:
         pending = self._pending(ctx)
         out["pending_decisions"] = pending
         out["needs_owner"] = bool(pending)
+        out.update(self._news(ctx.run_id))
+
+    def _news(self, run_id: str | None = None) -> dict[str, Any]:
+        """``news``, when something was worked out since the owner last decided anything (§13.1; Decision 0254)."""
+        from . import overview
+
+        found = overview.news(self, run_id)
+        return {"news": found} if found else {}
+
+    def overview(self, piece: str | None = None, full: bool = False) -> dict[str, Any]:
+        """The project's shape: a summary of at most 150 words, one piece of work, or everything (§13.1). Read-only."""
+        from . import overview
+
+        return overview.overview(self, piece, full)
 
     def _waiting_items(self, ctx: RunContext, before: int, out: dict[str, Any]) -> list[Path]:
         """Once a draft is handed on or its job ends, write the additions that waited for a list it held (Decision 0252)."""
@@ -5596,7 +5612,7 @@ class Api:
         runs: list[dict[str, Any]] = []
         for rid in self.project.store.run_ids():
             try:
-                st = self.status(rid)
+                st = self.status(rid, with_news=False)  # the board's own `news` covers every run
             except (EngineError, StoreError) as e:
                 runs.append({"run_id": rid, "error": str(e), "code": getattr(e, "code", "store.error")})
                 continue
@@ -5639,9 +5655,9 @@ class Api:
         any_waiting = any(r.get("waiting") for r in runs)
         return {"runs": runs, "workspace": ws, "incidents": open_inc, "needs_owner": any(r.get("needs_owner") for r in runs),
                 **({"waits_notice": self._schedule_state()["notice"]} if any_waiting and self._schedule_state()["notice"] else {}),
-                **shown_waiting(self.project.store), **self._policy_notice()}
+                **self._news(), **shown_waiting(self.project.store), **self._policy_notice()}
 
-    def status(self, run_id: str) -> dict[str, Any]:
+    def status(self, run_id: str, *, with_news: bool = True) -> dict[str, Any]:
         from . import gitops, locks, supervisor
 
         ctx = self._ctx(run_id)
@@ -5800,6 +5816,7 @@ class Api:
             "queued": self._queued_for(run_id),
             "pending_decisions": pending,
             "needs_owner": bool(pending),
+            **(self._news(run_id) if with_news else {}),
             **({"open_questions": oq} if (oq := self._open_questions(ctx)) else {}),  # only when any, so other status output is unchanged
             "lease": lease_info,
             **({"adoption": started["adoption"], "awaiting_baseline": awaiting_baseline(events)} if started.get("adoption") else {}),
@@ -6779,7 +6796,7 @@ class Api:
         pend = self._pending(ctx)
         return {
             "run_id": run_id, "results": results, "timed_out": bool(pending), "waiting_for_submit": manual,
-            "pending_decisions": pend, "needs_owner": bool(pend),
+            "pending_decisions": pend, "needs_owner": bool(pend), **self._news(run_id),
         }
 
     def _attempt_result(self, ctx: RunContext, step_path: str, n: int) -> dict[str, Any]:
@@ -8517,6 +8534,12 @@ class Api:
         list_id = backlog.list_at(self.project, documents.project_path(self.project.root, path))
         if list_id is not None:
             raise EngineError("attest.is_list", f"{path} is a list of ideas and requirements: `baton backlog accept --list {list_id}` checks the owner's edits and accepts them")
+        from . import frame as framing, publish
+
+        rel = documents.project_path(self.project.root, path)
+        if framing.proposed_text(self.project.store, rel, publish.file_sha(self.project.root / rel)):
+            raise EngineError("attest.proposed_plan", f"{path} is a proposed plan: nothing in it is decided, so no work can build on it. "
+                              "It becomes one of the project's documents when the owner chooses its pieces")
         out = documents.attest(self.project.store, path, note, recorded_by=self.director.actor)
         cp = self._project_checkpoint(f"attested {out['document']['path']}")
         if cp is not None:
@@ -10223,6 +10246,8 @@ def _checkpoint_message(ctx: RunContext, triggers: list[Any], new: list[Any]) ->
             phrases.append(f"{e.step_path} used {_all_rounds(e.data.get('ceiling') or e.data.get('max_iterations'))}")
         elif e.type == "framing_started_later":
             phrases.append(f"part {e.data.get('part')} started later as {e.data.get('run')}")
+        elif e.type == "process_plan_proposed":
+            phrases.append(f"process plan {'set aside' if e.data.get('set_aside') else 'proposed'}")
         elif e.type == "run_completed":
             phrases.append("run completed")
         elif e.type == "run_abandoned":

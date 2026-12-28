@@ -85,6 +85,7 @@ commands:
   backlog: user.keep-a-list-for-later
   adopt: user.bring-an-existing-project
   establish-baseline: user.bring-an-existing-project
+  overview: user.check-on-your-work
   board: user.check-on-your-work
   status: user.check-on-your-work
   summary: user.check-on-your-work

@@ -556,14 +556,17 @@ def started_parts(events: list[Any]) -> dict[str, dict[str, Any]]:
 
 
 def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, dict[str, Any]], gaps: dict[str, dict[str, Any]],
-                framing: bool = True, ideas: dict[str, Any] | None = None, left_open: list[dict[str, Any]] | None = None) -> str:
+                framing: bool = True, ideas: dict[str, Any] | None = None, left_open: list[dict[str, Any]] | None = None,
+                standing: str | None = None, worked_out: list[dict[str, Any]] | None = None) -> str:
     """The process plan (Decisions 0064, 0068, 0069): every part, what choosing it starts, and where it stands.
 
     Rendered from the record, never by a worker. Framing's lists and never orders. Any other proposing step's (a project
     review the owner chose, Decision 0150) also gives each part's reasons and, where it suggests them, its place in a
     suggested order and what it waits on: advice, never a schedule. ``ideas`` (:func:`plan_ideas`) adds the items of the
     project's list each part covers, and those none does. ``left_open``: the questions the owner had not answered when they
-    chose (Decision 0253), which the finished run no longer offers."""
+    chose (Decision 0253), which the finished run no longer offers. ``standing``: ``proposed`` before the owner has chosen,
+    ``set_aside`` when the run was abandoned (Decision 0254), ``None`` once they chose. ``worked_out``: what the breakdown
+    settled, with its reasons (:func:`briefing.determinations`)."""
     from . import labels as labels_mod
 
     said = (ideas or {}).get("items") or {}
@@ -582,7 +585,10 @@ def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, d
              "The recommended pieces of work, why each is recommended, what choosing each one starts, and where each stands. "
              + ("The order suggested is advice, with its reasons. " if ordered else "")
              + "Nothing here is scheduled: a piece starts only when you choose it.")
-    lines = [f"# Process plan: {out.get('goal') or ''}".rstrip(), "", intro, ""]
+    lines = [f"# Process plan: {out.get('goal') or ''}".rstrip(), "", *([f"**{PLAN_STANDING[standing]}**", ""] if standing else []), intro, ""]
+    if worked_out:
+        words = {"proposed": "proposed", "decided": "decided", "decided_otherwise": "you decided otherwise"}
+        lines += ["## What was worked out", "", *(f"- {d['what'].rstrip('.')} ({words[d['status']]}). {d['why'].rstrip('.')}." for d in worked_out), ""]
     for p in parts:
         pid = p.get("id")
         lines += [f"## {p.get('label') or pid}", ""]
@@ -614,16 +620,111 @@ def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, d
             if pid in gaps:
                 lines.append(f"- **Status:** chosen, but it could not start: {gaps[pid].get('reason')}")
             else:
-                lines.append("- **Status:** for later")
+                lines.append(f"- **Status:** {({'proposed': 'proposed', 'set_aside': 'set aside'}).get(standing or '', 'for later')}")
             lines.append(f"- **Choosing it starts:** {part_next(api, p, active)}")
         lines += [f"- **Ref:** `{run_id}/{pid}`", ""]
     if (ideas or {}).get("unplaced"):
         lines += ["## On your list, in none of these parts", "", "They stay open on the list.", "",
                   *(item_line(u["id"], u["why"])[2:] for u in ideas["unplaced"]), ""]  # type: ignore[index]
     if left_open:
-        lines += ["## Left open", "", "Not settled when you chose. An answer goes on your list; work already started does not see it.", ""]
+        lines += ["## Left open", "", "Not settled yet. You can answer before you choose, or leave them open." if standing else
+                  "Not settled when you chose. An answer goes on your list; work already started does not see it.", ""]
         lines += ["- " + " ".join(f"{q['ask']} {q.get('why') or ''}".split()) for q in left_open] + [""]
     return "\n".join(lines).rstrip() + "\n"
+
+
+#: The line that heads a plan the owner has not chosen from (Decision 0254).
+PLAN_STANDING = {"proposed": "Proposed: nothing here is decided or started.", "set_aside": "Set aside: this breakdown was not taken further."}
+
+
+def _has_proposed_plan(ctx: Any) -> bool:
+    """Whether this run writes its plan while it is proposed: framing, from ``baton-frame@7`` on."""
+    return _is_frame(ctx) and ctx.recipe.recipe.version >= 7
+
+
+def _worked_out(ctx: Any) -> list[dict[str, Any]] | None:
+    """What a breakdown settled, for its plan: only for a run that writes its plan while proposed."""
+    from .briefing import determinations
+
+    return determinations(ctx) if _has_proposed_plan(ctx) else None
+
+
+def proposed_text(store: Any, path: str, sha: str | None) -> bool:
+    """Whether ``sha`` is a plan Baton wrote at ``path`` while it was only proposed: not a project document, and Baton's to
+    replace (§10.4)."""
+    return sha is not None and any(e.type == "process_plan_proposed" and e.data.get("path") == path and e.data.get("sha256") == sha
+                                   for r in store.run_ids() for e in store.run(r).events())
+
+
+def _proposed_target(api: Any, ctx: Any, out: dict[str, Any], sha: str) -> tuple[str, str | None]:
+    """Where the proposed plan goes, and why it can't be written there (``None``: it can)."""
+    from . import publish
+
+    path = plan_path(ctx, api.project.config.paths, out)
+    try:
+        target = publish.check_target(publish.project_root(ctx), path)
+    except EngineError as e:
+        return path, str(e)
+    return target, publish.conflict_reason(ctx, FRAME_STEP, target, sha)
+
+
+def _proposed_render(api: Any, ctx: Any) -> tuple[dict[str, Any], str] | None:
+    """The breakdown and its proposed (or set-aside) plan's text; ``None`` when there is none to write now."""
+    if not _has_proposed_plan(ctx) or selected(ctx.log.events()):
+        return None
+    st = ctx.log.state()
+    if st.state == "abandoned":
+        last = ctx.record().last("process_plan_proposed")
+        if last is None:
+            return None
+        standing, n = "set_aside", last.data["attempt"]
+    elif st.step(FRAME_STEP).state == "awaiting_human":
+        standing, n = "proposed", st.step(FRAME_STEP).attempt
+    else:
+        return None
+    out = frame_output(ctx, n)
+    text = render_plan(api, ctx.run_id, out, {}, {}, ideas=plan_ideas(api, ctx, out, [r["id"] for r in out.get("requirements") or []]),
+                       left_open=_left_open(ctx), standing=standing, worked_out=_worked_out(ctx))
+    return out, text
+
+
+def propose_plan(api: Any, ctx: Any) -> list[Any]:
+    """Keep the process plan's file current while the breakdown is only proposed (§11.6; Decision 0254): written once it
+    passes its checks, rewritten when it is redone or a question is answered, marked set aside when the run is abandoned.
+    Recorded as ``process_plan_proposed``, never as a published artifact, so no work can be bound to it. A file that is
+    not free is left alone and is no question for the owner: ``frame`` says why. Returns the paths to commit."""
+    from . import publish
+
+    rendered = _proposed_render(api, ctx)
+    if rendered is None:
+        return []
+    out, text = rendered
+    root = publish.project_root(ctx)
+    sha = ctx.log.cas.put(text.encode("utf-8"))
+    target, why = _proposed_target(api, ctx, out, sha)
+    if why is not None:
+        return []
+    aside = ctx.log.state().state == "abandoned"
+    if aside and publish.file_sha(root / target) is None:
+        return []  # the owner removed it; there is nothing to mark
+    if publish.file_sha(root / target) == sha and proposed_text(ctx.store, target, sha):
+        return []
+    n = ctx.record().last("process_plan_proposed").data["attempt"] if aside else ctx.log.state().step(FRAME_STEP).attempt
+    ctx.log.append("process_plan_proposed", data={"path": target, "sha256": sha, "attempt": n, **({"set_aside": True} if aside else {})})
+    publish.write_file(root / target, text.encode("utf-8"))
+    return [root / target]
+
+
+def proposed_plan(api: Any, ctx: Any) -> dict[str, Any]:
+    """Where the proposed plan's file is, or why it was not written, for ``frame``'s status; empty when neither applies."""
+    from . import publish
+
+    rendered = _proposed_render(api, ctx)
+    if rendered is None or ctx.log.state().state == "abandoned":
+        return {}
+    out, text = rendered
+    target, why = _proposed_target(api, ctx, out, publish.hashlib.sha256(text.encode("utf-8")).hexdigest())
+    return {"proposed_plan": {"path": target, **({"not_written": why} if why else {})}}
 
 
 def _left_open(ctx: Any) -> list[dict[str, Any]]:
@@ -926,6 +1027,7 @@ def start_from_plan(api: Any, ref: str, paths: list[Any], note: str = "") -> tup
     sel = next(e for e in events if e.type == "framing_selected")
     out = frame_output(fctx, log.state().step(proposer(fctx) or FRAME_STEP).attempt)
     content = render_plan(api, fctx.run_id, out, started, {g["part"]: g for g in sel.data.get("gaps") or []}, framing=_is_frame(fctx), left_open=_left_open(fctx),
+                          worked_out=_worked_out(fctx),
                           ideas=plan_ideas(api, fctx, out, sel.data.get("requirements")))
     target = (sel.data.get("plan") or {}).get("path") or plan_path(fctx, api.project.config.paths, out)
     plan_ref = {"path": target, "sha256": log.cas.put(content.encode("utf-8"))}
@@ -1042,6 +1144,7 @@ def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[s
         paths.append(wctx.run_dir)
         runs.append({"part": plan["part"], "run": wctx.run_id, "recipe": ref, **({"bound": _bound(plan)} if plan["bind"] else {})})
     content = render_plan(api, ctx.run_id, out, {r["part"]: r for r in runs}, {g["part"]: g for g in gaps}, framing=_is_frame(ctx), left_open=_left_open(ctx),
+                          worked_out=_worked_out(ctx),
                           ideas=plan_ideas(api, ctx, out, confirmed))
     plan_ref = {"path": plan_path(ctx, api.project.config.paths, out),
                 "sha256": log.cas.put(content.encode("utf-8"))}
@@ -1078,6 +1181,7 @@ def status(api: Any, run_id: str) -> dict[str, Any]:
     out: dict[str, Any] = {
         "framing": run_id, "state": st["state"], "step": step.state, "words": None,
         "pending_decisions": st["pending_decisions"], "needs_owner": st["needs_owner"], "ready": st["ready"],
+        **({"news": st["news"]} if st.get("news") else {}), **proposed_plan(api, ctx),
     }
     out["words"] = run_words(ctx)
     if step.state == "awaiting_human" or sel is not None:

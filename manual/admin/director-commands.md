@@ -16,7 +16,8 @@ An owner talks to an assistant, and the assistant runs these commands (or the sa
 | Command | What it does |
 |---|---|
 | `detect` | The project's situation, each active run's situation and machine readiness; one line when healthy |
-| `board` | Every active piece of work: position, running and queued work, owner decisions owed |
+| `overview` | The project's shape: a summary of at most 150 words, one piece (`overview <piece>`), or everything with the reasons (`--full`). [What it shows](user.check-on-your-work#overview) |
+| `board` | Every active piece of work: position, running and queued work, owner decisions owed. This and other calls carry `news`: what was worked out, or changed, since the owner last decided anything |
 | `status <run>` | One run: ready and running parts, owner decisions owed, who holds it |
 | `explain <run>` | Process facts only: what is done, where the run is, what remains and what other sizes would change |
 | `trace <run>` | The run's recent events, one line each |

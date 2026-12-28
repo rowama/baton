@@ -155,6 +155,13 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         return t.call(body)
 
     @tool
+    def overview(piece: str | None = None, full: bool = False) -> dict[str, Any]:
+        """The project's shape, from the record: a summary of at most 150 words in `text` (the goal, its pieces and where
+        each stands, what is decided, only proposed, open, and waiting for the owner), one piece of work (piece: its name,
+        id, <run>/<part> or run), or everything with the reasons (full). For "where are we?" and "what's the plan?"."""
+        return t.call(lambda api: api.overview(piece, full=full))
+
+    @tool
     def board(needs_me: bool = False) -> dict[str, Any]:
         """Every non-terminal run: position, running and queued work, owner decisions owed, lease holders, open incidents."""
         return t.call(lambda api: api.board(needs_me=needs_me))

@@ -321,6 +321,7 @@ published:
 - reference.commands#baton-migrate
 - reference.commands#baton-note
 - reference.commands#baton-obligations
+- reference.commands#baton-overview
 - reference.commands#baton-permission
 - reference.commands#baton-plan
 - reference.commands#baton-platform-fact
@@ -438,7 +439,9 @@ published:
 - user.check-on-your-work#documents
 - user.check-on-your-work#drafts
 - user.check-on-your-work#here-now
+- user.check-on-your-work#in-progress
 - user.check-on-your-work#one-piece
+- user.check-on-your-work#overview
 - user.check-on-your-work#the-record
 - user.check-on-your-work#waiting-on-you
 - user.check-on-your-work#whats-next

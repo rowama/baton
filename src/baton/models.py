@@ -1330,7 +1330,7 @@ EVENT_TYPES_BY_AREA: dict[str, tuple[str, ...]] = {
                      "grant_revoked", "record_candidate", "records_accepted", "acceptance_held", "draft_protected", "draft_released"),
     "assessment": ("trial_failed", "model_standing_changed", "shadow_dispatched", "shadow_result"),
     "adoption": ("situation_detected", "research_recorded", "step_imported", "baseline_established"),
-    "framing": ("framing_selected", "framing_started_later"),
+    "framing": ("framing_selected", "framing_started_later", "process_plan_proposed"),
     "experts": ("sme_requested", "sme_answered", "sme_promoted"),
     "machinery": (
         "completion_hook_fired", "completion_hook_failed", "checkpoint_committed",

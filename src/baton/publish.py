@@ -328,6 +328,10 @@ def conflict_reason(ctx: RunContext, step_path: str, target: str, sha: str, stan
 
         if standing_current(ctx, standing_role, target, now):
             return None
+    from .frame import proposed_text
+
+    if proposed_text(ctx.store, target, now):  # Baton's own proposed plan, untouched (§11.6; Decision 0254)
+        return None
     last = last_written(ctx.store, target)
     if last is None:
         return f"{target} already exists and was not written by Baton"

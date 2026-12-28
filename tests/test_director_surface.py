@@ -433,7 +433,7 @@ def test_explain_shows_levels(tmp_path):
 # ---------------------------------------------------------------------------
 
 API_CALLS = {
-    "detect", "board", "recipes", "plan", "start", "status", "explain", "eligible", "dispatch", "cancel", "wait", "submit", "decide",
+    "detect", "overview", "board", "recipes", "plan", "start", "status", "explain", "eligible", "dispatch", "cancel", "wait", "submit", "decide",
     "retry", "retriage", "restart_review", "revise", "disposition", "waive", "ingest_revision", "release_lease", "ask_sme", "sme_followup", "sme", "sme_handoff",
     "sme_eligible", "promote_sme", "platform_fact", "platform_incident", "feedback", "report", "adopt", "establish_baseline", "resume", "lease",
     "abandon", "record", "summary", "trace", "doctor", "check", "vendor", "push", "permission", "upgrade", "migrate", "frame", "backlog", "backlog_add", "backlog_close", "backlog_mark", "backlog_move", "backlog_accept", "backlog_decline", "backlog_talk",

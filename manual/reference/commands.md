@@ -613,6 +613,18 @@ Explained in the manual: [The commands an assistant uses](admin.director-command
 | `--source <str>` | A recipe package not vendored yet, to see before vendoring it. |
 | `--json` | Machine-readable output. |
 
+## baton overview {#baton-overview}
+
+The project's shape: the goal, its pieces and where each stands, what is decided, what is only proposed, and what is open.
+
+Explained in the manual: [Check on your work](user.check-on-your-work#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `piece <str>` | One piece of work: its name, its id, `<run>`/`<part>`, or the run it started. |
+| `--full` | Everything, with the reasons. |
+| `--json` | Machine-readable output. |
+
 ## baton permission {#baton-permission}
 
 Check (and record) an action the Director takes outside the runtime: allow, ask (exit 4) or deny (exit 1).

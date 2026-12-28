@@ -336,3 +336,13 @@ Slices 1 and 2 are what `2026-12-existing-tools-first` needs. Slices 1 to 4 are 
 - **Order:** the choice of pieces lists its open questions as `first`; `frame`'s `next` and the page say the same.
 - **The fixture** is `tests/fixtures/resale/framing.json`, with fictional details. `tests/test_framing_told_first.py` walks its requests.
 - Version 7's prompt has not been run with a real model yet.
+
+### 2026-12-27: Slice 3, the overview
+
+- **`overview`** (CLI and MCP) gives a summary, one piece, or everything. The 150 words are held by leaving out whole entries, from the least important line first. A goal too long to show is given by its first sentence.
+- **Where a piece stands:** as designed, plus `first_look`. A finished fit check is told as "first look finished", because the piece itself is not finished.
+- **`news`** also comes with every call that changes a run. A run that was abandoned has none.
+- **The plan's file** is written while proposed, from `baton-frame@7` on. It has a section on what was worked out, which the published plan keeps. An answer to an open question rewrites it.
+- **Added while building:** `attest` refuses a proposed plan. Otherwise vouching for the file would have made it a document that work could be bound to.
+- Each write of the proposed plan is its own checkpoint commit, so Baton's file is never left uncommitted.
+- **Tests:** `tests/test_overview.py`.

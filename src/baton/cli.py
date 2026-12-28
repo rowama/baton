@@ -297,6 +297,8 @@ def _frame_text(out: dict) -> str:
     lines = [f"Framing {out['framing']}: {out['state']}" + (" (started)" if out.get("started") else "")]
     if out.get("goal"):
         lines.append(f"  goal: {out['goal']}")
+    if plan := out.get("proposed_plan"):
+        lines.append(f"  proposed plan: {plan['path']}" + (f" not written: {plan['not_written']}" if plan.get("not_written") else ""))
     for p in out.get("parts") or []:
         prop = p.get("proposal") or {}
         how = prop.get("recipe") or ("fit-check" if "fit_check" in prop else "?")
@@ -527,6 +529,17 @@ def _waiting_text(w: dict) -> str:
 def _policy_lines(s: dict) -> list[str]:
     p, w = s.get("policy"), s.get("workstreams")
     return ([f"Project policy: {p['message']}; {p['next']}"] if p else []) + ([f"Bodies of work: {w['message']}; {w['next']}"] if w else [])
+
+
+@app.command()
+def overview(
+    piece: Annotated[Optional[str], typer.Argument(help="One piece of work: its name, its id, <run>/<part>, or the run it started.")] = None,
+    full: Annotated[bool, typer.Option("--full", help="Everything, with the reasons.")] = False,
+    as_json: JsonOpt = False,
+) -> None:
+    """The project's shape: the goal, its pieces and where each stands, what is decided, what is only proposed, and what is open."""
+    out = _call(as_json, lambda: _api().overview(piece, full=full))
+    _done(out, as_json, out["text"])
 
 
 @app.command()

@@ -11,7 +11,23 @@ related: [user.long-running-work, user.answer-questions-and-decide]
 
 Ask your assistant "where are we?" Its answer comes from Baton's record of the work, not from memory, so it is accurate. If the record does not say, the assistant says so.
 
+## The project at a glance {#overview}
+
+Your assistant can tell you the shape of the project at the depth you want: a summary of at most 150 words, one piece of work, or everything with the reasons. Ask "what's the plan?", "tell me about the listing piece" or "give me all of it". It works from the first breakdown on, before you have chosen anything, and always says what you have decided and what is only proposed.
+
 To look yourself, in the project's folder:
+
+```baton
+baton overview
+baton overview "Listing"
+baton overview --full
+```
+
+The summary gives the goal, its pieces and where each stands, what waits for you, what is decided, what is only proposed, and what is still open. A piece can be proposed, under way, waiting for you, finished, set aside, kept for later, or chosen but unable to start. "First look" means the work so far is a fit check, not the piece itself. When there is too much for the summary, it says how much it left out ("and 4 more").
+
+When something new is worked out, or something you were told changes, your assistant tells you first thing in its next message.
+
+## Everything in progress {#in-progress}
 
 ```baton
 baton board
