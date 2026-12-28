@@ -207,6 +207,10 @@ pre.cmd { background: var(--code-bg); color: var(--code-fg); padding: .7rem .9re
 .question .badge { font-weight: 600; }
 .q-detail { margin: .5rem 0 1rem; }
 .q-detail .text { white-space: pre-wrap; margin-top: .4rem; }
+.question .option .points { grid-column: 2; display: grid; font-size: .9rem; }
+dl.reach { display: grid; grid-template-columns: max-content 1fr; gap: .15rem .75rem; margin: .5rem 0 1rem; font-size: .95rem; }
+dl.reach dt { font-weight: 600; }
+dl.reach dd { margin: 0; }
 @media (max-width: 640px) { .q-set { grid-template-columns: 1fr; } }
 
 /* ---- the recipe explorer (§13.9; Decisions 0216, 0217, 0222) ---- */

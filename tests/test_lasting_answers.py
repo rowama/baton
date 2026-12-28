@@ -17,11 +17,13 @@ from baton import engine
 from baton.store import canonical_json
 
 from test_groups import HIGH, begin, ids, run_step, slice_recipe, start_run, store  # noqa: F401 (store is a fixture)
+from runkit import informed
 
 pytestmark = pytest.mark.not_slow("in-process engine calls, under 1 s each")
 
 QUESTIONS = [{"id": "venue", "ask": "Indoors or outdoors?", "why": "Sets the venue list", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation."},
              {"id": "rows", "ask": "Accept the row-by-row suggestions?", "why": "They shape the design", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation."}]
+QUESTIONS = informed(QUESTIONS)
 PROPOSAL = {"rows": [{"row": "venue", "suggest": "adopt"}, {"row": "catering", "suggest": "adapt"}]}
 ANSWERS = [{"id": "venue", "answer": "outdoors", "owner_words": "Outdoors, weather permitting."},
            {"id": "rows", "answer": "accept", "owner_words": "Accept all as suggested."}]

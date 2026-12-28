@@ -262,6 +262,10 @@ def test_a_program_step_may_raise_its_attempts(make_recipe):
     assert load_recipe(make_recipe(_set_step("max_attempts", 3), source=PROGRAM_DEMO)).recipe.steps[1].max_attempts == 3
 
 
+def test_a_program_step_cannot_be_required_to_give_determinations(make_recipe):
+    assert _codes(make_recipe, _set_step("determinations", "required")) == {"step.determinations_needs_worker"}
+
+
 def test_max_attempts_is_for_program_steps_only(make_recipe):
     with pytest.raises(RecipeError) as exc:
         load_recipe(make_recipe(lambda r, _: step(r, "parameters").__setitem__("max_attempts", 2), source=PROGRAM_DEMO))

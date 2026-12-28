@@ -142,7 +142,7 @@ def test_a_blocked_steps_questions_are_the_fields_of_its_retry(tmp_path):
     assert spec["schema"]["required"] == ["site", "permits"]
     site = spec["schema"]["properties"]["site"]
     assert site["title"] == QUESTIONS[0]["ask"] and site["description"] == QUESTIONS[0]["why"]
-    assert site["examples"] == ["One machine", "Several"]  # suggestions: the answer may differ
+    assert site["examples"] == ["One machine per site at first", "Several"]  # suggestions: the answer may differ
     assert spec["prefill"] == {"site": "One machine per site at first"}
 
     bad = tmp_path / "bad.yaml"
@@ -375,7 +375,7 @@ def test_the_blocked_template_prefills_best_guesses(tmp_path):
     cli.run("answer", rid, "--template", "--out", str(target))
     doc = yaml.safe_load(target.read_text(encoding="utf-8"))
     assert doc["choice"] is None and doc["values"] == {"site": "One machine per site at first", "permits": None, "hours": None}
-    assert "Suggestions (you may write something else): One machine; Several" in target.read_text(encoding="utf-8")
+    assert "Suggestions (you may write something else): One machine per site at first; Several" in target.read_text(encoding="utf-8")
 
 
 def test_a_schema_outside_the_subset_is_marked_not_renderable(tmp_path):

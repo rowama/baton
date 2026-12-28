@@ -41,7 +41,7 @@ from typing import Any
 
 from . import groups, refs, reviews, tailoring, versions
 from .data import read_text
-from .models import LAYERED, Event, FindingsGate, Group, HumanGate, ReviewGate, ScriptGate, Step, WorkerProfile, recorded_questions
+from .models import INFORMED, Event, FindingsGate, Group, HumanGate, ReviewGate, ScriptGate, Step, WorkerProfile, recorded_questions
 from .recipe import LoadedRecipe
 from .routing import requirement_gaps
 from .runner_tools import DEFAULT_TOOL_CALLS
@@ -937,6 +937,7 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
         "  return partial `output` or `{}` and list no artifacts. The result envelope, protocol and packet hash",
         "  must still be valid. An unanswered owner choice is `blocked`; never invent a decision to satisfy the schema.",
         *QUESTION_RULES,
+        *determination_rules(manifest.get("determinations") == "required"),
         "- Report friction with the process itself in `process_feedback`.",
         "",
     ]
@@ -959,15 +960,35 @@ def render_instructions(step: Step, prompt: str, manifest: dict[str, Any], input
 
 #: How a worker writes a question for the owner (§7.2; Decision 0198); the API runner's prompt says the same.
 QUESTION_RULES = [
-    "- Each question is `{\"id\", \"ask\", \"why\", \"brief\", \"best_guess\"?, \"options\"?: [{\"id\", \"label\", \"means\"}],",
+    "- Each question is `{\"id\", \"ask\", \"why\", \"brief\", \"about\", \"decides\", \"change_later\", \"best_guess\"?,",
+    "  \"why_recommended\"?, \"gives_up\"?, \"options\"?: [{\"id\", \"label\", \"means\", \"pros\", \"cons\"}], \"settles\"?,",
     "  \"multi_select\"?, \"priority\"?: \"needed\" | \"helpful\"}`, written in the owner's terms (never this process's",
     "  vocabulary). Infer what you reasonably can and offer it as `best_guess`; ask only what you cannot infer.",
     "- `ask` is the question in one line; `why` is one line on what the answer changes.",
     "- `brief` is required on every question: an executive summary of about 60 to 150 words, in plain text, that",
     "  lets an owner who is not an expert decide with confidence: what the answer decides, what each option means in",
     "  practice with a concrete example, what each costs or gives up, and which you recommend and why.",
-    "- Each option's `means` says in one or two sentences what choosing it leads to.",
+    "- Each option's `means` says in one or two sentences what choosing it leads to. Its `pros` and `cons` are lists of",
+    "  one to three short phrases each, at most 15 words apiece; `[\"None found\"]` is a valid `cons`.",
+    "- `about` lists the pieces of work the question concerns, or is `[]` for the whole goal or job: the ids of your",
+    "  parts when your output has `parts`, otherwise a few words in the owner's terms.",
+    "- `decides` is `first_version` (it settles only the first version) or `lasting`. `change_later` is",
+    "  `{\"how\": \"easy\" | \"costly\" | \"hard\", \"why\"}`, `why` at most 15 words.",
+    "- With options, `best_guess` is the label of the one you recommend, word for word. `why_recommended` (at most 30",
+    "  words) goes with every `best_guess`; without options, so does `gives_up` (at most 30 words): what taking it costs.",
+    "- `settles` lists the ids of the `determinations` your `best_guess` rests on, if any.",
 ]
+
+
+def determination_rules(required: bool) -> list[str]:
+    """How a worker says what it worked out, for the owner to hear before any question (§7.2; Decision 0254)."""
+    return [
+        "- `summary` and `determinations`, beside `output`, tell the owner what you worked out before they are asked anything. "
+        + ("**Both are required here.**" if required else "Give them when you settled something that shapes the project or a later question."),
+        "  `summary` is at most 45 words. `determinations` is a list of at most 12 `{\"id\", \"what\", \"why\", \"about\",",
+        "  \"change_later\"?}`: `what` you determined (at most 25 words), `why` (at most 40), and `about` and `change_later` as",
+        "  for a question. Write them in the owner's terms, as proposals: nothing is decided until the owner decides it.",
+    ]
 
 
 def packet_digest(manifest: dict[str, Any], files: dict[str, str]) -> str:
@@ -1569,7 +1590,9 @@ def build_packet(
         program = loaded.programs[node.program]
         manifest["program"] = {"id": program.id, "sha256": program.sha256, "lock_sha256": program.lock_sha256}
     else:
-        manifest["questions"] = LAYERED  # questions carry a brief and option meanings (§7.1; Decision 0198, item 7)
+        manifest["questions"] = INFORMED  # what a question must carry (§7.1; Decisions 0198, item 7, and 0254, item 9)
+        if node.determinations == "required" and profile.adapter != "manual":  # a person is not asked for them
+            manifest["determinations"] = "required"
         files["INSTRUCTIONS.md"] = render_instructions(node, prompt or "", manifest, inputs, schema).encode("utf-8")
     manifest["packet_sha256"] = packet_digest(manifest, {k: hashlib.sha256(v).hexdigest() for k, v in files.items()})
 

@@ -36,7 +36,7 @@ from pydantic import ValidationError
 
 from . import tailoring
 from .data import read_text
-from .models import LAYERED, Result, ScriptGate, Step, layered_problems
+from .models import INFORMED, LAYERED, Result, ScriptGate, Step, determination_problems, informed_problems, layered_problems, name_the_recommended_option
 from .packet import PROTOCOL, RunContext, output_schema_for, verify_packet
 from .redact import redact_bytes
 from .store import canonical_json
@@ -63,6 +63,8 @@ class Submission:
     artifacts: dict[str, dict[str, Any]] = field(default_factory=dict)
     notes: str = ""
     questions: list[dict[str, Any]] = field(default_factory=list)
+    summary: str | None = None  # what was worked out, for the owner (§7.2; Decision 0254)
+    determinations: list[dict[str, Any]] = field(default_factory=list)
     process_feedback: list[Any] = field(default_factory=list)
     dispositions: list[Any] = field(default_factory=list)
     rating_signal: dict[str, str] | None = None
@@ -100,13 +102,37 @@ def rating_signal_problems(ctx: RunContext, signal: dict[str, str]) -> list[str]
     return []
 
 
-def _packet_question_format(packet_dir: Path) -> str | None:
-    """The question format the packet asked for (manifest ``questions``, §7.1); ``None`` for a packet from before it."""
+def _asked_for(packet_dir: Path) -> tuple[str | None, bool]:
+    """What the packet asked of the result (§7.1): its question format (``None``: a packet from before there was one), and
+    whether determinations are required."""
     try:
         manifest = json.loads(read_text(packet_dir / "manifest.json"))
     except (OSError, ValueError):  # expected: verify_packet has already reported a missing or unreadable manifest
-        return None
-    return manifest.get("questions") if isinstance(manifest, dict) else None
+        return None, False
+    if not isinstance(manifest, dict):
+        return None, False
+    return manifest.get("questions"), manifest.get("determinations") == "required"
+
+
+def _informed(step: Step, sub: Submission, packet_dir: Path, result: Result) -> list[str]:
+    """The rules for what the owner is told and asked (§7.2; Decisions 0198, 0254), as far as the packet asked for them."""
+    fmt, required = _asked_for(packet_dir)
+    parts = None
+    if step.proposes_runs and result.status == "completed":
+        listed = result.output.get("parts") if isinstance(result.output, dict) else None
+        parts = [p["id"] for p in listed or [] if isinstance(p, dict) and isinstance(p.get("id"), str)]
+    out = determination_problems(sub.summary, sub.determinations, parts)
+    if required and result.status == "completed":
+        if not (sub.summary or "").strip():
+            out.append("summary is required: what you worked out, for the owner, in 45 words or fewer")
+        if not sub.determinations:
+            out.append("determinations is required: what you worked out that shapes the project or a later question")
+    if fmt in (LAYERED, INFORMED):  # a packet from before asked for none (Decision 0198, item 7)
+        out += layered_problems(sub.questions)
+    if fmt == INFORMED:
+        name_the_recommended_option(sub.questions)
+        out += informed_problems(sub.questions, sub.determinations, parts)
+    return out
 
 
 def read_result(ctx: RunContext, step: Step, result_dir: Path, packet_dir: Path, expected_packet_sha256: str) -> Submission:
@@ -137,8 +163,9 @@ def read_result(ctx: RunContext, step: Step, result_dir: Path, packet_dir: Path,
     sub.status = result.status
     sub.notes = result.notes
     sub.questions = list(result.questions_for_human)
-    if sub.questions and _packet_question_format(packet_dir) == LAYERED:
-        sub.problems += layered_problems(sub.questions)  # a packet from before asked for none (Decision 0198, item 7)
+    sub.summary = result.summary
+    sub.determinations = [d.model_dump(exclude_none=True) for d in result.determinations]
+    sub.problems += _informed(step, sub, packet_dir, result)
     sub.process_feedback = list(result.process_feedback)
     sub.dispositions = list(result.dispositions)
     sub.unchanged = [u.model_dump() for u in result.unchanged]

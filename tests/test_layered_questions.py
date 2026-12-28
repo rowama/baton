@@ -20,16 +20,16 @@ from baton.recipe import load_recipe
 from baton.store import Store
 
 from conftest import FIT_CHECK, ROOT
-from runkit import WRITER, Clock, start, write_result
+from runkit import WRITER, Clock, informed, start, write_result
 
 pytestmark = pytest.mark.not_slow("in-process runs and file reads, each under 1 s")
 
 BRIEF = ("Decides how many machines to plan for each site. One machine is cheaper to start and easy to add to later; "
          "several cover busy sites but cost more up front. Recommended: one machine per site at first.")
-LAYERED_Q = {"id": "site", "ask": "Will each site be one machine, or several?", "why": "Sets how much equipment planning is needed",
+LAYERED_Q = informed([{"id": "site", "ask": "Will each site be one machine, or several?", "why": "Sets how much equipment planning is needed",
              "brief": BRIEF, "best_guess": "One machine",
              "options": [{"id": "one", "label": "One machine", "means": "Plan and buy for one machine per site."},
-                         {"id": "several", "label": "Several", "means": "Plan for several machines per site from the start."}]}
+                         {"id": "several", "label": "Several", "means": "Plan for several machines per site from the start."}]}])[0]
 PLAIN_Q = {"id": "hours", "ask": "Should machines run around the clock?", "why": "Affects how often someone visits", "priority": "helpful"}
 
 
@@ -51,7 +51,7 @@ def blocked(ctx, questions):
 def test_a_packet_asks_for_layered_questions_and_says_what_a_brief_holds(store):
     ctx = start(store, FIT_CHECK)
     p = engine.begin_attempt(ctx, "describe", "owner", WRITER)
-    assert p.manifest["questions"] == "layered"
+    assert p.manifest["questions"] == "informed"  # layered, and more since (Decision 0254)
     text = (p.dir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
     assert '"brief"' in text and '"means"' in text
     assert "`brief` is required on every question" in text and "which you recommend and why" in text
@@ -79,7 +79,7 @@ def test_a_layered_question_passes_and_is_recorded_whole(store):
 
 
 def test_a_packet_from_before_asked_for_no_briefs(store, monkeypatch):
-    monkeypatch.setattr(packet_mod, "LAYERED", None)  # builds the packet as the runtime before Decision 0198 did
+    monkeypatch.setattr(packet_mod, "INFORMED", None)  # builds the packet as the runtime before Decision 0198 did
     ctx = start(store, FIT_CHECK)
     p, out = blocked(ctx, [PLAIN_Q, "Who signs off?"])
     assert not p.manifest.get("questions")
@@ -97,7 +97,7 @@ def _request(ctx):
 
 
 def test_a_blocked_steps_request_carries_the_brief_the_meanings_and_the_recommendation(store, monkeypatch):
-    monkeypatch.setattr(packet_mod, "LAYERED", None)  # an older packet, so one question may lack its brief
+    monkeypatch.setattr(packet_mod, "INFORMED", None)  # an older packet, so one question may lack its brief
     ctx = start(store, FIT_CHECK)
     blocked(ctx, [LAYERED_Q, PLAIN_Q])
     req = _request(ctx)
@@ -107,8 +107,8 @@ def test_a_blocked_steps_request_carries_the_brief_the_meanings_and_the_recommen
     assert "hints" not in retry["answer"]  # field hints live on the request
     site = req["hints"]["fields"]["site"]
     assert site["detail"] == BRIEF and site["recommended"] == "One machine"
-    assert site["options"] == [{"id": "one", "label": "One machine", "means": "Plan and buy for one machine per site."},
-                               {"id": "several", "label": "Several", "means": "Plan for several machines per site from the start."}]
+    assert [(o["id"], o["label"], o["means"]) for o in site["options"]] == [
+        ("one", "One machine", "Plan and buy for one machine per site."), ("several", "Several", "Plan for several machines per site from the start.")]
     assert req["hints"]["fields"]["hours"] == {"detail": None}  # missing, not empty: an expert writes it (item 2)
 
 
@@ -144,8 +144,8 @@ def test_the_answer_template_shows_the_brief_the_meanings_and_the_recommendation
 
 
 def test_the_api_runner_asks_for_briefs_and_meanings():
-    assert worker_runner.QUESTION_SCHEMA["required"] == ["id", "ask", "why", "brief"]
-    assert worker_runner.QUESTION_SCHEMA["properties"]["options"]["items"]["required"] == ["id", "label", "means"]
+    assert worker_runner.QUESTION_SCHEMA["required"][:4] == ["id", "ask", "why", "brief"]
+    assert worker_runner.QUESTION_SCHEMA["properties"]["options"]["items"]["required"][:3] == ["id", "label", "means"]
     for prompt in (worker_runner.SYSTEM, worker_runner.SYSTEM_TOOLS):
         assert '"brief"' in prompt and '"means"' in prompt
 

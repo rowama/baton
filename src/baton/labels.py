@@ -20,11 +20,21 @@ FORMAT = "baton-labels/1"
 
 
 @lru_cache(maxsize=1)
-def defaults() -> dict[str, dict[str, dict[str, str]]]:
+def _all() -> dict[str, dict[str, dict[str, str]]]:
     raw = data.load_yaml(data.path("defaults") / "labels.yaml")
     if not isinstance(raw, dict) or raw.get("format") != FORMAT:
         raise ValueError(f"defaults/labels.yaml must declare format {FORMAT}")
     return {k: v for k, v in raw.items() if k != "format"}
+
+
+def defaults() -> dict[str, dict[str, dict[str, str]]]:
+    """The labels by kind of decision."""
+    return {k: v for k, v in _all().items() if k != "where"}
+
+
+def where(kind: str) -> str:
+    """The one line that says where things stand, opening the briefing of a request of this kind (§13.1; Decision 0254)."""
+    return str(_all()["where"][kind])
 
 
 def option(kind: str, decision: str, *, label: str | None = None, command: str | None = None,

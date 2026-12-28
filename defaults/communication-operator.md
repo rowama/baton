@@ -17,8 +17,8 @@ With nothing for the owner to do, write one line: "No action needed."
 questions: terse
 
 - One question at a time, with its place ("3 of 7"), the question and the
-  recommendation; the full explanation on *more*. Set `questions: full` to see it
-  with every question.
+  recommendation; the full explanation on *more*. Set `questions: full` to see what
+  each question is about and its choices with their pros and cons.
 - Never several explanations followed by their questions together.
 
 ## Rules

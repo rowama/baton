@@ -316,4 +316,13 @@ Slices 1 and 2 are what `2026-12-existing-tools-first` needs. Slices 1 to 4 are 
 
 ## Log
 
-None yet.
+### 2026-12-27: Slice 1, the situation and the choices travel with the question
+
+- **Result envelope:** `summary` and `determinations`, recorded on `result_submitted`. A step may declare `determinations: required`; a person doing it is not asked, and a program step can't declare it.
+- **Questions:** `about`, `decides`, `change_later`, `why_recommended`, `gives_up`, `settles`; options have `pros` and `cons`. The packet's `questions` is now `informed`. A `layered` packet is held only to its own rules.
+- **Added while building:** a `best_guess` that gives an option's id, or its label in other capitals, is read as the label. Refusing it would repeat a whole step over something whose meaning is plain.
+- **`briefing.py`** builds a request's `briefing` and derives `proposed`, `decided` or `decided_otherwise`. An approval records `shown`.
+- **The page** opens with where things stand, and shows each question's reach, pros and cons, and why one choice is recommended. Its question view has not been looked at in a browser.
+- **The skill** is 62,098 bytes (limit 62,134).
+- Not in this slice: framing doesn't have to give determinations yet (slice 2), and a step with a human gate isn't required to give a `summary` yet (slice 5).
+- **Tests:** `tests/test_informed_decisions.py`, plus the page's pure parts and the program-step rule. Existing test workers that ask questions use the new format through `runkit.informed`; the golden packet text was regenerated.

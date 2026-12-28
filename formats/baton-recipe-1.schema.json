@@ -2096,6 +2096,19 @@
           "title": "Depends On",
           "type": "array"
         },
+        "determinations": {
+          "anyOf": [
+            {
+              "const": "required",
+              "type": "string"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null,
+          "title": "Determinations"
+        },
         "doc_template": {
           "anyOf": [
             {

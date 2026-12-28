@@ -12,7 +12,7 @@ import pytest
 
 from baton import engine
 
-from runkit import write_result
+from runkit import informed, write_result
 from test_groups import HIGH, begin, ids, run_step, start_run, store  # noqa: F401 (store is a fixture)
 from test_loop_rounds import DOC1, loop_recipe
 
@@ -97,7 +97,7 @@ def test_answers_to_open_questions_and_free_answers_are_both_recorded(store, tmp
     run_step(ctx, f"{base}/i1/outline", {"o": 1})
     p = begin(ctx, f"{base}/i1/design")
     asks = [{"id": "A-VER-1", "ask": "Ask before a major version?", "why": "who decides majors", "best_guess": "yes", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation."}]
-    write_result(p, {"stages": ["S1"]}, artifacts={"design_doc": ("design.md", DOC1)}, questions_for_human=asks)
+    write_result(p, {"stages": ["S1"]}, artifacts={"design_doc": ("design.md", DOC1)}, questions_for_human=informed(asks))
     engine.submit(ctx, f"{base}/i1/design")
     run_step(ctx, f"{base}/i1/audit", HIGH)
     mixed = [{"id": "A-VER-1", "answer": "yes", "owner_words": "Yes, ask me."}, ANSWERS[1]]

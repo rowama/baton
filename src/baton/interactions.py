@@ -213,18 +213,23 @@ def _context(p: dict[str, Any]) -> list[dict[str, Any]]:
     return out
 
 
-def question_hints(questions: list[dict[str, Any]]) -> dict[str, Any]:
+def question_hints(questions: list[dict[str, Any]], names: dict[str, str] | None = None) -> dict[str, Any]:
     """The hints of the fields built from workers' questions (§13.1; Decision 0198, items 1 and 2): per field, its
     ``detail`` (the brief, or ``None`` when the worker gave none, for the expert to write), its ``options`` with what
-    each ``means``, and the ``recommended`` answer (the worker's best guess). Empty for no questions."""
+    each ``means`` and its ``pros`` and ``cons``, the ``recommended`` answer (the worker's best guess) with why and what it
+    gives up, and the question's reach: ``about`` (parts by their label, from ``names``), ``decides`` and ``change_later``
+    (Decision 0254). Empty for no questions."""
     fields: dict[str, Any] = {}
     for q in questions:
         h: dict[str, Any] = {"detail": str(q["brief"]) if str(q.get("brief") or "").strip() else None}
         if q.get("options"):
-            h["options"] = [{"id": o.get("id"), "label": o.get("label"), **({"means": o["means"]} if o.get("means") else {})}
+            h["options"] = [{"id": o.get("id"), "label": o.get("label"), **{k: o[k] for k in ("means", "pros", "cons") if o.get(k)}}
                             for o in q["options"]]
         if q.get("best_guess"):
             h["recommended"] = q["best_guess"]
+        if q.get("about") is not None:
+            h["about"] = [(names or {}).get(a, a) for a in q["about"]]
+        h.update({k: q[k] for k in ("decides", "change_later", "why_recommended", "gives_up") if q.get(k)})
         fields[q["id"]] = h
     return {"fields": fields} if fields else {}
 
@@ -291,7 +296,7 @@ def open_questions_id(ctx: Any, entry: dict[str, Any]) -> str:
 def build_open_questions(ctx: Any, entry: dict[str, Any]) -> dict[str, Any]:
     """The request for one asking step's open questions (``kind: open_questions``): one choice, ``answer``, whose
     fields are the questions, none required, best guesses prefilled. Not a pending decision: nothing waits for it."""
-    from . import labels
+    from . import briefing, labels
 
     schema, prefill = open_questions_schema([entry]) or ({"type": "object", "properties": {}, "required": [], "additionalProperties": False}, {})
     return {
@@ -304,9 +309,10 @@ def build_open_questions(ctx: Any, entry: dict[str, Any]) -> dict[str, Any]:
         "kind": "open_questions",
         "title": TITLES["open_questions"],
         "message": OPEN_QUESTIONS_MESSAGE,
+        "briefing": briefing.build(ctx, "open_questions", entry["step_path"], entry["attempt"]),
         "context": [],
         "choices": [{**labels.option("open_questions", "answer"), "answer": {"schema": schema, "prefill": prefill, "renderable": True}}],
-        "hints": question_hints(_single_questions([entry])),
+        "hints": question_hints(_single_questions([entry]), briefing.names_for(ctx, entry["step_path"], entry["attempt"])),
         "extensions": {},
         "needs_confirmation": True,
     }
@@ -320,15 +326,17 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
     """The fields a choice needs besides itself, as ``{schema, prefill, renderable}``, or ``None``."""
     if kind == "blocked" and decision == "retry" and p.get("questions"):
         schema, prefill = questions_schema(p["questions"])
-        return {"schema": schema, "prefill": prefill, "renderable": True, "hints": question_hints(p["questions"])}
+        return {"schema": schema, "prefill": prefill, "renderable": True, "hints": question_hints(p["questions"])}  # nothing is divided yet: `about` is words
     if (kind, decision) in _WITH_OPEN_ANSWERS and p.get("ref"):
+        from . import briefing
         from .questions import open_questions
 
         ref = p["ref"]
         entries = [o for o in open_questions(ctx.recipe, ctx.log.events()) if o["step_path"] == ref or o["step_path"].startswith(ref + "/")]
         built = open_questions_schema(entries)
+        names = {k: v for o in entries for k, v in briefing.names_for(ctx, o["step_path"], o["attempt"]).items()}
         if built is not None:
-            return {"schema": built[0], "prefill": built[1], "renderable": True, "hints": question_hints(_single_questions(entries))}
+            return {"schema": built[0], "prefill": built[1], "renderable": True, "hints": question_hints(_single_questions(entries), names)}
     if kind == "gate" and p.get("cases") and decision in ("approve", "reject"):  # one answer per case shown (§8.5)
         cases = p["cases"]
         return {"schema": {"type": "object", "required": ["cases"], "additionalProperties": False, "properties": {
@@ -383,6 +391,8 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
 
 def build(api: Any, ctx: Any, p: dict[str, Any]) -> dict[str, Any]:
     """The full request for one pending decision (with its ``request_id``)."""
+    from . import briefing
+
     kind = kind_of(ctx, p)
     extra_context, hints = gate_context(ctx, p) if kind == "gate" else ([], {})
     choices = []
@@ -403,6 +413,7 @@ def build(api: Any, ctx: Any, p: dict[str, Any]) -> dict[str, Any]:
         "kind": kind,
         "title": TITLES.get(kind, "Your decision is needed"),
         "message": p.get("prompt") or "; ".join(str(r) for r in p.get("reasons") or []) or TITLES.get(kind, ""),
+        **({"briefing": briefing.build(ctx, kind, p["ref"], p.get("attempt"))} if kind in briefing.KINDS else {}),
         "context": _context(p) + extra_context,
         "choices": choices,
         "hints": hints,
@@ -638,6 +649,22 @@ def json_schema() -> dict[str, Any]:
             "kind": {"type": "string", "description": "The kind of ask, as defaults/labels.yaml keys it, or person_step"},
             "title": {"type": "string", "minLength": 1},
             "message": {"type": "string"},
+            "briefing": {
+                "type": ["object", "null"],
+                "description": "What has been worked out that this request rests on, shown before what it asks; null when none was given. "
+                               "Absent on a request that rests on no worker's output",
+                "required": ["where", "summary", "worked_out", "standing"],
+                "properties": {
+                    "where": {"type": "string"}, "summary": {"type": "string"},
+                    "worked_out": {"type": "array", "items": {
+                        "type": "object", "required": ["id", "what", "why", "about", "status"],
+                        "properties": {"id": {"type": "string"}, "what": {"type": "string"}, "why": {"type": "string"},
+                                       "about": {"type": "array", "items": {"type": "string"}}, "change_later": {"type": "object"},
+                                       "status": {"enum": ["proposed", "decided", "decided_otherwise"]}}}},
+                    "standing": {"type": "object"},
+                },
+                "additionalProperties": False,
+            },
             "context": {
                 "type": "array",
                 "items": {
@@ -1011,6 +1038,18 @@ def _comment(text: str, indent: str = "") -> list[str]:
     return [f"{indent}# {line}".rstrip() for line in str(text).splitlines() or [""]]
 
 
+def reach_lines(h: dict[str, Any]) -> list[str]:
+    """A question's reach in words, from its field hints (Decision 0254); empty when the question gave none."""
+    out = []
+    if h.get("about") is not None:
+        out.append("About: " + (", ".join(h["about"]) if h["about"] else "the whole of it"))
+    if h.get("decides"):
+        out.append("Decides: " + ("the first version" if h["decides"] == "first_version" else "a lasting choice"))
+    if h.get("change_later"):
+        out.append(f"Changing it later: {h['change_later']['how']}. {h['change_later']['why']}")
+    return out
+
+
 def _field_lines(schema: dict[str, Any], prefill: dict[str, Any], hints: dict[str, Any]) -> list[str]:
     import yaml
 
@@ -1030,9 +1069,15 @@ def _field_lines(schema: dict[str, Any], prefill: dict[str, Any], hints: dict[st
             about.append(str(h["help"]))
         if h.get("detail"):
             about.append(str(h["detail"]))  # the brief (Decision 0198)
-        about += [f"- {o.get('label')}: {o['means']}" for o in h.get("options") or [] if o.get("means")]
+        about += reach_lines(h)
+        for o in h.get("options") or []:
+            if o.get("means"):
+                about.append(f"- {o.get('label')}: {o['means']}")
+            about += [f"    {sign} {x}" for key, sign in (("pros", "+"), ("cons", "-")) for x in o.get(key) or []]
         if h.get("recommended"):
-            about.append(f"Recommended: {h['recommended']}")
+            about.append(f"Recommended: {h['recommended']}" + (f". Why: {h['why_recommended']}" if h.get("why_recommended") else ""))
+        if h.get("gives_up"):
+            about.append(f"What it gives up: {h['gives_up']}")
         choices = f.get("enum") or [o.get("const") for o in f.get("oneOf") or []]
         items = f.get("items") if isinstance(f.get("items"), dict) else {}
         choices = choices or items.get("enum") or [o.get("const") for o in items.get("oneOf") or []]
@@ -1054,6 +1099,9 @@ def _field_lines(schema: dict[str, Any], prefill: dict[str, Any], hints: dict[st
 def answer_template(req: dict[str, Any]) -> str:
     """An answer file for ``req``: every field with its prefilled value and a comment from its label and help."""
     lines = _comment(f"Answer for: {req['title']} ({req['id']})") + _comment(req["message"])
+    if req.get("briefing"):
+        b = req["briefing"]
+        lines += ["#"] + _comment(f"{b['where']} {b['summary']}")
     lines += ["#", f"# Fill this in, then: baton answer {req['id']} --file <this file> --note \"<the owner's words>\"",
               "# (or --via answer_file instead of --note when the owner filled it in themselves). Nothing is recorded until then.", ""]
     hints = req.get("hints") or {}

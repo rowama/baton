@@ -9,6 +9,7 @@ import pytest
 from projectkit import git, packet_dir
 from test_backlog import REL, items, log, text_of
 from test_conversation import WORDS, frame_output, fresh, manual, status
+from runkit import informed
 
 ITEMS = ("Take card payments", "It must work without a phone signal", "Ask Dana about the permit", "Loyalty cards, maybe")
 
@@ -185,6 +186,7 @@ GAPS = [
     _gap("loyalty", "What should a loyalty card do?", "\"Loyalty cards, maybe\" could mean a discount or a list of customers."),
     _gap("water", "Where does the water come from?", "The goal depends on it, and nothing on your list mentions it."),
 ]
+GAPS = informed(GAPS)
 
 
 @pytest.mark.slow

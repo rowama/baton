@@ -17,6 +17,7 @@ import pytest
 from baton import recipe_check
 from baton.recipe import load_recipe
 
+from runkit import informed
 from conftest import ROOT
 from projectkit import Cli, OWNER_PROFILE, git, make_git_project, make_home, packet_dir
 from realkit import ALL_CAPS, WORKER, Director, cmdline, configure, owner_does, run_events
@@ -280,6 +281,7 @@ CHOSEN = {**BEFORE, "status": "decided", "decision": {"ledger_id": "E9"},
 QUESTION = {"id": "q1", "ask": "Should the plan be a printed guide or an app?", "why": "They need different things made", "best_guess": "A printed guide", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation.",
             "options": [{"id": "guide", "label": "A printed guide", "means": "A document to print and follow."},
                         {"id": "app", "label": "An app", "means": "Software to install and use."}], "priority": "needed"}
+(QUESTION,) = informed([QUESTION])
 ANSWER = [{"id": "q1", "answer": "A printed guide", "owner_words": "A printed guide, please. Yes, that is right."}]
 
 
@@ -1295,10 +1297,12 @@ SMALL = {"id": "A-WATER-1", "statement": "The bed is watered by hand", "kind": "
          "basis": "nobody mentioned a hose"}
 VER_QUESTION = {"id": "A-VER-1", "ask": "May the first version number go up without asking you?", "why": "It sets when a release waits for you", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation.",
                 "best_guess": "Ask before the first number; the others go up on their own",
-                "options": [{"id": "ask", "label": "Ask me first", "means": "A release waits for you."},
+                "options": [{"id": "ask", "label": "Ask before the first number; the others go up on their own", "means": "A release waits for you."},
                             {"id": "auto", "label": "Go ahead", "means": "A release goes out without asking."}]}
+(VER_QUESTION,) = informed([VER_QUESTION])
 SMALL_QUESTION = {"id": "A-WATER-1", "ask": "Is the bed watered by hand?", "why": "It decides whether a hose check is needed", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation.",
                   "best_guess": "By hand", "priority": "helpful"}
+(SMALL_QUESTION,) = informed([SMALL_QUESTION])
 
 
 class AnsweringDirector(Director):
@@ -1405,6 +1409,7 @@ QUESTIONS = [
      "options": [{"id": "grid", "label": "A grid", "means": "Rows along the length times rows across the width."},
                  {"id": "area", "label": "By area", "means": "The area divided by the space one plant takes."}]},
 ]
+QUESTIONS = informed(QUESTIONS)
 OWNER_ANSWERS = [{"id": "count_plants.narrow", "answer": "No plants", "owner_words": "Too narrow means empty, no squeezing."},
                  {"id": "count_plants.grid", "answer": "A grid", "owner_words": "Rows along times rows across, like I plant."}]
 CONFIRMED = "Yes: the narrow bed stays empty and the others are a grid, that's what I mean."

@@ -27,6 +27,71 @@
       "minimum": 1,
       "type": "integer"
     },
+    "briefing": {
+      "additionalProperties": false,
+      "description": "What has been worked out that this request rests on, shown before what it asks; null when none was given. Absent on a request that rests on no worker's output",
+      "properties": {
+        "standing": {
+          "type": "object"
+        },
+        "summary": {
+          "type": "string"
+        },
+        "where": {
+          "type": "string"
+        },
+        "worked_out": {
+          "items": {
+            "properties": {
+              "about": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "change_later": {
+                "type": "object"
+              },
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "enum": [
+                  "proposed",
+                  "decided",
+                  "decided_otherwise"
+                ]
+              },
+              "what": {
+                "type": "string"
+              },
+              "why": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "what",
+              "why",
+              "about",
+              "status"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "where",
+        "summary",
+        "worked_out",
+        "standing"
+      ],
+      "type": [
+        "object",
+        "null"
+      ]
+    },
     "choices": {
       "items": {
         "additionalProperties": false,

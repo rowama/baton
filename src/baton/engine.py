@@ -1084,7 +1084,10 @@ def submit(
               **({"worker_exit": worker_exit} if worker_exit else {}),
               **({"dispositions_dropped": dropped} if dropped else {}),
               # A completed result's questions ask the owner to confirm its guesses; nothing waits for them (Decision 0184).
-              **({"questions": sub.questions} if sub.status == "completed" and sub.questions and not sub.problems else {})},
+              **({"questions": sub.questions} if sub.status == "completed" and sub.questions and not sub.problems else {}),
+              # What it worked out, for the owner's briefing (§7.2; Decision 0254); a rejected result says nothing.
+              **({k: v for k, v in (("summary", sub.summary), ("determinations", sub.determinations)) if v}
+                 if sub.status != "failed" and not sub.problems else {})},
     )
     _record_verdicts(ctx, step_path, n, verdicts_)
     _record_worker_feedback(ctx, step_path, n, actor, sub.process_feedback)
@@ -3109,7 +3112,7 @@ def decide(
         actor=actor,
         step_path=ref,
         attempt=n,
-        data={"ref": ref, "kind": "gate", "gate": gate_index, "decision": decision, "note": note, **extra},
+        data={"ref": ref, "kind": "gate", "gate": gate_index, "decision": decision, "note": note, **_shown(ctx, ref, n, decision), **extra},
     )
     if gate_index == "triage":  # the implicit approval of a triage result (§5.5)
         return _decide_triage(ctx, step, ref, n, decision, note)
@@ -3205,7 +3208,8 @@ def _decide_cases(ctx: RunContext, ref: str, decision: str, note: str, actor: st
     g = int(ctx.record().last("human_gate_opened", ref, n).data["gate"])
     log = ctx.log
     log.append("human_decision", actor=actor, step_path=ref, attempt=n,
-               data={"ref": ref, "kind": "gate", "gate": g, "decision": decision, "note": note, "cases": rows, **extra})
+               data={"ref": ref, "kind": "gate", "gate": g, "decision": decision, "note": note, "cases": rows,
+                     **_shown(ctx, ref, n, decision), **extra})
     base = {"gate": g, "type": "human", "advisory": step.gates[g].advisory}
     if decision == "approve":
         log.append("gate_passed", step_path=ref, attempt=n, data=base)
@@ -4236,6 +4240,14 @@ def check_answers(questions: list[dict[str, Any]], answers: Any, partial: bool) 
     if problems:
         raise EngineError("answers.invalid", "; ".join(problems))
     return out
+
+
+def _shown(ctx: RunContext, ref: str, n: int, decision: str) -> dict[str, Any]:
+    """``shown``: what was worked out that an approval's request showed, so the approval decides it (Decision 0254, item 12)."""
+    from . import briefing
+
+    seen = briefing.shown(ctx, ref, n) if decision == "approve" else []
+    return {"shown": seen} if seen else {}
 
 
 def _blocked_escalation(ctx: RunContext, ref: str) -> Any:

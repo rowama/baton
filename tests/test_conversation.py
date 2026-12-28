@@ -20,19 +20,21 @@ from baton.project import STARTER_RECIPES, catalog
 
 from conftest import FIT_CHECK, ROOT
 from projectkit import FIT_INPUTS, GOOD_PROFILE, Cli, git, make_git_project, make_home, packet_dir, write_result
+from runkit import informed
 
 WORDS = "I want to start a pure-water vending business: a few self-serve machines around town."
 
 QUESTIONS = [
     {"id": "site", "ask": "Will each site be one machine, or several?", "why": "Sets how much equipment planning is needed",
      "brief": "Decides how much equipment to plan for each site. One machine is cheaper to start and easy to add to later; several cover busy sites but cost more up front. Recommended: one machine per site at first.",
-     "best_guess": "One machine per site at first", "options": [{"id": "one", "label": "One machine", "means": "Plan and buy for one machine per site."},
+     "best_guess": "One machine per site at first", "options": [{"id": "one", "label": "One machine per site at first", "means": "Plan and buy for one machine per site."},
                                                               {"id": "several", "label": "Several", "means": "Plan for several machines per site from the start."}]},
     {"id": "permits", "ask": "Will you handle the permits yourself?", "why": "Decides who is involved in opening a site",
      "brief": "Decides whether permits are part of the plan's work or yours. Handling them yourself saves cost; handing them over saves your time."},
     {"id": "hours", "ask": "Should machines run around the clock?", "why": "Affects how often someone visits", "priority": "helpful",
      "brief": "Decides how often someone must visit to restock and check the machines. Around the clock earns more but needs more visits."},
 ]
+QUESTIONS = informed(QUESTIONS)
 ASSUMPTIONS = [{"field": "work.frequency", "value": "a few site openings a year", "basis": "you said a few machines around town"}]
 
 
@@ -100,7 +102,7 @@ def test_blocked_step_lists_structured_questions_and_labelled_options(tmp_path):
     assert len(pd) == 1 and pd[0]["kind"] == "escalation" and pd[0]["reason"] == "blocked"
     qs = pd[0]["questions"]
     assert [q["id"] for q in qs] == ["site", "permits", "hours"]
-    assert qs[0]["best_guess"] == "One machine per site at first" and qs[0]["options"][1] == {"id": "several", "label": "Several", "means": "Plan for several machines per site from the start."}
+    assert qs[0]["best_guess"] == "One machine per site at first" and qs[0]["options"][1] == QUESTIONS[0]["options"][1]
     assert [q["priority"] for q in qs] == ["needed", "needed", "helpful"]
     assert pd[0]["options"] == [
         {"decision": "retry", "label": "Try again with your answers", "effect": labels.defaults()["blocked"]["retry"]["effect"]},

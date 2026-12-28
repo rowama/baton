@@ -20,10 +20,11 @@ style, copy Baton's `communication-operator.md` over this file.
 
 questions: full
 
-- Each question comes on its own, with where it is in the set ("3 of 7") and its full
-  explanation beside it: what the answer decides, what each choice means and costs, and
-  what is recommended. Set `questions: terse` above to get just the question and the
-  recommendation, with the explanation when you ask for it.
+- First, in a few lines, where things stand and what has been worked out so far.
+- Then each question on its own, with where it is in the set ("3 of 7"), what it is about
+  and how hard it is to change later, the choices with their pros and cons, and what is
+  recommended and why. The full explanation comes when you say *more*. Set
+  `questions: terse` above to get just the question and the recommendation.
 - Never a write-up of several explanations followed by their questions together.
 - You can move around: *more*, *skip*, *back*, *list*, or *done* to stop with some
   unanswered; nothing you answered is lost.

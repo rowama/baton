@@ -248,6 +248,8 @@ class Step(_Strict):
     effort_from: str | None = None
     independence: Independence | None = None
     doc_template: str | None = None
+    #: ``required``: its completed result must say what it worked out (``summary`` and ``determinations``, §7.2; Decision 0254).
+    determinations: Literal["required"] | None = None
     proposes_runs: bool = False  # its output proposes runs the owner chooses from (§5.1, §11.6; Decision 0152)
     tool_calls: int | None = Field(default=None, ge=1)  # the tool-call limit when Baton's API runner offers tools (§5.6; Decision 0168, item 5)
     interaction: Interaction | None = None  # hints for a person's step's interaction request (§5.3; Decision 0170, item 8)
@@ -755,10 +757,50 @@ class ResultDisposition(_Strict):
     evidence: str = ""
 
 
+#: Word limits a worker is told (§7.2; Decision 0254). Baton refuses only a text over :func:`word_ceiling`, since a
+#: refusal repeats the whole step.
+SUMMARY_WORDS = 45
+WHAT_WORDS = 25
+WHY_WORDS = 40
+POINT_WORDS = 15  # one pro or con, or why something is easy or hard to change
+REASON_WORDS = 30  # why a guess is recommended, or what taking it gives up
+MAX_POINTS = 3  # pros, or cons, of one option
+MAX_DETERMINATIONS = 12
+
+
+def word_ceiling(limit: int) -> int:
+    """The most words Baton accepts where a worker is told ``limit``: half as many again (Decision 0254, item 13)."""
+    return limit * 3 // 2
+
+
+def _too_long(what: str, text: Any, limit: int) -> list[str]:
+    n = len(str(text or "").split())
+    return [f"{what} is {n} words; keep it to {limit}"] if n > word_ceiling(limit) else []
+
+
+class ChangeLater(_Strict):
+    """How hard something is to change later, and why, in the owner's terms."""
+
+    how: Literal["easy", "costly", "hard"]
+    why: str = Field(min_length=1)
+
+
+class Determination(_Strict):
+    """Something the worker worked out that shapes the project or a later question (§7.2; Decision 0254)."""
+
+    id: str = Field(min_length=1)
+    what: str = Field(min_length=1)
+    why: str = Field(min_length=1)
+    about: list[str] = Field(default_factory=list)  # empty: the whole goal or job
+    change_later: ChangeLater | None = None
+
+
 class QuestionOption(_Strict):
     id: str = Field(min_length=1)
     label: str = Field(min_length=1)
     means: str | None = None  # what choosing it leads to, in the owner's terms (Decision 0198, item 1)
+    pros: list[str] | None = None  # short phrases (Decision 0254, item 8)
+    cons: list[str] | None = None
 
 
 class Question(_Strict):
@@ -772,6 +814,13 @@ class Question(_Strict):
     options: list[QuestionOption] = Field(default_factory=list)
     multi_select: bool = False
     priority: Literal["needed", "helpful"] = "needed"
+    # How far the answer reaches, and why the guess is recommended (Decision 0254)
+    about: list[str] | None = None  # the pieces concerned; empty: the whole goal or job
+    decides: Literal["first_version", "lasting"] | None = None
+    change_later: ChangeLater | None = None
+    settles: list[str] | None = None  # ids of determinations in the same result
+    why_recommended: str | None = None
+    gives_up: str | None = None  # with no options: what taking the guess would cost
 
 
 def normalize_questions(raw: Any) -> list[dict[str, Any]]:
@@ -822,6 +871,80 @@ def layered_problems(questions: list[dict[str, Any]]) -> list[str]:
     return out
 
 
+#: The format since Decision 0254: layered, plus each question's reach and each option's pros and cons.
+INFORMED = "informed"
+
+
+def name_the_recommended_option(questions: list[dict[str, Any]]) -> None:
+    """Give a ``best_guess`` that names an option by its id, or in other capitals, the option's label: what was meant is
+    plain, and refusing it would repeat the whole step."""
+    for q in questions:
+        guess = " ".join(str(q.get("best_guess") or "").split()).casefold()
+        if guess and not q.get("multi_select"):
+            hits = [o["label"] for o in q.get("options") or [] if guess in (o["id"].casefold(), " ".join(o["label"].split()).casefold())]
+            if len(hits) == 1:
+                q["best_guess"] = hits[0]
+
+
+def informed_problems(questions: list[dict[str, Any]], determinations: list[dict[str, Any]], parts: list[str] | None = None) -> list[str]:
+    """Where normalized questions miss what an ``informed`` packet asks for, beyond :func:`layered_problems`. ``parts``:
+    the ids ``about`` must come from, for a completed result that proposes parts."""
+    out = []
+    known = {d["id"] for d in determinations}
+    for q in questions:
+        w = f"questions_for_human {q['id']}"
+        for key, says in (("about", "the pieces it concerns, or [] for the whole goal or job"),
+                          ("decides", "first_version, or lasting"), ("change_later", "{how: easy | costly | hard, why}")):
+            if q.get(key) is None:
+                out.append(f"{w}: `{key}` is required: {says}")
+        out += _about_problems(w, q.get("about"), parts)
+        out += _too_long(f"{w}: change_later.why", (q.get("change_later") or {}).get("why"), POINT_WORDS)
+        for o in q.get("options") or []:
+            for key in ("pros", "cons"):
+                points = [str(x) for x in o.get(key) or [] if str(x).strip()]
+                if not 1 <= len(points) <= MAX_POINTS:
+                    out.append(f"{w}: option {o['id']} needs one to {MAX_POINTS} `{key}`, short phrases" + (' ("None found" is a valid con)' if key == "cons" else ""))
+                for x in points:
+                    out += _too_long(f"{w}: a `{key}` entry of option {o['id']}", x, POINT_WORDS)
+        guess = str(q.get("best_guess") or "").strip()
+        if guess and q.get("options") and not q.get("multi_select") and guess not in [o["label"] for o in q["options"]]:
+            out.append(f"{w}: `best_guess` must be the label of one of its options, word for word")
+        if guess and not str(q.get("why_recommended") or "").strip():
+            out.append(f"{w}: `why_recommended` is required with a `best_guess`")
+        if guess and not q.get("options") and not str(q.get("gives_up") or "").strip():
+            out.append(f"{w}: `gives_up` is required with a `best_guess` that has no options: what taking it would cost the owner")
+        for key in ("why_recommended", "gives_up"):
+            out += _too_long(f"{w}: `{key}`", q.get(key), REASON_WORDS)
+        strange = [i for i in q.get("settles") or [] if i not in known]
+        if strange:
+            out.append(f"{w}: `settles` names {', '.join(strange)}, not among this result's determinations")
+        if q.get("settles") and not guess:
+            out.append(f"{w}: a question that `settles` a determination gives it as its `best_guess`")
+    return out
+
+
+def _about_problems(where: str, about: Any, parts: list[str] | None) -> list[str]:
+    strange = [a for a in about or [] if parts is not None and a not in parts]
+    return [f"{where}: `about` names {', '.join(strange)}; use the ids of your parts ({', '.join(parts or [])}), or [] for the whole goal"] if strange else []
+
+
+def determination_problems(summary: str | None, determinations: list[dict[str, Any]], parts: list[str] | None = None) -> list[str]:
+    """Where a result's ``summary`` and ``determinations`` break their limits (§7.2)."""
+    out = _too_long("summary", summary, SUMMARY_WORDS)
+    ids = [d["id"] for d in determinations]
+    dupes = sorted({i for i in ids if ids.count(i) > 1})
+    if dupes:
+        out.append(f"determinations: ids are not unique: {', '.join(dupes)}")
+    if len(ids) > MAX_DETERMINATIONS:
+        out.append(f"determinations: {len(ids)} given; keep the {MAX_DETERMINATIONS} that matter most to the owner")
+    for d in determinations:
+        w = f"determinations {d['id']}"
+        out += _too_long(f"{w}: `what`", d["what"], WHAT_WORDS) + _too_long(f"{w}: `why`", d["why"], WHY_WORDS)
+        out += _too_long(f"{w}: change_later.why", (d.get("change_later") or {}).get("why"), POINT_WORDS)
+        out += _about_problems(w, d.get("about"), parts)
+    return out
+
+
 def recorded_questions(raw: Any) -> list[dict[str, Any]]:
     """Questions as recorded in an event, normalized; tolerant of anything malformed (never raises)."""
     try:
@@ -857,6 +980,8 @@ class Result(_Strict):
     dispositions: list[ResultDisposition] = Field(default_factory=list)
     rating_signal: RatingSignal | None = None
     unchanged: list[UnchangedRecord] = Field(default_factory=list)  # standing records left as they were (§7.2)
+    summary: str | None = None  # what was worked out, in brief, for the owner (Decision 0254)
+    determinations: list[Determination] = Field(default_factory=list)
 
     @field_validator("questions_for_human", mode="before")
     @classmethod

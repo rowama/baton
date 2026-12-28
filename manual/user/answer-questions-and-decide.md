@@ -11,11 +11,20 @@ related: [user.what-is-baton, user.how-you-want-to-be-told, user.check-on-your-w
 
 When work needs you, your assistant asks in plain words. Answer in your own words. It then says back what it understood, and records it only when you confirm. You can take as long as you like: the work waits.
 
-A question usually comes with the reason it matters and a best guess, so often all you need to say is "yes" or "not quite, because...". Every question also has a fuller explanation: see [how questions come](#how-questions-come).
+You are first told, in a few lines, where things stand and what has been worked out so far. A question comes with its choices, what speaks for and against each, and usually a recommendation, so often all you need to say is "yes" or "not quite, because...". See [how questions come](#how-questions-come).
 
 ## How questions come {#how-questions-come}
 
-Your assistant asks one question at a time and says where you are ("question 3 of 7"). Each question has two forms: the short question, and a fuller explanation written by whoever asked it: what your answer decides, what each choice means for your work (with an example), what each costs or gives up, and which one is recommended and why. By default you see the explanation with each question; in the terse style you see the short question and the recommendation, and the explanation when you ask (see [how you want to be told](user.how-you-want-to-be-told#questions)). You are never handed a pile of explanations first and the questions afterwards.
+Before the first question, your assistant tells you what the work has worked out that the questions rest on. All of it is a proposal until you decide: you decide it by approving it, by choosing the pieces it is about, or by answering a question about it. If something in it is wrong, say so.
+
+Then it asks one question at a time and says where you are ("question 3 of 7"). With each question you see:
+
+- **What it is about:** which piece of the work, or the whole of it.
+- **What it decides:** only the first version, or a lasting choice, and how hard it is to change later.
+- **The choices,** each with its pros and cons. "None found" means someone looked and found nothing against it.
+- **What is recommended, and why.** Where there is only a best guess, you hear what you would give up by taking it.
+
+There is also a fuller explanation, written by whoever asked: what each choice means for your work, with an example. Say *more* to get it. In the terse style you see only the short question and the recommendation until you ask (see [how you want to be told](user.how-you-want-to-be-told#questions)). You can always answer in your own words. Work that started before Baton did this may ask with less; your assistant says so.
 
 Where your assistant's app has buttons or cards for questions, each question gets its own, with **Explain more**, **Skip for now** and **Back**. In plain chat you can reply:
 
@@ -131,7 +140,7 @@ If you do a part of the work yourself, it can be answered the same way: what it 
 
 For a long form, a table or something to look at, your assistant may give you a link instead. It opens a page on your own computer, in your browser, showing the question, what to look at, and the choices or fields to fill in. The page checks what you filled in and says plainly what is missing. Then it shows what will be recorded, with a box for anything you want to add, and records it only when you press **Confirm**. You do not need your assistant to be part of this: it sees your answer the next time it looks.
 
-A set of questions is shown one at a time, with every question listed beside it, a mark on the ones you have answered and how many are done ("3 of 7 answered"). Click any question to go to it, in any order. Each shows its choices with what each leads to, marks the recommended one, and has **Details** for the fuller explanation; you can also answer in your own words. Your answers are kept as you go, so closing the page loses nothing: open it again, or carry on with your assistant, and they are still there. When you press **Review** with questions unanswered, the page lists them, and you can go back to them, keep your answers for later, or, where the work allows it, record what you have and leave the rest open.
+A set of questions is shown one at a time, with every question listed beside it, a mark on the ones you have answered and how many are done ("3 of 7 answered"). Click any question to go to it, in any order. The page opens with where things stand; **What was worked out, and why** has the reasons. Each question shows what it is about, its choices with their pros and cons, and which is recommended and why, and has **Details** for the fuller explanation; you can also answer in your own words. Your answers are kept as you go, so closing the page loses nothing: open it again, or carry on with your assistant, and they are still there. When you press **Review** with questions unanswered, the page lists them, and you can go back to them, keep your answers for later, or, where the work allows it, record what you have and leave the rest open.
 
 If the work needs a file from you (a photo, a signed page), the page has a button to choose it from your computer; it is sent when you press **Confirm**, kept only until your answer is recorded, and then becomes part of the work. A file can be up to 100 MB. Pictures the work shows you appear on the page; other documents can be opened or downloaded.
 

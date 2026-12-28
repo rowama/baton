@@ -34,6 +34,21 @@ class Clock:
         return self.t
 
 
+def informed(questions: list[dict]) -> list[dict]:
+    """``questions`` with what a packet asks for since Decision 0254 filled in where a test leaves it out."""
+    out = []
+    for q in questions:
+        full = {"about": [], "decides": "first_version", "change_later": {"how": "easy", "why": "It can be changed as added work"}, **q}
+        if q.get("options"):
+            full["options"] = [{"pros": ["Simple to start"], "cons": ["None found"], **o} for o in q["options"]]
+        if q.get("best_guess"):
+            full.setdefault("why_recommended", "It fits what you said")
+            if not q.get("options"):
+                full.setdefault("gives_up", "Doing it another way")
+        out.append(full)
+    return out
+
+
 def write_result(
     packet: BuiltPacket,
     output: Any = None,

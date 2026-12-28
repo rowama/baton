@@ -17,6 +17,7 @@ from typing import Any, Callable
 from conftest import ROOT
 from projectkit import OWNER_PROFILE, Cli, git, make_git_project, make_home, packet_dir, write_result
 from realkit import ALL_CAPS, WORKER, Director, cmdline
+from runkit import informed
 
 BUILDER = ROOT / "examples" / "recipes" / "recipe-builder"
 CLEAN = {"output": {"findings": [], "coverage": {"complete": True, "notes": ""}}}
@@ -435,6 +436,7 @@ QUESTION = {"id": f"{PROGRAM}.narrow", "ask": "How many plants go in a bed narro
             "brief": "A bed 30 cm wide with plants 50 cm apart has no room for a full row. It could stay empty, or take one row anyway.",
             "options": [{"id": "none", "label": "None", "means": "A 2 m by 30 cm bed gets no plants."},
                         {"id": "one", "label": "One row", "means": "The same bed gets four plants in a line."}]}
+(QUESTION,) = informed([QUESTION])
 ANSWER = {"id": QUESTION["id"], "answer": "None", "owner_words": "Too narrow means empty, no squeezing."}
 ASKS = {"status": "blocked", "output": {"examples": [], "questions_asked": []}, "questions_for_human": [QUESTION]}
 

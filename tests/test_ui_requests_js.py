@@ -119,8 +119,9 @@ Q_SCHEMA = {"type": "object", "required": ["site"], "additionalProperties": Fals
     "hours": {"type": "array", "minItems": 1, "title": "Which hours?", "items": {"type": "string", "minLength": 1, "examples": ["Days", "Nights"]}},
     "permits": {"type": "string", "minLength": 1, "title": "Who handles permits?"}}}
 Q_HINTS = {"fields": {
-    "site": {"detail": "Decides how much to buy.", "recommended": "One machine",
-             "options": [{"id": "one", "label": "One machine", "means": "Buy one per site."}, {"id": "several", "label": "Several"}]},
+    "site": {"detail": "Decides how much to buy.", "recommended": "One machine", "about": ["Listing"], "decides": "first_version",
+             "change_later": {"how": "easy", "why": "add a machine"}, "why_recommended": "You start small",
+             "options": [{"id": "one", "label": "One machine", "means": "Buy one per site.", "pros": ["Cheap"], "cons": ["None found"]}, {"id": "several", "label": "Several"}]},
     "hours": {"detail": "Decides the visits."},
     "permits": {"detail": None}}}
 
@@ -129,11 +130,27 @@ def test_a_question_set_has_each_questions_ask_brief_options_meanings_and_recomm
     (qs,) = run(["questionSet", Q_SCHEMA, Q_HINTS])
     assert [q["name"] for q in qs] == ["site", "hours", "permits"]
     site, hours, permits = qs
-    assert site == {"name": "site", "ask": "One machine or several?", "why": "Sets the equipment", "detail": "Decides how much to buy.",
-                    "options": [{"label": "One machine", "means": "Buy one per site."}, {"label": "Several", "means": ""}],
-                    "recommended": "One machine", "required": True, "multi": False}
+    assert site == {"name": "site", "ask": "One machine or several?", "why": "Sets the equipment", "detail": "Decides how much to buy.", "reach": [["About", "Listing"], ["Decides", "the first version"], ["Changing it later", "easy: add a machine"]],
+                    "options": [{"label": "One machine", "means": "Buy one per site.", "pros": ["Cheap"], "cons": ["None found"]},
+                                {"label": "Several", "means": "", "pros": [], "cons": []}],
+                    "recommended": "One machine", "whyRecommended": "You start small", "givesUp": "", "required": True, "multi": False}
     assert hours["multi"] is True and [o["label"] for o in hours["options"]] == ["Days", "Nights"]  # from the suggestions
     assert permits["detail"] is None and permits["options"] == [] and permits["required"] is False
+
+
+def test_a_question_from_before_reach_was_asked_for_has_none():
+    whole, old = run(["reachOf", {"about": [], "decides": "lasting"}], ["reachOf", {"detail": "x"}])
+    assert whole == [["About", "the whole of it"], ["Decides", "a lasting choice"]] and old == []
+
+
+def test_a_briefing_leads_with_where_things_stand_and_never_calls_a_proposal_decided():
+    b = {"where": "Nothing is decided.", "summary": "Two pieces.", "standing": {}, "worked_out": [
+        {"id": "a", "what": "Listing stands alone", "why": "It changes more", "about": ["Listing"], "status": "proposed"},
+        {"id": "b", "what": "One site", "why": "Smaller", "about": [], "status": "decided_otherwise"}]}
+    got, none, absent = run(["briefingOf", {"briefing": b}], ["briefingOf", {"briefing": None}], ["briefingOf", {}])
+    assert got["lead"] == "Nothing is decided. Two pieces."
+    assert [(p["about"], p["status"]) for p in got["points"]] == [("Listing", "proposed"), ("", "you decided otherwise")]
+    assert none is None and absent is None
 
 
 def test_fields_that_are_not_questions_are_not_a_question_set():

@@ -15,7 +15,7 @@ from baton.store import Store
 from projectkit import Cli, git, make_git_project, make_home, packet_dir
 from projectkit import write_result as pk_write_result
 from baton.models import WorkerProfile
-from runkit import WRITER, Clock, make_recipe, start, write_result
+from runkit import WRITER, Clock, make_recipe, start, write_result, informed
 
 REPO_WRITER = WorkerProfile(adapter="manual", vendor="acme", capabilities=["structured_output", "repo_workspace", "file_write", "workspace_read"], tier="strong")
 X_SCHEMA = {"type": "object", "required": ["x"], "properties": {"x": {"type": "string"}}}
@@ -174,6 +174,7 @@ def test_too_few_samples_or_within_the_factor_opens_nothing(tmp_path) -> None:
 # ---------------------------------------------------------------------------
 
 QUESTIONS = [{"id": "venue", "ask": "Indoors or outdoors?", "why": "Sets the venue list", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation."}]
+QUESTIONS = informed(QUESTIONS)
 
 
 @pytest.mark.not_slow("in-process engine calls, under 1 s")
@@ -184,7 +185,7 @@ def test_a_question_asked_again_after_its_answer_opens_a_reasked_case(store, tmp
     assert not cases(store, "reasked")
     engine.decide(ctx, "work", "retry", "Outdoors.", answers=[{"id": "venue", "answer": "outdoors", "owner_words": "Outdoors."}])
     answer = [e for e in ctx.log.events() if e.type == "human_decision"][-1].seq
-    attempt(ctx, "work", {}, status="blocked", questions_for_human=[*QUESTIONS, {"id": "date", "ask": "When?", "why": "x", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation."}])
+    attempt(ctx, "work", {}, status="blocked", questions_for_human=[*QUESTIONS, *informed([{"id": "date", "ask": "When?", "why": "x", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation."}])])
     [c] = cases(store, "reasked")
     asked = ctx.record().last("step_escalated", "work").seq
     assert c["source"] == "detector:reasked" and c["question"] == "venue" and c["attempt"] == 2 and c["qualified"] == "toy@1/work"

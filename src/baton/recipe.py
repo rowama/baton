@@ -739,6 +739,9 @@ class _Checker:
         w = self.where(step)
         if step.program is not None:
             self._check_program_step(step, w)
+            if step.determinations is not None:
+                self.error("step.determinations_needs_worker", f"{w}.determinations",
+                           "a program works nothing out for the owner; only a worker's step can be required to give determinations (§7.2)")
             if step.tool_calls is not None:
                 self.error("step.tool_calls_needs_worker", f"{w}.tool_calls",
                            "tool_calls limits the tools Baton's API runner offers a model; a program step has no model (§5.9)")

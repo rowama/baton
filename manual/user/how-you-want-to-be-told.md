@@ -21,7 +21,9 @@ By default your assistant talks to you like a good project manager talks to a st
 
 ## How much explanation comes with a question {#questions}
 
-Every question has a short form and a fuller explanation (see [how questions come](user.answer-questions-and-decide#how-questions-come)). The setting is a line in the file below: `questions: full` shows the explanation with every question (the conversational default); `questions: terse` gives the short question and the recommendation, and the explanation when you say *more* (the terse default).
+Every question can be shown at more than one depth (see [how questions come](user.answer-questions-and-decide#how-questions-come)). The setting is a line in the file below: `questions: full` shows what the question is about and the choices with their pros and cons (the conversational default); `questions: terse` gives only the short question and the recommendation (the terse default). In both, the full explanation comes when you say *more*.
+
+If your project's file was made before this and asks for the full explanation beside every question, your assistant still gives you that. Change the wording there if you would rather have the shorter form.
 
 You can switch in the middle of a set of questions: say "just the questions" or "give me the detail", and your assistant follows it for the rest of the set. It offers once to keep it for next time, and tells you the line to change.
 

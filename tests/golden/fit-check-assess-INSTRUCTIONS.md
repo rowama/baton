@@ -135,14 +135,27 @@ File: `inputs/recipes.json` (application/json)
 - The output schema and required artifacts apply only to `completed` results. For `blocked` or `failed`,
   return partial `output` or `{}` and list no artifacts. The result envelope, protocol and packet hash
   must still be valid. An unanswered owner choice is `blocked`; never invent a decision to satisfy the schema.
-- Each question is `{"id", "ask", "why", "brief", "best_guess"?, "options"?: [{"id", "label", "means"}],
+- Each question is `{"id", "ask", "why", "brief", "about", "decides", "change_later", "best_guess"?,
+  "why_recommended"?, "gives_up"?, "options"?: [{"id", "label", "means", "pros", "cons"}], "settles"?,
   "multi_select"?, "priority"?: "needed" | "helpful"}`, written in the owner's terms (never this process's
   vocabulary). Infer what you reasonably can and offer it as `best_guess`; ask only what you cannot infer.
 - `ask` is the question in one line; `why` is one line on what the answer changes.
 - `brief` is required on every question: an executive summary of about 60 to 150 words, in plain text, that
   lets an owner who is not an expert decide with confidence: what the answer decides, what each option means in
   practice with a concrete example, what each costs or gives up, and which you recommend and why.
-- Each option's `means` says in one or two sentences what choosing it leads to.
+- Each option's `means` says in one or two sentences what choosing it leads to. Its `pros` and `cons` are lists of
+  one to three short phrases each, at most 15 words apiece; `["None found"]` is a valid `cons`.
+- `about` lists the pieces of work the question concerns, or is `[]` for the whole goal or job: the ids of your
+  parts when your output has `parts`, otherwise a few words in the owner's terms.
+- `decides` is `first_version` (it settles only the first version) or `lasting`. `change_later` is
+  `{"how": "easy" | "costly" | "hard", "why"}`, `why` at most 15 words.
+- With options, `best_guess` is the label of the one you recommend, word for word. `why_recommended` (at most 30
+  words) goes with every `best_guess`; without options, so does `gives_up` (at most 30 words): what taking it costs.
+- `settles` lists the ids of the `determinations` your `best_guess` rests on, if any.
+- `summary` and `determinations`, beside `output`, tell the owner what you worked out before they are asked anything. Give them when you settled something that shapes the project or a later question.
+  `summary` is at most 45 words. `determinations` is a list of at most 12 `{"id", "what", "why", "about",
+  "change_later"?}`: `what` you determined (at most 25 words), `why` (at most 40), and `about` and `change_later` as
+  for a question. Write them in the owner's terms, as proposals: nothing is decided until the owner decides it.
 - Report friction with the process itself in `process_feedback`.
 
 ## Output schema

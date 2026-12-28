@@ -16,7 +16,7 @@ from baton.packet import EngineError
 from baton.store import Store
 
 from conftest import FIT_CHECK
-from runkit import PROFILE_OUT, VERDICT_OUT, WRITER, Clock, artifact_recipe, make_recipe, start, write_result
+from runkit import PROFILE_OUT, VERDICT_OUT, WRITER, Clock, artifact_recipe, informed, make_recipe, start, write_result
 
 PY = shlex.quote(sys.executable) if os.name == "posix" else subprocess.list2cmdline([sys.executable])  # for the platform shell
 
@@ -163,7 +163,7 @@ def test_attempts_exhausted_escalates(store):
     assert ctx.record().last("step_escalated", "describe").data["reason"] == "attempts_exhausted"
 
 
-ASKED = {"id": "q1", "ask": "How often does it happen?", "brief": "Decides how much of the work repeats; more often favours a process."}
+(ASKED,) = informed([{"id": "q1", "ask": "How often does it happen?", "brief": "Decides how much of the work repeats; more often favours a process."}])
 
 
 @pytest.mark.not_slow("measured under 1 s")

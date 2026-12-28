@@ -23,6 +23,23 @@ def step_key(recipe: Any, step_path: str) -> str:
     return _iteration_free(step_path, depth)[0]
 
 
+def _same(a: Any, b: Any) -> bool:
+    return " ".join(str(a).split()).casefold() == " ".join(str(b).split()).casefold()
+
+
+def is_recommendation(question: dict[str, Any], answer: Any) -> bool:
+    """Whether ``answer`` is the question's best guess: its words, or the id of the option it names (Decision 0254, item 10)."""
+    guess = question.get("best_guess")
+    if not guess:
+        return False
+    if isinstance(answer, list):
+        if len(answer) != 1:
+            return False
+        answer = answer[0]
+    ids = [o.get("id") for o in question.get("options") or [] if _same(o.get("label"), guess)]
+    return any(_same(answer, x) for x in [guess, *ids])
+
+
 def answered_ids(recipe: Any, events: list[Any]) -> dict[str, set[str]]:
     """Per step key, the ids of every question the owner answered for that step (any iteration, any attempt)."""
     out: dict[str, set[str]] = {}

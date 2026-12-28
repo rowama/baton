@@ -167,7 +167,8 @@
   }
 
   /** A set of workers' questions (Decision 0198): every field hinted with a ``detail`` (the brief, or null when the worker
-   * gave none). [{name, ask, why, detail, options [{label, means}], recommended, required, multi}], or null when the
+   * gave none). [{name, ask, why, detail, reach, options [{label, means, pros, cons}], recommended, whyRecommended, givesUp,
+   * required, multi}], or null when the
    * fields are not questions and the ordinary form shows them. */
   function questionSet(schema, hints) {
     const props = (schema && schema.properties) || {}, fh = (hints || {}).fields || {}, names = Object.keys(props);
@@ -177,10 +178,30 @@
       const h = fh[f.name], multi = f.schema.type === "array";
       const labels = (multi ? (f.schema.items || {}).examples : f.schema.examples) || [];
       const options = (h.options && h.options.length ? h.options : labels.map((l) => ({ label: l })))
-        .map((o) => ({ label: String(o.label), means: o.means ? String(o.means) : "" }));
+        .map((o) => ({ label: String(o.label), means: o.means ? String(o.means) : "", pros: (o.pros || []).map(String), cons: (o.cons || []).map(String) }));
       return { name: f.name, ask: f.schema.title || f.label, why: f.schema.description || "", detail: h.detail == null ? null : String(h.detail),
-               options, recommended: h.recommended != null ? String(h.recommended) : null, required: required.has(f.name), multi };
+               reach: reachOf(h), options, recommended: h.recommended != null ? String(h.recommended) : null,
+               whyRecommended: h.why_recommended ? String(h.why_recommended) : "", givesUp: h.gives_up ? String(h.gives_up) : "", required: required.has(f.name), multi };
     });
+  }
+
+  /** A question's reach in plain words (Decision 0254): [[name, text]], empty for a question from before it. */
+  function reachOf(hint) {
+    const h = hint || {}, out = [];
+    if (Array.isArray(h.about)) out.push(["About", h.about.length ? h.about.join(", ") : "the whole of it"]);
+    if (h.decides) out.push(["Decides", h.decides === "first_version" ? "the first version" : "a lasting choice"]);
+    if (h.change_later) out.push(["Changing it later", h.change_later.how + (h.change_later.why ? ": " + h.change_later.why : "")]);
+    return out;
+  }
+
+  /** What a request's briefing shows (§13.1): {lead, points [{what, why, about, status}]}, or null when it has none. ``status``
+   * is in words: what a worker worked out stays "proposed" until the owner decides it. */
+  function briefingOf(req) {
+    const b = req && req.briefing;
+    if (!b) return null;
+    const words = { proposed: "proposed", decided: "decided by you", decided_otherwise: "you decided otherwise" };
+    return { lead: [b.where, b.summary].filter(Boolean).join(" "),
+             points: (b.worked_out || []).map((d) => ({ what: d.what, why: d.why, about: (d.about || []).join(", "), status: words[d.status] || "proposed" })) };
   }
 
   /** Where the owner stands in a question set: how many are answered, and which are still open (required ones first). */
@@ -193,7 +214,7 @@
 
   const MAX_UPLOAD = 100 * 1024 * 1024;
   const pure = { choicesOf, kindOf, fieldsOf, layout, clean, validate, display, summaryRows, tableRows, newestFirst, missingFiles,
-                 questionSet, progress };
+                 questionSet, reachOf, briefingOf, progress };
 
   // ---- the page ---------------------------------------------------------------------------------------------------
 
@@ -364,6 +385,15 @@
     return { node, get: () => live.map((e) => { const o = {}; e.cells.forEach((c, i) => { o[cols[i].name] = c.get(); }); return o; }), bare: true };
   }
 
+  /** What was worked out, before what is asked (Decision 0254): the short of it, and each point with its reason one click away. */
+  function briefingCard(req) {
+    const b = briefingOf(req);
+    if (!b) return req.briefing === null ? h("p", { class: "muted" }, "No summary of what was worked out came with this. Your assistant can ask for one.") : null;
+    return h("section", { class: "card briefing", "aria-label": "Where things stand" }, h("h2", {}, "Where things stand"), h("p", {}, b.lead),
+      b.points.length ? h("details", {}, h("summary", {}, "What was worked out, and why"), h("ul", {}, b.points.map((p) =>
+        h("li", {}, h("strong", {}, p.what), " (" + (p.about ? p.about + "; " : "") + p.status + ") ", p.why)))) : null);
+  }
+
   // -- context ------------------------------------------------------------------------------------------------------
 
   function contextItem(req, c) {
@@ -521,6 +551,7 @@
           "aria-current": i === at ? "step" : null, onclick: () => { at = i; render(); } },
           isEmpty(vals[q.name]) ? "○ " : "✓ ", q.ask)))));
     }
+    const points = (name, list) => (list.length ? h("span", { class: "point-list" }, h("strong", {}, name + ": "), list.join("; ")) : null);
     function one(q) {
       const id = nextId(), v = vals[q.name];
       const picked = (label) => (q.multi ? Array.isArray(v) && v.includes(label) : v === label);
@@ -533,7 +564,9 @@
         });
         return h("label", { class: "check option" }, inp, " ", h("span", { class: "choice-label" }, o.label),
           q.recommended === o.label ? h("span", { class: "badge" }, " Recommended") : null,
-          o.means ? h("span", { class: "choice-effect" }, o.means) : null);
+          o.means ? h("span", { class: "choice-effect" }, o.means) : null,
+          o.pros.length || o.cons.length ? h("span", { class: "points" },
+            points("Pros", o.pros), points("Cons", o.cons)) : null);
       });
       const own = h("input", { type: "text", id: id + "-own", "aria-label": "Your own answer" });
       const ownValue = q.multi ? "" : (typeof v === "string" && !q.options.some((o) => o.label === v) ? v : "");
@@ -541,13 +574,17 @@
       own.addEventListener("change", () => { if (own.value.trim() || !q.multi) set(q.name, q.multi ? [...(Array.isArray(vals[q.name]) ? vals[q.name] : []), own.value.trim()].filter(Boolean) : own.value.trim()); });
       const details = h("details", { class: "q-detail" }, h("summary", {}, "Details"),
         q.detail != null ? h("div", { class: "text" }, q.detail) : h("p", { class: "muted" }, "No fuller explanation came with this question. Ask your assistant: it will get one from an expert."));
-      if (q.detail != null && (values === undefined)) details.open = true;
+      if (q.detail != null && values === undefined && !q.options.some((o) => o.pros.length || o.cons.length)) details.open = true;
       return h("div", { class: "card question" },
         h("p", { class: "muted small" }, "Question " + (at + 1) + " of " + questions.length + (q.required ? "" : " (optional)")),
-        h("h2", {}, q.ask), q.why ? h("p", { class: "muted" }, q.why) : null, details,
+        h("h2", {}, q.ask), q.why ? h("p", { class: "muted" }, q.why) : null,
+        q.reach.length ? h("dl", { class: "reach" }, q.reach.map(([k, v]) => [h("dt", {}, k), h("dd", {}, v)])) : null,
         q.options.length ? h("div", { class: "choices", role: q.multi ? "group" : "radiogroup", "aria-label": q.ask }, opts) : null,
         q.recommended && !q.options.some((o) => o.label === q.recommended) ? h("p", {}, "Recommended: " + q.recommended + " ",
           h("button", { type: "button", class: "quiet small", onclick: () => set(q.name, q.multi ? [q.recommended] : q.recommended) }, "Use it")) : null,
+        q.recommended && q.whyRecommended ? h("p", {}, "Why this is recommended: " + q.whyRecommended) : null,
+        q.recommended && q.givesUp ? h("p", {}, "What it gives up: " + q.givesUp) : null,
+        details,
         h("label", { for: id + "-own", class: "label" }, q.options.length ? "Or in your own words" : "Your answer"), own,
         h("div", { class: "actions" },
           h("button", { type: "button", class: "quiet", disabled: at === 0 || null, onclick: () => { at -= 1; render(); } }, "Back"),
@@ -641,6 +678,7 @@
       h("p", { class: "crumbs" }, h("a", { href: listUrl() }, "Waiting for you"), " / ", project),
       h("div", { class: "page-head" }, h("h1", {}, req.title)),
       h("p", { id: "req-notice", role: "status", hidden: true }),
+      briefingCard(req),
       h("div", { class: "message" }, req.message),
       (req.context || []).length ? h("section", { "aria-label": "What to look at" }, req.context.map((c) => contextItem(req, c))) : null,
       h("section", { id: "req-choices" }),

@@ -69,15 +69,28 @@ Every input is included below. Reply with ONE JSON object and nothing else:
  "output": <an object matching the output schema>,
  "artifacts": {"<declared artifact name>": "<full text of the artifact>"},
  "notes": "<short notes for the record>",
- "questions_for_human": [<{"id", "ask", "why", "brief", "best_guess"?, "options"?: [{"id", "label", "means"}], "multi_select"?, "priority"?: "needed" | "helpful"}>]}
+ "summary": "<what you worked out, for the owner>", "determinations": [<{"id", "what", "why", "about", "change_later"?}>],
+ "questions_for_human": [<{"id", "ask", "why", "brief", "about", "decides", "change_later", "best_guess"?, "why_recommended"?, "gives_up"?, "options"?: [{"id", "label", "means", "pros", "cons"}], "settles"?, "multi_select"?, "priority"?: "needed" | "helpful"}>]}
 Use "blocked" with questions_for_human when only the owner can answer something you cannot go on
 without, "failed" when you cannot do the step. A "completed" result may also list questions_for_human
 for choices you made on a reasonable guess that the owner should confirm, your guess as best_guess.
 Ask in the owner's terms; offer a best guess for anything you can infer. Every question has a "brief"
 (what the answer decides, what each option means with an example, what each costs, and which you recommend
-and why, in 60 to 150 words) and every option a "means" (what choosing it leads to), as the instructions say.
+and why, in 60 to 150 words) and every option a "means" (what choosing it leads to), "pros" and "cons". The
+instructions say how to fill in each field, and when "summary" and "determinations" are required.
 Never guess around a mismatch: report it."""
 
+
+CHANGE_LATER_SCHEMA = {"type": "object", "properties": {"how": {"type": "string", "enum": ["easy", "costly", "hard"]}, "why": {"type": "string"}},
+                 "required": ["how", "why"], "additionalProperties": False}
+
+DETERMINATION_SCHEMA = {
+    "type": "object",
+    "properties": {"id": {"type": "string"}, "what": {"type": "string"}, "why": {"type": "string"},
+                   "about": {"type": "array", "items": {"type": "string"}}, "change_later": CHANGE_LATER_SCHEMA},
+    "required": ["id", "what", "why", "about"],  # Decision 0254
+    "additionalProperties": False,
+}
 
 QUESTION_SCHEMA = {
     "type": "object",
@@ -85,11 +98,16 @@ QUESTION_SCHEMA = {
         "id": {"type": "string"}, "ask": {"type": "string"}, "why": {"type": "string"}, "brief": {"type": "string"},
         "best_guess": {"type": "string"},
         "options": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "string"}, "label": {"type": "string"},
-                                                                               "means": {"type": "string"}},
-                                               "required": ["id", "label", "means"], "additionalProperties": False}},
+                                                                               "means": {"type": "string"},
+                                                                               "pros": {"type": "array", "items": {"type": "string"}},
+                                                                               "cons": {"type": "array", "items": {"type": "string"}}},
+                                               "required": ["id", "label", "means", "pros", "cons"], "additionalProperties": False}},
         "multi_select": {"type": "boolean"}, "priority": {"type": "string", "enum": ["needed", "helpful"]},
+        "about": {"type": "array", "items": {"type": "string"}}, "decides": {"type": "string", "enum": ["first_version", "lasting"]},
+        "change_later": CHANGE_LATER_SCHEMA, "settles": {"type": "array", "items": {"type": "string"}},
+        "why_recommended": {"type": "string"}, "gives_up": {"type": "string"},
     },
-    "required": ["id", "ask", "why", "brief"],  # Decision 0198, item 1
+    "required": ["id", "ask", "why", "brief", "about", "decides", "change_later"],  # Decisions 0198, item 1, and 0254
     "additionalProperties": False,
 }
 
@@ -104,13 +122,15 @@ When you are done, call the tool `finish` exactly once. Its arguments are your r
  "output": <an object matching the output schema>,
  "artifacts": {"<declared artifact name>": "<full text of the artifact>"},
  "notes": "<short notes for the record>",
- "questions_for_human": [<{"id", "ask", "why", "brief", "best_guess"?, "options"?: [{"id", "label", "means"}], "multi_select"?, "priority"?: "needed" | "helpful"}>]}
+ "summary": "<what you worked out, for the owner>", "determinations": [<{"id", "what", "why", "about", "change_later"?}>],
+ "questions_for_human": [<{"id", "ask", "why", "brief", "about", "decides", "change_later", "best_guess"?, "why_recommended"?, "gives_up"?, "options"?: [{"id", "label", "means", "pros", "cons"}], "settles"?, "multi_select"?, "priority"?: "needed" | "helpful"}>]}
 Use "blocked" with questions_for_human when only the owner can answer something you cannot go on
 without, "failed" when you cannot do the step. A "completed" result may also list questions_for_human
 for choices you made on a reasonable guess that the owner should confirm, your guess as best_guess.
 Ask in the owner's terms; offer a best guess for anything you can infer. Every question has a "brief"
 (what the answer decides, what each option means with an example, what each costs, and which you recommend
-and why, in 60 to 150 words) and every option a "means" (what choosing it leads to), as the instructions say.
+and why, in 60 to 150 words) and every option a "means" (what choosing it leads to), "pros" and "cons". The
+instructions say how to fill in each field, and when "summary" and "determinations" are required.
 Never guess around a mismatch: report it."""
 
 #: Replies without a tool call the loop answers with a reminder to call ``finish`` before it gives up.
@@ -181,6 +201,7 @@ def reply_schema(output_schema: dict[str, Any], artifact_names: list[str]) -> di
             "artifacts": {"type": "object", "properties": {n: {"type": "string"} for n in artifact_names}, "additionalProperties": False},
             "notes": {"type": "string"},
             "questions_for_human": {"type": "array", "items": QUESTION_SCHEMA},
+            "summary": {"type": "string"}, "determinations": {"type": "array", "items": DETERMINATION_SCHEMA},
         },
         "required": ["status", "output"],
         "additionalProperties": False,
@@ -235,6 +256,8 @@ def write_result(packet_dir: Path, result_dir: Path, reply: dict[str, Any] | Non
             "output": reply.get("output"), "artifacts": listed, "notes": str(reply.get("notes") or ""),
             "questions_for_human": [q if isinstance(q, dict) else str(q) for q in questions] if isinstance(questions, list) else [],
             "process_feedback": [],
+            # What it worked out, for the owner (§7.2; Decision 0254); intake checks both.
+            **{k: reply[k] for k in ("summary", "determinations") if reply.get(k)},
         }
     tmp = result_dir / "result.json.tmp"
     tmp.write_text(json.dumps(envelope, ensure_ascii=False, indent=2), encoding="utf-8")

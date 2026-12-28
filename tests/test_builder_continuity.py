@@ -22,7 +22,7 @@ from baton.recipe import load_recipe, validate_recipe
 from baton.recipe_check import guessed_choices
 
 from projectkit import make_home, packet_dir, write_result
-from runkit import Clock, make_recipe
+from runkit import Clock, make_recipe, informed
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURES = ROOT / "tests" / "fixtures" / "recipes"
@@ -76,6 +76,7 @@ QUESTION = {"id": "L-CONT-1", "ask": "Is this used once, a starting point for ot
             "options": [{"id": "terminal", "label": "Used once", "means": "Nothing is handed on, like a one-time report"},
                         {"id": "feeder", "label": "Feeds other work", "means": "Its results start other work, like a plan"},
                         {"id": "continuing", "label": "Carried on", "means": "Each run builds on the last, like a product"}]}
+(QUESTION,) = informed([QUESTION])
 
 
 @pytest.mark.slow

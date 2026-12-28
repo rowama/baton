@@ -10,6 +10,7 @@ import subprocess
 from pathlib import Path
 
 from projectkit import BAD_PROFILE, FIT_INPUTS, GOOD_PROFILE, VERDICT, git, packet_dir, setup_fit_check, write_result, Cli
+from runkit import informed
 
 
 def _start(cli: Cli) -> str:
@@ -161,8 +162,8 @@ def test_escalation_decisions(tmp_path):
     cli, project = setup_fit_check(tmp_path)
     run = _start(cli)
     cli.run("dispatch", run, "describe", "--worker", "owner")
-    write_result(packet_dir(project, run, "describe", 1), None, status="blocked", questions_for_human=[
-        {"id": "q1", "ask": "Which vendors count?", "brief": "Decides which contracts are in scope; more vendors means more review."}])
+    write_result(packet_dir(project, run, "describe", 1), None, status="blocked", questions_for_human=informed([
+        {"id": "q1", "ask": "Which vendors count?", "brief": "Decides which contracts are in scope; more vendors means more review."}]))
     out = cli.run("submit", run, "describe", expect=4)
     assert out["outcome"] == "escalated" and out["checkpoint"]["committed"]
     pending = out["pending_decisions"][0]

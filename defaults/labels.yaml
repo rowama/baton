@@ -6,6 +6,13 @@ format: baton-labels/1
 gate:                      # a recipe's human gate
   approve: { label: "Looks right", effect: "Accept this and carry on with the next part of the work." }
   reject:  { label: "Not yet: here's what to change", effect: "This part is redone, with what you said as guidance." }
+where:                     # where things stand, opening what a request says was worked out: 15 words at most (Decision 0254)
+  breakdown: "I've worked out a proposed breakdown. Nothing is decided or started."
+  proposals: "I've worked out what could come next. Nothing is decided or started."
+  open_questions: "This part is done. It rests on some best guesses you can confirm or correct."
+  blocked: "This part has stopped, and needs your answers to go on."
+  gate: "This part is finished and waits for your approval."
+  triage: "I've sized this work. It waits for your approval."
 triage:                    # approving the size of a piece of work
   approve: { label: "Yes, that's the right size", effect: "The work goes ahead at this size; parts that size doesn't need are left out." }
   reject:  { label: "No, it's bigger or smaller than that", effect: "The sizing is redone with what you said." }
