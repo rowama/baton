@@ -335,7 +335,8 @@ def test_director_skill_names_every_call_it_relies_on():
     assert "## Two perspectives" in text and "Use each option's `next`" in text and "never guess what \"start\" means" in text
     assert "check Promise and Fit again. Never make a question more comfortable by making it untrue." in text
     assert "Show labels, never internal ids" in text and "Don't narrate Baton's mechanics" in text
-    assert "record `feedback confusing` silently, with the question as you showed it and the owner's words" in text
+    assert "call `discuss <request> --words" in text and "Other confusion: `feedback confusing` with their words, silently." in text
+    assert "say which case holds (`turns_on`) and why; record only that branch." in text
     lists = text[text.index("## Ideas and lists"):text.index("## Documents the work builds on")]
     assert "**Offer a list once,**" in lists and "`declined` means don't offer again" in lists and "Not for one small job" in lists
     assert "**Never** rank the items, recommend an order, or start work because an item is there" in lists
@@ -433,7 +434,7 @@ def test_explain_shows_levels(tmp_path):
 # ---------------------------------------------------------------------------
 
 API_CALLS = {
-    "detect", "overview", "board", "recipes", "plan", "start", "status", "explain", "eligible", "dispatch", "cancel", "wait", "submit", "decide",
+    "detect", "overview", "board", "recipes", "plan", "start", "status", "explain", "eligible", "dispatch", "cancel", "wait", "submit", "decide", "discuss",
     "retry", "retriage", "restart_review", "revise", "disposition", "waive", "ingest_revision", "release_lease", "ask_sme", "sme_followup", "sme", "sme_handoff",
     "sme_eligible", "promote_sme", "platform_fact", "platform_incident", "feedback", "report", "adopt", "establish_baseline", "resume", "lease",
     "abandon", "record", "summary", "trace", "doctor", "check", "vendor", "push", "permission", "upgrade", "migrate", "frame", "backlog", "backlog_add", "backlog_close", "backlog_mark", "backlog_move", "backlog_accept", "backlog_decline", "backlog_talk",

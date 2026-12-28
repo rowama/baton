@@ -218,11 +218,11 @@ def test_a_draft_keeps_confirmed_answers_without_deciding(tmp_path):
     assert cli.run("answer", rid, "--draft", "--file", site, expect=1)["error"] == "answer.note_required"
     out = cli.run("answer", rid, "--draft", "--file", site, "--note", "One machine to start, yes.")
     assert out["draft"]["values"] == {"site": "One machine per site at first"} and out["draft"]["choice"] == "retry"
-    hours = _answer_file(tmp_path, "b.json", {"values": {"hours": "Daytime only"}, "words": {"hours": "Days only."}})
+    hours = _answer_file(tmp_path, "b.json", {"values": {"hours": "Daytime only"}, "words": {"hours": "Days only, never at night."}})
     cli.run("answer", rid, "--draft", "--file", hours, "--note", "Days only. Right.")
     draft = cli.run("interaction", rid)["draft"]
     assert draft["values"] == {"site": "One machine per site at first", "hours": "Daytime only"}
-    assert draft["words"] == {"site": "One machine to start, yes.", "hours": "Days only."}
+    assert draft["words"] == {"site": "One machine to start, yes.", "hours": "Days only, never at night."}
     assert draft["asks"]["site"] == QUESTIONS[0]["ask"]
     assert len(_events(project, run)) == before  # no decision, no event
     assert status(cli, run)["pending_decisions"][0]["request_id"] == rid  # still open, same request

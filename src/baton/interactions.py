@@ -373,10 +373,17 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
         ideas = run_ideas(ctx)
         musts = {"requirements": {"type": "array", "uniqueItems": True, "title": "What the work must do or respect, from your list",
                                   "items": {"type": "string", "oneOf": [{"const": i, "title": x["item"]} for i, x in ideas.items()]}}} if ideas else {}
+        from .questions import unused_answers
+
+        unused = unused_answers(ctx.recipe, ctx.log.events(), p["ref"], p["attempt"])
+        if unused:  # the owner redoes the breakdown with them, or says to go on without (Decision 0254, criterion 13)
+            musts["without_answers"] = {"type": "boolean", "title": "Go on without the answers this was not built on?",
+                                        "description": "You answered after this was worked out: " + " ".join(f"{u['ask']} ({_said(u['answer'])})" for u in unused)
+                                        + " To use them, have it redone instead."}
         return {"schema": {"type": "object", "required": ["items"], "additionalProperties": False, "properties": {
             "items": {"type": "array", "uniqueItems": True, "title": "Parts to include",
                       "items": {"type": "string", "oneOf": [{"const": q.get("id"), "title": q.get("label") or q.get("id")} for q in parts]
-                                if ids else {"enum": []}}, **musts}}},
+                                if ids else {"enum": []}}}, **musts}},
                 "prefill": {"items": [], **({"requirements": [r["id"] for r in shown.get("requirements") or []]} if ideas else {})}, "renderable": True}
     if kind == "verdict_items" and decision == "resolve":
         # One conclusion per open item (§9.1): satisfied, or a problem the work must fix, each with its evidence.
@@ -394,6 +401,10 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
                      "description": "A path in the project; left out, a name next to the existing file is chosen"}}},
                 "prefill": {}, "renderable": True}
     return None
+
+
+def _said(answer: Any) -> str:
+    return ", ".join(map(str, answer)) if isinstance(answer, list) else str(answer)
 
 
 def _asked_first(ctx: Any, step_path: str) -> list[str]:
@@ -472,6 +483,71 @@ def words_for(note: str, via: str) -> str:
     return CONFIRMED_IN.format(via=via)
 
 
+def _asked_of(req: dict[str, Any], field: str) -> dict[str, Any] | None:
+    """What a request's question field offers, as a question's ``options`` and ``best_guess``; ``None`` for a field that
+    is no question."""
+    h = ((req.get("hints") or {}).get("fields") or {}).get(field)
+    return {"options": h.get("options") or [], "best_guess": h.get("recommended")} if isinstance(h, dict) and "detail" in h else None
+
+
+def answer_rows(req: dict[str, Any], ans: dict[str, Any], words: str, via: str) -> list[dict[str, Any]]:
+    """An answer's values as ``decide`` takes them: ``[{id, answer, owner_words, confirmed?, short?}]``. Outside the
+    conversation the owner wrote the answer themselves, so an answer in their own terms is its own words (criterion 14)."""
+    from .questions import is_offered
+
+    per, said = ans.get("words") or {}, ans.get("confirmed") or {}
+    rows = []
+    for field, value in (ans.get("values") or {}).items():
+        own = via != DEFAULT_VIA and not is_offered(_asked_of(req, field) or {}, value)
+        typed = "; ".join(map(str, value)) if isinstance(value, list) else str(value)
+        rows.append({"id": field, "answer": value, "owner_words": per.get(field) or (typed if own else words),
+                     **({"confirmed": said[field]} if said.get(field) else {}), **({"short": True} if own or ans.get("short") else {})})
+    return rows
+
+
+def bare_answers(req: dict[str, Any], rows: list[dict[str, Any]]) -> list[str]:
+    """The question fields whose answer came with too few of the owner's words (:func:`questions.bare`)."""
+    from .questions import bare
+
+    return [r["id"] for r in rows if (q := _asked_of(req, r["id"])) is not None and bare(q, r["answer"], r["owner_words"], r.get("short"))]
+
+
+def _overlaps(d: dict[str, Any], about: list[str]) -> bool:
+    return not d["about"] or not about or bool(set(d["about"]) & set(about))
+
+
+def discussion(api: Any, ctx: Any, req: dict[str, Any], question: str | None) -> dict[str, Any]:
+    """What a talk about a request needs, from the record (Decision 0254, criteria 15 and 16): the briefing, the question
+    in full, what was worked out about the same pieces with its reasons, the points an "if" would turn on with where each
+    stands, and which expert to ask for the rest. ``shown`` is the question as Baton gave it, for the record."""
+    from . import briefing
+
+    schemas = [c["answer"]["schema"] for c in req["choices"] if c.get("answer")] + ([req["answer"]["schema"]] if req.get("answer") else [])
+    fields = {k: v for s in schemas for k, v in (s.get("properties") or {}).items()}
+    if question is not None and question not in fields:
+        raise EngineError("discuss.unknown_question", f"{question!r} is not a question of this request; it asks: {', '.join(fields) or 'nothing by name'}")
+    asked = {k: {"id": k, "ask": v.get("title") or k, **({"why": v["description"]} if v.get("description") else {}), **((req["hints"].get("fields") or {}).get(k) or {})}
+             for k, v in fields.items() if _asked_of(req, k) is not None or k == question}
+    one = asked.get(question or "") or (next(iter(asked.values())) if len(asked) == 1 else None)
+    known = briefing.determinations(ctx)
+    origin = (ctx.log.events()[0].data.get("framing") or {})
+    if origin.get("run") in ctx.store.run_ids():  # what the breakdown that proposed this work said about it
+        known = [d for d in briefing.determinations(api._ctx(origin["run"])) if not d["parts"] or origin.get("part") in d["parts"]] + known
+    about = (one or {}).get("about") or []
+    settles = {i for e in ctx.log.events() for q in (e.data.get("questions") or []) if isinstance(q, dict) and one and q.get("id") == one["id"] for i in q.get("settles") or []}
+    points = [{k: d[k] for k in ("id", "what", "why", "about", "change_later", "status") if k in d} for d in known if _overlaps(d, about) or d["id"] in settles]
+    shown = one["ask"] + (f" {one['detail']}" if one.get("detail") else "") if one else " ".join([req["message"], *(q["ask"] for q in asked.values())]).strip()
+    return {
+        "briefing": req.get("briefing"),
+        **({"question": one} if one else {"questions": [{"id": q["id"], "ask": q["ask"]} for q in asked.values()]}),
+        "determinations": points,
+        "turns_on": [{k: d[k] for k in ("id", "what", "status")} for d in points if d["about"] or d["id"] in settles or not about],
+        "ask": {"project": "ask_sme project: what it means for the work itself, and anything not said here",
+                "process": "ask_sme process: how Baton or this process works"},
+        "shown": shown or req["title"],
+    }
+
+
 def check_values(schema: dict[str, Any], values: Any, *, partial: bool = False) -> None:
     """Check an answer's values against the choice's or request's schema; raises ``answer.invalid``."""
     if partial:
@@ -543,6 +619,7 @@ def save_draft(run_dir: Any, req: dict[str, Any], ans: dict[str, Any], note: str
         if k in values and k not in (ans.get("words") or {}):
             per[k] = words_given  # each value keeps the owner's words it was confirmed with
     per = {k: v for k, v in per.items() if k in values}
+    said = {k: v for k, v in {**(old.get("confirmed") or {}), **(ans.get("confirmed") or {})}.items() if k in values and v}
     path = drafts_dir(run_dir) / f"{req['id']}.json"
     for stale in drafts_dir(run_dir).glob("*.json") if drafts_dir(run_dir).is_dir() else []:
         if stale != path and (read_draft(run_dir, stale.stem) or {}).get("ref") == req["ref"]:
@@ -552,7 +629,7 @@ def save_draft(run_dir: Any, req: dict[str, Any], ans: dict[str, Any], note: str
         return {"request": req["id"], "ref": req["ref"], "values": {}, "words": {}, "cleared": True}
     titles = _titles(schema)
     draft = {"request": req["id"], "ref": req["ref"], "kind": req["kind"], **({"choice": choice} if choice else {}),
-             "values": values, "words": per, "asks": {k: titles.get(k, k) for k in values}, "via": via, "saved": ts}
+             "values": values, "words": per, **({"confirmed": said} if said else {}), "asks": {k: titles.get(k, k) for k in values}, "via": via, "saved": ts}
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".json.tmp")
     tmp.write_text(json.dumps(draft, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -580,6 +657,7 @@ def carried_draft(run_dir: Any, req: dict[str, Any]) -> dict[str, Any] | None:
         return None
     return {"request": req["id"], "ref": req["ref"], "kind": req["kind"], **({"choice": choice} if choice else {}),
             "values": keep, "words": {k: v for k, v in (old.get("words") or {}).items() if k in keep},
+            **({"confirmed": c} if (c := {k: v for k, v in (old.get("confirmed") or {}).items() if k in keep}) else {}),
             "asks": {k: titles[k] for k in keep}, "via": old.get("via"), "saved": old.get("saved"), "carried_from": old.get("request")}
 
 
@@ -605,11 +683,11 @@ def clear_drafts(run_dir: Any, ref: str, answered: Any = None) -> None:
         p.write_text(json.dumps(got, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
-ANSWER_KEYS = {"choice", "values", "words", "partial", "via", "artifacts", "harder"}
+ANSWER_KEYS = {"choice", "values", "words", "confirmed", "short", "partial", "via", "artifacts", "harder"}
 
 
 def parse_answer(answer: Any) -> dict[str, Any]:
-    """An answer: ``{choice?, values?, words?, partial?, harder?, via?}``."""
+    """An answer: ``{choice?, values?, words?, confirmed?, short?, partial?, harder?, via?}``."""
     if not isinstance(answer, dict):
         raise EngineError("answer.invalid", "an answer is an object {choice, values, words, partial}")
     extra = sorted(set(answer) - ANSWER_KEYS)
@@ -629,6 +707,10 @@ def parse_answer(answer: Any) -> dict[str, Any]:
     if answer.get("words") is not None and not (isinstance(answer["words"], dict)
                                                 and all(isinstance(v, str) for v in answer["words"].values())):
         raise EngineError("answer.invalid", "words must map a field to the owner's words for it")
+    if answer.get("confirmed") is not None and not (isinstance(answer["confirmed"], dict) and all(isinstance(v, str) for v in answer["confirmed"].values())):
+        raise EngineError("answer.invalid", "confirmed must map a field to the owner's reply when you read it back")
+    if not isinstance(answer.get("short", False), (bool, type(None))):
+        raise EngineError("answer.invalid", "short must be true or false")
     return answer
 
 

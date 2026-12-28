@@ -183,7 +183,7 @@ def test_a_question_asked_again_after_its_answer_opens_a_reasked_case(store, tmp
                                    schemas={"out.json": OBJ}, defaults={"max_attempts": 5}), {})
     assert attempt(ctx, "work", {}, status="blocked", questions_for_human=QUESTIONS).outcome == "escalated"
     assert not cases(store, "reasked")
-    engine.decide(ctx, "work", "retry", "Outdoors.", answers=[{"id": "venue", "answer": "outdoors", "owner_words": "Outdoors."}])
+    engine.decide(ctx, "work", "retry", "Outdoors.", answers=[{"id": "venue", "answer": "outdoors", "owner_words": "Outdoors, if we can."}])
     answer = [e for e in ctx.log.events() if e.type == "human_decision"][-1].seq
     attempt(ctx, "work", {}, status="blocked", questions_for_human=[*QUESTIONS, *informed([{"id": "date", "ask": "When?", "why": "x", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation."}])])
     [c] = cases(store, "reasked")
@@ -192,7 +192,7 @@ def test_a_question_asked_again_after_its_answer_opens_a_reasked_case(store, tmp
     assert c["evidence"] == [str(answer), str(asked)] and "Indoors or outdoors?" in c["text"]
     # A completed result asking to confirm the same guess (0184) is re-asked too.
     engine.decide(ctx, "work", "retry", "Outdoors, as I said.", answers=[{"id": "venue", "answer": "outdoors", "owner_words": "Outdoors, as I said."},
-                                                                {"id": "date", "answer": "June", "owner_words": "June."}])
+                                                                {"id": "date", "answer": "June", "owner_words": "June is best for us."}])
     attempt(ctx, "work", {}, questions_for_human=QUESTIONS)
     assert len(cases(store, "reasked")) == 2
 

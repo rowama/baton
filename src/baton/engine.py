@@ -4210,11 +4210,12 @@ def check_answers(questions: list[dict[str, Any]], answers: Any, partial: bool) 
     problems: list[str] = []
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
+    too_short: list[str] = []
     for n, a in enumerate(answers, start=1):
         if not isinstance(a, dict):
             problems.append(f"answer {n} is not an object {{id, answer, owner_words}}")
             continue
-        extra_keys = sorted(set(a) - {"id", "answer", "owner_words"})
+        extra_keys = sorted(set(a) - {"id", "answer", "owner_words", "confirmed", "short"})
         if extra_keys:
             problems.append(f"answer {n}: unknown keys {', '.join(extra_keys)}")
         qid = a.get("id")
@@ -4232,14 +4233,41 @@ def check_answers(questions: list[dict[str, Any]], answers: Any, partial: bool) 
             problems.append(f"answer {n} ({qid}): answer must be a non-empty string (or list of strings)")
         words = a.get("owner_words")
         if not isinstance(words, str) or not words.strip():
-            problems.append(f"answer {n} ({qid}): owner_words is required: quote what the owner said, including the confirmation")
-        out.append({"id": qid, "answer": ans, "owner_words": words})
+            problems.append(f"answer {n} ({qid}): owner_words is required: quote what the owner said")
+        elif ok and _bare(known[qid], a):
+            too_short.append(qid)
+        out.append({"id": qid, "answer": ans, "owner_words": words, **_reply(a, problems, f"answer {n} ({qid})")})
     missing = [q["id"] for q in questions if q.get("priority", "needed") == "needed" and q["id"] not in seen]
     if missing and not partial:
         problems.append(f"needed questions not answered: {', '.join(missing)} (pass --partial to record a deliberately partial set)")
     if problems:
         raise EngineError("answers.invalid", "; ".join(problems))
+    refuse_bare(too_short)
     return out
+
+
+def _bare(question: dict[str, Any], a: dict[str, Any]) -> bool:
+    from .questions import bare
+
+    return bare(question, a.get("answer"), a.get("owner_words"), a.get("short"))
+
+
+def _reply(a: dict[str, Any], problems: list[str], where: str) -> dict[str, Any]:
+    """An answer's optional ``confirmed`` (the owner's reply to the read-back) and ``short``, checked."""
+    if a.get("confirmed") is not None and not isinstance(a["confirmed"], str):
+        problems.append(f"{where}: confirmed is the owner's reply to your read-back, as text")
+    if a.get("short") not in (None, True, False):
+        problems.append(f"{where}: short is true or false")
+    return {**({"confirmed": a["confirmed"]} if a.get("confirmed") else {}), **({"short": True} if a.get("short") else {})}
+
+
+def refuse_bare(ids: list[str]) -> None:
+    """Refuse answers in the owner's own terms that came with only a yes (§13.8; Decision 0254, criterion 14)."""
+    if ids:
+        raise EngineError("answers.words_too_short",
+                          f"{', '.join(ids)}: this answer is not one the question offered, and the owner's words given for it are only a few. Quote what "
+                          "they said that led to it (`owner_words`, or `words` per field), and put their reply to your read-back in `confirmed`. "
+                          "If they really did answer in so few words, pass --short")
 
 
 def _shown(ctx: RunContext, ref: str, n: int, decision: str) -> dict[str, Any]:
@@ -4392,13 +4420,14 @@ def _check_free_answers(free: list[Any], asked: set[str]) -> list[dict[str, Any]
     """Answers to questions nobody asked, each ``{id, ask, answer, owner_words}``; raises ``EngineError`` (Decision 0194, Q2)."""
     problems: list[str] = []
     no_ask: list[str] = []
+    too_short: list[str] = []
     out: list[dict[str, Any]] = []
     seen: set[str] = set()
     for n, a in enumerate(free, start=1):
         if not isinstance(a, dict):
             problems.append(f"answer {n} is not an object {{id, ask, answer, owner_words}}")
             continue
-        extra_keys = sorted(set(a) - {"id", "ask", "answer", "owner_words"})
+        extra_keys = sorted(set(a) - {"id", "ask", "answer", "owner_words", "confirmed", "short"})
         if extra_keys:
             problems.append(f"answer {n}: unknown keys {', '.join(extra_keys)}")
         qid = a.get("id")
@@ -4416,8 +4445,10 @@ def _check_free_answers(free: list[Any], asked: set[str]) -> list[dict[str, Any]
             problems.append(f"answer {n} ({qid}): answer must be a non-empty string (or list of strings)")
         words = a.get("owner_words")
         if not isinstance(words, str) or not words.strip():
-            problems.append(f"answer {n} ({qid}): owner_words is required: quote what the owner said, including the confirmation")
-        out.append({"id": qid, "ask": a.get("ask"), "answer": ans, "owner_words": words})
+            problems.append(f"answer {n} ({qid}): owner_words is required: quote what the owner said")
+        elif _bare({}, a):
+            too_short.append(qid)
+        out.append({"id": qid, "ask": a.get("ask"), "answer": ans, "owner_words": words, **_reply(a, problems, f"answer {n} ({qid})")})
     if no_ask:
         known = ", ".join(sorted(asked)) or "none"
         raise EngineError("decide.answer_needs_ask",
@@ -4425,6 +4456,7 @@ def _check_free_answers(free: list[Any], asked: set[str]) -> list[dict[str, Any]
                           "carries `ask`, the question as the owner confirmed it")
     if problems:
         raise EngineError("answers.invalid", "; ".join(problems))
+    refuse_bare(too_short)
     return out
 
 
@@ -7721,20 +7753,26 @@ class Api:
 
     def decide(self, run_id: str, ref: str, decision: str, note: str = "", *, path: str | None = None,
                answers: Any = None, partial: bool = False, items: list[str] | None = None, rounds: int | None = None,
-               harder: bool = False, requirements: list[str] | None = None) -> dict[str, Any]:
+               harder: bool = False, requirements: list[str] | None = None, short: bool = False,
+               without_answers: bool = False) -> dict[str, Any]:
         """Record the owner's decision verbatim (gates, escalations, findings, stale steps, notices, deliverables,
         a blocked step's confirmed answers, a framing selection). ``harder``: the owner asked for more thinking on the
-        tries this allows; refused where the pending decision does not offer it."""
+        tries this allows; refused where the pending decision does not offer it. ``short``: the owner did answer in a few
+        words. ``without_answers``: the owner said to choose without the answers a breakdown was not built on."""
 
         extra: list[Path] = []
+        if short and isinstance(answers, list):
+            answers = [{**a, "short": True} if isinstance(a, dict) and "answer" in a else a for a in answers]
 
         def body(ctx: RunContext) -> dict[str, Any]:
             if items is not None or decision == "select":
                 from . import frame as framing
 
-                return {"run_id": ctx.run_id, **framing.select(self, ctx, ref, decision, note, items, extra, requirements)}
+                return {"run_id": ctx.run_id, **framing.select(self, ctx, ref, decision, note, items, extra, requirements, without_answers)}
             if requirements is not None:
                 raise EngineError("decide.bad_decision", "--requirements goes with the select decision of a breakdown")
+            if without_answers:
+                raise EngineError("decide.bad_decision", "--without-answers goes with the select decision")
             if ref.startswith("item:"):  # an item changed after this work began on it (§8.9; Decision 0252)
                 from . import item_changes
                 from .locks import project_lock
@@ -7845,9 +7883,23 @@ class Api:
             raise EngineError("answer.invalid", "a draft keeps values only: files, partial and harder are for the answer itself")
         rid, req, _ = self._find_request(request_id, run_id)
         ctx = self._ctx(rid)
+        if ans.get("values"):  # the same rule as when it is recorded, while the owner is still there to ask
+            refuse_bare(ia.bare_answers(req, ia.answer_rows(req, ans, ia.words_for(note, via), via)))
         with self._run_lock(rid):
             draft = ia.save_draft(ctx.run_dir, req, ans, note, via, fmt(ctx.log.clock()), clear)
         return {"run_id": rid, "request_id": request_id, "draft": draft}
+
+    def discuss(self, request_id: str, words: str, question: str | None = None, *, run_id: str | None = None) -> dict[str, Any]:
+        """What the Director needs when the owner discusses a request instead of answering it, and the record that they
+        did (§13.1, §13.8; Decision 0254). Changes nothing in the run: the request stays open under the same id."""
+        from . import interactions as ia
+
+        if not words.strip():
+            raise EngineError("discuss.no_words", "--words is required: what the owner said, verbatim")
+        rid, req, _ = self._find_request(request_id, run_id)
+        out = ia.discussion(self, self._ctx(rid), req, question)
+        fb = self.feedback("confusing", out.pop("shown"), rid, req.get("step_path"), owner_words=words, request=request_id)
+        return {"run_id": rid, "request_id": request_id, **out, "recorded": fb["seq"], **({"checkpoint": fb["checkpoint"]} if "checkpoint" in fb else {})}
 
     def answer(self, request_id: str, answer: dict[str, Any], note: str = "", *, via: str | None = None,
                run_id: str | None = None) -> dict[str, Any]:
@@ -7887,8 +7939,7 @@ class Api:
             if not values:
                 raise EngineError("answer.invalid", "no answers given: fill in at least one of the questions")
             words = ia.words_for(note, via)
-            per = ans.get("words") or {}
-            answers = [{"id": q, "answer": v, "owner_words": per.get(q) or words} for q, v in values.items()]
+            answers = ia.answer_rows(req, ans, words, via)
             with ia.answering(request_id, via):
                 out = self.decide(rid, req["ref"], "answer", words, answers=answers)
             return {**out, "request_id": request_id, "via": via}
@@ -7932,11 +7983,11 @@ class Api:
             elif kind == "drift" and choice == "ingest":
                 out = self.ingest_revision(rid, p["step_path"], p["artifact"], words)
             elif kind == "blocked" and choice == "retry" and spec is not None:
-                per = ans.get("words") or {}
-                answers = [{"id": q, "answer": v, "owner_words": per.get(q) or words} for q, v in values.items()]
+                answers = ia.answer_rows(req, ans, words, via)
                 out = self.decide(rid, ref, "retry", words, answers=answers, partial=partial, harder=harder)
             elif kind == "frame" and choice == "select":
-                out = self.decide(rid, ref, "select", words, items=list(values.get("items") or []), requirements=values.get("requirements"))
+                out = self.decide(rid, ref, "select", words, items=list(values.get("items") or []), requirements=values.get("requirements"),
+                                  without_answers=bool(values.get("without_answers")))
             elif kind == "gate" and spec is not None and "cases" in values:
                 out = self.decide(rid, ref, choice, words, answers=values["cases"])
             elif kind in ("iteration_limit", "correction_limit") and choice == "extend":
@@ -7945,8 +7996,7 @@ class Api:
                 items = [{"id": k, **v} for k, v in values.items() if isinstance(v, dict)]
                 out = self.decide(rid, ref, "resolve", words, answers={"verdict": p.get("verdict_seq"), "items": items})
             elif spec is not None and values and (kind, choice) in ia._WITH_OPEN_ANSWERS:  # with answers to open questions
-                per = ans.get("words") or {}
-                answers = [{"id": q, "answer": v, "owner_words": per.get(q) or words} for q, v in values.items()]
+                answers = ia.answer_rows(req, ans, words, via)
                 out = self.decide(rid, ref, choice, words, answers=answers, harder=harder)
             else:
                 out = self.decide(rid, ref, choice, words, path=values.get("path"), harder=harder)
@@ -9240,7 +9290,7 @@ class Api:
                  evidence: list[str] | None = None, owner_words: str | None = None,
                  director_harness: str | None = None, director_model: str | None = None,
                  clarified_before: str | None = None, clarified_after: str | None = None,
-                 owner_reply: str | None = None, report: str | None = None) -> dict[str, Any]:
+                 owner_reply: str | None = None, report: str | None = None, request: str | None = None) -> dict[str, Any]:
         """Record process feedback, a case (§12.4). A report that a blocking gate or approval was skipped outside
         Baton (``skipped_step``) is surfaced to the owner at once: ``on_needs_human`` fires and a notice
         stays pending (``decide <run> skip:<seq> acknowledge``) until the owner acknowledges it.
@@ -9300,6 +9350,8 @@ class Api:
             data["clarified"] = {k: redact_text(v) for k, v in clarified.items()}
         if report:
             data["report"] = report
+        if request:
+            data["request"] = request
         fb = sme.project_append(self.project, "process_feedback", data, actor=self.director.actor)
         out: dict[str, Any] = {"recorded": True, "seq": fb.seq}
         if kind == "skipped_step":

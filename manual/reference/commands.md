@@ -47,10 +47,11 @@ Explained in the manual: [Answer questions and decide](user.answer-questions-and
 |---|---|
 | `request <str>` | Request id (from interactions, status or board). |
 | `--choice <str>` | The choice made, one of the request's choices. |
-| `--file <path>` | An answer file (YAML or JSON): {choice, values, words, partial, harder}. |
+| `--file <path>` | An answer file (YAML or JSON): {choice, values, words, confirmed, short, partial, harder}. |
 | `--note <str>` | The owner's words, including their confirmation, recorded verbatim. |
 | `--via <str>` | Where the owner answered: conversation (the default, which needs --note), or e.g. answer_file when the owner filled in the file themselves. |
 | `--attach <str>` | A person's step: a file it asks for, as `<name>`=`<path>` (repeat). |
+| `--short` | The owner really did answer in a few words. Without it, an answer the question didn't offer is refused when the owner's words for it are three or fewer. |
 | `--harder` | With a choice that offers it: the owner asked for more thinking on the tries it allows. |
 | `--template` | Write an answer file to fill in (answer-`<id>`.yaml, or --out) and record nothing. |
 | `--out <path>` | With --template: where to write the answer file. |
@@ -285,11 +286,13 @@ Explained in the manual: [Answer questions and decide](user.answer-questions-and
 | `decision <str>` | approve \| reject (gates); retry \| abandon (escalations); fix \| accept (a serious problem a review found late); retry \| extend \| abandon (a round limit); answer (with --answers: a step's open questions, or answers to what no question asked, each with its ask); accept-risk (a finding); confirm (a runnable stale step); acknowledge (a skip notice); overwrite \| keep \| alternate (a publish conflict); leave (drift); resolve (with --answers: a check's open items). |
 | `--note <str>` | The owner's words, recorded verbatim. |
 | `--path <str>` | alternate: the project path to publish at instead. |
-| `--answers <path>` | A JSON file [{id, answer, owner_words}] of the owner's confirmed answers (keep it outside .baton/): to a blocked step's questions (retry), to a step's open questions or, each with `ask` (the question as the owner confirmed it), to what no question asked, for a step not yet started (answer), or to the open questions under the ref, with a retry or a reject. For resolve: {verdict, items: [{id, outcome: satisfied\|defect, evidence}]}. |
+| `--answers <path>` | A JSON file [{id, answer, owner_words, confirmed?}] of the owner's confirmed answers (confirmed: their reply when you read it back) (keep it outside .baton/): to a blocked step's questions (retry), to a step's open questions or, each with `ask` (the question as the owner confirmed it), to what no question asked, for a step not yet started (answer), or to the open questions under the ref, with a retry or a reject. For resolve: {verdict, items: [{id, outcome: satisfied\|defect, evidence}]}. |
 | `--partial` | With --answers to a blocked step: record a deliberately partial set (a needed question left open). Answers to open questions may always be partial. |
 | `--items <str>` | select (a framing run's frame gate): the chosen part ids, comma-separated; empty for none. |
 | `--requirements <str>` | select (a breakdown that read the project's list): the item ids the owner says are musts, comma-separated, when they correct the reading shown; empty for none. Left out, the reading stands. |
 | `--rounds <int>` | extend (a repeated piece of work at its round limit): how many more rounds the owner allows, from 2 to its group's max_iterations. retry gives exactly one. |
+| `--without-answers` | select: the owner said to choose without the answers they gave after the breakdown was worked out. The plan lists them as not used. |
+| `--short` | The owner really did answer in a few words. Without it, an answer the question didn't offer is refused when the owner's words for it are three or fewer. |
 | `--harder` | retry or extend, where the decision offers it: the owner asked for more thinking, so the tries this allows run one reasoning level higher. |
 | `--json` | Machine-readable output. |
 
@@ -316,6 +319,19 @@ Explained in the manual: [Troubleshooting and diagnostics](admin.troubleshooting
 | `--run <str>` | Only records of this run. |
 | `--records` | Show the raw records, newest last. |
 | `--limit <int>` | With --records: the newest N (0: all). |
+| `--json` | Machine-readable output. |
+
+## baton discuss {#baton-discuss}
+
+The owner discusses a request instead of answering it: the facts behind it, and a record that it was unclear.
+
+Explained in the manual: [Answer questions and decide](user.answer-questions-and-decide#here-now).
+
+| Argument or option | What it does |
+|---|---|
+| `request <str>` | Request id (from interactions, status or board). |
+| `--words <str>` | What the owner said about it, verbatim. |
+| `--question <str>` | Which of the request's questions they are discussing. |
 | `--json` | Machine-readable output. |
 
 ## baton dispatch {#baton-dispatch}

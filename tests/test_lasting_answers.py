@@ -25,7 +25,7 @@ QUESTIONS = [{"id": "venue", "ask": "Indoors or outdoors?", "why": "Sets the ven
              {"id": "rows", "ask": "Accept the row-by-row suggestions?", "why": "They shape the design", "brief": "A short summary of what the answer decides, what each choice means and costs, and the recommendation."}]
 QUESTIONS = informed(QUESTIONS)
 PROPOSAL = {"rows": [{"row": "venue", "suggest": "adopt"}, {"row": "catering", "suggest": "adapt"}]}
-ANSWERS = [{"id": "venue", "answer": "outdoors", "owner_words": "Outdoors, weather permitting."},
+ANSWERS = [{"id": "venue", "answer": "outdoors", "owner_words": "Outdoors, if the weather holds."},
            {"id": "rows", "answer": "accept", "owner_words": "Accept all as suggested."}]
 
 
@@ -85,7 +85,7 @@ def test_answers_reach_the_same_step_in_the_next_round_and_its_review(store, tmp
     assert [(e["step"], e["iteration"]) for e in pf["answers_earlier"]] == [(f"{base}/i1/implement", 1)]
     text = (p.dir / "INSTRUCTIONS.md").read_text(encoding="utf-8")
     assert "## The owner's earlier answers" in text and "Do not ask about them again" in text
-    assert "Outdoors, weather permitting." in text and "Attempt 0 was not accepted" not in text
+    assert "Outdoors, if the weather holds." in text and "Attempt 0 was not accepted" not in text
 
 
 def test_a_step_with_no_answers_has_no_earlier_answers(store, tmp_path):

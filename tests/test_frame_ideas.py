@@ -215,12 +215,13 @@ def test_the_owner_may_choose_with_questions_left_open_and_the_plan_keeps_them(l
     fr = _start(cli)
     manual(cli, project, fr, "frame", output(), questions_for_human=GAPS)
     f = tmp_path / "answers.json"
-    f.write_text(json.dumps([{"id": "loyalty", "answer": "A discount.", "owner_words": "A discount."}]), encoding="utf-8")
+    f.write_text(json.dumps([{"id": "loyalty", "answer": "A discount.", "owner_words": "Money off for regulars, I think."}]), encoding="utf-8")
     cli.run("decide", fr, "frame", "answer", "--answers", str(f), "--note", "A discount.", expect=None)
-    sel = cli.run("decide", fr, "frame", "select", "--items", "", "--note", "None for now.")
+    sel = cli.run("decide", fr, "frame", "select", "--items", "", "--without-answers", "--note", "None for now.")
     assert sel["state"] == "completed"
     left = (project / sel["plan"]).read_text(encoding="utf-8").split("## Left open")[1]
-    assert GAPS[0]["ask"] in left and GAPS[2]["ask"] in left and GAPS[1]["ask"] not in left  # the answered one is settled
+    left, unused = left.split("## Not used in this breakdown")
+    assert GAPS[0]["ask"] in left and GAPS[2]["ask"] in left and GAPS[1]["ask"] not in left and GAPS[1]["ask"] in unused
 
 
 @pytest.mark.slow

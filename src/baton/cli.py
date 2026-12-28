@@ -811,18 +811,20 @@ def decide(
     decision: Annotated[str, typer.Argument(help="approve | reject (gates); retry | abandon (escalations); fix | accept (a serious problem a review found late); retry | extend | abandon (a round limit); answer (with --answers: a step's open questions, or answers to what no question asked, each with its ask); accept-risk (a finding); confirm (a runnable stale step); acknowledge (a skip notice); overwrite | keep | alternate (a publish conflict); leave (drift); resolve (with --answers: a check's open items).")],
     note: Annotated[str, typer.Option("--note", help="The owner's words, recorded verbatim.")] = "",
     path: Annotated[Optional[str], typer.Option("--path", help="alternate: the project path to publish at instead.")] = None,
-    answers: Annotated[Optional[Path], typer.Option("--answers", help="A JSON file [{id, answer, owner_words}] of the owner's confirmed answers (keep it outside .baton/): to a blocked step's questions (retry), to a step's open questions or, each with `ask` (the question as the owner confirmed it), to what no question asked, for a step not yet started (answer), or to the open questions under the ref, with a retry or a reject. For resolve: {verdict, items: [{id, outcome: satisfied|defect, evidence}]}.")] = None,
+    answers: Annotated[Optional[Path], typer.Option("--answers", help="A JSON file [{id, answer, owner_words, confirmed?}] of the owner's confirmed answers (confirmed: their reply when you read it back) (keep it outside .baton/): to a blocked step's questions (retry), to a step's open questions or, each with `ask` (the question as the owner confirmed it), to what no question asked, for a step not yet started (answer), or to the open questions under the ref, with a retry or a reject. For resolve: {verdict, items: [{id, outcome: satisfied|defect, evidence}]}.")] = None,
     partial: Annotated[bool, typer.Option("--partial", help="With --answers to a blocked step: record a deliberately partial set (a needed question left open). Answers to open questions may always be partial.")] = False,
     items: Annotated[Optional[str], typer.Option("--items", help="select (a framing run's frame gate): the chosen part ids, comma-separated; empty for none.")] = None,
     requirements: Annotated[Optional[str], typer.Option("--requirements", help="select (a breakdown that read the project's list): the item ids the owner says are musts, comma-separated, when they correct the reading shown; empty for none. Left out, the reading stands.")] = None,
     rounds: Annotated[Optional[int], typer.Option("--rounds", help="extend (a repeated piece of work at its round limit): how many more rounds the owner allows, from 2 to its group's max_iterations. retry gives exactly one.")] = None,
+    without_answers: Annotated[bool, typer.Option("--without-answers", help="select: the owner said to choose without the answers they gave after the breakdown was worked out. The plan lists them as not used.")] = False,
+    short: Annotated[bool, typer.Option("--short", help="The owner really did answer in a few words. Without it, an answer the question didn't offer is refused when the owner's words for it are three or fewer.")] = False,
     harder: Annotated[bool, typer.Option("--harder", help="retry or extend, where the decision offers it: the owner asked for more thinking, so the tries this allows run one reasoning level higher.")] = False,
     as_json: JsonOpt = False,
 ) -> None:
     """Record the owner's decision, verbatim."""
     parsed = _read_answers(answers, as_json) if answers is not None else None
     chosen = [i.strip() for i in items.split(",") if i.strip()] if items is not None else None
-    out = _call(as_json, lambda: _api().decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=chosen, rounds=rounds, harder=harder,
+    out = _call(as_json, lambda: _api().decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=chosen, rounds=rounds, harder=harder, short=short, without_answers=without_answers,
                                                requirements=[i.strip().upper() for i in requirements.split(",") if i.strip()] if requirements is not None else None))
     if out.get("outcome") == "selected":
         lines = [f"Framing {out['framing']}: selected {', '.join(out['selected']) or 'nothing'} ({out['decision_id']}); {out['state']}"]
@@ -886,10 +888,11 @@ def _read_answer_file(p: Path, as_json: bool) -> Any:
 def answer(
     request: Annotated[str, typer.Argument(help="Request id (from interactions, status or board).")],
     choice: Annotated[Optional[str], typer.Option("--choice", help="The choice made, one of the request's choices.")] = None,
-    file: Annotated[Optional[Path], typer.Option("--file", help="An answer file (YAML or JSON): {choice, values, words, partial, harder}.")] = None,
+    file: Annotated[Optional[Path], typer.Option("--file", help="An answer file (YAML or JSON): {choice, values, words, confirmed, short, partial, harder}.")] = None,
     note: Annotated[str, typer.Option("--note", help="The owner's words, including their confirmation, recorded verbatim.")] = "",
     via: Annotated[Optional[str], typer.Option("--via", help="Where the owner answered: conversation (the default, which needs --note), or e.g. answer_file when the owner filled in the file themselves.")] = None,
     attach: Annotated[Optional[list[str]], typer.Option("--attach", help="A person's step: a file it asks for, as <name>=<path> (repeat).")] = None,
+    short: Annotated[bool, typer.Option("--short", help="The owner really did answer in a few words. Without it, an answer the question didn't offer is refused when the owner's words for it are three or fewer.")] = False,
     harder: Annotated[bool, typer.Option("--harder", help="With a choice that offers it: the owner asked for more thinking on the tries it allows.")] = False,
     template: Annotated[bool, typer.Option("--template", help="Write an answer file to fill in (answer-<id>.yaml, or --out) and record nothing.")] = False,
     out_path: Annotated[Optional[Path], typer.Option("--out", help="With --template: where to write the answer file.")] = None,
@@ -916,6 +919,8 @@ def answer(
         ans = {**ans, "choice": choice}
     if harder:
         ans = {**ans, "harder": True}
+    if short:
+        ans = {**ans, "short": True}
     for a in attach or []:
         name, sep, fpath = a.partition("=")
         if not sep or not name or not fpath:
@@ -934,6 +939,26 @@ def answer(
         _done(out, as_json, f"Framing {out['framing']}: selected {', '.join(out['selected']) or 'nothing'} ({out['decision_id']}); {out['state']}")
         return
     _done(out, as_json, _outcome_text(out) if "outcome" in out else f"Recorded ({out['request_id']}).")
+
+
+@app.command()
+def discuss(
+    request: Annotated[str, typer.Argument(help="Request id (from interactions, status or board).")],
+    words: Annotated[str, typer.Option("--words", help="What the owner said about it, verbatim.")] = "",
+    question: Annotated[Optional[str], typer.Option("--question", help="Which of the request's questions they are discussing.")] = None,
+    as_json: JsonOpt = False,
+) -> None:
+    """The owner discusses a request instead of answering it: the facts behind it, and a record that it was unclear."""
+    out = _call(as_json, lambda: _api().discuss(request, words, question))
+    lines = []
+    if b := out.get("briefing"):
+        lines += [b["where"], b["summary"]]
+    if q := out.get("question"):
+        lines += [f"Question: {q['ask']}", *([q["detail"]] if q.get("detail") else [])]
+    lines += [f"  asks: {q['id']}: {q['ask']}" for q in out.get("questions") or []]
+    lines += [f"- {d['what']} ({d['status'].replace('_', ' ')}) {d['why']}" for d in out["determinations"]]
+    lines += [f"For the rest: {v}" for v in out["ask"].values()]
+    _done(out, as_json, "\n".join(lines))
 
 
 @app.command()

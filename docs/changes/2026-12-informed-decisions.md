@@ -346,3 +346,11 @@ Slices 1 and 2 are what `2026-12-existing-tools-first` needs. Slices 1 to 4 are 
 - **Added while building:** `attest` refuses a proposed plan. Otherwise vouching for the file would have made it a document that work could be bound to.
 - Each write of the proposed plan is its own checkpoint commit, so Baton's file is never left uncommitted.
 - **Tests:** `tests/test_overview.py`.
+
+### 2026-12-27: Slice 4, answers are kept and used
+
+- **Unused answers:** `frame.answers_unused`, `--without-answers`, the yes/no field on the request, and *Not used in this breakdown* in the plan. This holds for any step that proposes runs, and for runs already open on earlier versions.
+- **The owner's words:** `answers.words_too_short`, `--short` and `confirmed`, at `decide`, `answer` and `answer --draft`, and for answers to questions nobody asked. Outside the conversation, an answer in the owner's own terms is recorded as its own words.
+- **`discuss`** also gives what the breakdown said about the piece a run came from.
+- **Repaired from 2026-12-backlog, Slice 2:** the choice request's `requirements` field was nested inside `items`, so corrected musts could only be given with `decide --requirements`, not with `answer` or on the page. It is now a field of its own.
+- **Tests:** `tests/test_answers_kept.py`.

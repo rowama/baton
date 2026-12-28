@@ -90,6 +90,7 @@ commands:
   status: user.check-on-your-work
   summary: user.check-on-your-work
   decide: user.answer-questions-and-decide
+  discuss: user.answer-questions-and-decide
   interactions: user.answer-questions-and-decide
   interaction: user.answer-questions-and-decide
   answer: user.answer-questions-and-decide

@@ -24,7 +24,7 @@ Then it asks one question at a time and says where you are ("question 3 of 7"). 
 - **The choices,** each with its pros and cons. "None found" means someone looked and found nothing against it.
 - **What is recommended, and why.** Where there is only a best guess, you hear what you would give up by taking it.
 
-There is also a fuller explanation, written by whoever asked: what each choice means for your work, with an example. Say *more* to get it. In the terse style you see only the short question and the recommendation until you ask (see [how you want to be told](user.how-you-want-to-be-told#questions)). You can always answer in your own words. Work that started before Baton did this may ask with less; your assistant says so.
+There is also a fuller explanation, written by whoever asked: what each choice means for your work, with an example. Say *more* to get it. In the terse style you see only the short question and the recommendation until you ask (see [how you want to be told](user.how-you-want-to-be-told#questions)). You can always answer in your own words: what you said is kept word for word, beside your yes when it is read back to you. If a question makes no sense, say so or argue with it: your assistant looks up what it rests on before it replies. If your answer is "if this, then that", it tells you which case holds before anything is recorded. Work that started before Baton did this may ask with less; your assistant says so.
 
 Where your assistant's app has buttons or cards for questions, each question gets its own, with **Explain more**, **Skip for now** and **Back**. In plain chat you can reply:
 

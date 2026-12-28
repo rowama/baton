@@ -338,7 +338,7 @@ def _attempt_section(ctx: RunContext, step_path: str, n: int, evs: list[Event], 
             lines.append(f"{indent}- Owner decision{by}: **{d.get('decision')}**{note}")
             if d.get("kind") == "answers":
                 lines += [f"  - answer {a['id']}: {a['answer'] if isinstance(a['answer'], str) else ', '.join(a['answer'])}"
-                          f' (owner: "{a["owner_words"]}")' for a in d.get("answers") or []]
+                          f' (owner: "{a["owner_words"]}"' + (f'; when read back: "{a["confirmed"]}"' if a.get("confirmed") else "") + ")" for a in d.get("answers") or []]
         elif ev.type == "findings_recorded":
             counts = ", ".join(f"{n} {sev}" for sev, n in sorted((d.get("counts") or {}).items())) or "none"
             partial = " — **partial** coverage" if d.get("partial") else ""

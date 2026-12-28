@@ -557,7 +557,7 @@ def started_parts(events: list[Any]) -> dict[str, dict[str, Any]]:
 
 def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, dict[str, Any]], gaps: dict[str, dict[str, Any]],
                 framing: bool = True, ideas: dict[str, Any] | None = None, left_open: list[dict[str, Any]] | None = None,
-                standing: str | None = None, worked_out: list[dict[str, Any]] | None = None) -> str:
+                standing: str | None = None, worked_out: list[dict[str, Any]] | None = None, unused: list[dict[str, Any]] | None = None) -> str:
     """The process plan (Decisions 0064, 0068, 0069): every part, what choosing it starts, and where it stands.
 
     Rendered from the record, never by a worker. Framing's lists and never orders. Any other proposing step's (a project
@@ -566,7 +566,7 @@ def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, d
     project's list each part covers, and those none does. ``left_open``: the questions the owner had not answered when they
     chose (Decision 0253), which the finished run no longer offers. ``standing``: ``proposed`` before the owner has chosen,
     ``set_aside`` when the run was abandoned (Decision 0254), ``None`` once they chose. ``worked_out``: what the breakdown
-    settled, with its reasons (:func:`briefing.determinations`)."""
+    settled, with its reasons (:func:`briefing.determinations`). ``unused``: the owner's answers it was not built on."""
     from . import labels as labels_mod
 
     said = (ideas or {}).get("items") or {}
@@ -630,6 +630,10 @@ def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, d
         lines += ["## Left open", "", "Not settled yet. You can answer before you choose, or leave them open." if standing else
                   "Not settled when you chose. An answer goes on your list; work already started does not see it.", ""]
         lines += ["- " + " ".join(f"{q['ask']} {q.get('why') or ''}".split()) for q in left_open] + [""]
+    if unused:
+        lines += ["## Not used in this breakdown", "", "You answered these after it was worked out, and chose to go on without them." if not standing else
+                  "You answered these after it was worked out. Have it redone to use them.", ""]
+        lines += [f"- {u['ask']} {', '.join(u['answer']) if isinstance(u['answer'], list) else u['answer']}" for u in unused] + [""]
     return "\n".join(lines).rstrip() + "\n"
 
 
@@ -640,6 +644,13 @@ PLAN_STANDING = {"proposed": "Proposed: nothing here is decided or started.", "s
 def _has_proposed_plan(ctx: Any) -> bool:
     """Whether this run writes its plan while it is proposed: framing, from ``baton-frame@7`` on."""
     return _is_frame(ctx) and ctx.recipe.recipe.version >= 7
+
+
+def _unused(ctx: Any, n: int) -> list[dict[str, Any]]:
+    """The answers a breakdown was not built on, for its plan."""
+    from .questions import unused_answers
+
+    return unused_answers(ctx.recipe, ctx.log.events(), proposer(ctx) or FRAME_STEP, n)
 
 
 def _worked_out(ctx: Any) -> list[dict[str, Any]] | None:
@@ -684,7 +695,7 @@ def _proposed_render(api: Any, ctx: Any) -> tuple[dict[str, Any], str] | None:
         return None
     out = frame_output(ctx, n)
     text = render_plan(api, ctx.run_id, out, {}, {}, ideas=plan_ideas(api, ctx, out, [r["id"] for r in out.get("requirements") or []]),
-                       left_open=_left_open(ctx), standing=standing, worked_out=_worked_out(ctx))
+                       left_open=_left_open(ctx), standing=standing, worked_out=_worked_out(ctx), unused=_unused(ctx, n))
     return out, text
 
 
@@ -1027,7 +1038,7 @@ def start_from_plan(api: Any, ref: str, paths: list[Any], note: str = "") -> tup
     sel = next(e for e in events if e.type == "framing_selected")
     out = frame_output(fctx, log.state().step(proposer(fctx) or FRAME_STEP).attempt)
     content = render_plan(api, fctx.run_id, out, started, {g["part"]: g for g in sel.data.get("gaps") or []}, framing=_is_frame(fctx), left_open=_left_open(fctx),
-                          worked_out=_worked_out(fctx),
+                          worked_out=_worked_out(fctx), unused=_unused(fctx, fctx.log.state().step(proposer(fctx) or FRAME_STEP).attempt),
                           ideas=plan_ideas(api, fctx, out, sel.data.get("requirements")))
     target = (sel.data.get("plan") or {}).get("path") or plan_path(fctx, api.project.config.paths, out)
     plan_ref = {"path": target, "sha256": log.cas.put(content.encode("utf-8"))}
@@ -1079,9 +1090,11 @@ def _mark_requirements(api: Any, run_id: str, ideas: dict[str, dict[str, Any]], 
 
 
 def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[str] | None, paths: list[Any],
-           requirements: list[str] | None = None) -> dict[str, Any]:
+           requirements: list[str] | None = None, without_answers: bool = False) -> dict[str, Any]:
     """``decide <run> <proposing step> select --items <ids> --note "<owner's words>"`` (§11.6; Decision 0152).
-    ``requirements``: the owner's correction of which list items are musts; ``None`` keeps the reading they were shown."""
+    ``requirements``: the owner's correction of which list items are musts; ``None`` keeps the reading they were shown.
+    Refused while an answer of theirs is newer than the breakdown and differs from what it recommended, unless they said
+    to go on without it (``without_answers``; Decision 0254, criterion 13)."""
     from . import docs
     from .engine import _registered, refresh
 
@@ -1115,6 +1128,16 @@ def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[s
                                                  "this breakdown was given no list of ideas, so there are no requirements to correct"))
     confirmed = list(dict.fromkeys(requirements)) if requirements is not None else [r["id"] for r in out.get("requirements") or [] if r["id"] in ideas]
 
+    from .questions import unused_answers
+
+    unused = unused_answers(ctx.recipe, log.events(), step, n)
+    if unused and not without_answers:
+        what = "breakdown" if _is_frame(ctx) else "proposal"
+        raise EngineError("frame.answers_unused", f"the owner answered after this {what} was worked out, and it does not use: "
+                          + "; ".join(f"{u['ask']} ({', '.join(u['answer']) if isinstance(u['answer'], list) else u['answer']})" for u in unused)
+                          + f". Ask which they want: have the {what} redone with them (`baton decide {ctx.run_id} {step} reject --note \"<their words>\"`), "
+                          "or choose without them (add --without-answers)")
+
     store = api.project.store
     active = sum(1 for r in store.run_ids() if store.run(r).state().state == "active" and r != ctx.run_id)
     plans: list[dict[str, Any]] = []
@@ -1131,6 +1154,7 @@ def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[s
     log.append("human_decision", actor="human", step_path=step, attempt=n, data={
         "ref": step, "kind": "frame", "gate": SELECT_GATE, "decision": "select", "items": chosen, "note": note,
         "decision_id": decision_id, "recorded_by": api.recorder, **({"requirements": confirmed} if ideas else {}),
+        **({"without_answers": [u["id"] for u in unused]} if unused else {}),
     })
     log.append("gate_passed", step_path=step, attempt=n, data={"gate": SELECT_GATE, "type": SELECT_GATE, "implicit": True, "items": chosen})
     log.append("step_passed", step_path=step, attempt=n, data=_registered(ctx, step, n))
@@ -1144,7 +1168,7 @@ def select(api: Any, ctx: Any, ref: str, decision: str, note: str, items: list[s
         paths.append(wctx.run_dir)
         runs.append({"part": plan["part"], "run": wctx.run_id, "recipe": ref, **({"bound": _bound(plan)} if plan["bind"] else {})})
     content = render_plan(api, ctx.run_id, out, {r["part"]: r for r in runs}, {g["part"]: g for g in gaps}, framing=_is_frame(ctx), left_open=_left_open(ctx),
-                          worked_out=_worked_out(ctx),
+                          worked_out=_worked_out(ctx), unused=unused,
                           ideas=plan_ideas(api, ctx, out, confirmed))
     plan_ref = {"path": plan_path(ctx, api.project.config.paths, out),
                 "sha256": log.cas.put(content.encode("utf-8"))}

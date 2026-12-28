@@ -230,7 +230,7 @@ def test_a_step_blocked_again_is_a_new_request(tmp_path):
     old = status(cli, run)["pending_decisions"][0]["request_id"]
     f = tmp_path / "a.json"
     f.write_text(json.dumps({"choice": "retry", "values": {"site": "One", "permits": "Me"}}), encoding="utf-8")
-    cli.run("answer", old, "--file", str(f), "--note", "Yes.")
+    cli.run("answer", old, "--file", str(f), "--note", "One each, and I do the permits.")
     manual(cli, project, run, "describe", None, status="blocked", questions_for_human=QUESTIONS)
     new = status(cli, run)["pending_decisions"][0]["request_id"]
     assert new != old

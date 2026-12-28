@@ -297,6 +297,7 @@ published:
 - reference.commands#baton-decide
 - reference.commands#baton-detect
 - reference.commands#baton-diag
+- reference.commands#baton-discuss
 - reference.commands#baton-dispatch
 - reference.commands#baton-disposition
 - reference.commands#baton-doctor

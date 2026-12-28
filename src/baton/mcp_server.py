@@ -289,7 +289,8 @@ def build_server(project: str | Path | None = None, director: str | None = None)
     @tool
     def decide(run: str, ref: str, decision: str, note: str = "", path: str | None = None,
                answers: list[dict[str, Any]] | str | None = None, partial: bool = False, items: list[str] | None = None,
-               rounds: int | None = None, harder: bool = False, requirements: list[str] | None = None) -> dict[str, Any]:
+               rounds: int | None = None, harder: bool = False, requirements: list[str] | None = None, short: bool = False,
+               without_answers: bool = False) -> dict[str, Any]:
         """Record the owner's decision verbatim (note = the owner's words). ref: a step awaiting the owner, an instance path,
         <step>#<finding>, skip:<seq>, publish:<step>.<artifact>, drift:<step>.<artifact> or lock:<step>#<gate>, or a step with open questions, a step not yet started or a loop
         instance (decision answer). answers: the owner's confirmed answers [{id, answer, owner_words}], or the path of a JSON file holding
@@ -298,7 +299,9 @@ def build_server(project: str | Path | None = None, director: str | None = None)
         retry or a reject; partial: a deliberately partial set of a blocked step's answers. items (select, a framing run's frame gate): the chosen part ids.
         requirements (select, when the breakdown read the project's list): the item ids the owner says are musts, only when they correct the reading shown.
         rounds (extend, at an instance's round limit): how many more rounds the owner allows; retry gives exactly one.
-        harder (retry or extend, where the option offers it): the owner asked for more thinking on the tries this allows; never your own choice."""
+        harder (retry or extend, where the option offers it): the owner asked for more thinking on the tries this allows; never your own choice.
+        An answer may carry confirmed, the owner's reply when you read it back; owner_words is what they said before that. short: the owner
+        really did answer in three words or fewer. without_answers (select): the owner chose to go on without answers newer than the breakdown."""
 
         def body(api: Any) -> dict[str, Any]:
             parsed: Any = answers
@@ -308,7 +311,7 @@ def build_server(project: str | Path | None = None, director: str | None = None)
                 except (OSError, ValueError) as e:
                     raise EngineError("answers.unreadable", f"cannot read answers file {answers}: {e}") from e
             return api.decide(run, ref, decision, note, path=path, answers=parsed, partial=partial, items=items, rounds=rounds, harder=harder,
-                              requirements=requirements)
+                              requirements=requirements, short=short, without_answers=without_answers)
 
         return t.call(body)
 
@@ -327,19 +330,29 @@ def build_server(project: str | Path | None = None, director: str | None = None)
     def answer(request: str, choice: str | None = None, note: str = "", values: dict[str, Any] | None = None,
                words: dict[str, str] | None = None, partial: bool = False, via: str | None = None,
                artifacts: dict[str, str] | None = None, draft: bool = False, clear: list[str] | None = None,
-               harder: bool = False) -> dict[str, Any]:
+               harder: bool = False, confirmed: dict[str, str] | None = None, short: bool = False) -> dict[str, Any]:
         """Answer an open request after the owner confirmed it (note = the owner's words): the choice (none for a
         person's step), the values its fields take, the owner's words per field (words), a person's step's files as
         {name: path} (artifacts), and the renderer used (via; default conversation). Recorded as decide or submit would
         record it; a stale request (answered, or changed since) is refused. With draft, the confirmed values are kept on the
         request without deciding it (clear names fields to take out); interaction returns them as draft.
-        harder: the owner asked for more thinking, with a choice that offers it."""
+        harder: the owner asked for more thinking, with a choice that offers it. words holds what the owner said; confirmed,
+        per field, their reply when you read it back. short: they really did answer in three words or fewer."""
         ans: dict[str, Any] = {**({"choice": choice} if choice is not None else {}), **({"values": values} if values else {}),
                                **({"words": words} if words else {}), **({"partial": True} if partial else {}),
-                               **({"artifacts": artifacts} if artifacts else {}), **({"harder": True} if harder else {})}
+                               **({"artifacts": artifacts} if artifacts else {}), **({"harder": True} if harder else {}),
+                               **({"confirmed": confirmed} if confirmed else {}), **({"short": True} if short else {})}
         if draft:  # keep the confirmed answers without deciding (Decision 0198, item 4)
             return t.call(lambda api: api.draft(request, ans, note, via=via, clear=clear))
         return t.call(lambda api: api.answer(request, ans, note, via=via))
+
+    @tool
+    def discuss(request: str, words: str, question: str | None = None) -> dict[str, Any]:
+        """Call this when the owner discusses, questions or objects to a request instead of answering it (words = what they
+        said, verbatim; question: which of its questions). Returns the briefing, the question in full, what was worked out
+        about the same pieces and why, what a condition ("if ...") would turn on and where each point stands, and which
+        expert to ask for the rest. It records that the question was unclear; the request stays open."""
+        return t.call(lambda api: api.discuss(request, words, question))
 
     @tool
     def waive(run: str, step: str, gate: str, reason: str, occurrence: int | None = None) -> dict[str, Any]:
