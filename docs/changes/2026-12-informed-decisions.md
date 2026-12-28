@@ -326,3 +326,11 @@ Slices 1 and 2 are what `2026-12-existing-tools-first` needs. Slices 1 to 4 are 
 - **The skill** is 62,098 bytes (limit 62,134).
 - Not in this slice: framing doesn't have to give determinations yet (slice 2), and a step with a human gate isn't required to give a `summary` yet (slice 5).
 - **Tests:** `tests/test_informed_decisions.py`, plus the page's pure parts and the program-step rule. Existing test workers that ask questions use the new format through `runkit.informed`; the golden packet text was regenerated.
+
+### 2026-12-27: Slice 2, told before asked
+
+- **`baton-frame@7`** must say what it worked out. Each piece has `produces`, and may have `will_settle`. `@1` to `@6` are unchanged.
+- **Checks:** a question a piece will settle must be in its proposal word for word (capitals and spacing aside), and must not also be asked of the owner. They run for any step that proposes runs, since the shared format takes both fields.
+- **Order:** the choice of pieces lists its open questions as `first`; `frame`'s `next` and the page say the same.
+- **The fixture** is `tests/fixtures/resale/framing.json`, with fictional details. `tests/test_framing_told_first.py` walks its requests.
+- Version 7's prompt has not been run with a real model yet.

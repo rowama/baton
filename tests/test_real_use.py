@@ -354,7 +354,7 @@ GOAL = "I want to start a pure-water vending business: a few self-serve machines
 FRAMED = {
     "goal": "Start a business selling purified water from a few self-serve machines around town.",
     "parts": [{"id": "setup", "label": "Setting up the business", "description": "Registering it, banking, insurance and permits.",
-               "kind": "project", "proposal": {"fit_check": {"idea": "Set up a small water-vending business."}},
+               "kind": "project", "produces": "arrangement", "proposal": {"fit_check": {"idea": "Set up a small water-vending business."}},
                "reasons": ["No listed process covers business setup"]}],
     "assumptions": [],
 }

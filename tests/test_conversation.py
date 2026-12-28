@@ -243,7 +243,22 @@ def test_default_labels_cover_every_decision_kind():
 # -- framing: the water-vending scenario ---------------------------------------
 
 
+PRODUCES = {"setup": "arrangement", "kiosk": "arrangement", "signage": "arrangement", "running": "repeatable_process"}
+
+
+def before_7(out: dict) -> dict:
+    """The same breakdown as baton-frame@1 to @6 return it: no ``produces``."""
+    return {**out, "parts": [{k: v for k, v in p.items() if k != "produces"} for p in out["parts"]]}
+
+
 def frame_output(kiosk_inputs=None) -> dict:
+    out = _frame_output(kiosk_inputs)
+    for p in out["parts"]:
+        p["produces"] = PRODUCES[p["id"]]
+    return out
+
+
+def _frame_output(kiosk_inputs=None) -> dict:
     return {
         "goal": "Start a business selling purified water from a few self-serve machines around town.",
         "parts": [

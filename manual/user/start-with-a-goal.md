@@ -15,14 +15,16 @@ When what you have is a goal rather than a task, say it in your own words: "I wa
 
 1. Your assistant confirms the goal with you, in your words.
 2. A helper breaks the goal into pieces of work. For each piece it suggests a process to follow (one of the processes that ship with Baton, or a quick check of whether the idea suits Baton at all).
-3. You choose which pieces to include. Choosing **That's not quite it** has the breakdown redone with what you said.
-4. Each chosen piece begins. The pieces you left out remain in your plan.
+3. Your assistant tells you what was worked out: how many pieces, why they are divided that way, and what each would produce (software, a document, a decision, a process you can run again, or something set up or arranged). It is all a proposal.
+4. If something is still open, it asks you about it, one question at a time.
+5. You choose which pieces to include. Choosing **That's not quite it** has the breakdown redone with what you said.
+6. Each chosen piece begins. The pieces you left out remain in your plan.
 
 A piece that cannot start yet, because its details do not fit the process or it would write to a place the project has not set up, is reported to you as a gap. It is never started anyway.
 
 If your project has a [list of ideas and requirements](user.keep-a-list-for-later#into-work), the breakdown accounts for every open item: you see which piece covers it, or why none does.
 
-The helper may also point out what is still open, such as two wishes that conflict or a requirement too vague to act on. Answer before you choose the pieces if you can, because work that has started does not see later answers. You may also [leave them open](recipes.baton-frame#what-you-are-asked).
+The helper may also point out what is still open, such as two wishes that conflict or a requirement too vague to act on. Answer before you choose the pieces if you can, because work that has started does not see later answers. A question that one of the pieces can look up for itself is not asked: you are told which piece will settle it. You may also [leave them open](recipes.baton-frame#what-you-are-asked).
 
 Not ready to say what the goal is? Give your assistant ideas and requirements as they come; it can [keep them on a list](user.keep-a-list-for-later#here-now) until you are. If your ideas are still half formed, it can [talk them through with you](user.keep-a-list-for-later#talk-it-through) first: it asks, and the ideas stay yours. If you already know what you want, skip that and go straight to the pieces of work.
 

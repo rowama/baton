@@ -23,6 +23,9 @@ if isinstance(entry, dict) and "blocked" in entry and not answers:
     doc.update(status="blocked", output=None, questions_for_human=entry["blocked"])
 else:
     doc.update(status="completed", output=entry["output"] if isinstance(entry, dict) and "output" in entry else entry)
+if manifest.get("determinations") == "required" and doc["status"] == "completed":  # what a step may ask for beside its output
+    doc.setdefault("summary", "The work is worked out as asked.")
+    doc.setdefault("determinations", [{"id": "whole", "what": "This is how the work would be divided", "why": "Each piece can be done on its own", "about": []}])
 result.mkdir(parents=True, exist_ok=True)
 tmp = result / "result.json.tmp"
 tmp.write_text(json.dumps(doc), encoding="utf-8")

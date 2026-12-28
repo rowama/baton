@@ -8,7 +8,7 @@ import pytest
 
 from projectkit import git, packet_dir
 from test_backlog import REL, items, log, text_of
-from test_conversation import WORDS, frame_output, fresh, manual, status
+from test_conversation import WORDS, before_7, frame_output, fresh, manual, status
 from runkit import informed
 
 ITEMS = ("Take card payments", "It must work without a phone signal", "Ask Dana about the permit", "Loyalty cards, maybe")
@@ -60,7 +60,7 @@ def test_every_open_item_reaches_framing_and_the_owner_sees_where_each_went(list
     assert tables["ideas_covered"][0][1] == f"{ITEMS[0]}\n{ITEMS[1]}" and tables["ideas_unplaced"][0][0] == ITEMS[2]
     assert req["choices"][0]["answer"]["prefill"] == {"items": [], "requirements": ["P2"]}
     shown = text_of(cli, "frame")
-    assert "part kiosk: Building the first machine site [project; backyard-project] covers P1, P2" in shown and "in no part: P3" in shown
+    assert "part kiosk: Building the first machine site [project; backyard-project] produces arrangement covers P1, P2" in shown and "in no part: P3" in shown
 
     sel = cli.run("decide", fr, "frame", "select", "--items", "kiosk", "--note", "The site first. Yes.")
     assert sel["requirements"] == ["P2"] and sel["list"] == {"marked": ["P2"]}
@@ -147,7 +147,7 @@ def test_a_run_on_the_earlier_version_finishes_and_no_list_changes_nothing(tmp_p
     monkeypatch.setattr(frame, "FRAME_RECIPE", "baton-frame@4")
     fr = _start(cli)
     monkeypatch.undo()
-    assert manual(cli, project, fr, "frame", frame_output())["outcome"] == "needs_human"
+    assert manual(cli, project, fr, "frame", before_7(frame_output()))["outcome"] == "needs_human"
     (pd,) = status(cli, fr)["pending_decisions"]
     assert "ideas" not in pd
     assert cli.run("decide", fr, "frame", "select", "--items", "", "--requirements", "P1", "--note", "x", expect=1)["error"] == "frame.unknown_item"

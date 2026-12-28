@@ -1,0 +1,269 @@
+{
+ "about": "Fictional. The conversation that change 2026-12-informed-decisions starts from: a breakdown whose questions rest on things its owner had not been told.",
+ "words": "I buy and resell used camera gear, and the paperwork takes longer than the selling. I want one place for every item, from buying it to shipping it.",
+ "items": [
+  "Take the photos and notes on my phone",
+  "List each item for sale without typing it all twice",
+  "Know what I made on each item after fees",
+  "Never sell the same item twice"
+ ],
+ "result": {
+  "summary": "Four pieces: item records, phone capture, listing and accounts. Each would be software built once for you. Listing is a piece of its own, and would start with one selling site.",
+  "determinations": [
+   {
+    "id": "four-pieces",
+    "what": "There would be four pieces of work",
+    "why": "Each one is useful by itself, and only the records have to come first",
+    "about": [],
+    "change_later": {
+     "how": "costly",
+     "why": "The pieces would be divided again"
+    }
+   },
+   {
+    "id": "all-software",
+    "what": "Each piece would be software built once for you",
+    "why": "You described tools you would use every day, not a way of working to repeat",
+    "about": [
+     "records",
+     "capture",
+     "listing",
+     "accounts"
+    ],
+    "change_later": {
+     "how": "costly",
+     "why": "A piece already built would be replaced"
+    }
+   },
+   {
+    "id": "listing-alone",
+    "what": "Listing is a piece of its own, not part of the item records",
+    "why": "It has to change whenever a selling site changes, and the records don't",
+    "about": [
+     "listing"
+    ],
+    "change_later": {
+     "how": "costly",
+     "why": "The two would be built together again"
+    }
+   },
+   {
+    "id": "one-site-first",
+    "what": "Listing would start with one selling site",
+    "why": "You described one site in detail and named the other in passing",
+    "about": [
+     "listing"
+    ],
+    "change_later": {
+     "how": "easy",
+     "why": "Another site is added work"
+    }
+   }
+  ],
+  "questions_for_human": [
+   {
+    "id": "sites",
+    "ask": "Which selling sites should listing cover first?",
+    "why": "You said \"List each item for sale\" without saying where; two people would build different things.",
+    "brief": "This sets how much the first version of listing does. With one site you can use it sooner and type the other site's listings as you do now. With both, you wait longer and type nothing twice.",
+    "about": [
+     "listing"
+    ],
+    "decides": "first_version",
+    "change_later": {
+     "how": "easy",
+     "why": "Another site is added work"
+    },
+    "settles": [
+     "one-site-first"
+    ],
+    "best_guess": "The camera marketplace only",
+    "why_recommended": "It is the one you described in detail",
+    "options": [
+     {
+      "id": "camera",
+      "label": "The camera marketplace only",
+      "means": "The first version posts to one site.",
+      "pros": [
+       "Ready to use soonest"
+      ],
+      "cons": [
+       "The other site stays by hand for now"
+      ]
+     },
+     {
+      "id": "both",
+      "label": "Both sites at once",
+      "means": "The first version posts to both sites.",
+      "pros": [
+       "Nothing is typed twice"
+      ],
+      "cons": [
+       "Takes longer to build",
+       "Two sites to keep up with"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "sold-twice",
+    "ask": "What should happen when an item sells on one site while it is listed on another?",
+    "why": "You said \"Never sell the same item twice\", and that can happen within minutes.",
+    "brief": "This decides whether the software takes the other listing down itself or tells you to. Taking it down itself needs access to your seller accounts.",
+    "about": [
+     "listing",
+     "records"
+    ],
+    "decides": "lasting",
+    "change_later": {
+     "how": "costly",
+     "why": "Access to your accounts is built in from the start"
+    },
+    "best_guess": "Tell me at once, and I take it down",
+    "why_recommended": "It needs no access to your accounts",
+    "options": [
+     {
+      "id": "tell",
+      "label": "Tell me at once, and I take it down",
+      "means": "You get a message.",
+      "pros": [
+       "No access to your accounts"
+      ],
+      "cons": [
+       "You have to act quickly"
+      ]
+     },
+     {
+      "id": "remove",
+      "label": "Take it down by itself",
+      "means": "The software removes it.",
+      "pros": [
+       "Works while you are away"
+      ],
+      "cons": [
+       "Needs access to your seller accounts"
+      ]
+     }
+    ]
+   },
+   {
+    "id": "years",
+    "ask": "How far back should the accounts go?",
+    "why": "\"What I made on each item\" could mean from now on, or everything you ever sold.",
+    "brief": "Starting from now needs nothing from you. Older sales would have to be typed or loaded in.",
+    "about": [
+     "accounts"
+    ],
+    "decides": "first_version",
+    "change_later": {
+     "how": "easy",
+     "why": "Old sales can be loaded later"
+    },
+    "best_guess": "From now on",
+    "why_recommended": "You spoke of items you are about to buy",
+    "gives_up": "You won't see what you made on items already sold"
+   }
+  ],
+  "output": {
+   "goal": "Keep every item of used camera gear in one place, from buying it to shipping it, with less paperwork.",
+   "parts": [
+    {
+     "id": "records",
+     "label": "Item records",
+     "description": "One record for each item, from buying it to shipping it.",
+     "kind": "project",
+     "produces": "software",
+     "proposal": {
+      "fit_check": {
+       "idea": "One record for each item, from buying it to shipping it, so the same item is never sold twice.",
+       "title": "Item records"
+      }
+     },
+     "reasons": [
+      "Everything else reads it"
+     ],
+     "ideas": [
+      "P4"
+     ]
+    },
+    {
+     "id": "capture",
+     "label": "Phone capture",
+     "description": "Photos and notes taken on the phone, kept with the item.",
+     "kind": "project",
+     "produces": "software",
+     "proposal": {
+      "fit_check": {
+       "idea": "Take the photos and notes on a phone and keep them with the item's record.",
+       "title": "Phone capture"
+      }
+     },
+     "reasons": [
+      "It is used away from the desk"
+     ],
+     "ideas": [
+      "P1"
+     ]
+    },
+    {
+     "id": "listing",
+     "label": "Listing",
+     "description": "Posting an item for sale from its record.",
+     "kind": "project",
+     "produces": "software",
+     "proposal": {
+      "fit_check": {
+       "idea": "List each item for sale from its record, without typing it all twice. To find out first: Which selling sites let outside software post a listing?",
+       "title": "Listing"
+      }
+     },
+     "reasons": [
+      "It changes when a selling site changes"
+     ],
+     "ideas": [
+      "P2"
+     ],
+     "will_settle": [
+      {
+       "ask": "Which selling sites let outside software post a listing?",
+       "why": "Each site's own rules say, so the work can look it up."
+      }
+     ]
+    },
+    {
+     "id": "accounts",
+     "label": "Accounts",
+     "description": "What was made on each item after fees.",
+     "kind": "project",
+     "produces": "software",
+     "proposal": {
+      "fit_check": {
+       "idea": "Know what was made on each item after fees.",
+       "title": "Accounts"
+      }
+     },
+     "reasons": [
+      "It needs the records and nothing else"
+     ],
+     "ideas": [
+      "P3"
+     ]
+    }
+   ],
+   "requirements": [
+    {
+     "id": "P4",
+     "why": "you said never"
+    }
+   ],
+   "unplaced": [],
+   "assumptions": [
+    {
+     "about": "who uses it",
+     "value": "only you",
+     "basis": "you spoke of your own paperwork"
+    }
+   ]
+  }
+ }
+}

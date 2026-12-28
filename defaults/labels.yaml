@@ -13,6 +13,12 @@ where:                     # where things stand, opening what a request says was
   blocked: "This part has stopped, and needs your answers to go on."
   gate: "This part is finished and waits for your approval."
   triage: "I've sized this work. It waits for your approval."
+produces:                  # what a proposed piece of work leaves behind (Decision 0254)
+  software: "Software, built once"
+  document: "A document"
+  decision: "A decision"
+  repeatable_process: "A process you can run again"
+  arrangement: "Something set up or arranged"
 triage:                    # approving the size of a piece of work
   approve: { label: "Yes, that's the right size", effect: "The work goes ahead at this size; parts that size doesn't need are left out." }
   reject:  { label: "No, it's bigger or smaller than that", effect: "The sizing is redone with what you said." }

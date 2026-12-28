@@ -17,6 +17,8 @@ from typing import Any
 from . import data
 
 FORMAT = "baton-labels/1"
+#: Sections that hold one line each, not a decision's options.
+_LINES = ("where", "produces")
 
 
 @lru_cache(maxsize=1)
@@ -29,12 +31,17 @@ def _all() -> dict[str, dict[str, dict[str, str]]]:
 
 def defaults() -> dict[str, dict[str, dict[str, str]]]:
     """The labels by kind of decision."""
-    return {k: v for k, v in _all().items() if k != "where"}
+    return {k: v for k, v in _all().items() if k not in _LINES}
 
 
 def where(kind: str) -> str:
     """The one line that says where things stand, opening the briefing of a request of this kind (§13.1; Decision 0254)."""
     return str(_all()["where"][kind])
+
+
+def produces(kind: str) -> str:
+    """What a proposed piece of work leaves behind, in the owner's terms (§11.6; Decision 0254)."""
+    return str(_all()["produces"][kind])
 
 
 def option(kind: str, decision: str, *, label: str | None = None, command: str | None = None,

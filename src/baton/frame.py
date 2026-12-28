@@ -27,7 +27,7 @@ from . import diag, tailoring
 from .packet import EngineError
 from .models import role_listing as _role_listing
 
-FRAME_RECIPE = "baton-frame@6"  # new framing runs; a run started on an earlier version keeps it
+FRAME_RECIPE = "baton-frame@7"  # new framing runs; a run started on an earlier version keeps it
 FRAME_STEP = "frame"
 SELECT_GATE = "select"
 FRAME_DECISIONS = ("select", "reject")
@@ -274,6 +274,34 @@ def idea_errors(ideas: dict[str, dict[str, Any]], out: dict[str, Any]) -> list[s
     return [f"items {text.format(named(ids))}" for ids, text in checks if ids]
 
 
+def _flat(text: Any) -> str:
+    return " ".join(str(text or "").split()).casefold()
+
+
+def _texts(value: Any) -> list[str]:
+    if isinstance(value, dict):
+        return [t for v in value.values() for t in _texts(v)]
+    if isinstance(value, list):
+        return [t for v in value for t in _texts(v)]
+    return [_flat(value)] if isinstance(value, str) else []
+
+
+def settle_errors(out: dict[str, Any], asked: list[dict[str, Any]]) -> list[str]:
+    """Where a question a part will settle itself would be lost, or is also asked of the owner (§11.6; Decision 0254).
+    The work that starts sees only its proposal, so the question has to be in it."""
+    owners = {_flat(q.get("ask")) for q in asked}
+    errors = []
+    for p in out.get("parts") or []:
+        texts = _texts(p.get("proposal") or {})
+        for w in p.get("will_settle") or []:
+            ask = _flat(w["ask"])
+            if not any(ask in t for t in texts):
+                errors.append(f"part {p.get('id')}: its proposal does not hold the question it will settle, word for word: {w['ask']}")
+            if ask in owners:
+                errors.append(f"part {p.get('id')} will settle a question that is also asked of the owner; leave it out of questions_for_human: {w['ask']}")
+    return errors
+
+
 def _said(ideas: dict[str, dict[str, Any]], ids: Any) -> list[dict[str, Any]]:
     return [{k: v for k, v in ideas[i].items() if k in ("id", "item", "kind")} for i in ids if i in ideas]
 
@@ -327,6 +355,9 @@ def open_select_gate(ctx: Any, step_path: str, n: int) -> Any:
     reasons = [f"the output is not a baton-proposals/1 list: {e}" for e in proposal_errors(out)]
     if not reasons and _is_frame(ctx) and ctx.recipe.recipe.version >= 5:
         reasons = [f"the breakdown does not account for the owner's list: {e}" for e in idea_errors(run_ideas(ctx), out)]
+    if not reasons:
+        sub = next((e for e in reversed(ctx.record().attempt_events(step_path, n)) if e.type == "result_submitted"), None)
+        reasons = settle_errors(out, (sub.data.get("questions") or []) if sub else [])
     if reasons:
         ctx.log.append("gate_failed", step_path=step_path, attempt=n,
                        data={"gate": "proposals", "type": "schema", "implicit": True, "reasons": reasons})
@@ -533,6 +564,8 @@ def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, d
     suggested order and what it waits on: advice, never a schedule. ``ideas`` (:func:`plan_ideas`) adds the items of the
     project's list each part covers, and those none does. ``left_open``: the questions the owner had not answered when they
     chose (Decision 0253), which the finished run no longer offers."""
+    from . import labels as labels_mod
+
     said = (ideas or {}).get("items") or {}
     musts = (ideas or {}).get("requirements") or []
 
@@ -568,6 +601,10 @@ def render_plan(api: Any, run_id: str, out: dict[str, Any], started: dict[str, d
             lines.append(f"- **Body of work:** {ws['name'] if ws else p['workstream']}")
         if p.get("bind"):  # only a proposal that builds on project documents (baton-frame@2, other proposing steps)
             lines.append("- **Builds on:** " + "; ".join(f"{', '.join(f'`{x}`' for x in paths)} ({role})" for role, paths in p["bind"].items()))
+        if p.get("produces"):  # baton-frame@7, other proposing steps (Decision 0254)
+            lines.append(f"- **Produces:** {labels_mod.produces(p['produces'])}")
+        if p.get("will_settle"):
+            lines += ["- **Will settle itself:**", *("  - " + " ".join(f"{w['ask']} {w['why']}".split()) for w in p["will_settle"])]
         if p.get("ideas"):  # only with a list (baton-frame@5, other proposing steps)
             lines += ["- **From your list:**", *(item_line(i) for i in p["ideas"])]
         if pid in started:
@@ -756,6 +793,8 @@ def _web_advice(api: Any, parts: list[dict[str, Any]], active: int) -> dict[str,
 
 def annotate_next(api: Any, ctx: Any, pending: list[dict[str, Any]]) -> list[dict[str, Any]]:
     """Give a proposing run's select options their ``next``, computed from the record (Decision 0071)."""
+    from . import labels
+
     step = proposer(ctx) if pending else None
     if step is None:
         return pending
@@ -773,6 +812,8 @@ def annotate_next(api: Any, ctx: Any, pending: list[dict[str, Any]]) -> list[dic
         for o in p.get("options") or []:
             if o["decision"] == "select":
                 o["next"] = [{"part": q.get("id"), "label": q.get("label"), "next": part_next(api, q, active),
+                              **({"produces": labels.produces(q["produces"])} if q.get("produces") else {}),
+                              **({"will_settle": q["will_settle"]} if q.get("will_settle") else {}),
                               **({"ideas": _said(ideas, q["ideas"])} if ideas and q.get("ideas") else {}),
                               **({"producers": h} if (h := part_hints(api, q, active)) else {})}
                              for q in out.get("parts") or []]
@@ -1052,7 +1093,9 @@ def status(api: Any, run_id: str) -> dict[str, Any]:
             out["plan"] = sel.data["plan"]["path"]
         out["next"] = "framing finished"
     elif step.state == "awaiting_human":
-        out["next"] = (f"confirm the goal with the owner, let them choose parts, confirm back, then "
+        first = (f"tell the owner what was worked out (the choice's `briefing`), then offer the open questions one at a time (any may stay open; "
+                 f"`baton decide {run_id} frame answer`), then " if _left_open(ctx) else "tell the owner what was worked out (the choice's `briefing`), then ")
+        out["next"] = (f"{first}confirm the goal, let them choose parts, confirm back, then "
                        f"`baton decide {run_id} frame select --items <ids> --note \"<their words>\"`")
     elif step.state == "escalated":
         out["next"] = "the framing step needs the owner (see pending_decisions)"

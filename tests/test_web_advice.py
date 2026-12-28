@@ -80,9 +80,9 @@ def test_framing_choice_carries_the_advice_for_parts_that_need_the_web(tmp_path)
     output = {
         "goal": "Choose water machines.",
         "parts": [
-            {"id": "research", "label": "Finding the machines", "description": "Looking up what is on the market.", "kind": "project",
+            {"id": "research", "label": "Finding the machines", "description": "Looking up what is on the market.", "kind": "project", "produces": "document",
              "proposal": {"recipe": "webby", "inputs": {}}, "reasons": ["Needs a search"]},
-            {"id": "setup", "label": "Setting up", "description": "Registering the business.", "kind": "project",
+            {"id": "setup", "label": "Setting up", "description": "Registering the business.", "kind": "project", "produces": "arrangement",
              "proposal": {"fit_check": {"idea": "Set up the business."}}, "reasons": ["No process covers it"]},
         ],
         "assumptions": [],

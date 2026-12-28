@@ -100,6 +100,16 @@
             ],
             "type": "object"
           },
+          "produces": {
+            "description": "What this piece leaves behind, shown by its label (labels.yaml; Decision 0254)",
+            "enum": [
+              "software",
+              "document",
+              "decision",
+              "repeatable_process",
+              "arrangement"
+            ]
+          },
           "proposal": {
             "additionalProperties": false,
             "oneOf": [
@@ -188,6 +198,28 @@
               "required": [
                 "on",
                 "reason"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "will_settle": {
+            "description": "Questions this piece's own work will research, not asked of the owner; each ask is word for word in the proposal",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "ask": {
+                  "minLength": 1,
+                  "type": "string"
+                },
+                "why": {
+                  "minLength": 1,
+                  "type": "string"
+                }
+              },
+              "required": [
+                "ask",
+                "why"
               ],
               "type": "object"
             },

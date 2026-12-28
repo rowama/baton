@@ -14,7 +14,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from test_conversation import WORDS, _frame, frame_output, fresh, manual, status
+from test_conversation import WORDS, _frame, before_7, frame_output, fresh, manual, status
 
 GOLDEN = Path(__file__).parent / "golden"
 
@@ -58,7 +58,7 @@ def test_framing_records_and_renders_as_before(tmp_path, monkeypatch, version):
     cli, project = fresh(tmp_path)
     fr = _frame(cli, project)
     assert _events(project, fr)[0]["data"]["recipe"] == version
-    out = frame_output()
+    out = before_7(frame_output())  # @7 differs: tests/test_framing_told_first.py
     out["parts"][2]["proposal"]["inputs"]["description"] = "Signs at each site."  # a part that can start later
     out["parts"].append({"id": "web", "label": "A website", "description": "A page saying where the machines are.",
                          "kind": "project", "proposal": {"recipe": "no-such-recipe", "inputs": {"title": "Site"}},
@@ -265,7 +265,7 @@ def _documents_project(tmp_path: Path):
 
 
 def _part(pid: str, bind: dict | None) -> dict:
-    p = {"id": pid, "label": f"Part {pid}", "description": f"The {pid} part.", "kind": "project",
+    p = {"id": pid, "label": f"Part {pid}", "description": f"The {pid} part.", "kind": "project", "produces": "document",
          "proposal": {"recipe": "site-build", "inputs": {"title": pid.title()}}, "reasons": ["It builds on the survey"]}
     return {**p, **({"bind": bind} if bind is not None else {})}
 
@@ -274,7 +274,7 @@ def _part(pid: str, bind: dict | None) -> dict:
 def test_framing_v2_lists_documents_and_roles_and_selection_binds_or_reports_a_gap(tmp_path):
     cli, project = _documents_project(tmp_path)
     fr = _frame(cli, project)
-    assert _events(project, fr)[0]["data"]["recipe"] == "baton-frame@6"
+    assert _events(project, fr)[0]["data"]["recipe"] == "baton-frame@7"
     d = cli.run("dispatch", fr, "frame", "--worker", "owner")
     pdir = Path(project / ".baton" / "runs" / fr / "steps" / "frame" / f"attempt-{d['attempt']}" / "packet")
     docs = json.loads((pdir / "inputs" / "documents.json").read_text(encoding="utf-8"))
@@ -344,7 +344,7 @@ def test_framing_v1_stays_loadable_and_v2_proposes_runs_with_bindings():
     from baton.project import builtin_recipe
 
     v1, v2, v3 = builtin_recipe("baton-frame@1"), builtin_recipe("baton-frame@2"), builtin_recipe("baton-frame@3")
-    assert FRAME_RECIPE == "baton-frame@6" and not v1.recipe.steps[0].proposes_runs and v2.recipe.steps[0].proposes_runs
+    assert FRAME_RECIPE == "baton-frame@7" and not v1.recipe.steps[0].proposes_runs and v2.recipe.steps[0].proposes_runs
     assert proposing_step(v1) == proposing_step(v2) == proposing_step(v3) == "frame"
     assert "bind" in v2.schemas["schemas/frame.json"]["properties"]["parts"]["items"]["properties"]
     assert "bind" not in v1.schemas["schemas/frame.json"]["properties"]["parts"]["items"]["properties"]
@@ -387,7 +387,7 @@ def test_project_summary_reports_the_projects_state_from_the_records_without_con
     assert set(s) == {"runs", "documents", "bindings", "upstream_changes", "process_plans", "policy"}
     runs = {r["run"]: r for r in s["runs"]}
     assert rv not in runs and set(runs) == {fr, good}
-    assert runs[fr]["recipe"] == "baton-frame@6" and runs[fr]["state"] == "completed" and "steps" not in runs[fr]
+    assert runs[fr]["recipe"] == "baton-frame@7" and runs[fr]["state"] == "completed" and "steps" not in runs[fr]
     g = runs[good]
     assert (g["recipe"], g["title"], g["state"]) == ("site-build@1", "Good", "active")
     assert g["proposed_by"] == {"run": fr, "part": "good"} and g["steps"] == {"build": "ready"} and g["waiting_on_owner"] == []
@@ -459,10 +459,10 @@ def test_a_review_after_framing_recommends_the_next_two_with_a_binding_and_an_or
     fr = _frame(cli, project)
     out = frame_output()
     out["parts"] = [
-        {"id": "survey", "label": "Surveying the site", "description": "What the ground and services are like.", "kind": "project",
+        {"id": "survey", "label": "Surveying the site", "description": "What the ground and services are like.", "kind": "project", "produces": "document",
          "proposal": {"recipe": "site-survey", "inputs": {"title": "Survey"}}, "reasons": ["Everything else depends on the site"]},
         _part("build", None),
-        {"id": "signs", "label": "Signs", "description": "Signs for the stand.", "kind": "project",
+        {"id": "signs", "label": "Signs", "description": "Signs for the stand.", "kind": "project", "produces": "arrangement",
          "proposal": {"fit_check": {"idea": "Signs for a lemonade stand."}}, "reasons": ["Unclear"]},
     ]
     manual(cli, project, fr, "frame", out)

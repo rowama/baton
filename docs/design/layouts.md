@@ -58,7 +58,8 @@ baton/
 ├── builtin/baton-frame-3/   # version 3: shown the workstreams; a part may name one (baton-frame/3; open runs keep it)
 ├── builtin/baton-frame-4/   # version 4: names its reasoning level (open runs keep it)
 ├── builtin/baton-frame-5/   # version 5: accounts for the project's list of ideas and requirements (baton-frame/4; open runs keep it)
-├── builtin/baton-frame-6/   # version 6, started by `frame`: also asks about what the owner's words and list leave open
+├── builtin/baton-frame-6/   # version 6: also asks about what the owner's words and list leave open (open runs keep it)
+├── builtin/baton-frame-7/   # version 7, started by `frame`: says what it worked out, what each part produces and will settle itself (baton-frame/5)
 ├── skills/baton-director/SKILL.md   skills/baton-worker/SKILL.md
 ├── defaults/communication.md        # default owner communication contract, conversational (written by `baton init`)
 ├── defaults/communication-operator.md   # the terse operator style, for owners who choose it (§13.6)

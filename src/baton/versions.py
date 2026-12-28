@@ -254,6 +254,20 @@ _PROPOSALS: dict[str, Any] = {
                         "description": "The items of the project's list this part covers, by id: shown in the process plan (Decision 0249)",
                         "items": {"type": "string", "minLength": 1},
                     },
+                    "produces": {
+                        "enum": ["software", "document", "decision", "repeatable_process", "arrangement"],
+                        "description": "What this piece leaves behind, shown by its label (labels.yaml; Decision 0254)",
+                    },
+                    "will_settle": {
+                        "type": "array",
+                        "description": "Questions this piece's own work will research, not asked of the owner; each ask is word for word in the proposal",
+                        "items": {
+                            "type": "object",
+                            "required": ["ask", "why"],
+                            "properties": {"ask": {"type": "string", "minLength": 1}, "why": {"type": "string", "minLength": 1}},
+                            "additionalProperties": False,
+                        },
+                    },
                 },
                 "additionalProperties": False,
             },

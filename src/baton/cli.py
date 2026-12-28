@@ -300,7 +300,7 @@ def _frame_text(out: dict) -> str:
     for p in out.get("parts") or []:
         prop = p.get("proposal") or {}
         how = prop.get("recipe") or ("fit-check" if "fit_check" in prop else "?")
-        lines.append(f"  part {p['id']}: {p['label']} [{p['kind']}; {how}]" + (f" covers {', '.join(p['ideas'])}" if p.get("ideas") else ""))
+        lines.append(f"  part {p['id']}: {p['label']} [{p.get('kind') or 'unclear'}; {how}]" + (f" produces {p['produces']}" if p.get("produces") else "") + (f" covers {', '.join(p['ideas'])}" if p.get("ideas") else ""))
     for what, name in (("requirements", "a must"), ("unplaced", "in no part")):
         lines += [f"  {name}: {i['id']} {i['item']} ({i['why']})" for i in (out.get("ideas") or {}).get(what) or []]
     for r in out.get("runs") or []:

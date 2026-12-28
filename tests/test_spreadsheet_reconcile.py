@@ -118,7 +118,7 @@ def test_choosing_its_part_in_framing_approves_its_program_after_describing_it(t
     d = cli.run("dispatch", fr, "frame", "--worker", "owner")
     write_result(packet_dir(project, fr, "frame", d["attempt"]), {
         "goal": "Know what changed in the price list.",
-        "parts": [{"id": "compare", "label": "Compare the two price lists", "description": "March against April.", "kind": "project",
+        "parts": [{"id": "compare", "label": "Compare the two price lists", "description": "March against April.", "kind": "project", "produces": "document",
                    "proposal": {"recipe": "spreadsheet-reconcile", "inputs": {"title": "Prices", "key": "id"}},
                    "bind": {"before": ["prices/march.csv"], "after": ["prices/april.csv"]},
                    "reasons": ["Two versions of one table"]}],

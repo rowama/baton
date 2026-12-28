@@ -195,7 +195,7 @@ def _framed(cli, project, **part) -> tuple[str, dict]:
     from test_conversation import _frame, manual
 
     fr = _frame(cli, project)
-    p = {"id": "process", "label": "A process for planting beds", "description": "A repeatable way to plant a flower bed.", "kind": "project",
+    p = {"id": "process", "label": "A process for planting beds", "description": "A repeatable way to plant a flower bed.", "kind": "project", "produces": "repeatable_process",
          "reasons": ["No listed process covers it"], "proposal": {"recipe": "recipe-builder", "inputs": dict(k.INPUTS)}, **part}
     return fr, manual(cli, project, fr, "frame", {"goal": "Plant flower beds properly.", "parts": [p], "assumptions": []})
 

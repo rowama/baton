@@ -394,6 +394,11 @@
         h("li", {}, h("strong", {}, p.what), " (" + (p.about ? p.about + "; " : "") + p.status + ") ", p.why)))) : null);
   }
 
+  /** The questions to look at before a choice of pieces; the choice never waits for them. */
+  const firstCard = (req) => ((req.first || []).length ? h("section", { class: "card" }, h("p", {},
+    "Some questions came up while working this out. Look at them before you choose; you can leave any of them open."),
+    req.first.map((id) => h("p", {}, h("a", { href: listUrl() + "/" + encodeURIComponent(id) }, "See the questions")))) : null);
+
   // -- context ------------------------------------------------------------------------------------------------------
 
   function contextItem(req, c) {
@@ -678,7 +683,7 @@
       h("p", { class: "crumbs" }, h("a", { href: listUrl() }, "Waiting for you"), " / ", project),
       h("div", { class: "page-head" }, h("h1", {}, req.title)),
       h("p", { id: "req-notice", role: "status", hidden: true }),
-      briefingCard(req),
+      briefingCard(req), firstCard(req),
       h("div", { class: "message" }, req.message),
       (req.context || []).length ? h("section", { "aria-label": "What to look at" }, req.context.map((c) => contextItem(req, c))) : null,
       h("section", { id: "req-choices" }),

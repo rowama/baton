@@ -13,6 +13,7 @@ call (the last one repeats). The key is tried as ``<step id>:<slice title>``
 - ``commit_files``: ``{path: text, ...}``, all written and committed together (a generated package);
 - ``dispose``: ``fixed`` or ``rejected``: a disposition for every open finding
   the packet shows (``open_findings``), with the new commit as ``fixed`` evidence;
+- ``summary``, ``determinations``: filled in when the step requires them and the response gives none;
 - ``status``, ``questions_for_human``, ``rating_signal``, ``process_feedback``.
 
 Every call is appended to ``calls.jsonl`` beside the script.
@@ -90,6 +91,10 @@ if resp.get("process_feedback"):
     doc["process_feedback"] = resp["process_feedback"]
 if resp.get("rating_signal"):
     doc["rating_signal"] = resp["rating_signal"]
+if manifest.get("determinations") == "required" and doc["status"] == "completed":  # what a step may ask for beside its output
+    doc["summary"] = resp.get("summary", "The work is worked out as asked.")
+    doc["determinations"] = resp.get("determinations", [
+        {"id": "whole", "what": "This is how the work would be done", "why": "It is what was asked for", "about": []}])
 tmp = result / "result.json.tmp"
 tmp.write_text(json.dumps(doc), encoding="utf-8")
 tmp.replace(result / "result.json")

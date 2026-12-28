@@ -194,6 +194,13 @@ def _context(p: dict[str, Any]) -> list[dict[str, Any]]:
     if p.get("cases"):  # an approval answered case by case
         out.append({"id": "cases", "kind": "table", "label": "Cases shown", "columns": ["program", "case"],
                     "rows": [[x.get("program"), x.get("case")] for x in p["cases"]]})
+    pieces = [q for o in p.get("options") or [] if o["decision"] == "select" for q in o.get("next") or [] if isinstance(q, dict)]
+    if any(q.get("produces") for q in pieces):  # what each proposed piece leaves behind (§11.6; Decision 0254)
+        out.append({"id": "pieces", "kind": "table", "label": "The pieces", "columns": ["piece", "what it produces", "what choosing it starts"],
+                    "rows": [[q.get("label"), q.get("produces") or "", q.get("next") or ""] for q in pieces]})
+    if any(q.get("will_settle") for q in pieces):
+        out.append({"id": "will_settle", "kind": "table", "label": "Questions the pieces will settle themselves", "columns": ["question", "settled by", "why"],
+                    "rows": [[w["ask"], q.get("label"), w["why"]] for q in pieces for w in q.get("will_settle") or []]})
     if p.get("ideas"):  # a breakdown's account of the project's list (§11.6; Decision 0249)
         covers = [[q.get("label"), "\n".join(i["item"] for i in q["ideas"])] for o in p.get("options") or [] if o["decision"] == "select"
                   for q in o.get("next") or [] if q.get("ideas")]
@@ -389,6 +396,14 @@ def _choice_answer(api: Any, ctx: Any, p: dict[str, Any], kind: str, decision: s
     return None
 
 
+def _asked_first(ctx: Any, step_path: str) -> list[str]:
+    """The requests to offer the owner before a choice of parts: the proposing step's unanswered questions (Decision 0254).
+    The choice never waits for them."""
+    from .questions import open_questions
+
+    return [open_questions_id(ctx, o) for o in open_questions(ctx.recipe, ctx.log.events()) if o["step_path"] == step_path]
+
+
 def build(api: Any, ctx: Any, p: dict[str, Any]) -> dict[str, Any]:
     """The full request for one pending decision (with its ``request_id``)."""
     from . import briefing
@@ -414,6 +429,7 @@ def build(api: Any, ctx: Any, p: dict[str, Any]) -> dict[str, Any]:
         "title": TITLES.get(kind, "Your decision is needed"),
         "message": p.get("prompt") or "; ".join(str(r) for r in p.get("reasons") or []) or TITLES.get(kind, ""),
         **({"briefing": briefing.build(ctx, kind, p["ref"], p.get("attempt"))} if kind in briefing.KINDS else {}),
+        **({"first": first} if kind == "frame" and (first := _asked_first(ctx, p["ref"])) else {}),
         "context": _context(p) + extra_context,
         "choices": choices,
         "hints": hints,
@@ -665,6 +681,8 @@ def json_schema() -> dict[str, Any]:
                 },
                 "additionalProperties": False,
             },
+            "first": {"type": "array", "items": {"type": "string", "pattern": "^ir_[0-9a-f]{20}$"},
+                      "description": "Requests to offer before this one, after its briefing: a breakdown's open questions. Any may stay open"},
             "context": {
                 "type": "array",
                 "items": {

@@ -704,7 +704,7 @@ def test_framing_is_shown_the_bodies_of_work_and_a_part_starts_in_one(tmp_path):
     assert ws["summary"].startswith("the notes keeps the notes as they stand")
 
     def part(pid: str, **extra) -> dict:
-        return {"id": pid, "label": f"Part {pid}", "description": "More notes.", "kind": "project",
+        return {"id": pid, "label": f"Part {pid}", "description": "More notes.", "kind": "project", "produces": "document",
                 "proposal": {"recipe": "keeper", "inputs": {"title": f"Notes {pid}"}}, "reasons": ["Notes"], **extra}
 
     out = {"goal": "Keep the notes current.", "parts": [part("more", workstream="notes"), part("lost", workstream="nobody"), part("stray")]}
