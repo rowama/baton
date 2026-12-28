@@ -327,6 +327,8 @@ Slices 1 and 2 are what `2026-12-existing-tools-first` needs. Slices 1 to 4 are 
 - Not in this slice: framing doesn't have to give determinations yet (slice 2), and a step with a human gate isn't required to give a `summary` yet (slice 5).
 - **Tests:** `tests/test_informed_decisions.py`, plus the page's pure parts and the program-step rule. Existing test workers that ask questions use the new format through `runkit.informed`; the golden packet text was regenerated.
 
+- **Repair:** the full run of `052fa9b` was red on `test_continuity::test_records_golden`, a pinned step record that holds the packet's hash. The new result rules change that hash. The golden was regenerated; only the hashes differ.
+
 ### 2026-12-27: Slice 2, told before asked
 
 - **`baton-frame@7`** must say what it worked out. Each piece has `produces`, and may have `will_settle`. `@1` to `@6` are unchanged.

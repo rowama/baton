@@ -8,12 +8,12 @@
 ## Attempt 1
 
 - Worker: `owner`, dispatched by director:alice@host1 at 2026-11-01T12:00:35.000000Z
-- Packet: `669e3bc70e5136e8f0762eef89ea12f970219bbc62af3a5bc0f91fe8430133dd` (worker profile `f318571584e4549a2c69d16523bef672ed295bce25dd2b7e42c18d086f690bf2`)
+- Packet: `c420389898b5aa6d4301d2bf7c455f93738e76d55bb34e118a80d92238188035` (worker profile `f318571584e4549a2c69d16523bef672ed295bce25dd2b7e42c18d086f690bf2`)
 - Inputs:
   - input `profile` from `steps.describe.output`: `e7f8cf76a73732957d941ac6af1d9359a5a09ddf6136a21c0e808609c72cb25c`
   - input `rubric` from `static.rubric.md`: `fe0bafae615b9a0426e0ba89d69b98aad128ca31adb7ee743446830c9b4dfabf`
   - input `recipes` from `catalog.summaries`: `37517e5f3dc66819f61f5a7bb8ace1921282415f10551d2defa5c3eb0985b570`
-- Result: completed at 2026-11-01T12:00:38.000000Z (`result.json` `2b14542c07df511cf3cc1788d985a631260d4d0474d113fa0951e53f90ffcad0`)
+- Result: completed at 2026-11-01T12:00:38.000000Z (`result.json` `259c97b0a0642bcb5821aa5bf49ea1e2fe55b94dd0d0af3400e37e4b36ce54fd`)
 - Gates:
   - provenance: passed
   - 0 schema: passed
